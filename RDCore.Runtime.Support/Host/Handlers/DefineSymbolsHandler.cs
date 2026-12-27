@@ -158,27 +158,12 @@ internal sealed class DefineSymbolsHandler(
 
     private DefineSymbolsResult Define(Target target, DefineSymbolsParams request)
     {
-        var declared = new Dictionary<SymbolTable.SymbolIdentity, Symbol>();
-        try
-        {
-            return request.Library is null ? DefineModule(target, request, declared) : DefineLibraryModule(target, request, declared);
-        }
-        catch when (ModuleUriOf(target, request) is { } module)
-        {
-            // what a request defined before it failed is the module's too: the next definition takes out what it does not declare.
-            _ = new ModuleUnloader(target.Session, target.Image).UndefineGone(module, declared, typesOnly: false, undefines: false);
-            throw;
-        }
-    }
-
-    private static Uri? ModuleUriOf(Target target, DefineSymbolsParams request)
-        => request.Library is not null ? SymbolDescriptorReader.LibraryModuleOf(request)?.Uri
-            : request.ModuleUri ?? (target.Session.Symbols.TryGetModule(request.ModuleName, out var named) ? named.Uri : null);
-
-    // declared is given what the request declares, as it is defined.
-    private DefineSymbolsResult DefineModule(Target target, DefineSymbolsParams request, Dictionary<SymbolTable.SymbolIdentity, Symbol> declared)
-    {
         var session = target.Session;
+        if (request.Library is not null)
+        {
+            return DefineLibraryModule(target, request);
+        }
+
         if (!TakeModule(target, request))
         {
             return new DefineSymbolsResult { DeadBranches = DeadBranchesOf(target, request) };
@@ -197,7 +182,8 @@ internal sealed class DefineSymbolsHandler(
             // is why the types are a request of their own: a request that binds declares its own types first, which the declare phase already did for a
             // workspace (first definition wins, and they are skipped), and which a module defined on its own needs.
             var types = request with { Symbols = [.. request.Symbols.Where(IsTypeDeclaration)] };
-            var module = ModuleUriOf(target, request);
+            var module = request.ModuleUri ?? (session.Symbols.TryGetModule(request.ModuleName, out var named) ? named.Uri : null);
+            var declared = new Dictionary<SymbolTable.SymbolIdentity, Symbol>();
             var declaredTypes = DefineSymbols(session, types, [], replace: request.Replace, isDead, declared);
 
             // a type the module no longer declares is gone before a declaration that names it is bound.
@@ -489,7 +475,7 @@ internal sealed class DefineSymbolsHandler(
     // session's own modules; a module of the session's own project with the same name keeps the name. Nothing is done by the module's name. Its types are
     // declared, then bound, as a module of the session's own project's are, and its code is loaded once every module is defined: the program calls into it.
     // Of a name declared in several #If branches, the one the module's own project makes live is defined, as its constants say (ProjectConditionalConstants).
-    private DefineSymbolsResult DefineLibraryModule(Target target, DefineSymbolsParams request, Dictionary<SymbolTable.SymbolIdentity, Symbol> declarations)
+    private DefineSymbolsResult DefineLibraryModule(Target target, DefineSymbolsParams request)
     {
         var session = target.Session;
         if (request.WorkspaceRoot is not { } workspaceRoot || SymbolDescriptorReader.LibraryModuleOf(request) is not { } module)
@@ -515,6 +501,8 @@ internal sealed class DefineSymbolsHandler(
         var rest = request with { Symbols = [.. request.Symbols.Where(descriptor => !IsTypeDeclaration(descriptor))] };
         var (defined, replaced, merged, skipped) = (0, 0, 0, new List<string>());
         DefineSymbolsParams[] phases = request.DeclareTypesOnly ? [types] : [types, rest];
+
+        var declarations = new Dictionary<SymbolTable.SymbolIdentity, Symbol>();
 
         // MS-VBAL §3.4.1: of a name declared in several #If branches, the one the module's own project makes live is defined.
         // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives

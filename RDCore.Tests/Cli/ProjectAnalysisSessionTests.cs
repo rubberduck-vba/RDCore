@@ -171,14 +171,15 @@ public sealed class ProjectAnalysisSessionTests
 
     // what the language server does for a document of no project: each of its modules is the session's own (DefineSymbolsParams.SessionModule), defined under
     // the root it is sent with, of the kind it is sent as, and then its code loaded. The shell's program is sent so too, under the root of the project it runs.
-    private async Task<DefineSymbolsResult> DefineSessionModuleAsync(Uri root, string name, string source, ModuleType kind = ModuleType.StdModule)
+    private async Task<DefineSymbolsResult> DefineSessionModuleAsync(
+        Uri root, string name, string source, ModuleType kind = ModuleType.StdModule, bool replace = false)
     {
         var moduleUri = SymbolUri.Module(root, name);
         var parse = new ModuleParser().Parse(root, source);
         var resolver = WorkspaceSymbolResolver.Compose(root, [(moduleUri, kind, parse)], new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(root, moduleUri, kind, parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
         var define = new DefineSymbolsHandler(_runtime, _analyses, Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
-        var request = new DefineSymbolsParams { WorkspaceRoot = root, ModuleUri = moduleUri, ModuleName = name, ModuleType = kind, SessionModule = true };
+        var request = new DefineSymbolsParams { WorkspaceRoot = root, ModuleUri = moduleUri, ModuleName = name, ModuleType = kind, SessionModule = true, Replace = replace };
         _ = await define.Handle(request with { Symbols = SymbolDescriptorProjector.Project(symbols, moduleUri) }, CancellationToken.None);
         return await define.Handle(request with { ParseResultJson = PlatformJson.Serialize(parse), CodeOnly = true }, CancellationToken.None);
     }
@@ -211,6 +212,23 @@ public sealed class ProjectAnalysisSessionTests
         CollectionAssert.AreEqual(new[] { moduleUri.AbsoluteUri },
             PlatformJson.Deserialize<SemanticsPayload>(semantics.Json).Modules.Select(model => model.Module.AbsoluteUri).ToArray(), "its code is analyzed");
         Assert.IsFalse(_runtime.Session.Symbols.TryGetModule("Lone", out _), "and it is no module of the project the host runs");
+    }
+
+    // the text of the document is all its module declares, unlike a line typed at a shell's prompt: what an edit deleted is gone.
+    [TestMethod]
+    public async Task ADocumentOfNoProject_DefinedAgain_DeclaresWhatItsTextSays()
+    {
+        await ComposeAppAsync();
+        var root = LoneFile("Folder", "Lone.bas");
+        Assert.IsTrue((await AnalyzeImplicitAsync(root)).Composed);
+        Assert.IsTrue(_analyses.TryGet(root, out var analysis));
+        _ = await DefineSessionModuleAsync(root, "Lone", "Public Sub Gone()\r\nEnd Sub\r\nPublic Sub Main()\r\nGone\r\nEnd Sub\r\n");
+        CollectionAssert.AreEqual(new[] { "Gone", "Main" }, MembersAt(analysis.Session, root, "Lone"));
+
+        var loaded = await DefineSessionModuleAsync(root, "Lone", "Public Sub Main()\r\nGone\r\nEnd Sub\r\n", replace: true);
+
+        CollectionAssert.AreEqual(new[] { "Main" }, MembersAt(analysis.Session, root, "Lone"));
+        Assert.IsNotEmpty(loaded.CodeErrors, "its call of the deleted Sub is reported");
     }
 
     // each document of no project is a project of its own: two of one module name (two Module1 files of two folders, an untitled buffer named as a module

@@ -1503,8 +1503,10 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     private bool Compose(
         VBClassModuleSymbol module, ImmutableArray<string> implementedInterfaceNames, ImmutableArray<SourceLocation> implementedInterfaceLocations)
     {
-        // what the class declares: every member defined under its identity.
+        // what the class declares: every member defined under its identity. A class that names no interface implements none, whatever it was composed as; the
+        // interfaces of one that names any are resolved below.
         var composed = module with { Members = [.. MembersOf(module.Uri)], ImplementedInterfaceNames = implementedInterfaceNames,
+            ImplementedInterfaces = implementedInterfaceNames.IsEmpty ? [] : module.ImplementedInterfaces,
             ImplementedInterfaceLocations = implementedInterfaceLocations.IsDefault ? [] : implementedInterfaceLocations,
         };
         composed = composed with { DefaultInterfaceMembers = VBClassType.FromClassModule(composed).Members };

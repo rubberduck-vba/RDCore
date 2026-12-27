@@ -147,6 +147,46 @@ public sealed class DeletedDeclarationsTests
             [Cls("IShape", "Public Sub Draw()", "End Sub"), square, program], prints: "drawn");
     }
 
+    // the members of the interface go with the directive: an object of the class is then of no other type than its own.
+    [TestMethod]
+    public async Task AClassThatNoLongerImplementsAnything_IsNotOfTheInterfacesType()
+    {
+        var program = Std("Program", "Public Sub Main()", "Dim c As New Square", "Debug.Print CStr(TypeOf c Is IShape)", "End Sub");
+        var shape = Cls("IShape", "Public Sub Draw()", "End Sub");
+        await AssertIsFreshAsync(
+            [shape, Cls("Square", "Implements IShape", "Private Sub IShape_Draw()", "End Sub"), program],
+            [shape, Cls("Square", "Public Sub Kept()", "End Sub"), program], prints: "False");
+    }
+
+    // the two are at one address, and the constant, which has no storage, goes after the variable was given its own.
+    [TestMethod]
+    public async Task AConstantThatIsAVariableNow_HasStorage()
+    {
+        var program = Std("Program", "Public Sub Main()", "Module2.X = 4", "Debug.Print CStr(Module2.X)", "End Sub");
+        await AssertIsFreshAsync([program, Std("Module2", "Public Const X As Long = 9")], [program, Std("Module2", "Public X As Long")], prints: "4");
+    }
+
+    // what a run left behind in Module2, told by the run after Module2 was edited: the object of a deleted variable is let go of, and a procedure of another
+    // kind has the Static it had.
+    [TestMethod]
+    [DataRow("Public Held As Loud|Public Total As Long", "Public Total As Long", "Set Module2.Held = New Loud", "Debug.Print CStr(Module2.Total)", "1",
+        DisplayName = "the object of a deleted variable is terminated")]
+    [DataRow("Public Total As Long|Public Sub Count()|Static n As Long|n = n + 1|Total = n|End Sub",
+        "Public Total As Long|Public Function Count() As Long|Static n As Long|n = n + 1|Total = n|End Function",
+        "Module2.Count", "Module2.Count|Debug.Print CStr(Module2.Total)", "2", DisplayName = "a Sub that is a Function now keeps its Static")]
+    public async Task WhatARunLeftBehind_IsLetGoOfOrKept_AsItsDeclarationIs(string before, string after, string first, string second, string prints)
+    {
+        var loud = Cls("Loud", "Private Sub Class_Terminate()", "Module2.Total = Module2.Total + 1", "End Sub");
+        var (was, now) = (Std("Module2", before.Split('|')), Std("Module2", after.Split('|')));
+        Source Main(string body) => Std("Program", ["Public Sub Main()", .. body.Split('|'), "End Sub"]);
+        await ModuleWorkspace.WithHostAsync([(loud.Name, loud.Text)], Main(first).Text, async provider =>
+        {
+            Assert.AreEqual("Completed: ", await RunAsync(provider, Main(first)));
+            Assert.IsEmpty(await DefineAsync(provider, loud, now, Main(second)));
+            Assert.AreEqual($"Completed: {prints}", await RunAsync(provider, Main(second)));
+        }, [(was.Name, was.Text)]);
+    }
+
     [TestMethod]
     [DataRow("Public Event Gone()|Public Sub Go()|RaiseEvent Gone|End Sub", "Public Sub Go()|RaiseEvent Gone|End Sub", DisplayName = "an event")]
     [DataRow("Private Gone As Long|Public Sub Go()|Me.Gone = 1|End Sub", "Public Sub Go()|Me.Gone = 1|End Sub", DisplayName = "a field")]
