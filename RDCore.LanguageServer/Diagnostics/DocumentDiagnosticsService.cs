@@ -314,7 +314,11 @@ internal sealed class DocumentDiagnosticsService(
 
     // the references of the project the document is a module of; none for a document of no project.
     private IReadOnlyList<RDCoreReference> ReferencesOf(WorkspaceDocument document)
-        => projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, document.WorkspaceRoot))?.Project.ProjectInfo.References.ToArray() ?? [];
+        => ProjectOf(document)?.Project.ProjectInfo.References.ToArray() ?? [];
+
+    // the project whose diagnostics the document has: none for a document of no project, whose root is empty, and no path to compare with a folder.
+    private WorkspaceProject? ProjectOf(WorkspaceDocument document)
+        => document.WorkspaceRoot.Length > 0 ? projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, document.WorkspaceRoot)) : null;
 
     public async Task<DocumentDiagnosticsResult> GetAsync(Uri documentUri, string? previousResultId, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
@@ -515,7 +519,7 @@ internal sealed class DocumentDiagnosticsService(
     private string? UnreferencedLibraryOfForm(WorkspaceDocument document, ModuleParseResult? parse)
     {
         if (parse?.Designer is not { Kind: FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6, Class.Library: { Length: > 0 } library }
-            || projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, document.WorkspaceRoot)) is not { } project)
+            || ProjectOf(document) is not { } project)
         {
             return null;
         }

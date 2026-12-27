@@ -62,7 +62,7 @@ public sealed class LeftNameExceptionTests
     [DataRow("Left$(text, 2)", DisplayName = "Left$")]
     public async Task InAUserForm_LeftCalledWithTwoArguments_Compiles(string call)
     {
-        var form = UnattendedRunTests.ExampleView($"Public Function Cut(ByVal text As String) As String\r\n    Cut = {call}\r\nEnd Function\r\n");
+        var form = UnattendedRunTests.ExampleView($"Public Function Shortened(ByVal text As String) As String\r\n    Shortened = {call}\r\nEnd Function\r\n");
 
         var result = await RunUnattendedAsync([], Program(string.Empty, "Debug.Print \"ran\""),
             new WorkspaceLibraries(["MSForms"], UnattendedRunTests.Shipped), [form]);
