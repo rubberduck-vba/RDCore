@@ -929,7 +929,7 @@ public sealed partial class CompiledActivation : ILightActivation
         var called = _body.Callees[callee];
         if (_executor.Observation is not null || !ObjectOperations.TryRead(cell, out var instance) || instance.Equals(default(VBRuntimeObjectId))
             || !TryGetInstance(instance, out var target)
-            || MemberOf(called, target) is not { } member || !Takes(called, member))
+            || MemberOf(called, target) is not { } member || !Takes(called, member) || !IsGiven(called, member))
         {
             return false;
         }
@@ -937,6 +937,11 @@ public sealed partial class CompiledActivation : ILightActivation
         (_member, _receiver, _memberInstance) = (member, Unsafe.As<ValueBindingHandle>(cell!).Value, target);
         return true;
     }
+
+    // whether the member is given what the call gives it: a cell is read by the invoker of the workspace alone (CellReference). A member of a library or of
+    // a server is the interpreter's to call, which gives it an address (MS-VBAL §5.3.1.11).
+    private bool IsGiven(CompiledCallee called, VBTypeMemberSymbol member)
+        => !called.GivesCellsOnlyVbaReads || _executor.Expressions.ScalarInvokerOf(member) is not null;
 
     // the instance of the object a member is called on: the one the activation is on when it is called on Me, which the activation holds, as it holds Me.
     private bool TryGetInstance(VBRuntimeObjectId instance, [NotNullWhen(true)] out IObjectInstance? target)

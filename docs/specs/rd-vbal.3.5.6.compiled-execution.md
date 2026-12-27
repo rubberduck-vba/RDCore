@@ -778,7 +778,7 @@ parameters. A parameter bound to something other than a variable's cell, such as
 
 A variable that outlives the activation (a `Static`, a field of `Me`, a variable of a module) is given by the cell the object or the session keeps it in,
 when it is of a scalar type, a `String` of variable length, a record or an array. An array of fixed bounds is given to an array parameter the same way as
-a resizable one, and no array is copied.
+a resizable one, and no array is copied. Only VBA code reads a cell: when the member the call invokes is one of a referenced library, the interpreter makes a call that gives such a `String`, record or array, or an array of fixed bounds, by reference.
 
 `VarPtr` of a `ByRef` parameter of a scalar type, a `String` or a record that is given a variable is the address of that variable, in either engine.
 

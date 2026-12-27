@@ -778,6 +778,13 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public IReadOnlyList<IReadOnlyList<CallAhead>?> CallsAhead { get; init; } = [];
 
     /// <summary>
+    /// Whether the call gives a parameter a cell only a member that is VBA code is given: of a <c>String</c>, record or array that is no variable of the
+    /// activation, or of an array whose declared type is not the parameter's (one of fixed bounds). Compiled code makes such a call of a member of an
+    /// object only when the member the object's class invokes is one (<see cref="CompiledActivation.CanCallMember"/>).
+    /// </summary>
+    public bool GivesCellsOnlyVbaReads { get; init; }
+
+    /// <summary>
     /// Whether more than one of the call's arguments and its target hold objects that calls inside them returned: what each made is put in the order
     /// MS-VBA lets go of it once they are evaluated (<see cref="CompiledActivation.SettleCall"/>), as the interpreter puts it.
     /// </summary>

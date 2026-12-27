@@ -82,7 +82,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         return declared is VBUserDefinedType ? (RecordSlotOf(variable) is { } record ? new AliasReferenceNode(record, IsArray: false) : null)
-            : declared is VBArrayType && ArrayOf(variable) is { Slot: var array } ? new AliasReferenceNode(array, IsArray: true)
+            : ArrayOf(variable) is { Slot: var array } ? new AliasReferenceNode(array, IsArray: true)
             : null;
     }
 

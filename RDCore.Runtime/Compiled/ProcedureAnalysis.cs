@@ -1350,6 +1350,18 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
+        var cellsOnlyVbaReads = false;
+        for (var i = 0; i < values.Count; i++)
+        {
+            cellsOnlyVbaReads |= values[i] switch
+            {
+                TextReferenceNode text => _fieldSlots.Contains(text.Slot),
+                AliasReferenceNode alias => _fieldSlots.Contains(alias.Slot)
+                    || arguments[i].Value is BoundVariable { Variable: ITypedSymbol { ResolvedType: { } declared } } && !declared.Equals(parameters[i].ResolvedType),
+                _ => false,
+            };
+        }
+
         // the variables passed by reference are held in cells from the start of the activation, which the call is made with.
         _cellSlots.UnionWith(escaping);
         Callees.Add(new CompiledCallee(procedure, kinds, resultKind, byReference)
@@ -1370,6 +1382,7 @@ internal sealed partial class ProcedureAnalysis
             TextSlots = texts ?? [],
             ObjectSlots = objectSlots ?? [],
             AliasSlots = aliasSlots ?? [],
+            GivesCellsOnlyVbaReads = cellsOnlyVbaReads,
         });
         return new CallStep(offset, Callees.Count - 1, values, result, receiver);
     }
