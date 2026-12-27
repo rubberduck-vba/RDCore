@@ -540,7 +540,7 @@ public sealed class CallByNameTests
             "Option Explicit",
             "Public N As Long",
             "Public Kept As Variant",
-            "Public Sub Put(ParamArray a() As Variant)", "    a(0) = 99", "End Sub",
+            "Public Sub PutFirst(ParamArray a() As Variant)", "    a(0) = 99", "End Sub",
             "Public Sub PutItem(ParamArray a() As Variant)", "    a(0)(0) = 88", "End Sub",
             "Public Sub PutText(ParamArray a() As Variant)", "    a(0) = \"abcd\"", "End Sub",
             "Public Function TextOf(ParamArray a() As Variant) As String", "    TextOf = a(0)", "End Function",
@@ -576,10 +576,10 @@ public sealed class CallByNameTests
     }
 
     [TestMethod]
-    [DataRow("Dim x As Long: x = 5: CallByName b, \"Put\", VbMethod, x: P Err.Number: P x", "0|99|", DisplayName = "a Long")]
-    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"Put\", VbMethod, x(0): P Err.Number: P x(0)", "0|99|", DisplayName = "an element of an array")]
-    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"Put\", VbMethod, x: P Err.Number: P x(0)", "458|5|", DisplayName = "an array with fixed bounds, replaced")]
-    [DataRow("Dim x() As Long: ReDim x(1): x(0) = 5: CallByName b, \"Put\", VbMethod, x: P Err.Number: P x(0)", "458|5|", DisplayName = "a resizable array, replaced")]
+    [DataRow("Dim x As Long: x = 5: CallByName b, \"PutFirst\", VbMethod, x: P Err.Number: P x", "0|99|", DisplayName = "a Long")]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"PutFirst\", VbMethod, x(0): P Err.Number: P x(0)", "0|99|", DisplayName = "an element of an array")]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"PutFirst\", VbMethod, x: P Err.Number: P x(0)", "458|5|", DisplayName = "an array with fixed bounds, replaced")]
+    [DataRow("Dim x() As Long: ReDim x(1): x(0) = 5: CallByName b, \"PutFirst\", VbMethod, x: P Err.Number: P x(0)", "458|5|", DisplayName = "a resizable array, replaced")]
     [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"PutItem\", VbMethod, x: P Err.Number: P x(0)", "0|88|", DisplayName = "an array with fixed bounds, written")]
     [DataRow("Dim x() As Long: ReDim x(1): x(0) = 5: CallByName b, \"PutItem\", VbMethod, x: P Err.Number: P x(0)", "0|88|", DisplayName = "a resizable array, written")]
     [DataRow("Dim s As String * 3: s = \"xyz\": CallByName b, \"PutText\", VbMethod, s: P Err.Number: P s", "0|abc|", DisplayName = "a fixed-length String")]
