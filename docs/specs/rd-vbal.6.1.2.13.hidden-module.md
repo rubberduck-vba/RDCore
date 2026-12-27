@@ -48,7 +48,8 @@ typed, or a member called that, is an ordinary name; arguments that are named or
   |The argument|Is read|
   |---|---|
   |A variable, a parameter, an element of an array or a field of a record that is not itself an array|Once every argument is evaluated. An element's subscripts are evaluated where they are written.|
-  |A whole array written as its name alone|Once every argument is evaluated.|
+  |A whole array reached by names alone: a variable, also named through its module (`Module1.a`), or an array field of a record so named (`r.items`), each with or without `()`|Once every argument is evaluated.|
+  |A whole array reached through a subscript or a `With` block (`r(i).items`, `.items`)|Where it is written. **MS-VBA**'s order for this is not recorded.|
   |A variable declared as a class, a fixed-length `String`|Where it is written. A variable declared `As Object` or `Variant` is read as any other, whatever it holds.|
   |A public variable of an object named through it (`b.X`, `.X`, `Me.X`)|Where it is written. Named by itself in its own class, `X` is a variable.|
   |An expression, a variable in parentheses|Where it is written.|

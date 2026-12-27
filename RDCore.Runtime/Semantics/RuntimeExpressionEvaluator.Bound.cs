@@ -496,8 +496,8 @@ public sealed partial class RuntimeExpressionEvaluator
 
     // RD-VBAL §6.1.2.13, the Array keyword: its elements evaluated through their nodes, left to right. Before an element that runs code, as MS-VBA has it
     // (observed in Excel): a variable that is not an array is read once every argument is evaluated - its element refers to it until then, as a param array's
-    // does - and so is a whole array named by itself; a variable declared as a class (not As Object), a fixed-length String and anything that is not a variable
-    // are read where they are written. So is an element whose subscripts and array both make calls: the subscripts' are made first. The array holds copies
+    // does - and so is a whole array reached by names alone; a variable declared as a class (not As Object), a fixed-length String and anything that is not a
+    // variable are read where they are written. So is an element whose subscripts and array both make calls: the subscripts' are made first. The array holds copies
     // only.
     private RuntimeSemanticsEvaluationResult EvaluateBoundArray(IRuntimeSession session, BoundArray array, RuntimeEvaluationContext context)
     {
@@ -517,7 +517,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 RuntimeSemanticsEvaluationResult? evaluated = null;
                 if (index < lastToRunCode)
                 {
-                    if (IsWholeArrayByName(node))
+                    if (IsWholeArrayReachedByNames(session, context, node))
                     {
                         anyWholeArray = true;
                         continue;
@@ -556,7 +556,7 @@ public sealed partial class RuntimeExpressionEvaluator
             {
                 for (var index = 0; index < lastToRunCode; index++)
                 {
-                    if (!IsWholeArrayByName(array.Elements[index]))
+                    if (!IsWholeArrayReachedByNames(session, context, array.Elements[index]))
                     {
                         continue;
                     }
@@ -609,8 +609,27 @@ public sealed partial class RuntimeExpressionEvaluator
         return false;
     }
 
-    // a name that is an array variable or parameter, with nothing to evaluate to reach it.
-    private static bool IsWholeArrayByName(BoundNode node) => node is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBArrayType } };
+    // RD-VBAL §6.1.2.13: an array variable, or an array field of a record, reached by names alone, with or without empty parentheses: nothing is evaluated to
+    // find it, so it can be read after the calls.
+    private static bool IsWholeArrayReachedByNames(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode node) => node switch
+    {
+        BoundIndex whole when IndexExpressionNode.IsEmptyArgumentList(whole.Index.Arguments) => IsWholeArrayReachedByNames(session, context, whole.Callee),
+        BoundVariable or BoundQualifiedName => IsReachedByNames(node) && PlaceTypeOf(session, context, node) is VBArrayType,
+
+        // the type of a field written with parentheses is its element's: it is asked of the field without them.
+        BoundMember field when field.Arguments is null || IndexExpressionNode.IsEmptyArgumentList(field.Arguments.Arguments) => IsReachedByNames(field.Owner)
+            && PlaceTypeOf(session, context, field.Arguments is null ? field : field with { Arguments = null }) is VBArrayType,
+        _ => false,
+    };
+
+    // a variable by its name, or by its module's and its own, or a field of what is so reached.
+    private static bool IsReachedByNames(BoundNode? node) => node switch
+    {
+        BoundVariable => true,
+        BoundQualifiedName qualified => ExpressionBindings.IsVariable(qualified.Member),
+        BoundMember { Arguments: null } field => IsReachedByNames(field.Owner),
+        _ => false,
+    };
 
     // what EvaluateDictionaryAccess does, its owner evaluated through its node - or the target of the enclosing With block, for one written with none.
     private RuntimeSemanticsEvaluationResult EvaluateBoundDictionaryAccess(IRuntimeSession session, BoundDictionaryAccess dictionary, RuntimeEvaluationContext context)
