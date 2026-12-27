@@ -282,6 +282,76 @@ public sealed class ReDimArrayLockTests
                 caller: "On Error GoTo Failed\r\n    Price Lines(I)\r\n    Exit Sub\r\nFailed:\r\n    Debug.Print Err.Number; Lines(I).Total;\r\n    ReDim Lines(1 To 6)"),
             "5  2 | 6  0");
 
+    // an object a variable of the callee holds ends while the array is still locked: as the callee returns, or at its Set to Nothing (both recorded in Excel),
+    // and as an error leaves it, which follows from the first. The caller's ReDim after the call finds the array locked no more.
+    [TestMethod]
+    [DataRow("", DisplayName = "as the callee returns")]
+    [DataRow("Set E = Nothing", DisplayName = "at Set to Nothing")]
+    [DataRow("Err.Raise 5", DisplayName = "as an error leaves the callee")]
+    public async Task ARecordArray_WhileWhatACalleeGivenAnElementHoldsEnds_IsLocked_Error10(string last)
+        => await AssertCallerCallsAsync(EndingProgram(
+            "Private Sub Caller()",
+            "    On Error Resume Next",
+            "    Take Lines(2)",
+            "End Sub",
+            "Private Sub Take(ByRef L As TLine)",
+            "    Dim E As Ending",
+            "    Set E = New Ending",
+            "    L.Price = 5",
+            "    " + last,
+            "End Sub"), "10 3 5 ; 4 6", Ending);
+
+    // the same of a call made through the invoker, of a procedure whose compilation is under way, lent elements of two arrays: the caller can
+    // resize the first right after it.
+    [TestMethod]
+    public async Task ArraysOfRecords_WhileWhatARecursiveCalleeGivenAnElementOfEachHoldsEnds_AreLocked_Error10()
+        => await AssertCallerCallsAsync(EndingProgram(
+            "Private Sub Caller()",
+            "    Dim P As TLine, Q As TLine",
+            "    Take P, Q",
+            "End Sub",
+            "Private Sub Again()",
+            "    Take Lines(2), Others(1)",
+            "    ReDim Preserve Lines(1 To 3)",
+            "End Sub",
+            "Private Sub Take(ByRef L As TLine, ByRef M As TLine)",
+            "    Dim E As Ending",
+            "    Depth = Depth + 1",
+            "    If Depth = 1 Then",
+            "        Again",
+            "    Else",
+            "        Set E = New Ending",
+            "        L.Price = 5",
+            "    End If",
+            "End Sub"), "10 3 5 ; 4 6", Ending);
+
+    // Main runs Caller, then prints the error the Class_Terminate of an Ending had from its ReDim of Lines, and gives Lines and Others other bounds.
+    private static string EndingProgram(params string[] procedures)
+        => CompiledDirectCallTests.Program([
+            "Option Explicit",
+            "Public Type TLine", "    Price As Long", "End Type",
+            "Public Lines() As TLine",
+            "Private Others() As TLine",
+            "Public Seen As Long",
+            "Private Depth As Long",
+            "Public Sub Main()",
+            "    ReDim Lines(1 To 3)",
+            "    ReDim Others(1 To 2)",
+            "    Seen = -1",
+            "    Caller",
+            "    Debug.Print Seen & \" \" & UBound(Lines) & \" \" & Lines(2).Price",
+            "    ReDim Lines(1 To 4)",
+            "    ReDim Others(1 To 6)",
+            "    Debug.Print UBound(Lines) & \" \" & UBound(Others)",
+            "End Sub",
+            .. procedures]);
+
+    private static readonly (string Name, string Source)[] Ending =
+    [
+        ("Ending", ModuleWorkspace.ClassModule("Ending", "Option Explicit", "Private Sub Class_Terminate()", "    On Error Resume Next",
+            "    ReDim Preserve Lines(1 To 9)", "    Seen = Err.Number", "End Sub")),
+    ];
+
     // what the callee writes, the element's own fields, whatever they are, and through a further procedure given the parameter, is the element's.
     [TestMethod]
     [DataRow("", "", "", "| 3  4", DisplayName = "numbers")]

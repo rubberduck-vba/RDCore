@@ -1212,7 +1212,6 @@ internal sealed partial class ProcedureEmitter
             }
 
             _il.Emit(OpCodes.Stloc, answer);
-            EmitArrayLocks(call, locks: false);
             EmitElementWriteBacks(call);
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);

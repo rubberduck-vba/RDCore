@@ -579,9 +579,9 @@ internal sealed partial class ProcedureEmitter
             && !ProcedureAnalysis.CallsForAnObject(call);
 
     // after a call that lent elements (LendsAnElement), and the end of its statement: every array kept is let go of, since the callee may have given any holder
-    // another one, but each array an element was lent of, while its holder holds it still (ArrayOperations.KeepHeld). The lock alone does not say so: it is let
-    // go of before the objects of the callee, and an object the result replaces, are, whose Class_Terminate can ReDim the array. A call that failed does not come
-    // here: every variable is read back after it, and no array is kept (EmitReload).
+    // another one, but each array an element was lent of, while its holder holds it still (ArrayOperations.KeepHeld). The lock alone does not say so: it ends
+    // with the callee, before an object the call returned, or one its result replaces, is let go of, whose Class_Terminate can ReDim the array. A call that
+    // failed does not come here: every variable is read back after it, and no array is kept (EmitReload).
     private void EmitKeepLent(CallStep call)
     {
         var lent = call.Arguments.OfType<ElementAliasNode>().Select(static alias => alias.Array).ToHashSet();
@@ -600,8 +600,8 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray), or let go of, as soon as
-    // it returned, whether it raised an error or not (CompiledActivation.UnlockArray).
+    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray), or let go of, once the
+    // invoker returned, whether the callee raised an error or not (CompiledActivation.UnlockArray). The locks of a call made directly end with its activation.
     private void EmitArrayLocks(CallStep call, bool locks)
     {
         foreach (var argument in call.Arguments.OfType<ElementAliasNode>())

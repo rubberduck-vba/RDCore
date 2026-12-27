@@ -135,7 +135,7 @@ public static class ArrayOperations
 
     /// <summary>
     /// Lets go of the array compiled code keeps unless <paramref name="holder"/> still holds it: after a call given an element of it, which locks it
-    /// (MS-VBAL §5.4.3.3) only until the callee returned.
+    /// (MS-VBAL §5.4.3.3) only until the callee is over, and not while an object the call's result replaces is let go of.
     /// </summary>
     /// <param name="kept">The array compiled code keeps; none is left as none.</param>
     /// <param name="holder">The cell of the array variable it was found in.</param>
