@@ -139,6 +139,18 @@ public sealed class ControlRenameTests
             Renamed(context, "Picker", line, text, "Accept"));
     }
 
+    // left behind, it would no longer be named for the control, and what is wrong with it would no longer be said.
+    [TestMethod]
+    public void AHandlerThatDoesNotMatchItsEvent_IsRenamedWithItsControl()
+    {
+        var code = Picker("Private Sub Ok_Click(x As Long)", "    Ok.Caption = \"Done\"", "End Sub");
+        var context = Compose("Picker", code);
+
+        Assert.AreEqual(
+            code.Replace("CommandButton Ok ", "CommandButton Accept ").Replace("Ok_Click", "Accept_Click").Replace("Ok.Caption", "Accept.Caption"),
+            Renamed(context, "Picker", "    Ok.Caption", "Ok", "Accept"));
+    }
+
     [TestMethod]
     public void AVisualBasic6ControlArray_IsRenamedOnTheBeginLineOfEachElement()
     {

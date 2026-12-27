@@ -22,7 +22,8 @@ statements, with coordinate pairs, `Step` and `-` in place of an argument list:
 |[GraphicsMethodStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.GraphicsMethodStatementNode.html)|`Simple`|`Token` says which of the four it is. `Target` is the object before the dot; `IsWithRelative` is set for a statement written with a leading dot in a `With` block (`.Line`). An argument left out is `null` in `Arguments`.|
 
 `Scale` written with no points (`Form1.Scale`) is the statement as well, with no `From` and no `To`, and not a call of the `Scale` method: it sets
-the scale back to twips (`ScaleMode` 1).
+the scale back to the one a new form has, which is pixels (`ScaleMode` 3) on an RDForms form, and twips (`ScaleMode` 1) on a Visual Basic 6.0 form.
+`rdc port` writes `ScaleMode = 1` in its place in the code of a Visual Basic 6.0 form.
 
 ## Static Semantics
 

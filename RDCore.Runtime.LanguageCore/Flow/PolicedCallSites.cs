@@ -29,12 +29,12 @@ public sealed record PolicedCallSite(SourceLocation Location, string Name, IRead
 
 /// <summary>
 /// The places of a procedure that reach outside the program by what its code binds to: a call of a <c>Declare</c>d procedure, a call of a standard-library
-/// member whose declaration states a category, an <c>Open</c> statement by its mode and access, and a <c>Name</c> statement.
+/// member whose declaration states a category, <c>Clipboard</c> (RDForms' or VB6's), an <c>Open</c> statement by its mode and access, and a <c>Name</c> statement.
 /// </summary>
 /// <remarks>
 /// A call decided by its arguments or by what it is called on is not here: <c>CreateObject</c>, <c>GetObject</c>, <c>CallByName</c>, a late-bound member, a
-/// member of a library the platform implements in a provider of its own, and a <c>New</c> of a library's class, which is the policy's only where no provider of
-/// the platform answers it. A <c>Registry</c> member is listed as <c>Registry</c>; whether the settings are kept there is the environment's to say.
+/// member of a library the platform implements in a provider of its own (all but <c>Clipboard</c>), and a <c>New</c> of a library's class, which is the
+/// policy's only where no provider of the platform answers it. A <c>Registry</c> member is listed as <c>Registry</c>; whether the settings are kept there is the environment's to say.
 /// </remarks>
 public static class PolicedCallSites
 {
@@ -78,6 +78,17 @@ public static class PolicedCallSites
     }
 
     /// <summary>
+    /// What RDForms' <c>Clipboard</c> is known by (<see cref="SymbolProperties.ExternalTarget"/>). Its members are those of any <c>RDForms.DataObject</c>, so
+    /// the name is what says before the run that a program reaches the clipboard.
+    /// </summary>
+    public const string Clipboard = "RDForms.Globals.Clipboard/get";
+
+    /// <summary>
+    /// What Visual Basic 6.0's <c>Clipboard</c> is known by, the same clipboard: the one a VB6 project names, with an RDForms form or without.
+    /// </summary>
+    public const string VisualBasicClipboard = "VB.Global.Clipboard/get";
+
+    /// <summary>
     /// The category of a <c>Name</c> statement, which renames a file: <see cref="ExecutionCategory.FileSystemWrite"/>, before the run and when it runs.
     /// </summary>
     public const ExecutionCategory CategoryOfName = ExecutionCategory.FileSystemWrite;
@@ -111,6 +122,7 @@ public static class PolicedCallSites
                 => (import.Name, ExecutionCategory.LibraryImports, ExecutionTarget.Of(import)),
             { } member when StdLibSymbolReader.QualifiedNameOf(binding.Uri) is { } qualified
                 && member.GetProperty(StdLibSymbolProperties.Category) is not ExecutionCategory.Workspace and var category => (qualified, category, null),
+            { } member when member.GetProperty(SymbolProperties.ExternalTarget) is Clipboard or VisualBasicClipboard => (member.Name, ExecutionCategory.Clipboard, null),
             _ => null,
         };
 }

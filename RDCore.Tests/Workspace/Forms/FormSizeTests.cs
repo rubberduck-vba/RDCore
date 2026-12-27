@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using System.Text;
+using RDCore.External;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
 using RDCore.Tests.External;
@@ -36,7 +37,8 @@ public sealed class FormSizeTests
         }
     }
 
-    private static (string Name, string Source, FormDescriptor Designer) SizeForm(int startUpPosition = 1, int clientWidth = 4000, int clientHeight = 3000)
+    private static (string Name, string Source, FormDescriptor Designer) SizeForm(
+        int startUpPosition = 1, int clientWidth = 4000, int clientHeight = 3000, string? initialize = null)
     {
         var source = string.Join("\r\n",
             "VERSION 5.00",
@@ -55,7 +57,7 @@ public sealed class FormSizeTests
             "Attribute VB_PredeclaredId = True",
             "Attribute VB_Exposed = False",
             "Option Explicit",
-            string.Empty);
+            initialize is null ? string.Empty : $"Private Sub UserForm_Initialize()\r\n    {initialize}\r\nEnd Sub\r\n");
         return ("SizeForm", source, FormDesigner.Read(source, FormHostingTests.Fixture("ExampleView.frx"))!);
     }
 
@@ -92,8 +94,11 @@ public sealed class FormSizeTests
     {
         var (world, apartment) = FormHostingTests.InProcess();
         using var _ = apartment;
-        return await ModuleWorkspace.RunAsync([], Program(body), new ModuleWorkspace.WorkspaceLibraries(["MSForms"], FormHostingTests.Shipped, Outside: world), [form]);
+        return await RunInAsync(world, form, body);
     }
+
+    private static Task<string[]> RunInAsync(ExternalWorld world, (string Name, string Source, FormDescriptor Designer) form, string[] body)
+        => ModuleWorkspace.RunAsync([], Program(body), new ModuleWorkspace.WorkspaceLibraries(["MSForms"], FormHostingTests.Shipped, Outside: world), [form]);
 
     [TestMethod]
     public async Task LeftTopWidthAndHeight_AreSingles()
@@ -231,6 +236,62 @@ public sealed class FormSizeTests
         CollectionAssert.AreEqual(new[] { at[0], at[1], at[0], at[1] }, printed, string.Join(" | ", printed));
     }
 
+    // a form that places itself: Manual written in its Initialize keeps it where its Left and Top put it.
+    [TestMethod]
+    public Task AFormThatWritesManualInInitialize_StartsUpWhereItPutsItself() => AFormThatWritesManualInInitialize_StartsUpThereAsync(false);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AFormThatWritesManualInInitialize_StartsUpWhereItPutsItself_ThroughAnExternalHost()
+        => AFormThatWritesManualInInitialize_StartsUpThereAsync(true);
+
+    private static async Task AFormThatWritesManualInInitialize_StartsUpThereAsync(bool external)
+    {
+        RequireMeasuredDpi();
+        var form = SizeForm(initialize: "Me.StartUpPosition = 0: Me.Left = 100: Me.Top = 50");
+        string[] body = ["SizeForm.Show vbModeless", "DoEvents", "P SizeForm.Left", "P SizeForm.Top"];
+        using var host = ExternalHosts.New();
+
+        var printed = external ? await RunInAsync(ExternalHosts.WorldOf(host), form, body) : await RunAsync(form, body);
+
+        CollectionAssert.AreEqual(new[] { "100", "50" }, printed, string.Join(" | ", printed));
+    }
+
+    // the first Show places the form by the StartUpPosition it has then: the designer's, whatever Left and Top were written, or else the one written.
+    [TestMethod]
+    [DataRow(2, "Me.Left = 100: Me.Top = 50", DisplayName = "the designer's CenterScreen, over a written Left and Top")]
+    [DataRow(1, "Me.StartUpPosition = 2", DisplayName = "a written CenterScreen, over the designer's CenterOwner")]
+    public async Task AFormsFirstShow_PlacesIt_ByTheStartUpPositionItHasThen(int designed, string initialize)
+    {
+        RequireMeasuredDpi();
+
+        var printed = await RunAsync(SizeForm(designed, initialize: initialize), "SizeForm.Show vbModeless", "DoEvents", "P SizeForm.Left", "P SizeForm.Top");
+
+        CollectionAssert.AreEqual(CenteredOnTheScreen(), printed, string.Join(" | ", printed));
+    }
+
+    // written while the form is shown, it moves nothing, not even at a Show; the Show after a Hide places the form by it.
+    [TestMethod]
+    public async Task AStartUpPositionWrittenWhileShown_PlacesTheForm_AtTheShowAfterHide()
+    {
+        RequireMeasuredDpi();
+
+        var printed = await RunAsync(SizeForm(0),
+            "SizeForm.Show vbModeless", "DoEvents", "SizeForm.StartUpPosition = 2", "SizeForm.Show vbModeless", "DoEvents",
+            "P SizeForm.Left", "P SizeForm.Top", "SizeForm.Hide", "SizeForm.Show vbModeless", "DoEvents", "P SizeForm.Left", "P SizeForm.Top");
+
+        string[] expected = ["-3.75", "-4.5", .. CenteredOnTheScreen()];
+        CollectionAssert.AreEqual(expected, printed, string.Join(" | ", printed));
+    }
+
+    // the Left and Top of SizeForm's window centered on the screen: 212.25 x 179.25 points is 283 x 239 pixels at 96 DPI.
+    private static string[] CenteredOnTheScreen()
+    {
+        var left = ((GetSystemMetrics(0) - 283) / 2) * 0.75;
+        var top = ((GetSystemMetrics(1) - 239) / 2) * 0.75;
+        return [left.ToString(System.Globalization.CultureInfo.InvariantCulture), top.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+    }
+
     // centered on the screen, whichever screen it is: the window's pixels, halved, from the screen's.
     [TestMethod]
     public async Task ACenterScreenForm_StartsUpCenteredOnTheScreen()
@@ -240,11 +301,7 @@ public sealed class FormSizeTests
         var printed = await RunAsync(SizeForm(2),
             "P SizeForm.Left", "P SizeForm.Top", "SizeForm.Show vbModeless", "DoEvents", "P SizeForm.Left", "P SizeForm.Top");
 
-        // 212.25 x 179.25 points is 283 x 239 pixels at 96 DPI.
-        var left = ((GetSystemMetrics(0) - 283) / 2) * 0.75;
-        var top = ((GetSystemMetrics(1) - 239) / 2) * 0.75;
-        CollectionAssert.AreEqual(
-            new[] { "-3.75", "-4.5", left.ToString(System.Globalization.CultureInfo.InvariantCulture), top.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-            printed, string.Join(" | ", printed));
+        string[] expected = ["-3.75", "-4.5", .. CenteredOnTheScreen()];
+        CollectionAssert.AreEqual(expected, printed, string.Join(" | ", printed));
     }
 }
