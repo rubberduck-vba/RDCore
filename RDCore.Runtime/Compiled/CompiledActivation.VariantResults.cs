@@ -169,7 +169,8 @@ public sealed partial class CompiledActivation
         }
 
         var inner = held is VBVariantValue { TypedValue: var wrapped } ? wrapped : held;
-        if (inner is VBVariantValue || !ScalarPayload.TryOf(inner.TypeInfo, inner.RuntimeValue, out var payload))
+        // an array is no payload, and the empty one an Erase makes has no value to read.
+        if (inner is VBVariantValue or VBArrayValue || !ScalarPayload.TryOf(inner.TypeInfo, inner.RuntimeValue, out var payload))
         {
             return false;
         }

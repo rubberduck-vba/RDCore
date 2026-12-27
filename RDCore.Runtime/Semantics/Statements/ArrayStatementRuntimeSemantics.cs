@@ -325,7 +325,9 @@ public sealed record class ArrayStatementRuntimeSemantics(
             // "If the declared type is fixed size array every dependent variable ... is reset to standard
             // initial value of the declared array element type" - the dimensions stay, since a fixed-size
             // array's bounds are part of its declaration and nothing at run time may change them.
-            var outcome = array is VBFixedSizeArrayValue fixedSize
+            // A Variant that holds a copy of one holds no fixed-size array, as for a ReDim of it (ExecuteRedim): what is one is the variable itself, or
+            // what a Variant reference parameter was given (MS-VBA, observed in Excel).
+            var outcome = target.Current is VBFixedSizeArrayValue fixedSize
                 ? Wiped(session, context, statement, target, fixedSize)
                 // "this data value is set to be an empty array with the same element type" - dimensions gone.
                 : Store(session, context, statement, target, new VBResizableArrayValue([], array.ItemType));
