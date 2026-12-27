@@ -174,6 +174,13 @@ public static class StatementStaticSemanticsEvaluator
             _ => [],
         });
 
+    // the expressions a statement evaluates: its inputs, and the bounds of a ReDim (MS-VBAL §5.4.3.3), which its dimension clause holds.
+    internal static IEnumerable<ExpressionNode> OperandsOf(StatementNode statement)
+        => statement is RedimDeclarationNode { Bounds.Dimensions: { IsDefault: false } dimensions }
+            ? statement.Inputs.OfType<ExpressionNode>().Concat(dimensions
+                .SelectMany(dimension => new[] { dimension.LowerBound, dimension.UpperBound }).OfType<ExpressionNode>())
+            : statement.Inputs.OfType<ExpressionNode>();
+
     private static void ReportDuplicateDeclaration(Walk walk, string name, SourceLocation location)
     {
         if (name.Length == 0)
@@ -470,15 +477,12 @@ public static class StatementStaticSemanticsEvaluator
 
         if (!walk.Structural)
         {
-            foreach (var input in statement.Inputs)
+            foreach (var expression in OperandsOf(statement))
             {
-                if (input is ExpressionNode expression)
-                {
-                    var result = ExpressionStaticSemanticsEvaluator.Evaluate(context, expression);
-                    CollectError(statement is ForEachStatementNode forEach && ReferenceEquals(expression, forEach.CollectionExpression)
-                        ? ForEachSource(expression, result)
-                        : result, walk);
-                }
+                var result = ExpressionStaticSemanticsEvaluator.Evaluate(context, expression);
+                CollectError(statement is ForEachStatementNode forEach && ReferenceEquals(expression, forEach.CollectionExpression)
+                    ? ForEachSource(expression, result)
+                    : result, walk);
             }
 
             // what a statement writes to, apart from an assignment's target: the counter or the control variable of a loop, the array a ReDim gives its
