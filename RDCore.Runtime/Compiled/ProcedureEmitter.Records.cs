@@ -51,9 +51,16 @@ internal sealed partial class ProcedureEmitter
         EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread, typeof(VBUserDefinedTypeValue));
     }
 
-    // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when the frame holds it in no cell compiled code
-    // reads.
-    private void LoadAliasCell(AliasReferenceNode alias) => _il.Emit(OpCodes.Ldloc, alias.IsArray ? _arrays[alias.Slot] : _records[alias.Slot]);
+    // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when it is held in no cell compiled code reads.
+    // A record field of Me can be held as its bytes: its cell is made of them (CompiledActivation.AliasCellOf).
+    private void LoadAliasCell(AliasReferenceNode alias)
+    {
+        _il.Emit(OpCodes.Ldloc, alias.IsArray ? _arrays[alias.Slot] : _records[alias.Slot]);
+        if (!alias.IsArray && _analysis.FieldSlots.Contains(alias.Slot))
+        {
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AliasCellOf))!);
+        }
+    }
 
     // the holder a path starts at, in a local: a record slot's or a record block's; or the cell of the element of an array the record, or the object, is in,
     // its subscripts evaluated and the element found now (EmitElementCellOf) - none outside its dimension, which holds no record.

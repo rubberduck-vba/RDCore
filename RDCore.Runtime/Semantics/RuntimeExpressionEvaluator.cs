@@ -4965,7 +4965,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // `A() As Long` parameter by reference, as a resizable one is. The element types match as they are, but that the arrays of two Enums are lent to each
     // other, and an Enum's array to a Long() parameter and a Long() to an Enum's, the last two late bound (observed in Excel: bound early, the module refuses
     // them before this is asked). A Declare's (external) array of Long is not lent an Enum's, nor its Enum's array a Long() (not recorded in Excel).
-    private static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType, bool external = false)
+    internal static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType, bool external = false)
         => (parameter.ResolvedType, variableType) is (VBArrayType parameterArray, VBArrayType variableArray)
             ? IsSameDeclaredType(parameterArray.ItemType, variableArray.ItemType)
                 || parameterArray.ItemType is VBEnumType && variableArray.ItemType is VBEnumType

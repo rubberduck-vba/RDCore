@@ -63,25 +63,26 @@ internal sealed partial class ProcedureAnalysis
         return FieldSlotOf(variable) is { } field && _recordSlots.Contains(field) ? field : null;
     }
 
-    // the argument of a record or array parameter (MS-VBAL §5.3.1.11): a record or array variable or parameter of the activation of the parameter's very
-    // type, given by reference, is given its cell, which the parameter is a second name for; so is an element of an array of records of the activation
-    // (ElementAliasOf). Any other argument (a field, a variable of a module, an array of another declared type) is the interpreter's to give, which makes the
-    // call.
+    // the argument of a record or array parameter (MS-VBAL §5.3.1.11): a record or array variable the procedure reaches (RecordSlotOf, ArrayOf) of the
+    // parameter's declared type, an array of fixed bounds included (RuntimeExpressionEvaluator.IsOfDeclaredType), given by reference, is given its cell,
+    // which the parameter is a second name for; so is an element of an array of records of the activation (ElementAliasOf). Any other argument (a field of a
+    // record, an array a Variant holds, an array of another declared type) is the interpreter's to give, which makes the call.
     private PayloadNode? AliasArgumentOf(BoundArgument argument)
     {
         if (ElementAliasOf(argument) is { } element)
         {
             return element;
         }
-        if (argument is not { Passing: ArgumentPassing.Reference, Value: BoundVariable { IsAutoInstantiated: false, Slot: { } slot } variable }
-            || !ReferenceEquals(slot.Layout, _layout) || variable.Variable is not ITypedSymbol { ResolvedType: { } declared }
-            || !declared.Equals(argument.Parameter.ResolvedType))
+
+        if (argument is not { Passing: ArgumentPassing.Reference, Value: BoundVariable { IsAutoInstantiated: false } variable }
+            || variable.Variable is not ITypedSymbol { ResolvedType: { } declared }
+            || !RuntimeExpressionEvaluator.IsOfDeclaredType(argument.Parameter, declared))
         {
             return null;
         }
 
-        return declared is VBUserDefinedType ? (_recordSlots.Contains(slot.Index) ? new AliasReferenceNode(slot.Index, IsArray: false) : null)
-            : ArrayOf(variable) is { Slot: var array } && array == slot.Index ? new AliasReferenceNode(slot.Index, IsArray: true)
+        return declared is VBUserDefinedType ? (RecordSlotOf(variable) is { } record ? new AliasReferenceNode(record, IsArray: false) : null)
+            : declared is VBArrayType && ArrayOf(variable) is { Slot: var array } ? new AliasReferenceNode(array, IsArray: true)
             : null;
     }
 

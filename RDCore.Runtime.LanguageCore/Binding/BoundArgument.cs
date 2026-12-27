@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.Runtime.LanguageCore.Plans;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.StdLib;
 using System.Collections.Immutable;
 
@@ -174,11 +175,14 @@ public static class ArgumentMapping
     }
 
     // what is no variable however it is evaluated (MS-VBAL §5.3.1.11's argument not "classified as a variable"): a literal, an operation - a pair of
-    // parentheses among them - a call of a procedure, a test, a new object, a bound of an array, and an argument written ByVal. Anything else may be a
-    // variable - a name of one, a function's name in its own code, an element, a member, a field, what is bound late - which is the call's to find out.
+    // parentheses among them - a call of a procedure, a test, a new object, a bound of an array, a constant or a member of an enumeration, and an argument
+    // written ByVal. Anything else may be a variable - a name of one, a function's name in its own code, an element, a member, a field, what is bound late -
+    // which is the call's to find out.
     private static bool IsValue(ExpressionNode argument, BoundNode value)
         => argument is ByValArgumentExpressionNode
-            || value is BoundLiteral or BoundBinary or BoundUnary or BoundCall or BoundTypeOf or BoundNew or BoundArrayBound;
+            || value is BoundLiteral or BoundBinary or BoundUnary or BoundCall or BoundTypeOf or BoundNew or BoundArrayBound
+            || value is BoundName { Symbol: var named } && ConstantExpressionStaticSemantics.IsConstant(named)
+            || value is BoundQualifiedName { Member: var member } && ConstantExpressionStaticSemantics.IsConstant(member);
 
     private static ArgumentMap Failed(ArgumentMappingError error, ExpressionNode? at) => new(null, [], error, at);
 

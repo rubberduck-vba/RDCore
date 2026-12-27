@@ -1241,10 +1241,10 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
+            // a String, given its text or the cell of a String the procedure reaches, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.TextSlots), of the member the call was bound to; one the object's class invokes in its place is given it in its own slot of
             // the same number (CompiledActivation.Takes). A call made through the invoker or a member's binding gives it as the interpreter gives it
-            // (CompiledActivation.SetText, SetVariableReference).
+            // (CompiledActivation.SetText, SetVariableReference, SetFieldReference).
             if (IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)
@@ -1265,7 +1265,7 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            // a record or an array, given the cell of a variable of the activation, in the slot of the callee's layout that holds the parameter
+            // a record or an array, given the cell of a variable the procedure reaches, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.AliasSlots); a member of an object, called through its binding, is given its address, as the interpreter gives it. An
             // element of an array of records, which has no address of a variable, is given to a procedure of a module alone.
             if (parameters[i].ResolvedType is VBUserDefinedType or VBArrayType)
