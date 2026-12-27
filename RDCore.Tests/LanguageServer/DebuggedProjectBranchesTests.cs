@@ -90,7 +90,7 @@ public sealed class DebuggedProjectBranchesTests
         void Answer<TRequest, TResult>(Func<TRequest, CancellationToken, Task<TResult>> handle) where TRequest : class, MediatR.IRequest<TResult>
             => host.SendRequestAsync<TRequest, TResult>(default!, default).ReturnsForAnyArgs(call =>
             {
-                defined += call.Arg<TRequest>() is DefineSymbolsParams { Library: not null, DeclareTypesOnly: true } ? 1 : 0;
+                defined += call.Arg<TRequest>() is DefineSymbolsParams { Library: not null, DeclareTypesOnly: false, CodeOnly: false } ? 1 : 0;
                 return handle(call.Arg<TRequest>(), CancellationToken.None);
             });
         Answer<DefineSymbolsParams, DefineSymbolsResult>(
@@ -133,8 +133,9 @@ public sealed class DebuggedProjectBranchesTests
 
         // the host composes the program's session as it is initialized.
         var project = await loader.LoadAsync(root, CancellationToken.None);
+        var referenced = await RDCore.Symbols.ProjectReferenceTree.OfHostAsync(files, loader, root, project.ProjectInfo, NullLogger.Instance);
         session.Compose(project.ProjectInfo, SymbolUri.Root(project.Uri),
-            await RDCore.Runtime.Support.Host.WorkspaceProjects.OfHostAsync(files, loader, root, project.ProjectInfo, NullLogger.Instance));
+            [.. referenced.Select(each => new RDCore.Runtime.Support.Host.ReferencedProject(each.Name, each.Project))]);
 
         var debugged = new PlatformDebugWorkspace(services, state, orchestration, services.GetRequiredService<IWorkspaceService>(),
             services.GetRequiredService<IParsingClientService>(), services.GetRequiredService<ISymbolSyncService>(), services.GetRequiredService<WorkspacePrograms>(),
@@ -146,7 +147,7 @@ public sealed class DebuggedProjectBranchesTests
         return (string.Join('|', result.Output.Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries)))), defined);
     }
 
-    private static (string, string[], string?, string, string) Main(string print, string? x = null, string first = "")
+    private static (string, string[], string?, string, string) Program(string print, string? x = null, string first = "")
         => ("Main", ["Lib"], x, "Program", $"{first}Public Sub Main() | Debug.Print {print} | End Sub");
 
     [TestMethod]
@@ -165,7 +166,13 @@ public sealed class DebuggedProjectBranchesTests
     [DataRow("Public Type T | #If Mac Then | A As String | #Else | A As Long | #End If | End Type | Public Function F() As String | Dim R As T | F = TypeName(R.A) | End Function",
         "F()", "Long", DisplayName = "the type of a field")]
     public async Task TheLiveBranchOfAReferencedProject_IsWhatRuns(string source, string print, string expected)
-        => Assert.AreEqual(expected, (await DebugAsync(Projects(Main(print), ("Lib", [], null, "Sizes", source)))).Printed);
+        => Assert.AreEqual(expected, (await DebugAsync(Projects(Program(print), ("Lib", [], null, "Sizes", source)))).Printed);
+
+    // the program's own module was right as it was parsed, and is defined again with what it takes of the other project.
+    [TestMethod]
+    public async Task ADeclarationOfTheProgram_HasTheConstantOfTheLiveBranch()
+        => Assert.AreEqual("7", (await DebugAsync(Projects(Program("Len(S)", first: "Private S As String * K | "),
+            ("Lib", [], null, "Sizes", "#If Mac Then | Public Const K = 11 | #Else | Public Const K = 7 | #End If")))).Printed);
 
     private const string OnX = "#If X Then | Public Const K = 11 | #Else | Public Const K = 7 | #End If";
 
@@ -175,8 +182,8 @@ public sealed class DebuggedProjectBranchesTests
     [DataRow("0", "1", "11")]
     public async Task TheConstantsOfTheProjectThatHasTheBlock_ChooseTheBranch(string elsewhere, string there, string expected)
     {
-        Assert.AreEqual(expected, (await DebugAsync(Projects(Main("K", elsewhere), ("Lib", [], there, "Sizes", OnX)))).Printed);
-        Assert.AreEqual(expected, (await DebugAsync(Projects(Main("Deep()", elsewhere),
+        Assert.AreEqual(expected, (await DebugAsync(Projects(Program("K", elsewhere), ("Lib", [], there, "Sizes", OnX)))).Printed);
+        Assert.AreEqual(expected, (await DebugAsync(Projects(Program("Deep()", elsewhere),
             ("Lib", ["Far"], elsewhere, "Fleet", "Public Function Deep() As Long | Deep = K | End Function"),
             ("Far", [], there, "Sizes", OnX)))).Printed);
     }
@@ -190,7 +197,7 @@ public sealed class DebuggedProjectBranchesTests
         // the program's own dead branch was chosen as its module was parsed, and is no reason to define it again.
         const string own = "#If Mac Then | Private Unused As Long | #End If | ";
 
-        Assert.AreEqual(("7", times), await DebugAsync(Projects(Main("K"), ("Lib", [], null, "Sizes", source))));
-        Assert.AreEqual(("7", times), await DebugAsync(Projects(Main("K", first: own), ("Lib", [], null, "Sizes", source))));
+        Assert.AreEqual(("7", times), await DebugAsync(Projects(Program("K"), ("Lib", [], null, "Sizes", source))));
+        Assert.AreEqual(("7", times), await DebugAsync(Projects(Program("K", first: own), ("Lib", [], null, "Sizes", source))));
     }
 }
