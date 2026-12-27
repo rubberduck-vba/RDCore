@@ -12,7 +12,8 @@ namespace RDCore.Runtime.Execution;
 /// <para>
 /// A module defined again declares what its text now says: what it no longer declares is taken out the same way, and the rest is as it was. The module of a
 /// shell's program is the exception, as a program's variables outlive the program: a shell that clears it (<c>NEW</c>, <c>LOAD</c>, and <c>RUN</c>, which in
-/// BASIC clears the variables) asks for the module to be unloaded.
+/// BASIC clears the variables) asks for the module to be unloaded. While a program is in progress, a name that a new definition leaves out stays until the
+/// program is over.
 /// </para>
 /// <para>
 /// The module's own symbol stays. It is declared by the project, not by the code, and is what the module is defined under again.
@@ -77,7 +78,7 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
         var undefined = 0;
         foreach (var symbol in declared)
         {
-            // a Static is no symbol of the session: its storage goes with its procedure, unless the procedure is one of another kind now, and declares it.
+            // a Static is not a symbol of the session: its storage goes with its procedure, unless the procedure is one of another kind now, and declares it.
             if (symbol is VBTypeMemberSymbol procedure)
             {
                 symbols?.RetireStatics(procedure, current?.Values.OfType<VBTypeMemberSymbol>().FirstOrDefault(member => member.SemanticId == symbol.SemanticId));
