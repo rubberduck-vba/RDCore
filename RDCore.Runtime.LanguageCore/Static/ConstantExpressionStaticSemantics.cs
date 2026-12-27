@@ -2,6 +2,7 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -21,14 +22,25 @@ namespace RDCore.Runtime.LanguageCore.Static;
 // a procedure's Const valued Len of a constant compiles in MS-VBA and crashes the host when it runs: RD-VBA compiles it to the length MS-VBAL gives it, and warns (RDC11021).
 public static class ConstantExpressionStaticSemantics
 {
-    internal static IEnumerable<VBCompileErrorInfo> Evaluate(IReadOnlyList<VBTypeMemberSymbol> members, ISymbolResolver resolver, int optionBase = 0)
+    internal static IEnumerable<VBCompileErrorInfo> Evaluate(IReadOnlyList<VBTypeMemberSymbol> members, ISymbolResolver resolver, Symbol module)
     {
+        var optionBase = module is VBModuleSymbol { Directives.Base: var moduleBase } ? moduleBase : 0;
+        var isExplicit = module is VBModuleSymbol { Directives.Explicit: true };
         foreach (var member in members)
         {
             if (member is VBConstantMemberSymbol { Value: { } value }
-                && (ValueError(resolver, member.ParentUri, value) ?? CycleError(resolver, member, value)) is { } moduleError)
+                && (ValueError(resolver, member.ParentUri, value) ?? MisplacedNameError(resolver, member, value)
+                    ?? CycleError(resolver, member, value)) is { } moduleError)
             {
                 yield return moduleError;
+            }
+
+            foreach (var enumMember in EnumMembersWithAValue(resolver, member))
+            {
+                if (MisplacedNameError(resolver, enumMember, enumMember.DeclaredValue!.BaseValue!) is { } enumError)
+                {
+                    yield return enumError;
+                }
             }
 
             foreach (var boundError in BoundErrors(resolver, member, optionBase))
@@ -49,18 +61,136 @@ public static class ConstantExpressionStaticSemantics
             foreach (var local in MemberLocals.Of(member))
             {
                 if (local is VBLocalConstantSymbol { Value: { } localValue }
-                    && (ValueErrorOf(resolver, local, localValue) ?? CycleError(resolver, local, localValue)) is { } localError)
+                    && (ValueErrorOf(resolver, local, localValue) ?? LaterLocalError(resolver, local, localValue, isExplicit)
+                        ?? CycleError(resolver, local, localValue)) is { } localError)
                 {
                     yield return localError;
                 }
 
-                foreach (var boundError in BoundErrors(resolver, local, optionBase))
+                foreach (var boundError in BoundErrors(resolver, local, optionBase, isLocal: true, isExplicit))
                 {
                     yield return boundError;
                 }
             }
         }
     }
+
+    // the members of an enumeration whose value is written: one without an expression carries its predecessor's (MS-VBAL §5.2.3.4), which is checked
+    // there.
+    public static IEnumerable<VBEnumConstMemberSymbol> EnumMembersWithAValue(ISymbolResolver resolver, Symbol member)
+    {
+        if (member is not VBEnumMemberSymbol { ResolvedType: VBEnumType enumeration })
+        {
+            yield break;
+        }
+
+        // the type lists a member that two #If branches write twice, and both are the one that is declared.
+        foreach (var declared in enumeration.Members.Select(listed => Declared(resolver, listed)).OfType<VBEnumConstMemberSymbol>()
+            .DistinctBy(declared => declared.Uri.AbsoluteUri))
+        {
+            if (declared.DeclaredValue is { BaseValue: not null, Offset: 0 })
+            {
+                yield return declared;
+            }
+        }
+    }
+
+    // the member an Enum's type lists, as it is declared: the type lists what every #If branch declares, and one of a branch that is not compiled is not.
+    private static VBEnumConstMemberSymbol? Declared(ISymbolResolver resolver, Symbol listed)
+        => resolver.ResolveValue(listed.Name, ScopeKind.Local, listed.ParentUri).Symbol is VBEnumConstMemberSymbol declared
+            && declared.Uri.AbsoluteUri == listed.Uri.AbsoluteUri
+                ? declared
+                : null;
+
+    /// <summary>
+    /// Whether a constant expression of the module of <paramref name="scope"/>, written at <paramref name="place"/>, can name <paramref name="named"/>: it
+    /// is declared above that place, or in another module (RD-VBAL §5.2.3.2; MS-VBA, observed in Excel).
+    /// </summary>
+    /// <param name="named">The constant or Enum member the expression names.</param>
+    /// <param name="scope">The address of the declaration that holds the expression, or of what it is declared in.</param>
+    /// <param name="place">Where the declaration that holds the expression is named.</param>
+    public static bool IsDeclaredAbove(Symbol named, Uri scope, SourceRange place)
+        // a library's is written in no document; the modules of one file (RD-VBAL §5.1) are each other's other modules.
+        => named is not WorkspaceSymbol written || written.DocumentUri is null
+            || written.AllDefinitions.Any(site => site.State != DefinitionState.Dead && site.SelectionRange.Start < place.Start)
+            || !IsOfTheSameModule(named.Uri, scope);
+
+    // an address starts with its project's root and the path of its module, whatever is declared there.
+    private static bool IsOfTheSameModule(Uri left, Uri right)
+        => SymbolUri.SameRoot(left, right) && string.Equals(SymbolUri.ModuleNameOf(left), SymbolUri.ModuleNameOf(right), StringComparison.Ordinal);
+
+    private static bool IsDeclaredAbove(Symbol named, Symbol declaring)
+        => declaring is not WorkspaceSymbol at || IsDeclaredAbove(named, at.Uri, at.PrimarySelectionRange);
+
+    // a constant expression of a module's declaration - a Const's value, an Enum member's, an array's bound - names only the constants and Enum members
+    // declared above it, or in another module: "Constant expression required", at the name (MS-VBA, observed in Excel). An Enum member's can't call a
+    // function of the project nor name a variable of it either; MS-VBA calls a function of the member's own module a circular dependency, which RD-VBA
+    // reports with this error. What a library declares is read from no document, and is not looked at.
+    private static VBCompileErrorInfo? MisplacedNameError(ISymbolResolver resolver, Symbol declaring, ExpressionNode value)
+    {
+        foreach (var (named, at) in NamesOf(resolver, declaring.ParentUri, value))
+        {
+            var misplaced = named switch
+            {
+                VBConstantMemberSymbol or VBEnumConstMemberSymbol => !IsDeclaredAbove(named, declaring),
+                VBFunctionMemberSymbol { DocumentUri: not null } or VBModuleFieldVariableMemberSymbol { DocumentUri: not null }
+                    or VBInstanceFieldVariableMemberSymbol { DocumentUri: not null } => declaring is VBEnumConstMemberSymbol,
+                _ => false,
+            };
+            if (misplaced && WrittenNameOf(resolver, declaring.ParentUri, at) is { } location)
+            {
+                return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location, named.Name);
+            }
+        }
+
+        return null;
+    }
+
+    // a Const or a bound of a procedure that names a Const of the procedure declared further down: "Variable not defined" under Option Explicit, and
+    // "Constant expression required" without it (MS-VBA, observed in Excel). Where the name means a constant without the later one, nothing is
+    // reported. A Const that names itself is CycleError's.
+    private static VBCompileErrorInfo? LaterLocalError(ISymbolResolver resolver, Symbol declaring, ExpressionNode value, bool isExplicit)
+    {
+        foreach (var (named, at) in NamesOf(resolver, declaring.ParentUri, value))
+        {
+            if (at is SimpleNameExpressionNode && named.Uri.AbsoluteUri != declaring.Uri.AbsoluteUri && declaring is WorkspaceSymbol written
+                && IsLaterLocal(resolver, named, declaring.ParentUri, written.PrimarySelectionRange))
+            {
+                return VBCompileErrorInfo.For(LaterLocalId(isExplicit), at.SourceLocation, named.Name);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="named"/>, written at <paramref name="place"/> of a procedure, is a <c>Const</c> of the procedure declared further down
+    /// that the name would not mean a constant without (RD-VBAL §5.2.3.2).
+    /// </summary>
+    /// <param name="resolver">The resolver.</param>
+    /// <param name="named">What the name resolves to.</param>
+    /// <param name="scope">The procedure.</param>
+    /// <param name="place">Where it is written, or where the declaration that holds it is named.</param>
+    public static bool IsLaterLocal(ISymbolResolver resolver, Symbol named, Uri scope, SourceRange place)
+        => named is VBLocalConstantSymbol && !IsDeclaredAbove(named, scope, place)
+            && resolver.ResolveValueWithout(named, scope).Symbol is not (VBConstantMemberSymbol or VBEnumConstMemberSymbol);
+
+    /// <summary>
+    /// The error of a name that <see cref="IsLaterLocal"/> says is a later <c>Const</c> (MS-VBA, observed in Excel).
+    /// </summary>
+    /// <param name="isExplicit">Whether the module has <c>Option Explicit</c>.</param>
+    public static VBCompileErrorId LaterLocalId(bool isExplicit)
+        => isExplicit ? VBCompileErrorId.VariableNotDefined : VBCompileErrorId.ConstantExpressionRequired;
+
+    // where an offending name is written: the name itself, or `.B1` of `E.B1`. What a module qualifies (`Module1.K`) is not reported.
+    private static SourceLocation? WrittenNameOf(ISymbolResolver resolver, Uri scope, ExpressionNode name) => name switch
+    {
+        SimpleNameExpressionNode => name.SourceLocation,
+        MemberAccessExpressionNode { Owner: { } owner } access when resolver.NamespaceOf(owner, scope) is null
+            => new SourceLocation(access.SourceLocation.Uri, new SourceRange(owner.SourceLocation.Range.End.Line, owner.SourceLocation.Range.End.Character,
+                access.SourceLocation.Range.End.Line, access.SourceLocation.Range.End.Character)),
+        _ => null,
+    };
 
     // a constant whose value names itself - directly, or through the constants it names - has no value to be folded to: "Constant expression required", as
     // MS-VBA reports it however the cycle is made, in a module or in a procedure, and whether or not anything reads the constant (observed in Excel). Each constant on the cycle is one.
@@ -72,8 +202,13 @@ public static class ConstantExpressionStaticSemantics
         pending.Push((constant.ParentUri, value));
         while (pending.TryPop(out var next))
         {
-            foreach (var named in ConstantsNamedBy(resolver, next.Scope, next.Value))
+            foreach (var (named, _) in NamesOf(resolver, next.Scope, next.Value))
             {
+                if (named is not (VBConstantMemberSymbol or VBLocalConstantSymbol))
+                {
+                    continue;
+                }
+
                 if (named.Uri.AbsoluteUri == start)
                 {
                     return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, value.SourceLocation,
@@ -97,37 +232,55 @@ public static class ConstantExpressionStaticSemantics
         _ => null,
     };
 
-    // the constants a constant expression names, by their names or through their modules.
-    private static IEnumerable<Symbol> ConstantsNamedBy(ISymbolResolver resolver, Uri scope, ExpressionNode expression)
+    // what the names of a constant expression resolve to, bare, through their modules or through their enumerations, each with where it is named.
+    private static IEnumerable<(Symbol Named, ExpressionNode At)> NamesOf(ISymbolResolver resolver, Uri scope, ExpressionNode expression)
     {
         switch (expression)
         {
             case VBUnaryOperatorExpressionNode unary:
-                foreach (var named in ConstantsNamedBy(resolver, scope, unary.Operand))
+                foreach (var named in NamesOf(resolver, scope, unary.Operand))
                 {
                     yield return named;
                 }
 
                 break;
             case VBBinaryOperatorExpressionNode binary:
-                foreach (var named in ConstantsNamedBy(resolver, scope, binary.Left).Concat(ConstantsNamedBy(resolver, scope, binary.Right)))
+                foreach (var named in NamesOf(resolver, scope, binary.Left).Concat(NamesOf(resolver, scope, binary.Right)))
                 {
                     yield return named;
                 }
 
                 break;
-            case SimpleNameExpressionNode name when resolver.ResolveValue(name, ScopeKind.Local, scope).Symbol is VBConstantMemberSymbol or VBLocalConstantSymbol:
-                yield return resolver.ResolveValue(name, ScopeKind.Local, scope).Symbol!;
+            case IndexExpressionNode call:
+                foreach (var named in new[] { call.Callee }.Concat(call.Arguments).SelectMany(part => NamesOf(resolver, scope, part)))
+                {
+                    yield return named;
+                }
+
+                break;
+            case SimpleNameExpressionNode name when resolver.ResolveValue(name, ScopeKind.Local, scope).Symbol is { } symbol:
+                yield return (symbol, name);
                 break;
             case MemberAccessExpressionNode { Owner: { } owner } access when resolver.NamespaceOf(owner, scope) is { } qualifier
-                && resolver.ResolveMember(qualifier, access.Member, scope).Symbol is VBConstantMemberSymbol member:
-                yield return member;
+                && resolver.ResolveMember(qualifier, access.Member, scope).Symbol is { } member:
+                yield return (member, access);
+                break;
+            case MemberAccessExpressionNode { Owner: SimpleNameExpressionNode owner } access
+                when EnumMemberOf(resolver, scope, owner, access.Member.IdentifierName) is { } enumMember:
+                yield return (enumMember, access);
                 break;
         }
     }
 
+    // `Color.Red`: a member of the Enum the owner names by its name alone.
+    private static VBEnumConstMemberSymbol? EnumMemberOf(ISymbolResolver resolver, Uri scope, SimpleNameExpressionNode owner, string name)
+        => resolver.ResolveValue(owner, ScopeKind.Local, scope).Symbol is VBEnumMemberSymbol { ResolvedType: VBEnumType enumeration }
+            && enumeration.Members.FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) is { } listed
+                ? Declared(resolver, listed)
+                : null;
+
     // MS-VBAL §5.2.3.1.3: the bounds an array is declared with are constant expressions (MS-VBA: "Constant expression required", Excel-verified).
-    private static IEnumerable<VBCompileErrorInfo> BoundErrors(ISymbolResolver resolver, Symbol array, int optionBase)
+    private static IEnumerable<VBCompileErrorInfo> BoundErrors(ISymbolResolver resolver, Symbol array, int optionBase, bool isLocal = false, bool isExplicit = false)
     {
         if (!array.TryGetProperty(SymbolProperties.ArrayBounds, out var bounds) || bounds.IsDefaultOrEmpty)
         {
@@ -142,6 +295,10 @@ public static class ConstantExpressionStaticSemantics
                 {
                     yield return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, offending.SourceLocation,
                         Describe(offending) ?? string.Empty);
+                }
+                else if ((isLocal ? LaterLocalError(resolver, array, expression, isExplicit) : MisplacedNameError(resolver, array, expression)) is { } misplaced)
+                {
+                    yield return misplaced;
                 }
             }
 
