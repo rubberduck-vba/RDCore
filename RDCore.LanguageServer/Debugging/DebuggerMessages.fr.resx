@@ -182,4 +182,7 @@
   <data name="ResumeRefusedForReload" xml:space="preserve">
     <value>Le programme ne peut pas continuer : le code enregistré n'a pas pu être chargé ({0}), et il est interrompu sur le code qu'il avait.</value>
   </data>
+  <data name="ResumeRefusedForReferencedProject" xml:space="preserve">
+    <value>Le programme ne peut pas continuer : les modifications de {0} sont prises à la prochaine exécution; redémarrez le programme pour en tenir compte.</value>
+  </data>
 </root>

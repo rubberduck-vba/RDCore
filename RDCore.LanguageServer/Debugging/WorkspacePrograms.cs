@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.Diagnostics.CodeAnalysis;
 
 namespace RDCore.LanguageServer.Debugging;
@@ -26,7 +27,8 @@ internal sealed class WorkspacePrograms(
     IWorkspaceReloadService reload,
     System.IO.Abstractions.IFileSystem fileSystem,
     Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions> options,
-    IReferencedLibraryService libraries)
+    IReferencedLibraryService libraries,
+    IReferencedProjectService referencedProjects)
 {
     // which file is which module, and which module is which file: made anew, and swapped whole, as the program goes on - the requests of a client
     // that read them meanwhile read one or the other, never half of each. A file of blocks is several modules, each addressed in its document
@@ -200,6 +202,43 @@ internal sealed class WorkspacePrograms(
         return unloaded;
     }
 
+    // why the program can't go on with what is saved in the projects it references, or null when it can: their files are loaded as the program is launched and
+    // not again, so a file that is not what was loaded is code the program does not have until it is launched again. One put back as it was is no edit.
+    private async Task<string?> ReferencedEditsAsync(CancellationToken token)
+    {
+        var edited = new List<string>();
+        foreach (var project in referencedProjects.ProjectsReferencedAtAnyDepth(documents.WorkspaceRoot))
+        {
+            foreach (var file in documents.GetProjectDocuments(project.Project.Root))
+            {
+                if (Unreadable(file) is { } why)
+                {
+                    // one that could not be read as the program was launched is none of its code.
+                    if (file.Text.Length > 0)
+                    {
+                        return string.Format(DebuggerMessages.ResumeRefusedForUnreadable, file.FileName, why);
+                    }
+                }
+                else if (await IsEditedAsync(file, token))
+                {
+                    edited.Add(project.Name);
+                    break;
+                }
+            }
+        }
+
+        return edited.Count == 0 ? null : string.Format(DebuggerMessages.ResumeRefusedForReferencedProject, string.Join(", ", edited));
+    }
+
+    // whether a file on disk, or its companion file, is not what its document was loaded with.
+    private async Task<bool> IsEditedAsync(WorkspaceDocument file, CancellationToken token)
+    {
+        var path = file.Id.Uri.GetFileSystemPath();
+        var text = ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), options.Value.Environment.AnsiCodePage).Text;
+        return !string.Equals(text, file.Text, StringComparison.Ordinal)
+            || !FormDesigner.ReadCompanion(fileSystem, path, text, out _).Span.SequenceEqual(file.Companion.Span);
+    }
+
     private Baseline BaselineOf(Maps maps, IReadOnlyDictionary<string, RDCoreDocument>? names = null)
     {
         var files = ProgramFiles();
@@ -325,6 +364,12 @@ internal sealed class WorkspacePrograms(
     /// <inheritdoc cref="IDebugWorkspace.ReloadChangedAsync"/>
     public async Task<string?> ReloadChangedAsync(CancellationToken token)
     {
+        // asked before anything is loaded: a file the program shares with a project it references stays what the program was launched with.
+        if (await ReferencedEditsAsync(token) is { } refused)
+        {
+            return refused;
+        }
+
         var baseline = Volatile.Read(ref _baseline);
         var files = new List<WorkspaceDocument>();
 

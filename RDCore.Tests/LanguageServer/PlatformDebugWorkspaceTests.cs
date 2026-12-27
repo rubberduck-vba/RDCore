@@ -37,6 +37,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
     private readonly IWorkspaceReloadService _reload = Substitute.For<IWorkspaceReloadService>();
     private readonly IReferencedLibraryService _libraries = Substitute.For<IReferencedLibraryService>();
+    private readonly IReferencedProjectService _referenced = Substitute.For<IReferencedProjectService>();
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly WorkspaceSettled _settled = new();
     private readonly IRDCoreClientApp _host = Substitute.For<IRDCoreClientApp>();
@@ -73,6 +74,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         _symbols.Unsynced.Returns(new Dictionary<string, string>());
         _reload.ReloadFilesAsync(Arg.Any<IReadOnlyList<Uri>>(), Arg.Any<CancellationToken>()).Returns(WorkspaceReloadResult.Unchanged);
         _reload.WhenIdleAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _referenced.ProjectsReferencedAtAnyDepth(Arg.Any<string>()).Returns([]);
         _libraries.Libraries.Returns(RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None);
 
         // the components are up, and are not lost.
@@ -220,8 +222,8 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     {
         var services = Substitute.For<IServiceProvider>();
         return new PlatformDebugWorkspace(services, Substitute.For<IServerStateProvider>(), _orchestration, workspace, _parsing, _symbols,
-            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries), options, _settled,
-            fileSystem, TestProjectFileLoader.Of(fileSystem), NullLogger<PlatformDebugWorkspace>.Instance);
+            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries, _referenced),
+            options, _settled, fileSystem, TestProjectFileLoader.Of(fileSystem), NullLogger<PlatformDebugWorkspace>.Instance);
     }
 
     // ---- a program of several projects ----
@@ -344,6 +346,95 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         Assert.IsTrue(workspace.TryGetFile(path, out _), "no breakpoint can be set in it");
         Assert.AreEqual(DebuggerMessages.FileNotInWorkspace, await workspace.OpenProgramFileAsync(path, CancellationToken.None));
         Assert.AreEqual(ExecutionOutcome.NotFound, (await workspace.StartAsync("Greetings", "Start", CancellationToken.None)).Outcome);
+    }
+
+    private const string LibForm = "Attribute VB_Name = \"Form1\"\r\nPublic Sub Go()\r\nEnd Sub\r\n";
+
+    // a program that waits, launched on App, which references Lib and not Other: each has a file of its own, Lib a form and its designer file, and a file of the
+    // Shared folder.
+    private async Task<(PlatformDebugWorkspace Workspace, MockFileSystem Files)> WaitingWithAReferencedProjectAsync()
+    {
+        var root = ReferencedProjectRunTests.Root;
+        var files = new MockFileSystem();
+        _listed.Clear();
+        foreach (var (project, path, companion) in new[]
+        {
+            ("App", "Main.bas", null), ("Lib", "Greetings.bas", null), ("Lib", "Form1.rdform", "Form1.xaml"),
+            ("Lib", Path.Combine("..", "Shared", "Words.bas"), null), ("Other", "Unused.bas", null),
+        })
+        {
+            var folder = Path.Combine(root, project);
+            var document = new WorkspaceDocument(path, folder, LibForm) { Companion = companion is null ? default : "<Form/>"u8.ToArray() };
+            files.AddFile(document.Id.Uri.GetFileSystemPath(), new MockFileData(LibForm));
+            if (companion is not null)
+            {
+                files.AddFile(Path.Combine(folder, companion), new MockFileData("<Form/>"));
+            }
+
+            _listed.Add(document);
+        }
+
+        _documents.WorkspaceRoot.Returns(AppFolder);
+        var lib = Path.Combine(root, "Lib");
+        _referenced.ProjectsReferencedAtAnyDepth(AppFolder).Returns(
+            [new ReferencedProject(new WorkspaceProject(lib, new ProjectFile(lib, new RDCoreProject { Name = "Lib" })), "Lib", 1)]);
+        var workspace = Workspace(Substitute.For<IWorkspaceService>(), files,
+            Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = AppFolder } }));
+        await workspace.OpenAsync(CancellationToken.None);
+        _ = await workspace.StartAsync("Prog", "Main", CancellationToken.None);
+        return (workspace, files);
+    }
+
+    private static string FileOf(params string[] path) => Path.GetFullPath(Path.Combine([ReferencedProjectRunTests.Root, .. path]));
+
+    // the files of a project the program references are loaded as it is launched, and not again: going on with their old code is refused, until the file is as
+    // it was. Nothing is loaded meanwhile.
+    [TestMethod]
+    [DataRow("Lib", "Greetings.bas", DisplayName = "a file of its folder")]
+    [DataRow("Lib", "Form1.xaml", DisplayName = "a form's designer file")]
+    [DataRow("Shared", "Words.bas", DisplayName = "a file it lists in another folder")]
+    public async Task AnEditOfAProjectTheProgramReferences_IsWhyItCantGoOn_UntilItIsAsItWas(string folder, string name)
+    {
+        var (workspace, files) = await WaitingWithAReferencedProjectAsync();
+        var file = FileOf(folder, name);
+        var loaded = files.File.ReadAllText(file);
+        files.File.WriteAllText(file, loaded + " ");
+
+        var refused = await workspace.ReloadChangedAsync(CancellationToken.None);
+        var refusedAgain = await workspace.ReloadChangedAsync(CancellationToken.None);
+        await _reload.DidNotReceiveWithAnyArgs().ReloadFilesAsync(default!, default);
+        files.File.WriteAllText(file, loaded);
+
+        Assert.AreEqual(string.Format(DebuggerMessages.ResumeRefusedForReferencedProject, "Lib"), refused);
+        Assert.AreEqual(refused, refusedAgain);
+        Assert.IsNull(await workspace.ReloadChangedAsync(CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task AFileOfAReferencedProject_DeletedWhileTheProgramWaits_IsWhyItCantGoOn()
+    {
+        var (workspace, files) = await WaitingWithAReferencedProjectAsync();
+        files.File.Delete(FileOf("Lib", "Greetings.bas"));
+
+        StringAssert.Contains(await workspace.ReloadChangedAsync(CancellationToken.None), "Greetings.bas");
+    }
+
+    // what is no edit of a project the program references is gone on with, and the program's own files are loaded as ever.
+    [TestMethod]
+    [DataRow(null, null, DisplayName = "nothing is edited")]
+    [DataRow("App", "Main.bas", DisplayName = "a file of the program")]
+    [DataRow("Other", "Unused.bas", DisplayName = "a file of a project it does not reference")]
+    public async Task AnEditOfNoReferencedProject_IsNoReasonItCantGoOn(string? folder, string? name)
+    {
+        var (workspace, files) = await WaitingWithAReferencedProjectAsync();
+        if (folder is not null && name is not null)
+        {
+            files.File.WriteAllText(FileOf(folder, name), "' edited");
+        }
+
+        Assert.IsNull(await workspace.ReloadChangedAsync(CancellationToken.None));
+        await _reload.Received(1).ReloadFilesAsync(
+            Arg.Is<IReadOnlyList<Uri>>(read => Path.GetFileName(read.Single().LocalPath) == "Main.bas"), Arg.Any<CancellationToken>());
     }
 
     // the workspace of the folder the test made, or of the one it names.

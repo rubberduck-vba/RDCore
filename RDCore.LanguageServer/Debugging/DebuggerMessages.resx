@@ -183,4 +183,7 @@
   <data name="ResumeRefusedForReload" xml:space="preserve">
     <value>The program can't go on: the saved code could not be loaded ({0}), and it waits on the code it had.</value>
   </data>
+  <data name="ResumeRefusedForReferencedProject" xml:space="preserve">
+    <value>The program can't go on: edits to {0} are taken at the next run; restart the program to use them.</value>
+  </data>
 </root>
