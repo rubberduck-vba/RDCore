@@ -305,7 +305,9 @@ SINGLEQUOTE : '\'';
 UNDERSCORE : '_';
 WS : [ \t];
 GUIDLITERAL : '{' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '}';
-IDENTIFIER :  ~[[\](){}\r\n\u2028\u2029\t.,'"|!@#$%^&*\-+:=; 0-9-/\\] ~[[\](){}\r\n\u2028\u2029\t.,'"|!@#$%^&*\-+:=; -]*;
+// a name is ASCII letters, digits and underscores, the first no digit, and any character above ASCII but the two that end a line: MS-VBA and VB6 take every
+// one of their code page. Each set is written as what it leaves out, for the characters above ASCII to need no list: an operator ends a name (a/b, a<b).
+IDENTIFIER : ~[\u0000-\u0040\u005B-\u005E\u0060\u007B-\u007F\u2028\u2029] ~[\u0000-\u002F\u003A-\u0040\u005B-\u005E\u0060\u007B-\u007F\u2028\u2029]*;
 // only the last blank before the underscore belongs to the continuation, and the blanks before it are WS of their own, so a run of blanks is read once: a
 // token that could start at any blank would re-read the rest of the run from each one.
 LINE_CONTINUATION : [ \t] UNDERSCORE [ \t]* ('\r'? '\n' | '\r' | [\u2028\u2029]) WS_NOT_FOLLOWED_BY_LINE_CONTINUATION*;
