@@ -90,7 +90,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09323](vbc09323.md)|Wrong number of arguments or invalid argument for event|A RaiseEvent's arguments do not match the event's parameters|
 |[VBC09324](vbc09324.md)|Invalid type for WithEvents variable|Not a specific class with events, or the class of its own module|
 |[VBC09325](vbc09325.md)|Invalid event name|An Event declaration whose name has an underscore|
-|[VBC09326](vbc09326.md)|Invalid event handler|A procedure named for an event is not a subroutine with a compatible parameter list|
+|[VBC09326](vbc09326.md)|Invalid event handler|A procedure named for an event, with anything in it, is not a subroutine with a compatible parameter list|
 |[VBC09327](vbc09327.md)|ByVal argument not allowed here|Not raised: a ByVal argument is the error MS-VBA reports (RD-VBAL §5.6.13.1)|
 |[VBC09328](vbc09328.md)|Invalid Implements directive|The class itself, a repeat, an underscore in a public member, or overlapping interface prefixes|
 |[VBC09329](vbc09329.md)|Object module needs to implement all members of its interface|A public member of the interface has no implemented name declaration|
@@ -252,6 +252,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00463](vbr00463.md)|Class not registered on local machine|A class is not registered on the local machine|
 |[VBR00481](vbr00481.md)|Invalid picture|A picture is not valid|
 |[VBR00482](vbr00482.md)|Printer error|A printer error occurred|
+|[VBR00521](vbr00521.md)|Can't open Clipboard|The clipboard cannot be read or written, because another program holds it|
 |[VBR00735](vbr00735.md)|Can't save file to TEMP|A file cannot be saved to the temporary directory|
 |[VBR00744](vbr00744.md)|Search text not found|The text searched for is not found|
 |[VBR00746](vbr00746.md)|Replacements too long|The replacement text is too long|
@@ -327,7 +328,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00319](rdc00319.md)|Property accessor order|The accessors of a property that are not written as Get, Let, Set|
 |[RDC00404](rdc00404.md)|Invalid annotation|An annotation written where it annotates nothing it applies to|
 |[RDC00405](rdc00405.md)|Implementations should be private|A Public implementation of an interface member or handler of an event|
-|[RDC00407](rdc00407.md)|Unmatched event handler|A handler of a form control's event that does not match the event, and that nothing calls|
+|[RDC00407](rdc00407.md)|Unmatched event handler|An empty handler that does not match its event, and that nothing calls|
 |[RDC00408](rdc00408.md)|Underscore in a public class member|A public member of a class module with an underscore in its name|
 |[RDC00409](rdc00409.md)|Public field|A `Public` variable of a class module|
 |[RDC00410](rdc00410.md)|Default instance in its own class|The code of a predeclared class naming its own default instance|
@@ -344,6 +345,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00423](rdc00423.md)|Superfluous annotation argument|An annotation with more arguments than its parameters take|
 |[RDC00424](rdc00424.md)|Annotation argument of the wrong kind|An argument that is not of the kind its parameter takes|
 |[RDC00425](rdc00425.md)|Text after an annotation|Text that is not an argument, after an annotation with no colon to start a comment|
+|[RDC00426](rdc00426.md)|Renamed Text member|`.Text` on a `TextBox`, `ComboBox` or `ListBox` of RDForms, whose text is its `Value`|
 |[RDC00427](rdc00427.md)|Member that VB6's form or control does not have|A member RDForms adds to a VB6 form or control, used on a form that is not ported|
 |[RDC01001](rdc01001.md)|Use meaningful identifier names|A name too short, ending with a digit, or without a vowel|
 |[RDC01002](rdc01002.md)|Hungarian notation|A name that begins with a prefix that states its type|

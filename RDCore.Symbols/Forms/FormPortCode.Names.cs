@@ -2,10 +2,12 @@ using RDCore.Forms.Libraries;
 using RDCore.Forms.Model;
 using RDCore.Forms.Porting;
 using RDCore.Runtime.LanguageCore.Refactoring;
+using RDCore.Runtime.LanguageCore.Services;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -74,6 +76,46 @@ internal sealed partial class FormPortCode
         return Use(name, name.IdentifierName, [],
             new(isRefused ? FormCodeEffect.DoesNotCompile : EffectOfTheFormsMember(member), "NameOfTheForm", member));
     }
+
+    // VB's Screen, whose lengths are in twips, by its name alone: the ported form's code would mean RDForms', in pixels (RD-VBAL §6.5), so it is written
+    // VB.Screen there. The other modules' name stays VB's.
+    private FormCodeUse? ScreenUse(SimpleNameExpressionNode name)
+    {
+        var isTested = _parents[name] is TypeOfIsExpressionNode test && ReferenceEquals(test.TypeExpression, name);
+        return isTested || IsLookedUpAsAValue(name) ? ScreenUse(name, name.IdentifierName, isTested) : null;
+    }
+
+    private FormCodeUse? ScreenUse(SyntaxNode written, string name, bool isType)
+    {
+        if (!_isForm || !ReferencePrecedence.IsRDFormsInItsForms(name))
+        {
+            return null;
+        }
+
+        if (!isType && IsAScreenWithNoVB(written, name))
+        {
+            return _parents[written] is MemberAccessExpressionNode { Member.IdentifierName: var member } && !HasAUnitOfTheScreen(member)
+                ? null
+                : Use(written, name, [], new(FormCodeEffect.AnotherResult, "ScreenWithoutVB", name));
+        }
+
+        var scope = ScopeOf(written);
+        var found = isType ? _context.Resolver.ResolveType(name, ScopeKind.Local, scope) : _context.Resolver.ResolveValue(name, ScopeKind.Local, scope);
+        var range = written is AsTypeExpressionNode ? TypeRange(written, name) : written.SourceLocation.Range;
+        return found is not { IsError: false, Symbol: { } symbol } || !IsOf(FormsPortMap.VB6.Library, symbol) ? null
+            : range is { } at && QualifierOfLibrary(FormsPortMap.VB6.Library, scope) is { } qualifier
+                ? Use(written, name, [new(written.SourceLocation.Uri, at, qualifier, "")])
+                : Use(written, name, [], new(FormCodeEffect.AnotherResult, "ScreenInPixels", name));
+    }
+
+    // a project that does not reference VB has no other Screen than RDForms', before the port or after it.
+    private bool IsAScreenWithNoVB(SyntaxNode written, string name)
+        => _isForm && _map.Library == FormsPortMap.VB6.Library && ReferencePrecedence.IsRDFormsInItsForms(name)
+            && _context.Resolver.ResolveValue(name, ScopeKind.Local, ScopeOf(written)).Symbol is var found
+            && (found is null || IsOf(RDFormsLibraries.RDForms, found));
+
+    private static bool HasAUnitOfTheScreen(string member)
+        => member.ToUpperInvariant() is "WIDTH" or "HEIGHT" or "TWIPSPERPIXELX" or "TWIPSPERPIXELY";
 
     // neither a type, nor the event a RaiseEvent raises, nor a line label: no member of the form hides one.
     private bool IsLookedUpAsAValue(SimpleNameExpressionNode name)
@@ -163,7 +205,7 @@ internal sealed partial class FormPortCode
             .Select(source => (source.Class, Raised: procedure.Name[(source.Name.Length + 1)..]))
             .Where(each => IsANewEvent(each.Class, each.Raised)).Select(each => each.Raised).FirstOrDefault();
         if (raised is null && _map.HandlerObjectOf(FormClass) is { } form && procedure.Name.StartsWith($"{form}_", StringComparison.OrdinalIgnoreCase)
-            && ParametersOf(RDFormsLibraries.VB, form, procedure.Name[(form.Length + 1)..]) is not null)
+            && IsRaisedByAnRDFormsForm(procedure.Name[(form.Length + 1)..]))
         {
             raised = procedure.Name[(form.Length + 1)..];
         }
@@ -173,11 +215,8 @@ internal sealed partial class FormPortCode
 
     private bool IsANewEvent(string ofClass, string raised)
     {
-        bool IsRaised(string name) => string.Equals(name, raised, StringComparison.OrdinalIgnoreCase);
         return _map.EventOf(ofClass, raised) is null
-            && ModelOf(ofClass) is { } model && model.Events.Any(declared => IsRaised(declared.Name))
-            && RDFormsLibraries.Instance.TryGet(_map.Library, out var legacy)
-            && !legacy.Classes.Where(declaring => declaring.Name == ofClass || declaring.Name == FormsPortMap.ExtenderClass)
-                .Any(declaring => declaring.Events.Any(declared => !declared.IsAddition && IsRaised(declared.Name)));
+            && ModelOf(ofClass) is { } model && Raises(model, raised)
+            && !EventsOf(ofClass).Any(declared => !declared.IsAddition && string.Equals(declared.Name, raised, StringComparison.OrdinalIgnoreCase));
     }
 }

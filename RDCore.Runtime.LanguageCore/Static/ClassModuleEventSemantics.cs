@@ -1,4 +1,8 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.AST.Directives;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
@@ -8,6 +12,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -23,16 +28,11 @@ public static class ClassModuleEventSemantics
 
         CheckEvents(module, errors);
 
-        // MS-VBAL §5.2.3.1.2 and §5.3.1.8 constrain the WithEvents variables the code declares. A form's designer declares its controls, of any control
-        // class, one with no events (a Line, a Shape) included. MS-VBA binds the handlers of a control's events when the event is raised, and compiles one
-        // that does not match the event, which is then never called (observed in Excel). It is dead code, which the static pass says
-        // (DeclarationRole.UnmatchedEventHandler), and not an error.
+        // MS-VBAL §5.2.3.1.2 constrains the WithEvents variables the code declares. A form's designer declares its controls, of any control class, one with
+        // no events (a Line, a Shape) included.
         foreach (var variable in module.WithEventsVariables.Where(variable => !variable.GetProperty(SymbolProperties.DesignerControl)))
         {
-            if (CheckWithEventsType(module, variable, resolver, errors) is { } source)
-            {
-                CheckHandlers(module, variable, source, errors);
-            }
+            CheckWithEventsType(module, variable, resolver, errors);
         }
 
         return errors.ToImmutable();
@@ -59,23 +59,20 @@ public static class ClassModuleEventSemantics
         }
     }
 
-    // the class the variable is declared as, when it is a valid one to handle the events of; null when it is not, after
-    // saying why, and when it is not known to be one.
-    private static VBClassModuleSymbol? CheckWithEventsType(
+    private static void CheckWithEventsType(
         VBClassModuleSymbol module, VBTypeMemberSymbol variable, ISymbolResolver? resolver, ImmutableArray<VBCompileErrorInfo>.Builder errors)
     {
-        // a form's control array raises the events of its controls' class
-        var type = RDCore.SDK.Workspace.Forms.FormControlArray.ElementOf(variable.ResolvedType) ?? variable.ResolvedType;
+        var type = variable.ResolvedType;
         if (type is VBUnknownType)
         {
-            return null;
+            return;
         }
 
         if (type is not VBClassType declared)
         {
             errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidWithEventsType, LocationOf(variable),
                 $"'{variable.Name}' is declared As {type.Name}, which is not a specific class (MS-VBAL §5.2.3.1.2)."));
-            return null;
+            return;
         }
 
         var source = (resolver is null ? null : VBProjectSymbol.ResolveClass(resolver, declared.Symbol)) ?? declared.Symbol;
@@ -85,50 +82,150 @@ public static class ClassModuleEventSemantics
         {
             errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidWithEventsType, LocationOf(variable),
                 $"'{variable.Name}' is declared As {source.Name}, the class of the module that contains it (MS-VBAL §5.2.3.1.2)."));
-            return null;
+            return;
         }
 
         if (!source.Events.Any())
         {
             errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidWithEventsType, LocationOf(variable),
                 $"'{variable.Name}' is declared As {source.Name}, which has no events (MS-VBAL §5.2.3.1.2)."));
-            return null;
         }
-
-        return source;
     }
 
-    private static void CheckHandlers(
-        VBClassModuleSymbol module, VBTypeMemberSymbol variable, VBClassModuleSymbol source, ImmutableArray<VBCompileErrorInfo>.Builder errors)
+    // MS-VBAL §5.3.1.8: the handlers that do not match their event, of those `isRefused` says the engines refuse. One with nothing in it is compiled, and never
+    // called (Excel and VB6): the static pass says it is dead code (DeclarationRole.UnmatchedEventHandler).
+    internal static ImmutableArray<VBCompileErrorInfo> CheckHandlers(
+        VBClassModuleSymbol module, ISymbolResolver resolver, FormDescriptor? designer, Func<VBTypeMemberSymbol, bool> isRefused)
+        => [.. HandlersIn(module, resolver, designer)
+            .Where(handler => handler.Mismatch is not null && isRefused(handler.Procedure))
+            .Select(handler => VBCompileErrorInfo.For(VBCompileErrorId.InvalidEventHandler, LocationOf(handler.Procedure),
+                $"'{handler.Procedure.Name}' handles event '{handler.Handled.Name}' of '{handler.Source.Name}', and {handler.Mismatch} (MS-VBAL §5.3.1.8)."))];
+
+    // a procedure named for an event of a WithEvents variable, of a form's control or of the form itself. Source: what its name begins with; Declaring: the
+    // class whose handlers they are; Mismatch: why the event does not call it, null when it does.
+    internal readonly record struct NamedHandler(
+        VBTypeMemberSymbol Procedure, Symbol Source, VBEventMemberSymbol Handled, VBClassModuleSymbol Declaring, string? Mismatch);
+
+    internal static IEnumerable<NamedHandler> HandlersIn(VBClassModuleSymbol module, ISymbolResolver resolver, FormDescriptor? designer)
     {
-        foreach (var handled in source.Events)
+        // a UserForm's control raises the events of the extender it is wrapped in too (Enter, Exit, BeforeUpdate, AfterUpdate)
+        var extender = designer is null ? null : FormClasses.ExtenderOf(designer, resolver, module.Uri);
+        foreach (var variable in module.WithEventsVariables)
         {
-            foreach (var candidate in HandlersOf(module, variable, handled))
+            // the events of a control array are those of its controls' class, each given the control's index first
+            var array = FormControlArray.ElementOf(variable.ResolvedType);
+            if ((array ?? variable.ResolvedType) is not VBClassType declared)
             {
-                if (!IsSubroutine(candidate))
+                continue;
+            }
+
+            // a Uri's fragment is where a symbol's identity lives, and Uri equality ignores it.
+            var source = VBProjectSymbol.ResolveClass(resolver, declared.Symbol) ?? declared.Symbol;
+            if (source.Uri.AbsoluteUri == module.Uri.AbsoluteUri)
+            {
+                continue;
+            }
+
+            var isControl = variable.GetProperty(SymbolProperties.DesignerControl);
+            foreach (var handled in FormControlExtender.EventsOf(variable, source, extender))
+            {
+                var byCount = IsComparedByCount(source) && (isControl || IsAMouseOrKeyEvent(handled));
+                var required = array is not null ? MemberRoles.WithIndex(handled) : handled.Parameters;
+                foreach (var candidate in NamedFor(module, variable.Name, handled))
                 {
-                    errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidEventHandler, LocationOf(candidate),
-                        $"'{candidate.Name}' handles event '{handled.Name}' of '{variable.Name}', and an event handler must be a subroutine (MS-VBAL §5.3.1.8)."));
+                    yield return new(candidate, variable, handled, source, Mismatch(candidate, required, byCount));
                 }
-                else if (ParameterLists.Incompatibility(MemberParameters.Of(candidate), handled.Parameters) is { } reason)
+            }
+        }
+
+        // a form handles its own events by procedures named for the class its designer hosts, whatever its name: UserForm_EventName for the events of the
+        // Microsoft Forms UserForm and of the VBA form object (FormObject), Form_EventName for those of a Visual Basic 6.0 Form.
+        if (designer is null || FormClasses.HandlerPrefixOf(designer) is not { } prefix)
+        {
+            yield break;
+        }
+
+        foreach (var form in FormClasses.Of(designer, resolver, module.Uri, module.WorkspaceRoot))
+        {
+            foreach (var handled in form.Events)
+            {
+                foreach (var candidate in NamedFor(module, prefix, handled))
                 {
-                    errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidEventHandler, LocationOf(candidate),
-                        $"'{candidate.Name}' handles event '{handled.Name}' of '{variable.Name}', and its parameter list is not compatible with the event's: {reason} (MS-VBAL §5.3.1.8)."));
+                    yield return new(candidate, form, handled, form, Mismatch(candidate, handled.Parameters));
                 }
             }
         }
     }
 
-    // MS-VBAL §5.3.1.8
-    internal static IEnumerable<VBTypeMemberSymbol> HandlersOf(VBClassModuleSymbol module, VBTypeMemberSymbol variable, VBEventMemberSymbol handled)
+    private static IEnumerable<VBTypeMemberSymbol> NamedFor(VBClassModuleSymbol module, string prefix, VBEventMemberSymbol handled)
         => module.Members.Where(member => IsProcedure(member)
-            && string.Equals(member.Name, $"{variable.Name}_{handled.Name}", StringComparison.OrdinalIgnoreCase));
+            && string.Equals(member.Name, $"{prefix}_{handled.Name}", StringComparison.OrdinalIgnoreCase));
+
+    // the procedure of a class that an event raised by the object of a WithEvents variable calls: the one the check binds to it, by the same comparison.
+    internal static VBProcedureMemberSymbol? HandlerOf(
+        VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised, ISymbolResolver resolver)
+    {
+        if (type.FindEventHandler(variable, raised) is not { } handler)
+        {
+            return null;
+        }
+
+        var source = variable.ResolvedType is VBClassType declared ? VBProjectSymbol.ResolveClass(resolver, declared.Symbol) ?? declared.Symbol : null;
+        var handled = source?.FindEvent(raised.Name) ?? raised;
+        return Matches(handler, handled.Parameters, source is not null && IsComparedByCount(source) && IsAMouseOrKeyEvent(handled)) ? handler : null;
+    }
+
+    // VB6 declares the mouse and key events of another library's control otherwise than its type library describes them (a ListView's positions are Singles,
+    // passed by reference), and nothing here knows how: only the number of parameters is compared. Any event of such a control on a form is, and the mouse
+    // and key events of a WithEvents variable of its class.
+    internal static bool IsComparedByCount(VBClassModuleSymbol source)
+        => SymbolProperties.IsOfALibraryProject(source)
+            && source.GetProperty(SymbolProperties.Library)?.ToUpperInvariant() is not ("VB" or "MSFORMS" or "RDFORMS");
+
+    // as the type library of a control describes one: two Integers first, the button or the key and the shift state, and a parameter passed by value. The
+    // button of Excel's Chart is a Long.
+    internal static bool IsAMouseOrKeyEvent(VBEventMemberSymbol handled)
+        => handled.Parameters is [{ ResolvedType: VBIntegerType }, { ResolvedType: VBIntegerType }, ..]
+            && handled.Parameters.Any(parameter => parameter.ParameterKind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal);
+
+    // whether a procedure has nothing in it, which is what the engines leave unchecked: no statement and no declaration of the code compiled, and no comment on
+    // a line of its own between its header and its End.
+    internal static bool IsEmptyHandler(MemberDeclarationNode declaration, IEnumerable<SyntaxNode> trivia, StaticSemanticsOptions options)
+    {
+        if (declaration.Children.Any(child => child is not (ParameterDeclarationNode or AsTypeExpressionNode or AttributeDirectiveNode)
+            && !options.IsDeadAt(child.SourceLocation)))
+        {
+            return false;
+        }
+
+        var (uri, range) = (declaration.SourceLocation.Uri, declaration.SourceLocation.Range);
+        var header = (declaration.ParameterListRange?.End ?? declaration.NameRange?.End ?? range.Start).Line;
+        var end = declaration.EndRange?.Start ?? range.End;
+        return !trivia.OfType<CommentTriviaNode>().Any(comment => comment.SourceLocation.Uri == uri
+            && comment.SourceLocation.Range.Start.Line > header && comment.SourceLocation.Range.Start < end
+            && !options.IsDeadAt(comment.SourceLocation));
+    }
 
     // MS-VBAL §5.3.1.8
-    internal static bool Matches(VBTypeMemberSymbol candidate, VBEventMemberSymbol handled) => Matches(candidate, handled.Parameters);
+    internal static bool Matches(VBTypeMemberSymbol candidate, ImmutableArray<VBParameterSymbol> required, bool byCount = false)
+        => Mismatch(candidate, required, byCount) is null;
 
-    internal static bool Matches(VBTypeMemberSymbol candidate, System.Collections.Immutable.ImmutableArray<VBParameterSymbol> required)
-        => IsSubroutine(candidate) && ParameterLists.Incompatibility(MemberParameters.Of(candidate), required) is null;
+    private static string? Mismatch(VBTypeMemberSymbol candidate, ImmutableArray<VBParameterSymbol> required, bool byCount = false)
+    {
+        if (!IsSubroutine(candidate))
+        {
+            return "an event handler must be a subroutine";
+        }
+
+        var declared = MemberParameters.WithoutMe(MemberParameters.Of(candidate));
+        var reason = byCount && declared.Length == MemberParameters.WithoutMe(required).Length ? null : ParameterLists.Incompatibility(declared, required);
+        if (reason is null && declared.FirstOrDefault(parameter => parameter.IsOptional) is { } optional)
+        {
+            reason = $"parameter {declared.IndexOf(optional) + 1} is Optional";
+        }
+
+        return reason is null ? null : $"its parameter list is not compatible with the event's: {reason}";
+    }
 
     private static bool IsProcedure(VBTypeMemberSymbol member) => member is VBProcedureMemberSymbol or VBFunctionMemberSymbol;
 

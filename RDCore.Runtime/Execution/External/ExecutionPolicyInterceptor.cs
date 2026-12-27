@@ -26,9 +26,11 @@ namespace RDCore.Runtime.Execution.External;
 /// </para>
 /// <para>
 /// A library the platform implements itself is exempt from <c>Automation</c>, as the standard library is: a call that one of the platform's own providers
-/// answers reaches no server, and is decided by the category its provider gives it. The exemption is decided by who answers the call, never by what a
+/// answers is decided by the category its provider gives it. The exemption is decided by who answers the call, never by what a
 /// library's description says, which a workspace can bring. A call the platform answers (<see cref="ExternalCallRequest.IsAnsweredByPlatform"/>) is the
-/// same: a member of a program's form, or of a control the form handed out (<see cref="Forms.PlatformObjects"/>), is the program's own user interface.
+/// same: a member of a program's form, or of a control the form handed out, and a Visual Basic 6.0 program's <c>Forms</c>
+/// (<see cref="Forms.PlatformObjects"/>), are the program's own user interface.
+/// The members of Microsoft Forms that reach the clipboard are <c>Clipboard</c> there, whichever provider runs them.
 /// </para>
 /// <para>
 /// A policy that refuses nothing and records nothing (<see cref="ExecutionPolicy.IsPassThrough"/>, the default) lets every call through at once. Any other
@@ -60,25 +62,29 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
     private readonly ConcurrentDictionary<(IExternalCallProvider Provider, VBTypeMemberSymbol Member), ExecutionCategory?> _categories
         = new(ProviderMemberComparer.Instance);
 
-    // the pipeline never asks this: it gives the policy the provider that runs the call (Intercept(request, ref runner, resolver)). Without one, a call a
+    // the pipeline never asks this: it gives the policy the provider that runs the call (the internal Intercept). Without one, a call a
     // provider runs is decided as Workspace.
     /// <inheritdoc/>
     public ExternalCallDecision Intercept(ExternalCallRequest request, IRuntimeSession session)
     {
         var none = default(ExternalCallPipeline.Runner);
-        return Intercept(request, ref none, resolver: null);
+        return Intercept(request, session, ref none, resolver: null);
     }
 
     // decides a call that the runner's provider runs. The policy asks for that provider only for a call that is neither a library import nor an Automation
     // call no provider here runs. Its arguments are read through the resolver where its category depends on them, and none are read without a resolver.
-    internal ExternalCallDecision Intercept(ExternalCallRequest request, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
+    internal ExternalCallDecision Intercept(
+        ExternalCallRequest request, IRuntimeSession session, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
     {
         if (_passThrough)
         {
             return ExternalCallDecision.Allow;
         }
 
-        var category = CategoryOf(request, ref runner, resolver);
+        // a member of an object of Microsoft Forms is decided by that object, so before what is kept of the member, and nothing is kept of it.
+        var category = request.IsAnsweredByPlatform && Forms.PlatformObjects.Of(session).ReachesTheClipboard(session, request)
+            ? ExecutionCategory.Clipboard
+            : CategoryOf(request, ref runner, resolver);
         var rule = policy[category];
         string? key = null;
         if (policy.HasRules(category))
@@ -220,6 +226,7 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         ExecutionCategory.FileSystemRead => "reading the file system is disabled for this environment",
         ExecutionCategory.Registry => "the Windows Registry is disabled for this environment",
         ExecutionCategory.Environment => "reading environment variables is disabled for this environment",
+        ExecutionCategory.Clipboard => "the clipboard is disabled for this environment",
         _ => $"{category} is disabled for this environment",
     };
 
