@@ -7,6 +7,7 @@ using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
+using RDCore.LanguageServer.Workspace.States;
 using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
@@ -17,6 +18,8 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
+using RDCore.Tests.Cli;
+using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -218,7 +221,129 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         var services = Substitute.For<IServiceProvider>();
         return new PlatformDebugWorkspace(services, Substitute.For<IServerStateProvider>(), _orchestration, workspace, _parsing, _symbols,
             new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries), options, _settled,
-            NullLogger<PlatformDebugWorkspace>.Instance);
+            fileSystem, TestProjectFileLoader.Of(fileSystem), NullLogger<PlatformDebugWorkspace>.Instance);
+    }
+
+    // ---- a program of several projects ----
+
+    private static readonly string AppFolder = Path.Combine(ReferencedProjectRunTests.Root, "App");
+
+    // what a debug adapter opened on the App folder of a workspace loads: the projects and their documents, by the services a language server loads them with.
+    private async Task<(WorkspaceProjects Projects, WorkspaceDocumentService Documents)> LoadedByALaunchAsync(MockFileSystem files)
+    {
+        var state = Substitute.For<IServerStateProvider>();
+        state.State.Returns(ServerState.Initializing);
+        var loader = TestProjectFileLoader.Of(files);
+        var states = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
+        var documents = new WorkspaceDocumentService(states, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
+        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, files.Path, files.File, loader, () => SupportedLanguages.RDVBA);
+        var projects = new WorkspaceProjects(projectFiles, files);
+        var service = new WorkspaceService(state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, projectFiles, documents, states,
+            () => SupportedLanguages.RDVBA, projects, loader);
+
+        await Workspace(service, files, Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = AppFolder } }))
+            .OpenAsync(CancellationToken.None);
+        return (projects, documents);
+    }
+
+    private static string[] NamesOf(WorkspaceProjects projects) => [.. projects.Projects.Select(project => project.Project.ProjectInfo.Name)];
+
+    // RD-VBAL §2.2.3.2: a launch runs what rdc run does: the project, and those it references at any depth, each once. A project the workspace lists and the
+    // program does not reference is not loaded, and one that cannot be read is no reason to refuse the launch.
+    [TestMethod]
+    [DataRow(false, DisplayName = "a chain of references")]
+    [DataRow(true, DisplayName = "references that close a circle")]
+    public async Task ALaunch_LoadsTheProjectsTheProgramReferences_AtAnyDepth_AndNoOther(bool circle)
+    {
+        var files = new MockFileSystem();
+        ReferencedProjectRunTests.WriteWorkspace(files, ReferencedProjectRunTests.Root, ["Other", "App", "Lib", "Base"],
+            ("App", "App", ["Lib"], [("Main.bas", string.Empty)]),
+            ("Lib", "Lib", ["Base"], [("Greetings.bas", string.Empty)]),
+            ("Base", "Base", circle ? ["App"] : [], [("Counting.bas", string.Empty)]),
+            ("Other", "Other", [], []));
+        files.File.WriteAllText(Path.Combine(ReferencedProjectRunTests.Root, "Other", ProjectFile.FileName), "no project");
+
+        var (projects, _) = await LoadedByALaunchAsync(files);
+
+        CollectionAssert.AreEqual(new[] { "App", "Lib", "Base" }, NamesOf(projects));
+    }
+
+    [TestMethod]
+    public async Task ALaunch_OfAProjectWithAReferenceNoProjectHas_IsRefused_NamingTheReference()
+    {
+        var files = new MockFileSystem();
+        ReferencedProjectRunTests.WriteWorkspace(files, ReferencedProjectRunTests.Root, ["App"], ("App", "App", ["Lib"], [("Main.bas", string.Empty)]));
+
+        var refused = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadedByALaunchAsync(files));
+
+        StringAssert.Contains(refused.Message, "Lib");
+    }
+
+    // a file a project of the program lists in another folder of the workspace is the project's, and the folder is no project: here one the program's own project
+    // lists, and one a project it references lists.
+    [TestMethod]
+    public async Task ALaunch_LoadsTheFilesTheProgramsProjectsList_InOtherFoldersOfTheWorkspace()
+    {
+        var files = new MockFileSystem();
+        foreach (var folder in new[] { "Shared", "Common" })
+        {
+            files.Directory.CreateDirectory(Path.Combine(ReferencedProjectRunTests.Root, folder));
+        }
+
+        ReferencedProjectRunTests.WriteWorkspace(files, ReferencedProjectRunTests.Root, ["Shared", "Common", "App", "Lib"],
+            ("App", "App", ["Lib"], [("Main.bas", string.Empty), ("../Shared/Util.bas", string.Empty)]),
+            ("Lib", "Lib", [], [("Greetings.bas", string.Empty), ("../Common/Words.bas", string.Empty)]));
+
+        var (projects, documents) = await LoadedByALaunchAsync(files);
+
+        CollectionAssert.AreEqual(new[] { "App", "Lib" }, NamesOf(projects));
+        Assert.IsEmpty(projects.Refused);
+        CollectionAssert.AreEquivalent(new[] { "Main", "Util", "Greetings", "Words" }, documents.GetAllDocuments().Select(document => document.Name).ToArray());
+    }
+
+    // a module of the program and one of a project it references may have one name: the program starts in its own.
+    [TestMethod]
+    [DataRow(false, DisplayName = "a file's module")]
+    [DataRow(true, DisplayName = "a block's module")]
+    public async Task AModuleNamedAsOneOfAReferencedProject_IsTheOneTheProgramStartsIn(bool block)
+    {
+        var library = Path.Combine(_root, "..", "Lib");
+        if (block)
+        {
+            WriteBlocks("Module1");
+            List("Module1", library, "Public Sub Unwanted()\r\nEnd Sub\r\n");
+            _listed.Reverse();
+        }
+        else
+        {
+            List("Module1", _root, "Public Sub Start()\r\nEnd Sub\r\n");
+            List("Module1", library, "Public Sub Unwanted()\r\nEnd Sub\r\n");
+        }
+
+        HostExecuteParams? sent = null;
+        _host.SendRequestAsync<HostExecuteParams, ExecuteResult>(Arg.Do<HostExecuteParams>(request => sent = request), Arg.Any<CancellationToken>())
+            .Returns(new ExecuteResult { Outcome = ExecutionOutcome.Suspended });
+        var workspace = await OpenedAsync();
+
+        _ = await workspace.StartAsync("Module1", "Start", CancellationToken.None);
+
+        Assert.IsNotNull(sent, "the host was not asked to run it");
+        var procedures = PlatformJson.Deserialize<HostExecutePayload>(sent.Json).ParseResult.SyntaxTree!.Children
+            .OfType<SDK.Model.AST.Declarations.MemberDeclarationNode>().Select(member => member.Name);
+        CollectionAssert.AreEqual(new[] { "Start" }, procedures.ToArray());
+    }
+
+    // the code of a referenced project has breakpoints, and is not where the program starts, whether a launch names its file or its module.
+    [TestMethod]
+    public async Task AFileOfAReferencedProject_IsKnown_AndIsNotWhereTheProgramStarts()
+    {
+        List("Greetings", Path.Combine(_root, "..", "Lib"), "Public Sub Start()\r\nEnd Sub\r\n");
+        var workspace = await OpenedAsync();
+
+        Assert.IsTrue(workspace.TryGetPath("Greetings", out var path));
+        Assert.IsTrue(workspace.TryGetFile(path, out _), "no breakpoint can be set in it");
+        Assert.AreEqual(DebuggerMessages.FileNotInWorkspace, await workspace.OpenProgramFileAsync(path, CancellationToken.None));
+        Assert.AreEqual(ExecutionOutcome.NotFound, (await workspace.StartAsync("Greetings", "Start", CancellationToken.None)).Outcome);
     }
 
     // the workspace of the folder the test made, or of the one it names.

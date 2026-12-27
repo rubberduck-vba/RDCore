@@ -31,9 +31,12 @@ internal sealed class WorkspacePrograms(
     // which file is which module, and which module is which file: made anew, and swapped whole, as the program goes on - the requests of a client
     // that read them meanwhile read one or the other, never half of each. A file of blocks is several modules, each addressed in its document
     // (RDCoreDocument).
-    private sealed record class Maps(IReadOnlyDictionary<string, RDCoreDocument> ByPath, IReadOnlyDictionary<string, (string Path, Uri Address)> ByModule);
+    private sealed record class Maps(IReadOnlyDictionary<string, RDCoreDocument> ByPath, IReadOnlyDictionary<string, ModuleSource> ByModule);
 
-    private Maps _maps = new(new Dictionary<string, RDCoreDocument>(), new Dictionary<string, (string, Uri)>());
+    // the file a module is written in, and its address; and whether it is a module of the project that runs, and not of one that project references.
+    private readonly record struct ModuleSource(string Path, Uri Address, bool IsOfTheProgram);
+
+    private Maps _maps = new(new Dictionary<string, RDCoreDocument>(), new Dictionary<string, ModuleSource>());
 
     // the paths of the files of a Windows workspace are not case-sensitive, and a client is no more careful than the file system is about which case it uses.
     private static StringComparer PathComparer => WorkspacePaths.Comparer;
@@ -49,13 +52,16 @@ internal sealed class WorkspacePrograms(
     }
 
     // a module is named as RD-VBA names it (RDCoreDocument.NameOf), as the symbols of the workspace are defined: by its source's Attribute VB_Name, the
-    // name of the file when the source does not say, and a block's by its header.
+    // name of the file when the source does not say, and a block's by its header. The project that runs is mapped first: a module of a project it references
+    // takes no name one of its own has, for the program starts in the module the name is mapped to.
     private void MapDocuments()
     {
         var byPath = new Dictionary<string, RDCoreDocument>(PathComparer);
-        var byModule = new Dictionary<string, (string Path, Uri Address)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var document in documents.GetAllDocuments())
+        var byModule = new Dictionary<string, ModuleSource>(StringComparer.OrdinalIgnoreCase);
+        var ofTheProgram = documents.GetProjectDocuments(documents.WorkspaceRoot).Select(document => document.Id.Uri).ToHashSet();
+        foreach (var document in documents.GetAllDocuments().OrderByDescending(document => ofTheProgram.Contains(document.Id.Uri)))
         {
+            var own = ofTheProgram.Contains(document.Id.Uri);
             var uri = document.Id.Uri.ToUri();
             if (!parsing.TryGetCached(uri, out var parse) || parse.SyntaxTree is null)
             {
@@ -65,17 +71,26 @@ internal sealed class WorkspacePrograms(
             var path = Path.GetFullPath(document.Id.Uri.GetFileSystemPath());
             var file = new RDCoreDocument(uri, parse);
             byPath[path] = file;
-            byModule[file.NameOf(uri)!] = (path, uri);
+            var source = new ModuleSource(path, uri, own);
+            if (own)
+            {
+                byModule[file.NameOf(uri)!] = source;
+            }
+            else
+            {
+                byModule.TryAdd(file.NameOf(uri)!, source);
+            }
+
             foreach (var block in parse.BlockModules)
             {
-                byModule.TryAdd(block.Name, (path, block.Uri));
+                byModule.TryAdd(block.Name, new ModuleSource(path, block.Uri, own));
             }
         }
 
         if (Volatile.Read(ref _program) is { Lone: true } lone)
         {
             byPath[lone.Path] = lone.File;
-            byModule[lone.Modules[0]] = (lone.Path, lone.File.File);
+            byModule[lone.Modules[0]] = new ModuleSource(lone.Path, lone.File.File, IsOfTheProgram: true);
         }
 
         _ = Interlocked.Exchange(ref _maps, new Maps(byPath, byModule));
@@ -91,7 +106,7 @@ internal sealed class WorkspacePrograms(
     public async Task<string?> OpenProgramFileAsync(string path, CancellationToken token)
     {
         var full = Path.GetFullPath(path);
-        if (TryGetFile(full, out var listed))
+        if (TryGetFile(full, out var listed) && ProgramFiles().Any(file => PathComparer.Equals(FullPath(file), full)))
         {
             Volatile.Write(ref _program, new ProgramFile(full, listed, [.. listed.ModuleUris.Select(module => listed.NameOf(module)!)], Lone: false));
             return null;
@@ -231,7 +246,7 @@ internal sealed class WorkspacePrograms(
     public async Task<ExecuteResult> StartAsync(string moduleName, string entryPoint, CancellationToken token)
     {
         var maps = Volatile.Read(ref _maps);
-        if (!maps.ByModule.TryGetValue(moduleName, out var module) || !maps.ByPath.TryGetValue(module.Path, out var entry)
+        if (!maps.ByModule.TryGetValue(moduleName, out var module) || !module.IsOfTheProgram || !maps.ByPath.TryGetValue(module.Path, out var entry)
             || ParseOf(entry, module.Address) is not { } parse)
         {
             return new ExecuteResult

@@ -13,7 +13,8 @@ namespace RDCore.Symbols;
 public static class ProjectReferenceTree
 {
     // the projects of the workspace that the project at root references, each with the name its reference gives it and its folder. A reference that names no
-    // project, or more than one, is said in refused, and gives no project; with no refused to say it in, it refuses them all, naming each.
+    // project, or more than one, is said in refused, and gives no project; with no refused to say it in, it refuses them all, naming each. A project file that
+    // cannot be read refuses them only when a reference names no project: that file may be the project it names, and the failure says what is wrong with it.
     public static async Task<IReadOnlyList<(string Name, string Root, RDCoreProject Project)>> ReferencedAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, CancellationToken token, ICollection<string>? refused = null)
     {
@@ -23,6 +24,7 @@ public static class ProjectReferenceTree
         }
 
         var workspace = new List<(string Root, RDCoreProject Project)>();
+        Exception? unreadable = null;
         foreach (var folder in WorkspaceFolderList.Read(fileSystem, root)?.Folders ?? [])
         {
             if (WorkspacePaths.Same(folder.Path, root))
@@ -31,7 +33,14 @@ public static class ProjectReferenceTree
             }
             else if (projects.TryLocate(folder.Path, out _))
             {
-                workspace.Add((folder.Path, (await projects.LoadAsync(folder.Path, token)).ProjectInfo));
+                try
+                {
+                    workspace.Add((folder.Path, (await projects.LoadAsync(folder.Path, token)).ProjectInfo));
+                }
+                catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    unreadable ??= exception;
+                }
             }
         }
 
@@ -45,6 +54,11 @@ public static class ProjectReferenceTree
             .ToArray();
         if (unresolved.Length > 0)
         {
+            if (unreadable is not null)
+            {
+                throw new InvalidDataException(unreadable.Message, unreadable);
+            }
+
             if (refused is null)
             {
                 throw new InvalidOperationException(string.Join(Environment.NewLine, unresolved));
@@ -73,9 +87,9 @@ public static class ProjectReferenceTree
     }
 
     // the projects a project references, each with the projects it references in turn: the one walk of a project's references that rdc run, the environment
-    // host and the debug adapter make. A project that closes a circle (the ones being read) is left out; a reference of a referenced project that names no project, or more
-    // than one, is no refusal of the load: the language server says it. refused: where the project's own references that name none are said; with none,
-    // they refuse.
+    // host and the debug adapter make. A project that closes a circle (the ones being read) is left out; a reference of a referenced project that names no
+    // project, or more than one, is no refusal of the load: the language server says it. refused: where the project's own references that name none are said;
+    // with none, they refuse.
     public static async Task<IReadOnlyList<ReferencedNode>> ReferencedTreeAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, CancellationToken token, ICollection<string>? refused = null,
         IReadOnlyList<string>? reading = null)
