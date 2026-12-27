@@ -305,8 +305,9 @@ a point, so the port divides them by 20 where the code reads them:
 
 A handler stays as it is, with a warning, in these cases:
 
-- RDForms does not raise the event: the form's `Layout`, `Scroll`, `Zoom`, `AddControl` and `RemoveControl`, any `Error`, `BeforeDragOver` or
-  `BeforeDropOrPaste`, a ComboBox's `DropButtonClick` and mouse events, a Frame's key events, and the `Click` of a MultiPage or a TabStrip.
+- RDForms does not raise the event: any `Error`, `BeforeDragOver`, `BeforeDropOrPaste`, `Layout`, `Zoom`, `AddControl`, `RemoveControl` or `DropButtonClick`,
+  the `Scroll` of the form or of a MultiPage, the `DblClick` of a CommandButton or a CheckBox, a ComboBox's mouse events, a Frame's key events, and the `Click`
+  of a MultiPage or a TabStrip.
 - It is the `Scroll` handler of a Frame, whose parameters have types of RDForms' own.
 - A key or double-click handler uses `KeyCode`, `KeyAscii` or `Cancel` as an object, as in a `With` block, or passes it to a parameter that is neither another
   handler's nor a `ByVal` number, String, Boolean or Date. So does one that the code calls and gives anything but such a parameter of another handler.
@@ -314,8 +315,8 @@ A handler stays as it is, with a warning, in these cases:
 - A mouse handler assigns `X` or `Y`, or passes one to a parameter that is not `ByVal`. So does one that reads `X` or `Y` and that the code calls with
   anything but the `X` or `Y` of another handler: those calls give points.
 
-Three things differ once these handlers run in RDForms. Setting `KeyCode` to 0 in a control's `KeyDown` handler does not stop the key: the control still gets it.
-A `KeyAscii` of 0 in its `KeyPress` handler types nothing. `Form_Activate` does not run again when a hidden form is shown again.
+Three things differ once these handlers run in RDForms. Setting `KeyCode` to 0 in a control's `KeyDown` handler does not stop the key: the control still gets it,
+though a `KeyAscii` of 0 in its `KeyPress` handler still types nothing. `Form_Activate` does not run again when a hidden form is shown again.
 `Unload` does not end an instance of the form: `Form_Terminate` runs when no variable refers to it any more, and `Form_Initialize` runs once for each instance. A
 form shown from an explicit instance, `With New Board`, runs both each time.
 

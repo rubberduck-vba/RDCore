@@ -322,9 +322,9 @@ devient `KeyCode`. RDForms donne `X` et `Y` à un gestionnaire de la souris en t
 
 Un gestionnaire reste tel quel, avec un avertissement, dans ces cas :
 
-- RDForms ne déclenche pas l'événement : `Layout`, `Scroll`, `Zoom`, `AddControl` et `RemoveControl` du formulaire, `Error`, `BeforeDragOver` et
-  `BeforeDropOrPaste` de tout objet, `DropButtonClick` et les événements de la souris d'une ComboBox, les événements du clavier d'un Frame, et `Click` d'un
-  MultiPage ou d'un TabStrip.
+- RDForms ne déclenche pas l'événement : `Error`, `BeforeDragOver`, `BeforeDropOrPaste`, `Layout`, `Zoom`, `AddControl`, `RemoveControl` et `DropButtonClick`
+  de tout objet, `Scroll` du formulaire ou d'un MultiPage, `DblClick` d'un CommandButton ou d'une CheckBox, les événements de la souris d'une ComboBox, les
+  événements du clavier d'un Frame, et `Click` d'un MultiPage ou d'un TabStrip.
 - C'est le gestionnaire `Scroll` d'un Frame, dont les paramètres ont des types propres à RDForms.
 - Un gestionnaire du clavier ou de double-clic utilise `KeyCode`, `KeyAscii` ou `Cancel` comme un objet, par exemple dans un bloc `With`, ou le passe à un
   paramètre qui n'est ni celui d'un autre gestionnaire ni un nombre, une String, un Boolean ou une Date passés `ByVal`. Il en va de même de celui que le code
@@ -334,10 +334,10 @@ Un gestionnaire reste tel quel, avec un avertissement, dans ces cas :
   le code appelle avec autre chose que le `X` ou le `Y` d'un autre gestionnaire : ces appels donnent des points.
 
 Trois choses diffèrent quand ces gestionnaires s'exécutent dans RDForms. Mettre `KeyCode` à 0 dans le gestionnaire `KeyDown` d'un contrôle n'arrête pas la
-touche : le contrôle la reçoit quand même. Un `KeyAscii` de 0 dans son gestionnaire `KeyPress` n'écrit rien. `Form_Activate` ne s'exécute pas de nouveau quand
-un formulaire masqué est affiché de nouveau. `Unload` ne met pas fin à une instance du formulaire : `Form_Terminate` s'exécute quand aucune variable n'y fait plus
-référence, et `Form_Initialize` s'exécute une fois par instance. Un formulaire affiché à partir d'une instance explicite, `With New Board`, exécute les deux chaque
-fois.
+touche : le contrôle la reçoit quand même, alors qu'un `KeyAscii` de 0 dans son gestionnaire `KeyPress` n'écrit toujours rien.
+`Form_Activate` ne s'exécute pas de nouveau quand un formulaire masqué est affiché de nouveau. `Unload` ne met pas fin à une instance du formulaire :
+`Form_Terminate` s'exécute quand aucune variable n'y fait plus référence, et `Form_Initialize` s'exécute une fois par instance. Un formulaire affiché à partir
+d'une instance explicite, `With New Board`, exécute les deux chaque fois.
 
 Le portage ne réécrit l'utilisation d'un membre que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre
 ligne que RDForms traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
