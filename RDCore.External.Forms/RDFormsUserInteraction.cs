@@ -89,14 +89,8 @@ public sealed class RDFormsUserInteraction(RDFormsFormHost forms, IHelpViewer? h
         var answer = RDFormsUI.Run(forms.Server.Program, () =>
         {
             var dialog = create();
-            var owner = forms.Server.Forms.FirstOrDefault(form => !form.IsDestroyed && form.Window.IsActive)?.Window;
-            var waiting = forms.Server.Forms.Where(form => !form.IsDestroyed && form.Window.IsEnabled && !ReferenceEquals(form.Window, owner)).ToList();
-            foreach (var form in waiting)
-            {
-                form.Window.IsEnabled = false;
-            }
-
-            try
+            var owner = forms.Server.Forms.FirstOrDefault(form => !form.IsDestroyed && form.Window.IsActive);
+            return forms.Server.WhileOthersWait(owner, () =>
             {
                 // the close is posted, so that it is made once the dialog is shown, and never on a dialog that closed meanwhile.
                 using var stopping = token.Register(() => Dispatcher.UIThread.Post(
@@ -109,26 +103,8 @@ public sealed class RDFormsUserInteraction(RDFormsFormHost forms, IHelpViewer? h
                     },
                     DispatcherPriority.Send));
 
-                var shown = show(dialog, owner);
-                if (!shown.IsCompleted)
-                {
-                    var frame = new DispatcherFrame();
-                    _ = shown.ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false, DispatcherPriority.Send), TaskScheduler.Default);
-                    Dispatcher.UIThread.PushFrame(frame);
-                }
-
-                // the dialog completes on the UI thread, which is the thread that waits for it here.
-#pragma warning disable VSTHRD002
-                return shown.GetAwaiter().GetResult();
-#pragma warning restore VSTHRD002
-            }
-            finally
-            {
-                foreach (var form in waiting.Where(form => !form.IsDestroyed))
-                {
-                    form.Window.IsEnabled = true;
-                }
-            }
+                return RDFormsUI.WaitFor(show(dialog, owner?.Window));
+            });
         });
 
         token.ThrowIfCancellationRequested();

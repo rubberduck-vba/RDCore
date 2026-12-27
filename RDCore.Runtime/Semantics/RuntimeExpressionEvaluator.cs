@@ -2820,7 +2820,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 {
                     if (!session.Symbols.TryGetInstance(subscription.Subscriber, out var subscriber)
                         || subscription.Variable is not VBTypeMemberSymbol variable
-                        || HandlerOf(subscriber.ClassModule, variable, raised) is not { } handler)
+                        || HandlerOf(subscriber.ClassModule, variable, raised, session.Symbols.Resolver) is not { } handler)
                     {
                         continue;
                     }
@@ -2878,7 +2878,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return found;
     }
 
-    internal VBTypeMemberSymbol? HandlerOf(VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised)
+    internal VBTypeMemberSymbol? HandlerOf(VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised, ISymbolResolver resolver)
     {
         var key = new HandlerKey(type, variable, raised);
         if (_handlers.TryGetValue(key, out var kept))
@@ -2886,7 +2886,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return kept;
         }
 
-        var found = type.FindEventHandler(variable, raised);
+        var found = ClassModuleEventSemantics.HandlerOf(type, variable, raised, resolver);
         if (found is not null)
         {
             _handlers[key] = found;

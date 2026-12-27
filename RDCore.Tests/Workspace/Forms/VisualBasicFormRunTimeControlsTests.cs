@@ -123,6 +123,25 @@ public sealed class VisualBasicFormRunTimeControlsTests
         CollectionAssert.AreEqual(new[] { "3 Frame1,Command1,lblCaption", "lblCaption Label A", "True" }, printed, string.Join(" | ", printed));
     }
 
+    // the two are one class of RDForms, whose Orientation VB's have no member for.
+    [TestMethod]
+    [DataRow("HScrollBar", "VScrollBar")]
+    [DataRow("VScrollBar", "HScrollBar")]
+    public async Task AScrollBarAdded_IsOfTheClassItsProgIDNames(string own, string other)
+    {
+        var printed = await RunAsync(
+            "Load Form1",
+            "Dim c As Object",
+            $"Set c = Form1.Controls.Add(\"VB.{own}\", \"barNew\")",
+            $"Debug.Print TypeName(c) & \" \" & (TypeOf c Is VB.{own}) & \" \" & (TypeOf c Is VB.{other})",
+            "On Error Resume Next",
+            "Debug.Print c.Orientation",
+            "Debug.Print Err.Number",
+            "Unload Form1");
+
+        CollectionAssert.AreEqual(new[] { $"{own} True False", "438" }, printed.Select(line => line.Trim()).ToArray(), string.Join(" | ", printed));
+    }
+
     [TestMethod]
     public async Task AControlAdded_IsHidden_At0_0_1200By480_AndTakesTheNextTabIndex()
     {

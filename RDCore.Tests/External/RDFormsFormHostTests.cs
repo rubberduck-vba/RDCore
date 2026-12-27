@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using RDCore.External.Automation;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
@@ -103,6 +104,7 @@ public sealed class RDFormsFormHostTests
         try
         {
             Assert.AreEqual("Form1", host.GetCaption(form));
+            Assert.AreEqual(1, Convert.ToInt32(Get(host, form, "ScaleMode"), CultureInfo.InvariantCulture), "twips");
             var failure = Assert.ThrowsExactly<AutomationException>(() => Get(host, form, "Text1"));
             Assert.AreEqual(unchecked((int)0x80020006), failure.HResult, "DISP_E_UNKNOWNNAME: error 438");
         }
@@ -189,7 +191,7 @@ public sealed class RDFormsFormHostTests
             var legacy = Get(host, unported, "Text1")!;
 
             Assert.AreEqual("Ported", host.GetCaption(ported));
-            Assert.AreEqual("Text1", Get(host, text, "Text"));
+            Assert.AreEqual("Text1", Get(host, text, "Value"));
             Assert.AreEqual("RDForms.TextBox", host.Server.ClassNameOf(text));
             Assert.AreEqual("RDForms.Form", host.Server.ClassNameOf(ported));
             Assert.IsTrue(host.Server.IsInstanceOf(text, "RDForms", "TextBox"));
@@ -566,7 +568,7 @@ public sealed class RDFormsFormHostTests
         var form = host.Create(PortedForm(CheckBoxDocument));
         try
         {
-            CollectionAssert.AreEqual(new[] { "Changed" }, ValueEventsHeard(host, form, "Text1", "Text", "typed"));
+            CollectionAssert.AreEqual(new[] { "Changed" }, ValueEventsHeard(host, form, "Text1", "Value", "typed"));
         }
         finally
         {
@@ -603,7 +605,7 @@ public sealed class RDFormsFormHostTests
             "</Form>\n"));
         try
         {
-            CollectionAssert.AreEqual(new[] { "Changed", "SelectionChanged", "Click" }, ValueEventsHeard(host, form, "List1", "ListIndex", (short)1, "First", "Second"));
+            CollectionAssert.AreEqual(new[] { "Changed", "SelectionChanged", "Click" }, ValueEventsHeard(host, form, "List1", "SelectedIndex", (short)1, "First", "Second"));
         }
         finally
         {
@@ -697,8 +699,8 @@ public sealed class RDFormsFormHostTests
 
             RDFormsUI.Run(first.Server.Program, () =>
             {
-                RDFormsAutomationServer.HandleOf(theirText).Component.Set(RDCore.Forms.Model.Properties.Text, "theirs");
-                RDFormsAutomationServer.HandleOf(myText).Component.Set(RDCore.Forms.Model.Properties.Text, "mine");
+                RDFormsAutomationServer.HandleOf(theirText).Component.Set(RDCore.Forms.Model.Properties.TextValue, "theirs");
+                RDFormsAutomationServer.HandleOf(myText).Component.Set(RDCore.Forms.Model.Properties.TextValue, "mine");
             });
 
             first.DoEvents();
@@ -1556,12 +1558,82 @@ public sealed class RDFormsFormHostTests
         Assert.AreEqual(unchecked((int)0x80040154), refused.HResult);
     }
 
+    // an external host's clipboard is RDForms' to read and write, whatever hosts its forms. The headless one is in memory, and one for the process: a test that
+    // uses it runs alone.
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnExternalHost_ReadsAndWritesTheClipboardsText_WithRDForms()
+    {
+        var (_, forms) = RDFormsHosting.Compose(
+            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), new FormsOptions { Headless = true });
+
+        forms.SetClipboardText("\u00E9", unattended: true);
+        Assert.IsTrue(forms.ClipboardHasText(unattended: true));
+        Assert.AreEqual("\u00E9", forms.GetClipboardText(unattended: false));
+
+        forms.SetClipboardText(null, unattended: true);
+        Assert.IsFalse(forms.ClipboardHasText(unattended: true));
+        Assert.IsNull(forms.GetClipboardText(unattended: true));
+    }
+
+    [TestMethod]
+    public void AnExternalHost_WithRDFormsTurnedOff_HasNoClipboard()
+    {
+        var (_, forms) = RDFormsHosting.Compose(
+            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), new FormsOptions { VB = VisualBasicFormsHost.Off });
+
+        Assert.AreEqual(unchecked((int)0x80040154), Assert.ThrowsExactly<AutomationException>(() => forms.ClipboardHasText(unattended: false)).HResult);
+        Assert.AreEqual(unchecked((int)0x80040154), Assert.ThrowsExactly<AutomationException>(() => forms.GetClipboardText(unattended: false)).HResult);
+        Assert.AreEqual(unchecked((int)0x80040154), Assert.ThrowsExactly<AutomationException>(() => forms.SetClipboardText("x", unattended: false)).HResult);
+    }
+
+    // what the user does while a statement of the program's waits for the clipboard is raised after it, in its order; what another program's call raises
+    // meanwhile is that call's, and is raised at once.
+    [TestMethod]
+    [DoNotParallelize]
+    public void WhatAFormRaises_WhileACallWaitsForTheClipboard_IsRaisedAfterIt()
+    {
+        var first = Host();
+        var second = Host();
+        var mine = first.Create(VisualBasicForm());
+        var theirs = second.Create(VisualBasicForm());
+        try
+        {
+            var myText = Get(first, mine, "Text1")!;
+            var theirText = Get(second, theirs, "Text1")!;
+            var myEvents = new Recorder();
+            var theirEvents = new Recorder();
+            first.Server.Advise(myText, myEvents);
+            first.Server.Advise(mine, myEvents);
+            second.Server.Advise(theirText, theirEvents);
+
+            var (mineMeanwhile, theirsMeanwhile) = RDFormsUI.Run(first.Server.Program, () => RDFormsUI.KeepEvents(() =>
+            {
+                RDFormsAutomationServer.HandleOf(myText).Component.Set(RDCore.Forms.Model.Properties.TextValue, "mine");
+                RDFormsAutomationServer.HandleOf(mine).Form.Window.UnloadRequestHandler!(0);
+                RDFormsUI.Run(second.Server.Program,
+                    () => RDFormsAutomationServer.HandleOf(theirText).Component.Set(RDCore.Forms.Model.Properties.TextValue, "theirs"));
+                return (myEvents.Raised.Count, theirEvents.Raised.Count);
+            }));
+            first.DoEvents();
+
+            Assert.AreEqual(0, mineMeanwhile, $"heard: {myEvents}");
+            Assert.AreEqual(1, theirsMeanwhile, $"heard: {theirEvents}");
+            CollectionAssert.AreEqual(new[] { "Change", FormWindowEvents.Close }, myEvents.Raised.Select(raised => raised.Name).ToArray(), $"heard: {myEvents}");
+        }
+        finally
+        {
+            first.Destroy(mine);
+            second.Destroy(theirs);
+        }
+    }
+
     // the failure of a host that cannot read the screen crosses the wire with its text.
     [TestMethod]
     public void AnExternalHost_AskedForTheScreensSize_AnswersItsFailure()
     {
         var answered = new ExternalAutomationService(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance)
-            .ScreenSize(new FormScreenParams());
+            .ScreenSize(new FormUnattendedParams());
 
         Assert.AreEqual(unchecked((int)0x80040154), answered.Failure!.HResult);
         Assert.IsFalse(string.IsNullOrEmpty(answered.Failure.Message));
@@ -1607,6 +1679,207 @@ public sealed class RDFormsFormHostTests
         finally
         {
             CultureInfo.CurrentUICulture = language;
+        }
+    }
+
+    // the small members a program has on an RDForms form and its controls. None of these controls reads the machine's files.
+    private const string MembersDocument =
+        "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
+        "  <TextBox Name=\"Text1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"19\" TabIndex=\"0\" />\n" +
+        "  <TextBox Name=\"Text2\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"19\" TabIndex=\"1\" />\n" +
+        "  <ListBox Name=\"List1\" Left=\"8\" Top=\"40\" Width=\"81\" Height=\"60\" TabIndex=\"2\" />\n" +
+        "  <Frame Name=\"Frame1\" Left=\"100\" Top=\"40\" Width=\"100\" Height=\"60\" TabIndex=\"3\">\n" +
+        "    <CheckBox Name=\"Check1\" Left=\"8\" Top=\"16\" Width=\"60\" Height=\"19\" TabIndex=\"4\" />\n" +
+        "  </Frame>\n" +
+        "  <StatusBar Name=\"Status1\" />\n" +
+        "  <ProgressBar Name=\"Bar1\" Left=\"8\" Top=\"120\" Width=\"200\" Height=\"20\" />\n" +
+        "  <CommonDialog Name=\"Dialog1\" />\n" +
+        "</Form>\n";
+
+    private static void OnMembersForm(Action<RDFormsFormHost, object> test)
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(MembersDocument));
+        try
+        {
+            test(host, form);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    private static object? Call(RDFormsFormHost host, object target, string member, params object?[] arguments)
+        => host.Server.Invoke(target, member, AutomationInvocation.Method, arguments, new bool[arguments.Length], CultureInfo.InvariantCulture);
+
+    [TestMethod]
+    public void AControlsParent_IsWhatHoldsIt() => OnMembersForm((host, form) =>
+    {
+        var frame = Get(host, form, "Frame1")!;
+
+        Assert.AreSame(frame, Get(host, Get(host, form, "Check1")!, "Parent"));
+        Assert.AreSame(form, Get(host, frame, "Parent"));
+    });
+
+    [TestMethod]
+    public void AFormsCount_IsItsControls_ThoseInAContainerIncluded()
+        => OnMembersForm((host, form) => Assert.AreEqual(8, Convert.ToInt32(Get(host, form, "Count"), CultureInfo.InvariantCulture)));
+
+    [TestMethod]
+    public void ZOrder_BringsAControlToTheFront_AndSendsItToTheBack() => OnMembersForm((host, form) =>
+    {
+        var first = Get(host, form, "Text1")!;
+        var second = Get(host, form, "Text2")!;
+        int FirstOverSecond() => RDFormsUI.Run(host.Server.Program, () =>
+        {
+            var view = RDFormsAutomationServer.HandleOf(form).Form.Window.View;
+            int PlaceOf(object control) => view.GetVisualDescendants().OfType<Avalonia.Controls.Control>()
+                .First(shown => ReferenceEquals(RDCore.Forms.Avalonia.Controls.RDFormsControl.GetInstance(shown), RDFormsAutomationServer.HandleOf(control).Component))
+                .ZIndex;
+            return PlaceOf(first).CompareTo(PlaceOf(second));
+        });
+
+        _ = Call(host, first, "ZOrder", (short)0);
+        Assert.AreEqual(1, FirstOverSecond());
+        _ = Call(host, first, "ZOrder", (short)1);
+        Assert.AreEqual(-1, FirstOverSecond());
+    });
+
+    // RDForms' class declares a control's Move with MSForms' five parameters, and a call of it gives each one it leaves out as missing.
+    [TestMethod]
+    public void AControlsMove_TakesTheArgumentsItsClassDeclares_LeftOut() => OnMembersForm((host, form) =>
+    {
+        var text = Get(host, form, "Text1")!;
+        string Place() => string.Join(" ", new[] { "Left", "Top", "Width", "Height" }
+            .Select(name => Convert.ToString(Get(host, text, name), CultureInfo.InvariantCulture)));
+
+        _ = Call(host, text, "Move", 10d, 20d, 90d, 30d, Type.Missing);
+        Assert.AreEqual("10 20 90 30", Place());
+        _ = Call(host, text, "Move", 12d, Type.Missing, Type.Missing, Type.Missing, Type.Missing);
+        Assert.AreEqual("12 20 90 30", Place());
+
+        var failure = Assert.ThrowsExactly<AutomationException>(
+            () => Call(host, text, "Move", Type.Missing, Type.Missing, Type.Missing, Type.Missing, Type.Missing));
+        Assert.AreEqual(unchecked((int)0x800A0000) | 449, failure.HResult, "Argument not optional");
+    });
+
+    // the active control is the one the focus went to, which the window system gives after Show returns: the test runs alone, as the focus is shared.
+    [TestMethod]
+    [DoNotParallelize]
+    public void ValidateControls_RaisesTheActiveControlsValidate_InsideTheCall() => OnMembersForm((host, form) =>
+    {
+        using var focused = new ManualResetEventSlim();
+        var text = Get(host, form, "Text1")!;
+        var sink = new Recorder { Handler = raised => { if (raised.Name == "GotFocus") { focused.Set(); } } };
+        host.Server.Advise(text, sink);
+        host.Show(form, modal: false);
+        Assert.IsTrue(focused.Wait(TimeSpan.FromMinutes(1)), $"Text1 did not take the focus; heard: {sink}");
+        lock (sink.Raised)
+        {
+            sink.Raised.Clear();
+        }
+
+        _ = Call(host, form, "ValidateControls");
+
+        CollectionAssert.Contains(sink.Raised, ("Validate", true), $"heard: {sink}");
+    });
+
+    [TestMethod]
+    public void AFormsTextWidth_IsThatOfTheTextItIsGiven() => OnMembersForm((host, form) =>
+    {
+        float WidthOf(string text) => Convert.ToSingle(Call(host, form, "TextWidth", text), CultureInfo.InvariantCulture);
+
+        Assert.AreEqual(0f, WidthOf(string.Empty));
+        Assert.IsTrue(WidthOf("W") > 0 && WidthOf("WWWW") > WidthOf("W"), $"{WidthOf("W")} {WidthOf("WWWW")}");
+    });
+
+    // 15 twips to the pixel.
+    [TestMethod]
+    public void AFormsScaleX_ConvertsAWidthFromOneScaleToAnother()
+        => OnMembersForm((host, form) => Assert.AreEqual(2f, Convert.ToSingle(Call(host, form, "ScaleX", 30f, (short)1, (short)3), CultureInfo.InvariantCulture)));
+
+    [TestMethod]
+    public void AListsSelectedValue_IsTheSelectedItemsValue_AndAssigningOneSelectsItsItem() => OnMembersForm((host, form) =>
+    {
+        var list = Get(host, form, "List1")!;
+        foreach (var (name, value) in new[] { ("Oak", "o"), ("Elm", "e") })
+        {
+            _ = Call(host, list, "AddItem", name);
+            var items = Get(host, list, "Items")!;
+            var last = Convert.ToInt32(Get(host, items, "Count"), CultureInfo.InvariantCulture) - 1;
+            Let(host, Call(host, items, "Item", last)!, "Value", value);
+        }
+
+        Let(host, list, "SelectedIndex", (short)1);
+        Assert.AreEqual("e", Get(host, list, "SelectedValue"));
+        Let(host, list, "SelectedValue", "o");
+        Assert.AreEqual(0, Convert.ToInt32(Get(host, list, "SelectedIndex"), CultureInfo.InvariantCulture));
+    });
+
+    [TestMethod]
+    public void ATreeViewAddedByItsProgID_SeparatesItsItemsPathsByItsPathSeparator() => OnMembersForm((host, form) =>
+    {
+        var tree = Call(host, Get(host, form, "Controls")!, "Add", "RDForms.TreeView", "Tree1")!;
+        Let(host, tree, "PathSeparator", "/");
+        var root = Call(host, Get(host, tree, "Items")!, "Add", "root", "Root")!;
+
+        var leaf = Call(host, Get(host, root, "Items")!, "Add", "leaf", "Leaf")!;
+
+        Assert.AreEqual("Root/Leaf", Get(host, leaf, "FullPath"));
+    });
+
+    [TestMethod]
+    [DataRow("Status1", "Caption", "Ready", DisplayName = "a StatusBar's Caption")]
+    [DataRow("Dialog1", "Filter", "Text|*.txt", DisplayName = "a CommonDialog's Filter")]
+    public void ATextPropertyOfANewControl_IsAssignedAndReadBack(string control, string member, string value) => OnMembersForm((host, form) =>
+    {
+        var target = Get(host, form, control)!;
+
+        Let(host, target, member, value);
+
+        Assert.AreEqual(value, Get(host, target, member));
+    });
+
+    [TestMethod]
+    public void AProgressBarsValue_IsAssignedAndReadBack() => OnMembersForm((host, form) =>
+    {
+        var bar = Get(host, form, "Bar1")!;
+
+        Let(host, bar, "Value", (short)5);
+
+        Assert.AreEqual(5d, Convert.ToDouble(Get(host, bar, "Value"), CultureInfo.InvariantCulture));
+    });
+
+    // the drive and folder lists read the machine's drives and folders, which nothing stands in for: an integration test.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public void TheDriveAndFolderListsPathAndDrive_AreReadAndAssigned_OnTheRealFileSystem()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
+            "  <DriveListBox Name=\"Drive1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"19\" />\n" +
+            "  <DirListBox Name=\"Dir1\" Left=\"8\" Top=\"40\" Width=\"81\" Height=\"60\" />\n" +
+            "  <FileListBox Name=\"File1\" Left=\"100\" Top=\"40\" Width=\"81\" Height=\"60\" />\n" +
+            "</Form>\n"));
+        try
+        {
+            var folder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            foreach (var name in new[] { "Dir1", "File1" })
+            {
+                var list = Get(host, form, name)!;
+
+                Let(host, list, "Path", folder);
+
+                Assert.AreEqual(folder, Path.TrimEndingDirectorySeparator((string)Get(host, list, "Path")!), ignoreCase: true);
+            }
+
+            Assert.IsFalse(string.IsNullOrEmpty((string?)Get(host, Get(host, form, "Drive1")!, "Drive")));
+        }
+        finally
+        {
+            host.Destroy(form);
         }
     }
 }

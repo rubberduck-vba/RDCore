@@ -63,7 +63,8 @@ public sealed class FormReadInAServersEventTests
     }), VisualBasicFormLifecycleTests.Shipped);
 
     // Fill raises Changed, and returns once it is handled. The event is raised on the apartment, as an object in the process does, or on a thread of its own while the
-    // apartment waits: a test that hangs can then let the apartment go. The other objects are another server's, when there is one.
+    // apartment waits: a test that hangs can then let the apartment go. A cell's default member is the text "again". The other objects are another server's,
+    // when there is one.
     internal sealed class Cells(ComApartment apartment, bool raisesOnAThreadOfItsOwn, IAutomationServer others) : IAutomationServer
     {
         private readonly Dictionary<object, IAutomationEventSink?> _cells = new(ReferenceEqualityComparer.Instance);
@@ -120,7 +121,7 @@ public sealed class FormReadInAServersEventTests
             IsCalled = true;
             try
             {
-                return OnApartment(() => Fill(target));
+                return OnApartment(() => member == "[DISPID=0]" ? "again" : Fill(target));
             }
             finally
             {
@@ -385,6 +386,14 @@ public sealed class FormReadInAServersEventTests
         DisplayName = "the second call raises an event too, whose handler reads the form")]
     public async Task AControlTheEventsHandlerSets_WhoseOwnHandlerCallsTheServer_IsHandledInside(string main, string text, string printed)
         => Assert.AreEqual((ExecutionOutcome.Completed, printed), await ValueSetAsync($"Text1.Text = \"{text}\": Debug.Print \"changed\"", main));
+
+    // the forms' thread calls the server twice for one assignment: for the value of the object, its default member's, then for Text1's handler.
+    [TestMethod]
+    [DataRow("Form1.Command1.Value = True", DisplayName = "in a form's click")]
+    [DataRow("Form1.FromMain", DisplayName = "in a call of the program's own thread")]
+    public async Task AControlTheEventsHandlerGivesTheServersObject_WhoseOwnHandlerCallsTheServer_IsHandledInside(string main)
+        => Assert.AreEqual((ExecutionOutcome.Completed, "text again | filled inside | changed | filled"),
+            await ValueSetAsync("Dim box As Object: Set box = Text1: box.Text = Source: Debug.Print \"changed\"", main));
 
     // the second call's failure is the control's handler's, and no other's.
     [TestMethod]
