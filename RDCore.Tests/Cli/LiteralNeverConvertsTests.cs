@@ -1,4 +1,3 @@
-using RDCore.Runtime.LanguageCore.Errors;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
