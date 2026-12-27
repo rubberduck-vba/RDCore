@@ -53,6 +53,16 @@ public sealed class DefaultMemberFactTests
         Assert.IsNull(conversion.Error);
     }
 
+    // the library's Err is an object the analysis has, not one it assumes: the Select gives it to the Case, whose comparison reads its default member.
+    [TestMethod]
+    public async Task AnObjectThatIsASelector_IsConvertedByTheComparisonOfItsCase()
+    {
+        var facts = await FactsOfAsync("Select Case Err", "Case 5: Debug.Print 1", "End Select");
+
+        Assert.HasCount(1, facts.Conversions.Where(fact => fact.Flags.HasFlag(ConversionSemanticFlags.ObjectOperand)),
+            string.Join("; ", facts.Conversions.Select(fact => $"{fact.Source.Name}->{fact.Destination.Name} {fact.Flags}")));
+    }
+
     // Is compares references (MS-VBAL §5.6.9.2 leaves it out of the simple data operators): its operands are not let-coerced.
     [TestMethod]
     [DataRow("Debug.Print h Is Nothing", DisplayName = "the left operand")]

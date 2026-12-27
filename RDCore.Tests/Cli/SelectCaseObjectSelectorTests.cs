@@ -100,7 +100,7 @@ public sealed class SelectCaseObjectSelectorTests
     [DataRow("Variant", "1.7", DisplayName = "a Variant, a fraction")]
     [DataRow("Variant", "\"2.0\"", DisplayName = "a Variant, a text")]
     public async Task AVariantsValue_IsComparedAsItIs(string declared, string value)
-        => await AssertBothAsync("terminated/else",
+        => await AssertBothAsync("else/terminated",
             $"    Dim o As {declared}",
             "    Set o = Make(2)",
             "    Select Case o",
@@ -139,7 +139,7 @@ public sealed class SelectCaseObjectSelectorTests
     // RD-VBAL §5.4.2.10: a Null selector goes to Case Else without evaluating a Case.
     [TestMethod]
     public async Task ADefaultMemberThatReturnsNull_GoesToCaseElse()
-        => await AssertBothAsync("else/terminated",
+        => await AssertBothAsync("terminated/else",
             "    Select Case Make(Null)",
             "    Case Say(\"evaluated\"): Debug.Print \"first\"",
             "    Case Else: Debug.Print \"else\"",
