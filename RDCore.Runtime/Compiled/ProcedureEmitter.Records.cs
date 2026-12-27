@@ -214,6 +214,13 @@ internal sealed partial class ProcedureEmitter
 
         var source = HolderOf(let.Source, failure);
         var target = HolderOf(let.Target, failure);
+
+        // the objects the target held are let go of.
+        if (let.Counts)
+        {
+            EmitOpenElementBlocks(let.Offset);
+        }
+
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldloc, target);
         _il.Emit(OpCodes.Ldloc, source);

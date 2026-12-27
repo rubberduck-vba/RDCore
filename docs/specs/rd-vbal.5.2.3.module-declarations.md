@@ -115,7 +115,8 @@ ahead of a library's procedural module of the same name ([**RD-VBAL §2.3.1.3** 
 
 The length of a fixed-length `String * n` is "the data value of its `<INTEGER>` element or the data value referenced by
 its `<constant-name>` Let-coerced to declared type Long", reduced when the module is compiled, wherever it is written:
-a variable, a local, an element of an array, a field of a `Type`, the `As` clause of a `ReDim`. **MS-VBA** refuses
+a variable, a local, an element of an array, a field of a `Type`, the `As` clause of a `ReDim`. A `K` declared in each branch of an `#If` has the value of the
+live one (**MS-VBAL §3.4**), and a name in the value of `K` means what it means where `K` is declared (**MS-VBAL §5.6.10**). **MS-VBA** refuses
 what is no length (recorded in Excel):
 
 |Length|Example|Outcome|
@@ -184,6 +185,25 @@ A constant with no `As` clause has the type of its value.
 
 `Len` and `LenB` are described in [§5.2.3.1.3](#52313-array-dimensions-and-bounds).
 
+### Declaration order
+
+A constant expression names only the constants and `Enum` members declared above it, or in another module, as **MS-VBA** has it (recorded in Excel). On one line, above means before. The error is at the name, whether or not anything reads the constant. The modules of one file ([§5.1](rd-vbal.5.1.module-body-structure.md)) are each other's other modules. A branch that an `#If` excludes declares nothing that is checked.
+
+|Where|What it names|Compile error|
+|---|---|---|
+|The value of a module's `Const` or of an `Enum` member, a bound of a module's array or of a `Type`'s field, the length of a `String * K` at module level|Itself, or a `Const` or `Enum` member further down in the module, by its name or through its `Enum` (`E.B1`)|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|
+|The value of a procedure's `Const`, a bound of a procedure's array|A `Const` further down in the procedure whose name no constant outside the procedure has, under `Option Explicit`|[VBC09302](../diagnostics/vbc09302.md) _Variable not defined_|
+|The same|The same, without `Option Explicit`|`VBC09350` _Constant expression required_|
+|The value of an `Enum` member|A function or a variable of the project, in any module, a `Declare` function included|`VBC09350` _Constant expression required_|
+|The length of a `String * K` of a procedure|A `Const` further down in the procedure|As a bound of a procedure's array, above|
+
+**RD-VBA differs from MS-VBA:** for an `Enum` member that calls a function of its own module, MS-VBA reports _Circular dependencies between modules_; RD-VBA reports `VBC09350`.
+
+An `Enum` member's value is reduced when the module is compiled, as a `Const`'s is, with the same errors: `A = vbCrLf` is [VBC09310](../diagnostics/vbc09310.md) _Type mismatch_, and `A = 1 \ 0` is [VBC09353](../diagnostics/vbc09353.md) _Division by zero_.
+
+> [!NOTE]
+> **Not implemented.** Two cases MS-VBA refuses are accepted: a later constant named through its own module (`Program.K` in `Program`), and a local `Const` declared after its procedure has used a constant of the same name from outside it.
+
 
 ## 5.2.3.3 User Defined Type Declarations
 
@@ -221,6 +241,10 @@ within the enclosing module.
 
 Because Enum members are placed through their Enum, an Enum member such as `vbSunday` is a name on its own,
 resolvable without qualification.
+
+A member with no value is one more than the member before it, and the first is `0` (**MS-VBAL §5.2.3.4**). A member in a dead branch of an `#If` is not part
+of the `Enum` (**MS-VBAL §3.4**): the count goes from the live member before, and `E.B1`, where `B1` is declared in dead branches only, is
+[VBC09316](../diagnostics/vbc09316.md) _Method or data member not found_.
 
 A public `Enum` declared in a class module reaches the project scope. A class module's other members need an
 instance to be reached through, but a declared type (an Enum or a user-defined type) needs none.

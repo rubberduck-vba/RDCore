@@ -10,7 +10,8 @@ namespace RDCore.Runtime.Compiled;
 /// <summary>
 /// An array compiled code keeps (<see cref="ArrayOperations.KnownArray"/>), with its shape: its rank, and the bounds of each of its first three dimensions,
 /// read when the array is found in its holder. The shape of an array never changes (a <c>ReDim</c> stores another array in the holder), and compiled code
-/// keeps an array only while nothing it runs can give the holder another one, so the element at subscripts is found from the shape: each subscript
+/// keeps an array only while nothing it runs can give the holder another one, or once it found that the holder holds it still
+/// (<see cref="ArrayOperations.KeepHeld"/>), so the element at subscripts is found from the shape: each subscript
 /// within the bounds of its dimension, the first varying fastest, as <see cref="VBArrayValue.IndexOf"/> numbers them (MS-VBAL §5.6.13).
 /// </summary>
 /// <remarks>
@@ -46,6 +47,15 @@ public struct KeptArray
         (_lower2, _upper2, _length2) = _rank > 2 ? (dimensions[2].LowerBound, dimensions[2].UpperBound, dimensions[2].Length) : default;
         _bytesKind = ArrayOperations.BytesKindOf(array);
         return true;
+    }
+
+    // the array let go of when the holder holds another one, or none that is known (ArrayOperations.KeepHeld).
+    internal void KeepHeld(object? holder)
+    {
+        if (_array is not null && !ReferenceEquals(ArrayOperations.KnownArray(holder), _array))
+        {
+            this = default;
+        }
     }
 
     // the cell of the element at the subscripts, each a Long (an int holds it): none outside a dimension, of an array of another rank, or of an array with no

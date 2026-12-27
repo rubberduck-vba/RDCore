@@ -431,8 +431,15 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
     }
 
+    // the arguments a call or an assignment gives. The last ones, left out, are none: an early-bound call gives each parameter of the class, and RDForms' library
+    // declares some that the window has none for, the Layout of a control's Move and the column of a list's List.
     private static FormValue?[] ArgumentsOf(MethodDefinition method, object?[] arguments, int count, CultureInfo culture)
     {
+        while (count > 0 && arguments[count - 1] is System.Reflection.Missing)
+        {
+            count--;
+        }
+
         var given = new FormValue?[count];
         for (var index = 0; index < count; index++)
         {

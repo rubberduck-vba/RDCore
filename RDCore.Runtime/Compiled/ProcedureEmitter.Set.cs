@@ -70,6 +70,7 @@ internal sealed partial class ProcedureEmitter
         var offset = _knowingAt;
         var returned = _il.DeclareLocal(typeof(object));
         var cell = _il.DeclareLocal(typeof(object));
+        EmitOpenElementBlocks(offset);
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
         _il.Emit(OpCodes.Ldc_I4, made.Made);

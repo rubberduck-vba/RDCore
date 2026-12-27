@@ -51,6 +51,7 @@ internal sealed partial class ProcedureEmitter
         var raised = _il.DefineLabel();
         var over = _il.DefineLabel();
 
+        EmitOpenElementBlocks(raise.Offset);
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, raise.Callee);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginRaise))!);

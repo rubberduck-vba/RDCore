@@ -543,7 +543,7 @@ the position is bound the way a rename binds it (table above), so a navigation l
 |A variable, a constant, a parameter, a procedure, an event, a `Type` or `Enum` and their members|Its declaration.|
 |A property|Each of its procedures: its `Property Get`, `Let` and `Set`.|
 |A class or a module, after `As`, `New`, `TypeOf ... Is` or `Implements`|Its document, at its start.|
-|A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**).|
+|A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**). Asked on the declaration in a branch that is not compiled: that declaration.|
 |A member of a library, or a member accessed late-bound (on an `Object` or a `Variant`)|Nothing: the answer is empty.|
 
 A client that reads links (`definition.linkSupport`) is answered `LocationLink`s: the name the navigation starts from (`originSelectionRange`), the whole

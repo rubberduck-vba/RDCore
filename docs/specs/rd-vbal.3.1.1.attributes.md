@@ -41,6 +41,9 @@ attribute semantics according to their original VB6 intent, because nothing in R
 A module that does not write `VB_Creatable`, `VB_Exposed`, `VB_PredeclaredId` or `VB_Extensible` has `False` for it
 (**MS-VBAL §4.2**).
 
+Each of the four is true when its value is `True` or a whole number other than `0`, such as `-1`. The value of a `VB_UserMemId` or `VB_VarUserMemId`
+attribute is an integer literal, `&H` and `&O` literals included.
+
 Members of a class can also carry a `VB_UserMemId` attribute, which can specify a number of flags that modify the
 behavior of the member. A class can have exactly one member with a `VB_UserMemId` attribute value of `0`: that member
 is the class type's _default member_

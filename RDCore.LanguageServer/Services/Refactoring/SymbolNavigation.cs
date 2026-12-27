@@ -51,11 +51,25 @@ public static class SymbolNavigation
         }
 
         var (origin, symbol) = named;
-        IReadOnlyList<SymbolSite> sites = NameOccurrences.IsDeclaredBy(context, symbol)
-            ? [.. RenameBinding.DefinedTogether(context, symbol).SelectMany(Definitions).OrderBy(site => site.Range.Start)]
-            : [];
-        return new SymbolNavigationTarget(origin, symbol, sites);
+        if (!NameOccurrences.IsDeclaredBy(context, symbol))
+        {
+            return new SymbolNavigationTarget(origin, symbol, []);
+        }
+
+        // the declaration a dead branch writes is its own definition, asked where it is written: from anywhere else it is the live one (MS-VBAL §3.4).
+        var together = RenameBinding.DefinedTogether(context, symbol).ToList();
+        var here = RenameModule.KeyOf(module, context.Modules.FirstOrDefault(candidate => candidate.Is(module, document))?.Document ?? module);
+        IReadOnlyList<SymbolSite> definitions = [.. together.SelectMany(Definitions).OrderBy(site => site.Range.Start)];
+        var asked = together.SelectMany(defined => EachWritten(context, defined)).SelectMany(Sites).Select(site => site.Site)
+            .FirstOrDefault(site => site.Key == here && site.SelectionRange.Start == origin.Start);
+        return new SymbolNavigationTarget(origin, symbol, asked is null || definitions.Contains(asked) ? definitions : [asked]);
     }
+
+    // a symbol with every declaration written of it: a field of a Type is one symbol for each, which its Type has.
+    private static IEnumerable<Symbol> EachWritten(RenameContext context, Symbol symbol)
+        => symbol is VBUserDefinedTypeFieldSymbol && NameOccurrences.SymbolOf(context, new SemanticId(symbol.ParentUri)) is VBUserDefinedTypeMemberSymbol type
+            ? type.Members.Where(field => field.SemanticId == symbol.SemanticId)
+            : [symbol];
 
     // the first declaration written, of every #If branch and property procedure: the same whatever branch the precompiler compiles.
     public static SymbolNavigationTarget? DeclarationAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
@@ -214,10 +228,16 @@ public static class SymbolNavigation
             foreach (var implementer in ImplementersOf(context, implemented))
             {
                 // the ranges are of the directives, one for each name written; the interfaces also have the one every class implements implicitly.
-                var index = implemented.IndexOfImplementedName(implementer.ImplementedInterfaceNames, context.Resolver);
-                var location = index >= 0 && index < implementer.ImplementedInterfaceLocations.Length
-                    ? implementer.ImplementedInterfaceLocations[index]
-                    : (SourceLocation?)null;
+                var names = implementer.ImplementedInterfaceNames;
+                var locations = implementer.ImplementedInterfaceLocations;
+                var index = implemented.IndexOfImplementedName(names, context.Resolver);
+                if (index < 0)
+                {
+                    (names, locations) = (implementer.ExcludedImplementedInterfaceNames, implementer.ExcludedImplementedInterfaceLocations);
+                    index = implemented.IndexOfImplementedName(names, context.Resolver);
+                }
+
+                var location = index >= 0 && index < locations.Length ? locations[index] : (SourceLocation?)null;
                 var range = location?.Range ?? default;
                 sites.Add(new SymbolSite(NameOccurrences.ModuleOf(implementer.Uri), range, range) { Document = location?.Uri });
             }
@@ -238,7 +258,12 @@ public static class SymbolNavigation
         => context.Modules
             .Select(candidate => NameOccurrences.SymbolOf(context, new SemanticId(candidate.Module)))
             .OfType<VBClassModuleSymbol>()
-            .Where(candidate => candidate.ImplementedInterfaces.Any(implementedBy => implementedBy.SemanticId == implemented.SemanticId));
+            .Where(candidate => InterfacesWrittenBy(candidate).Any(implementedBy => implementedBy.SemanticId == implemented.SemanticId));
+
+    // what a class's Implements directives name, those of a branch that is not live among them (MS-VBAL §3.4): what binds, navigates and edits the code as it
+    // is written reads these, and what runs or checks it reads ImplementedInterfaces.
+    internal static IEnumerable<VBClassModuleSymbol> InterfacesWrittenBy(VBClassModuleSymbol type)
+        => type.ImplementedInterfaces.Concat(type.ExcludedImplementedInterfaces);
 
     // the procedure of each class of the workspace that implements a member of a class it implements as an interface.
     private static IEnumerable<Symbol> ImplementationsOf(RenameContext context, VBTypeMemberSymbol member)
@@ -251,7 +276,7 @@ public static class SymbolNavigation
     internal static IReadOnlyDictionary<SemanticId, List<Symbol>> InterfaceMembersImplementedBy(RenameContext context, VBClassModuleSymbol owner)
     {
         var implemented = new Dictionary<SemanticId, List<Symbol>>();
-        foreach (var @interface in owner.ImplementedInterfaces)
+        foreach (var @interface in InterfacesWrittenBy(owner))
         {
             foreach (var member in @interface.DefaultInterfaceMembers.OfType<VBTypeMemberSymbol>())
             {

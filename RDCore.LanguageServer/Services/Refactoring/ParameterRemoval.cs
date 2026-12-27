@@ -182,7 +182,7 @@ public static class ParameterRemoval
         var family = RenameBinding.DefinedTogether(context, root).ToList();
         if (NameOccurrences.SymbolOf(context, new SemanticId(root.ParentUri)) is VBClassModuleSymbol rootOwner)
         {
-            foreach (var implementer in ClassesOf(context).Where(candidate => candidate.ImplementedInterfaces.Any(each => each.SemanticId == rootOwner.SemanticId)))
+            foreach (var implementer in ClassesOf(context).Where(candidate => SymbolNavigation.InterfacesWrittenBy(candidate).Any(each => each.SemanticId == rootOwner.SemanticId)))
             {
                 foreach (var accessor in family.OfType<VBTypeMemberSymbol>().ToList())
                 {
@@ -200,7 +200,7 @@ public static class ParameterRemoval
     // the member of an interface a procedure of a class implements, by its name (MS-VBAL §5.3.1.9).
     private static Symbol? ImplementedBy(VBClassModuleSymbol owner, Symbol procedure)
     {
-        foreach (var implemented in owner.ImplementedInterfaces)
+        foreach (var implemented in SymbolNavigation.InterfacesWrittenBy(owner))
         {
             foreach (var member in implemented.DefaultInterfaceMembers)
             {

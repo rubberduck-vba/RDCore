@@ -75,6 +75,8 @@ internal sealed partial class ProcedureEmitter
             }
         }
 
+        // native code given the address of the array can read how many times it is locked, in its descriptor.
+        EmitOpenElementBlocks(step.Offset);
         var integral = _il.DeclareLocal(typeof(long));
         var floating = _il.DeclareLocal(typeof(double));
         _il.Emit(OpCodes.Ldarg_0);

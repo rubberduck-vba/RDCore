@@ -1791,9 +1791,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         {
             // MS-VBAL §5.4.2.4: a GoTo landed directly on this Next without its own ForEachOpener ever running this activation, or the opener raised an
             // error that was resumed past - error 92, "For loop not initialized". MS-VBA empties a Variant control variable first, unless the collection
-            // is declared as an array (RD-VBAL §5.4.2.4).
+            // is declared as an array. So does a Next of a loop that is over: one that went over an array leaves the variable as it is, whatever the collection
+            // is declared as (RD-VBAL §5.4.2.4).
             if (instruction.Matching is { } matching && activation.Body?.Items[matching].Node is ForEachStatementNode { ControlExpression: SimpleNameExpressionNode simpleName } opener
                 && session.Symbols.Resolver.ResolveValue(simpleName, ScopeKind.Local, context.Scope).Symbol is ITypedSymbol unopened
+                && !activation.HasEndedOverAnArray(matching)
                 && !forEach.KeepsControlWithNoLoopRunning(session, unopened, opener.CollectionExpression, context)
                 && EmptyControl(session, unopened, simpleName) is { } notEmptied)
             {
@@ -2232,7 +2234,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // an *application* error (RD-VBAL §2.6.3, the VBA family) rather than one the runtime semantics
         // reported: the family follows who raised it, and workspace source raised this one. `Error 11` is
         // VBA00011, not VBR00011, even though 11 is a code MS-VBA defines.
-        var number = ((VBIntegerValue)numberResult.Result!).Value;
+        var number = ((VBLongValue)numberResult.Result!).Value;
 
         // its help context is the error's, as for an error the runtime raises, whatever one Err has: Error 9 is 1000009, and Error 5 after
         // Err.Raise 13, , , , 77 is 1000005 (observed in Excel). Like an Err.Raise, it says nothing beyond its description: that the

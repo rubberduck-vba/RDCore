@@ -26,6 +26,7 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -40,8 +41,8 @@ public sealed class DocumentDiagnosticsServiceTests
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
     private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
 
-    private DocumentDiagnosticsService Sut(IEditStatusMonitor? editStatus = null, IDisabledDiagnostics? disabled = null)
-        => new(_documents, _parsing, _orchestration, _symbols, _refresh, NullLogger<DocumentDiagnosticsService>.Instance, editStatus, disabled, annotations: CoreAnnotationsOfThePlatform());
+    private DocumentDiagnosticsService Sut(IEditStatusMonitor? editStatus = null, IDisabledDiagnostics? disabled = null, IWorkspaceProjects? projects = null)
+        => new(_documents, _parsing, _orchestration, _symbols, _refresh, NullLogger<DocumentDiagnosticsService>.Instance, editStatus, disabled, projects: projects, annotations: CoreAnnotationsOfThePlatform());
 
     // the annotations the platform declares, as the core extension brings them: what '@IgnoreModule is read against.
     private static PlatformAnnotations CoreAnnotationsOfThePlatform()
@@ -1095,6 +1096,35 @@ public sealed class DocumentDiagnosticsServiceTests
         await Sut().GetAsync(document.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
 
         Assert.IsTrue(PayloadSentTo(provider).BelongsToNoProject);
+    }
+
+    // a document of no project has no root, and the workspace has a project, which has one: the document is none of the project's, and its findings are told.
+    // The project references nothing, which a form of it would be told (RDC01007).
+    [TestMethod]
+    [DataRow("untitled:Untitled-1", false, DisplayName = "an untitled buffer")]
+    [DataRow("file:///rdcore-lone/Other.bas", false, DisplayName = "a file no project lists")]
+    [DataRow("untitled:Untitled-1", true, DisplayName = "an untitled buffer with a form's designer")]
+    public async Task ADocumentOfNoProject_IsToldItsFindings_InAWorkspaceThatHasAProject(string address, bool isForm)
+    {
+        var lone = Lone(new Uri(address));
+        Assert.AreEqual(string.Empty, lone.WorkspaceRoot);
+        WorkspaceHas(lone);
+        _documents.WorkspaceRoot.Returns(Root);
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), lone.Text) with
+        {
+            Designer = isForm
+                ? new FormDescriptor("Other", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm", null), new Dictionary<string, string>(), [])
+                : null,
+        };
+        _parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(parse);
+        _parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parse; return true; });
+        var projects = Substitute.For<IWorkspaceProjects>();
+        projects.Projects.Returns([new WorkspaceProject(Root, new ProjectFile(Root, new RDCoreProject()))]);
+        ProvidersAre(Provider("RDCore.Diagnostics", 1, Diag(1)));
+
+        var result = await Sut(projects: projects).GetAsync(lone.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "VBC01027" }, result.Diagnostics.Select(diagnostic => diagnostic.Code?.String).ToArray());
     }
 
     // what an analysis reports of its progress, as it reports it.

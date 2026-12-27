@@ -326,8 +326,11 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
     // reads at the same stream position the output writes at, because a VBA channel has one
     // file-pointer-position and not one per direction (MS-VBAL 5.4.5).
-    private sealed class ChannelInput(Stream stream, Encoding encoding) : IFileChannelInput
+    // a file open For Input ends at its first byte 26 (Ctrl+Z), if it has one: no read takes the byte or passes it (MS-VBA, recorded in Excel). The other
+    // modes read it as any other byte.
+    private sealed class ChannelInput(Stream stream, Encoding encoding, bool endsAtCtrlZ) : IFileChannelInput
     {
+        private const byte CtrlZ = 0x1A;
         private const char CarriageReturn = '\r';
         private const char LineFeed = '\n';
 
@@ -336,7 +339,19 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         private readonly byte[] _byte = new byte[1];
         private readonly char[] _chars = new char[2];
 
-        public bool IsEndOfFile => stream.Position >= stream.Length;
+        public bool IsEndOfFile => stream.Position >= stream.Length || endsAtCtrlZ && IsAtCtrlZ();
+
+        // the byte is looked at and left where it is.
+        private bool IsAtCtrlZ()
+        {
+            var next = stream.ReadByte();
+            if (next >= 0)
+            {
+                stream.Position--;
+            }
+
+            return next == CtrlZ;
+        }
 
         // the character is decoded and the position put back, so that Seek, Get and Put see the position a Peek found: the next Read decodes it
         // again. Where no character is left to decode (bytes that end in the middle of one), the position stays at the end, and IsEndOfFile is true.
@@ -358,7 +373,14 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         public int ReadByte()
         {
             _decoder.Reset();
-            return stream.ReadByte();
+            var next = stream.ReadByte();
+            if (endsAtCtrlZ && next == CtrlZ)
+            {
+                stream.Position--;
+                return -1;
+            }
+
+            return next;
         }
 
         public string? ReadLine()
@@ -366,15 +388,17 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             // "If the file is empty or there are no characters after file-pointer-position, then runtime
             // error 62 is raised" - which is the caller's to raise, so this reports it rather than an empty
             // line, a real reading of which the specification requires be told apart from it.
-            if (IsEndOfFile)
+            // asked of the first read, not of IsEndOfFile, which would read that byte twice: the end is a read that gives no character and takes no byte.
+            var start = stream.Position;
+            var next = Read();
+            if (next < 0 && stream.Position == start)
             {
                 return null;
             }
 
             var line = new StringBuilder();
-            while (true)
+            for (; ; next = Read())
             {
-                var next = Read();
                 if (next < 0)
                 {
                     // "If the end of file is reach before finding a line termination sequence, the data value
@@ -413,6 +437,13 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         {
             while (stream.Read(_byte, 0, 1) == 1)
             {
+                // tested before the byte is decoded: it is no part of a longer character of an ANSI code page or of UTF-8.
+                if (endsAtCtrlZ && _byte[0] == CtrlZ)
+                {
+                    stream.Position--;
+                    break;
+                }
+
                 if (_decoder.GetChars(_byte, 0, 1, _chars, 0) > 0)
                 {
                     return _chars[0];
@@ -511,7 +542,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
             _channels[fileNumber] = new Channel(
                 fileNumber, path, mode, access, @lock, recordLength, stream,
-                new ChannelOutput(stream, encoding), new ChannelInput(stream, encoding))
+                new ChannelOutput(stream, encoding), new ChannelInput(stream, encoding, endsAtCtrlZ: mode is VBFileMode.Input))
             {
                 Origin = mode is VBFileMode.Append ? stream.Position : 0,
                 FullPath = fullPath,

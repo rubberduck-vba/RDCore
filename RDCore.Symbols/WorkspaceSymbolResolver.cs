@@ -160,6 +160,8 @@ public static class WorkspaceSymbolResolver
                         Directives = directives,
                         ImplementedInterfaceNames = implementedInterfaceNames,
                         ImplementedInterfaceLocations = parseResult.SyntaxTree?.GetImplementedInterfaceLocations() ?? [],
+                        ExcludedImplementedInterfaceNames = parseResult.SyntaxTree?.GetExcludedImplementedInterfaceNames() ?? [],
+                        ExcludedImplementedInterfaceLocations = parseResult.SyntaxTree?.GetExcludedImplementedInterfaceLocations() ?? [],
                     }
                     .With(SymbolProperties.Creatable, directives.Creatable)
                     .With(SymbolProperties.PredeclaredId, directives.PredeclaredId)

@@ -231,7 +231,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // never even reached the host. Its folded value stands in here instead.
         if (ConstantValueOf(symbol) is { } constantValue)
         {
-            return FoldConstant(session, context, symbol!, constantValue);
+            // a name in the value means what it means where the constant is declared, not where it is read.
+            return FoldConstant(session, new RuntimeEvaluationContext(symbol!.ParentUri), symbol!, constantValue);
         }
 
         // a member of an enumeration that a library or the standard library stated has its value on the symbol, there being no declaration to fold
@@ -830,7 +831,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
         foreach (var constant in constants)
         {
-            if (ConstantValueOf(constant) is not { } value || ReadsWhatRuns(session, constant, value))
+            // an Enum member is folded only when its value is a constant expression: what calls a function is not run here.
+            var value = constant is VBEnumConstMemberSymbol { DeclaredValue.BaseValue: { } written }
+                ? ConstantExpressionStaticSemantics.IsConstantExpression(session.Symbols.Resolver, constant.ParentUri, written) ? written : null
+                : ConstantValueOf(constant);
+            if (value is null || ReadsWhatRuns(session, constant, value))
             {
                 continue;
             }

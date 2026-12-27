@@ -171,7 +171,7 @@ public sealed partial class CompiledActivation
         returned = held;
         value = default;
         var inner = held is VBVariantValue { TypedValue: var wrapped } ? wrapped : held;
-        if (inner is null or VBVariantValue || !ScalarPayload.TryOf(inner.TypeInfo, inner.RuntimeValue, out var payload))
+        if (inner is null or VBVariantValue || !ScalarPayload.TryOf(inner, out var payload))
         {
             return false;
         }

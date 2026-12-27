@@ -1016,7 +1016,7 @@ public sealed partial class RuntimeExpressionEvaluator
     internal bool TryCompareUnboxed(IRuntimeSession session, string comparisonOperator, VBTypedValue selector, ExpressionNode value, RuntimeEvaluationContext context, out bool isMatch)
     {
         isMatch = false;
-        return selector is not VBVariantValue && !selector.IsIndeterminate && ScalarPayload.TryOf(selector.TypeInfo, selector.RuntimeValue, out var lhs)
+        return selector is not VBVariantValue && !selector.IsIndeterminate && ScalarPayload.TryOf(selector, out var lhs)
             && TryCompareUnboxed(session, comparisonOperator, lhs, value, context, out isMatch);
     }
 

@@ -88,6 +88,17 @@ public sealed class ModuleLiveBranchesTests
     }
 
     [TestMethod]
+    public void TheDeadBranches_AreWhereAnEditOfTheModuleWritesThem()
+    {
+        _branches.Record(_parse, [IfBranchOf(_parse)]);
+        var edited = new ModuleParser().Parse(_uri, Text.Replace("Option Explicit\r\n", "Option Explicit\r\nPrivate Sub C()\r\nEnd Sub\r\n"));
+
+        var dead = _branches.DeadBranchesIn(edited);
+
+        CollectionAssert.AreEqual(new[] { IfBranchOf(edited) }, dead!.ToArray());
+    }
+
+    [TestMethod]
     [DataRow("Option Explicit\r\n", "Option Explicit\r\n#If VBA7 Then\r\nPrivate Sub C()\r\nEnd Sub\r\n#End If\r\n", DisplayName = "a block added")]
     [DataRow("#Else\r\n", "#ElseIf Mac Then\r\nPublic Sub C()\r\nEnd Sub\r\n#Else\r\n", DisplayName = "a branch added to the block")]
     public void NothingIsKnown_OfAnEditWhoseBlocksHaveAnotherShape(string written, string edit)

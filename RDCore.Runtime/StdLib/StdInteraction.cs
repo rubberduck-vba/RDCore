@@ -750,7 +750,7 @@ public sealed class StdInteraction(
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBLongValue> MsgBox(
         VBVariantValue prompt, VBMsgBoxStyle buttons = VBMsgBoxStyle.VBDefaultButton1, VBVariantValue? title = default,
-        VBVariantValue? helpFile = default, VBVariantValue? helpContext = default)
+        VBVariantValue? helpFile = default, VBVariantValue? context = default)
     {
         var text = ToText(prompt);
         if (!text.IsSuccess)
@@ -765,8 +765,8 @@ public sealed class StdInteraction(
         }
 
         RuntimeSemanticsEvaluationResult<VBTypedValue>? file = IsOmitted(helpFile) ? null : ToText(helpFile!);
-        RuntimeSemanticsEvaluationResult<VBTypedValue>? context = IsOmitted(helpContext) ? null : ToLong(helpContext!);
-        if (new[] { file, context }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
+        RuntimeSemanticsEvaluationResult<VBTypedValue>? topicResult = IsOmitted(context) ? null : ToLong(context!);
+        if (new[] { file, topicResult }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
         {
             return RuntimeSemanticsEvaluationResult<VBLongValue>.Error(failed.ErrorInfo!);
         }
@@ -778,7 +778,7 @@ public sealed class StdInteraction(
         }
 
         var request = new MessageBoxRequest(
-            text.Result!.ToString()!, caption.Result!.ToString()!, buttons, HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
+            text.Result!.ToString()!, caption.Result!.ToString()!, buttons, HelpFileOf(file), topicResult is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
             // the program waits for the dialog with its turn given up, as for any call: what its forms raise meanwhile is handled now.
@@ -808,17 +808,17 @@ public sealed class StdInteraction(
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBStringValue> InputBox(
-        VBVariantValue prompt, VBVariantValue? title = default, VBVariantValue? defaultValue = default, VBVariantValue? xpos = default,
-        VBVariantValue? ypos = default, VBVariantValue? helpFile = default, VBVariantValue? helpContext = default)
+        VBVariantValue prompt, VBVariantValue? title = default, VBVariantValue? @default = default, VBVariantValue? xpos = default,
+        VBVariantValue? ypos = default, VBVariantValue? helpFile = default, VBVariantValue? context = default)
     {
         var text = ToText(prompt);
         var caption = TitleOf(title);
-        var initial = IsOmitted(defaultValue) ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(VBStringValue.ZeroLengthString) : ToText(defaultValue!);
+        var initial = IsOmitted(@default) ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(VBStringValue.ZeroLengthString) : ToText(@default!);
         RuntimeSemanticsEvaluationResult<VBTypedValue>? x = IsOmitted(xpos) ? null : ToLong(xpos!);
         RuntimeSemanticsEvaluationResult<VBTypedValue>? y = IsOmitted(ypos) ? null : ToLong(ypos!);
         RuntimeSemanticsEvaluationResult<VBTypedValue>? file = IsOmitted(helpFile) ? null : ToText(helpFile!);
-        RuntimeSemanticsEvaluationResult<VBTypedValue>? context = IsOmitted(helpContext) ? null : ToLong(helpContext!);
-        if (new[] { text, caption, initial, x, y, file, context }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
+        RuntimeSemanticsEvaluationResult<VBTypedValue>? topicResult = IsOmitted(context) ? null : ToLong(context!);
+        if (new[] { text, caption, initial, x, y, file, topicResult }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
         {
             return RuntimeSemanticsEvaluationResult<VBStringValue>.Error(failed.ErrorInfo!);
         }
@@ -831,7 +831,7 @@ public sealed class StdInteraction(
         var request = new InputBoxRequest(
             text.Result!.ToString()!, caption.Result!.ToString()!, initial.Result!.ToString()!,
             x is { Result: VBLongValue left } ? left.Value : null, y is { Result: VBLongValue top } ? top.Value : null,
-            HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
+            HelpFileOf(file), topicResult is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
             string? answer;
@@ -963,9 +963,9 @@ public sealed class StdInteraction(
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue path, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus)
+    public RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue pathName, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus)
     {
-        var commandLine = ToText(path);
+        var commandLine = ToText(pathName);
         if (!commandLine.IsSuccess)
         {
             return RuntimeSemanticsEvaluationResult<VBDoubleValue>.Error(commandLine.ErrorInfo!);
@@ -995,16 +995,16 @@ public sealed class StdInteraction(
     #region environment
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue key)
+    public RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue expression)
     {
-        var read = ReadEnvironment(key);
+        var read = ReadEnvironment(expression);
         return read.IsSuccess
             ? Succeed(new VBVariantValue(read.Result!))
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(read.ErrorInfo!);
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue key) => ReadEnvironment(key);
+    public RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue expression) => ReadEnvironment(expression);
 
     // MS-VBAL 6.1.2.8.1.6: a string is the name of a variable, and anything else the position of one in the table, from 1. A name that is not in the table, and a
     // position past its end, are a zero-length string.
@@ -1038,8 +1038,8 @@ public sealed class StdInteraction(
     #region settings
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? defaultValue = default)
-        => Read(() => _outside.ProgramSettings.Get(appName.Value, section.Value, key.Value), defaultValue);
+    public RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? @default = default)
+        => Read(() => _outside.ProgramSettings.Get(appName.Value, section.Value, key.Value), @default);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> GetAllSettings(VBStringValue appName, VBStringValue section)
@@ -1172,9 +1172,9 @@ public sealed class StdInteraction(
     #region not implemented
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBObjectValue> CreateObject(VBStringValue objectClass, VBStringValue? serverName = default)
+    public RuntimeSemanticsEvaluationResult<VBObjectValue> CreateObject(VBStringValue @class, VBStringValue? serverName = default)
     {
-        var progId = objectClass.Value ?? string.Empty;
+        var progId = @class.Value ?? string.Empty;
         if (string.IsNullOrEmpty(serverName?.Value) && NativeClassOf(progId) is { } native)
         {
             return Succeed(NewObjectOf(native));
@@ -1256,14 +1256,14 @@ public sealed class StdInteraction(
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBObjectValue> GetObject(VBVariantValue? pathName = default, VBVariantValue? className = default)
+    public RuntimeSemanticsEvaluationResult<VBObjectValue> GetObject(VBVariantValue? pathName = default, VBVariantValue? @class = default)
     {
         if (TextOf(pathName, out var path) is { } badPath)
         {
             return badPath;
         }
 
-        if (TextOf(className, out var progId) is { } badClass)
+        if (TextOf(@class, out var progId) is { } badClass)
         {
             return badClass;
         }

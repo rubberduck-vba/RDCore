@@ -90,7 +90,7 @@ public static class SymbolHierarchy
 
     public static IReadOnlyList<HierarchyItem> Supertypes(RenameContext context, HierarchyItem item)
         => item.Symbol is VBClassModuleSymbol type
-            ? [.. type.ImplementedInterfaces.Where(implemented => NameOccurrences.IsDeclaredBy(context, implemented)).Select(implemented => ItemOf(context, implemented))]
+            ? [.. SymbolNavigation.InterfacesWrittenBy(type).Where(implemented => NameOccurrences.IsDeclaredBy(context, implemented)).Select(implemented => ItemOf(context, implemented))]
             : [];
 
     public static IReadOnlyList<HierarchyItem> Subtypes(RenameContext context, HierarchyItem item)

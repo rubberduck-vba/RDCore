@@ -60,6 +60,9 @@ Members of a class can carry a `VB_UserMemId` attribute (see [**RD-VBAL §3.1.1*
 
 A class can have exactly one member with a `VB_UserMemId` attribute value of `0`. That member is the class type's _default member_.
 
+> [!NOTE]
+> **Not implemented.** A public variable marked `VB_VarUserMemId = 0` is written as the default member (`b = 9`) but not read: `v = b` raises error 450.
+
 The default member of a class type can be implicitly invoked through _let-coercion_, yielding the _data value_ of the object; see [**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md). When the default member also yields an object data type, the implicit invocation recurses as needed; see [**RD-VBAL §5.6.2** Expression Evaluation](rd-vbal.5.6.2.expression-evaluation.md).
 
 ## 2.4.2.3 Enumerable Class Types

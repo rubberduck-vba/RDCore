@@ -78,9 +78,20 @@ public static class ProjectConditionalConstants
     /// For a module of the session's own project, the value the session binds the name to, its constants over the predefined ones; for a module of a project
     /// it references, that project's value, or else the predefined one. <see langword="null"/> when nothing binds it, which is <c>0</c> where it is read.
     /// </returns>
-    public static VBTypedValue? ValueOf(IRuntimeSession session, Uri module, string name)
+    public static VBTypedValue? ValueOf(IRuntimeSession session, Uri module, string name) => ValueOf(session, OwnOf(session, module), name);
+
+    /// <summary>
+    /// The value a <c>cc-expression</c> of a module of a project reads a name as, for a module that is not defined in the session yet.
+    /// </summary>
+    /// <param name="session">A session.</param>
+    /// <param name="project">The name of a project the session's project references, as <see cref="SetReferenced"/> was given it.</param>
+    /// <param name="name">The name of a conditional-compilation constant.</param>
+    /// <returns>What <see cref="ValueOf(IRuntimeSession, Uri, string)"/> answers for a module of the project.</returns>
+    public static VBTypedValue? ValueOf(IRuntimeSession session, string project, string name) => ValueOf(session, OwnOf(session, project), name);
+
+    private static VBTypedValue? ValueOf(IRuntimeSession session, IReadOnlyDictionary<string, VBTypedValue>? referenced, string name)
     {
-        if (OwnOf(session, module) is not { } own)
+        if (referenced is not { } own)
         {
             var bound = session.Symbols.Resolver.ResolveConditionalConstant(name, ScopeKind.Global, StaticSymbol.GlobalUri);
             return bound.Symbol is PrecompilerConstantSymbol constant ? constant.Value : null;
@@ -122,7 +133,9 @@ public static class ProjectConditionalConstants
         => Referenced.TryGetValue(session, out var projects) && projects.Count > 0
             && session.Symbols.TryGetModule(module, out var found)
             && found.GetProperty(SymbolProperties.Library) is { } project
-            && projects.TryGetValue(project, out var own)
-                ? own
+                ? OwnOf(session, project)
                 : null;
+
+    private static IReadOnlyDictionary<string, VBTypedValue>? OwnOf(IRuntimeSession session, string project)
+        => Referenced.TryGetValue(session, out var projects) ? projects.GetValueOrDefault(project) : null;
 }

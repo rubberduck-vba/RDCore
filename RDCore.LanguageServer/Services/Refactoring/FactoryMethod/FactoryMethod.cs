@@ -115,7 +115,7 @@ internal static class FactoryMethod
         }
 
         var text = TextLines.Of(module.Source);
-        var directives = tree.Children.OfType<ImplementsDirectiveNode>().Where(directive => directive.NameExpression is not null).ToArray();
+        var directives = tree.Children.OfType<ImplementsDirectiveNode>().Where(directive => directive.NameExpression is not null && !directive.IsExcluded).ToArray();
         var returned = directives is [var only] ? text.Of(only.NameExpression!.SourceLocation.Range).Trim() : type.Name;
         var written = Written(type.Name, returned, injected, text.NewLine);
 

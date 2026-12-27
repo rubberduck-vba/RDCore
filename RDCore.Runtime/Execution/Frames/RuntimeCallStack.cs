@@ -156,16 +156,17 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         public void Dispose() => stack?.Ends(floor);
     }
 
-    // the arrays compiled code gave an element of by reference to a call it made, each locked while the call runs (Lock, Unlock), with the depth of the stack
-    // it was locked at: a callee without a frame, or one the invoker gave the element's cell to, holds no address of it that its frame would lock the array by
-    // (CallStackFrame.LocksArray).
+    // the arrays compiled code gave an element of by reference to a call it made, each locked until the callee is off the stack (UnlockAbove, Unlock), with
+    // the depth of the stack it was locked at: a callee without a frame, or one the invoker gave the element's cell to, holds no address of it that
+    // its frame would lock the array by (CallStackFrame.LocksArray).
     private (VBArrayValue Array, int Depth)[] _locks = [];
     private int _lockCount;
 
     /// <summary>
-    /// Locks <paramref name="array"/> for the call compiled code is making, which is given an element of it by reference (MS-VBAL §5.4.3.3): until
-    /// <see cref="Unlock"/>, or until the activations above the caller's are taken off the stack (<see cref="AbandonTo"/>), a <c>ReDim</c> or an
-    /// <c>Erase</c> of it, or an array assigned to it, raises error 10 (<see cref="IsLocked"/>).
+    /// Locks <paramref name="array"/> for the call compiled code is making, which is given an element of it by reference (MS-VBAL §5.4.3.3): a <c>ReDim</c> or
+    /// an <c>Erase</c> of it, or an array assigned to it, raises error 10 (<see cref="IsLocked"/>) until the callee has let go of what its variables hold, whose
+    /// <c>Class_Terminate</c> finds the array locked (MS-VBA, observed in Excel). Taken with the callee on the stack, the lock ends as the callee is taken off
+    /// it; taken before the invoker puts the callee there, it ends with <see cref="Unlock"/>.
     /// </summary>
     /// <param name="array">The array the element is in.</param>
     internal void Lock(VBArrayValue array)
@@ -179,19 +180,15 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     /// <summary>
-    /// Lets go of the lock <see cref="Lock"/> took on <paramref name="array"/> last, as the call it was taken for returns, whether it raised an error or not.
+    /// Lets go of the last <paramref name="count"/> locks <see cref="Lock"/> took, which are those of the call the invoker just returned from, whether the
+    /// callee raised an error or not: those taken while it ran ended with its activations.
     /// </summary>
-    /// <param name="array">The array the element given to the call is in.</param>
-    internal void Unlock(VBArrayValue array)
+    /// <param name="count">How many arrays were locked for the call.</param>
+    internal void Unlock(int count)
     {
-        for (var at = _lockCount - 1; at >= 0; at--)
+        while (count-- > 0)
         {
-            if (ReferenceEquals(_locks[at].Array, array))
-            {
-                Array.Copy(_locks, at + 1, _locks, at, _lockCount - at - 1);
-                _locks[--_lockCount] = default;
-                return;
-            }
+            _locks[--_lockCount] = default;
         }
     }
 
@@ -225,7 +222,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         return count;
     }
 
-    // the locks taken for the calls made above depth, whose activations a CLR exception took off the stack (AbandonTo), or all of them (OnStackCleared).
+    // the locks taken above depth: for the calls whose activations are off the stack since (PopLight, OnFramePopped, AbandonTo), or all of them
+    // (OnStackCleared).
     private void UnlockAbove(int depth)
     {
         while (_lockCount > 0 && _locks[_lockCount - 1].Depth > depth)
@@ -324,6 +322,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         }
 
         light.Activation = null!;
+        UnlockAbove(Depth);
     }
 
     /// <summary>
@@ -505,6 +504,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     protected override void OnFramePopped(CallStackFrame? frame)
     {
         frame?.ReleaseAll();
+        UnlockAbove(Depth);
 
         // the program ended: what it made of its compiled code is let go of with it, which a body loaded again since would otherwise keep.
         if (base.Depth == 0 && _lightCount == 0)

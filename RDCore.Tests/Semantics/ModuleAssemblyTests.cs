@@ -65,6 +65,19 @@ public sealed class ModuleAssemblyTests
         Assert.AreEqual((First, "@Exposed"), (redundant.Location.Uri, TextAt(lines, redundant.Location.Range)));
     }
 
+    // MS-VBAL §4.2: an attribute is true for True and for a whole number other than 0, as MS-VBA reads it (observed in Excel for VB_PredeclaredId).
+    [TestMethod]
+    [DataRow("-1", true, DisplayName = "-1")]
+    [DataRow("True", true, DisplayName = "True")]
+    [DataRow("0", false, DisplayName = "0")]
+    public void APredeclaredIdAttribute_IsTrue_ForANumberOtherThanZero(string value, bool isPredeclared)
+    {
+        var module = Single(ModuleAssembly.Of(PartsOf(First, "Account", ModuleType.ClassModule,
+            "VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END|Attribute VB_Name = \"Account\"|Attribute VB_PredeclaredId = " + value)).Modules, "Account");
+
+        Assert.AreEqual(isPredeclared, module.Directives.PredeclaredId);
+    }
+
     // an annotation with text left over after it states nothing: the words are no comment, which a colon starts. An argument in parentheses is ignored.
     [TestMethod]
     [DataRow("'@PredeclaredId", true, DisplayName = "the annotation alone")]

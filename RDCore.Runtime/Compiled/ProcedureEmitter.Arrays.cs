@@ -77,9 +77,10 @@ internal sealed partial class ProcedureEmitter
 
     // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String, an element or a field of a record of one of
     // these types, or of a whole record of a type that holds no object (letting go of one can run Class_Terminate, which can ReDim a module's array), a
-    // condition, a jump that leaves no For Each, a For and its Next, none of which calls anything; or a call that gives an element by reference to a callee that
-    // calls nothing (KeepsArraysAcross). Such a step keeps the arrays kept before it, and the ones it finds. What fails in one, the interpreter runs; then,
-    // as after a call the program waited in, every variable is read back (EmitReload) and no array is kept.
+    // condition, a jump that leaves no For Each, a For and its Next, the With and the End With of a block of a record, none of which calls anything; or a call
+    // that gives an element by reference to a callee that calls nothing (KeepsArraysAcross). Such a step keeps the arrays kept before it, and the ones it
+    // finds. What fails in one, the interpreter runs; then, as after a call the program waited in, every variable is read back (EmitReload) and no array is
+    // kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
         LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or FieldLetStep
@@ -88,6 +89,10 @@ internal sealed partial class ProcedureEmitter
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
         ForNextStep => true,
         CallStep call => KeepsArraysAcross(call),
+
+        // the block of a record holds nothing to let go of; the End With of an object's can run Class_Terminate.
+        WithStep with => with.Element is not null || with.Record is { IsBlock: false },
+        EndWithStep end => _deferredBlocks.ContainsKey(end.Opener),
         _ => false,
     };
 
@@ -582,15 +587,43 @@ internal sealed partial class ProcedureEmitter
         return default;
     }
 
-    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray), or let go of, as soon as
-    // it returned, whether it raised an error or not (CompiledActivation.UnlockArray).
-    private void EmitArrayLocks(CallStep call, bool locks)
+    // whether a step is a call given an element of an array of records by reference, that runs nothing of the program before it is made: a call or a New among
+    // its arguments may give a holder another array before the element is found.
+    private static bool LendsAnElement(CompiledStep step)
+        => step is CallStep call && call.Arguments.Any(static argument => argument is ElementAliasNode) && !ProcedureAnalysis.MakesACall(call)
+            && !ProcedureAnalysis.CallsForAnObject(call);
+
+    // after a call that lent elements (LendsAnElement), and the end of its statement: every array kept is let go of, since the callee may have given any holder
+    // another one, but each array an element was lent of, while its holder holds it still (ArrayOperations.KeepHeld). The lock alone does not say so: it ends
+    // with the callee, before an object the call returned, or one its result replaces, is let go of, whose Class_Terminate can ReDim the array. A call that
+    // failed does not come here: every variable is read back after it, and no array is kept (EmitReload).
+    private void EmitKeepLent(CallStep call)
+    {
+        var lent = call.Arguments.OfType<ElementAliasNode>().Select(static alias => alias.Array).ToHashSet();
+        foreach (var (array, known) in _knownArrays)
+        {
+            _il.Emit(OpCodes.Ldloca, known);
+            if (lent.Contains(array))
+            {
+                _il.Emit(OpCodes.Ldloc, _arrays[array]);
+                _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.KeepHeld))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Initobj, typeof(KeptArray));
+            }
+        }
+    }
+
+    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray). The locks of a call made
+    // directly end with its activation; those of one made through the invoker, when the invoker returns (CompiledActivation.Call).
+    private void EmitArrayLocks(CallStep call)
     {
         foreach (var argument in call.Arguments.OfType<ElementAliasNode>())
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldloc, _elementAliases[argument].Array);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(locks ? nameof(CompiledActivation.LockArray) : nameof(CompiledActivation.UnlockArray))!);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LockArray))!);
         }
     }
 

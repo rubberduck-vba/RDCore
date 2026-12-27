@@ -66,7 +66,7 @@ public sealed class StdLibSymbolReaderTests
     [TestMethod]
     public void AFunctionDeclaration_TakesItsReturnTypeFromItsSignature()
     {
-        // MS-VBAL 6.1.2.7.1.8: Function IsNumeric(Arg As Variant) As Boolean. The declaration states the
+        // MS-VBAL 6.1.2.7.1.8: Function IsNumeric(Arg As Variant) As Boolean, its parameter Expression in MS-VBA. The declaration states the
         // Boolean by returning RuntimeSemanticsEvaluationResult<VBBooleanValue> and nothing else.
         var isNumeric = (VBFunctionMemberSymbol)MembersOf(Module("Information")).Single(member => member.Name == "IsNumeric");
 
@@ -74,7 +74,7 @@ public sealed class StdLibSymbolReaderTests
         Assert.AreEqual(SymbolKindExt.Function, isNumeric.Kind);
 
         var arg = isNumeric.Parameters.Single();
-        Assert.AreEqual("Arg", arg.Name, "a VBA parameter name is Pascal-cased: it is what a named argument has to spell");
+        Assert.AreEqual("Expression", arg.Name,"a VBA parameter name is Pascal-cased: it is what a named argument has to spell");
         Assert.AreEqual(VBVariantType.TypeInfo, arg.ResolvedType);
     }
 
@@ -235,10 +235,10 @@ public sealed class StdLibSymbolReaderTests
             ((VBFunctionMemberSymbol)MembersOf(Module("Financial")).Single(member => member.Name == "Pmt")).Parameters.Select(parameter => parameter.Name).ToArray());
 
     [TestMethod]
-    public void MIRRsRates_AreNamedWithTheSpecificationsUnderscores()
-        // a named argument has to spell the name the specification declares: Finance_Rate:=, not FinanceRate:=.
+    public void MIRRsRates_AreNamedAsTheTypeLibraryNamesThem()
+        // a named argument has to spell the name MS-VBA's type library declares: FinanceRate:=, not the specification's Finance_Rate:=.
         => CollectionAssert.AreEqual(
-            new[] { "ValueArray", "Finance_Rate", "Reinvest_Rate" },
+            new[] { "ValueArray", "FinanceRate", "ReinvestRate" },
             ((VBFunctionMemberSymbol)MembersOf(Module("Financial")).Single(member => member.Name == "MIRR")).Parameters.Select(parameter => parameter.Name).ToArray());
 
     [TestMethod]

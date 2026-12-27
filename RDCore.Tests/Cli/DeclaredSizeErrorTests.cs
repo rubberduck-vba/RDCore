@@ -157,6 +157,35 @@ public sealed class DeclaredSizeErrorTests
         => AssertErrors(await LoadErrorsAsync([], Modules, Program(["Private Function F(ByVal a As Long, Optional ByVal b As Long) As Long", "End Function"],
             "Dim a(F(1, )) As Long")), "Constant expression required", RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_TrailingOmittedArgument_Verbose);
 
+    // MS-VBAL §3.4: what an excluded branch declares is not code, so no length of it is checked; a live branch's is.
+    [TestMethod]
+    public Task AFixedLengthAnExcludedBranchNamesByItsConstant_IsNotChecked()
+        => AssertPrinted("260", ["#If Win16 Then", "Private Const SIZE As Long = 128", "Private buffer As String * SIZE", "#Else",
+            "Private buffer As String * 260", "#End If"], "Debug.Print Len(buffer)");
+
+    [TestMethod]
+    [DataRow("Const K = 128: Dim s As String * K")]
+    [DataRow("Dim s As String * 0")]
+    [DataRow("Dim s As String * NoSuch")]
+    [DataRow("Dim a(1 To NoSuch) As Byte: Dim b(2 To 1) As Byte")]
+    public Task ASizeInAnExcludedBranchOfAProcedure_IsNotChecked(string statement)
+        => AssertPrinted("1", [], ["#If Win16 Then", .. statement.Split(": "), "#End If", "Debug.Print 1"]);
+
+    [TestMethod]
+    [DataRow("Private s As String * 0")]
+    [DataRow("Private s As String * NoSuch")]
+    [DataRow("Private a(1 To NoSuch) As Byte")]
+    [DataRow("Private Type TRecord: s As String * NoSuch: End Type")]
+    public Task ASizeInAnExcludedBranchOfTheModule_IsNotChecked(string declaration)
+        => AssertPrinted("1", ["#If Win16 Then", .. declaration.Split(": "), "#End If"], "Debug.Print 1");
+
+    [TestMethod]
+    [DataRow("Const K = 0: Dim s As String * K", "Invalid length for fixed-length string")]
+    [DataRow("Dim s As String * 0", "Invalid length for fixed-length string")]
+    [DataRow("Dim s As String * NoSuch", "Variable not defined")]
+    public Task ASizeInALiveBranch_IsChecked(string statement, string expected)
+        => AssertError(expected, [], ["#If Not Win16 Then", .. statement.Split(": "), "#End If"]);
+
     // two errors: one that starts with what is said first, and one that says what is said second.
     private static void AssertErrors(string[] errors, string first, string second)
     {

@@ -6,6 +6,7 @@ using RDCore.SDK.Extensibility.Diagnostics;
 using Microsoft.Extensions.Options;
 using RDCore.Diagnostics;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Tests.Symbols;
 
 namespace RDCore.Tests.Diagnostics;
 
@@ -25,6 +26,15 @@ public sealed class SyntaxTreeAnalyzerTests
     }
 
     private static int[] Lines(AnalyzerFinding[] findings) => [.. findings.Select(finding => finding.Range.Start.Line)];
+
+    // the module with the directives of the #If branch that holds the line marked as the parsing service marks those of a dead one.
+    private static AnalyzerFinding[] RunWithDeadBranch(IModuleAnalyzer analyzer, string source, string deadLine)
+    {
+        var uri = TestUri.TestModuleUri();
+        var parse = new ModuleParser().Parse(uri, source);
+        parse = parse.WithExcludedDirectives(TestDeadBranches.HoldingLine(parse, source, deadLine));
+        return [.. analyzer.Analyze(new ModuleAnalysisContext(uri, parse, null))];
+    }
 
     // declarations in the blocks of every kind of structured statement: the lines that say `MARK` are the ones an analyzer is expected to find.
     private const string Nested = """
@@ -104,6 +114,15 @@ public sealed class SyntaxTreeAnalyzerTests
     public void TheDefaultBase_AndNoBase_AreNotReported(string source)
         => Assert.IsEmpty(Run(new OptionBaseAnalyzer(), source));
 
+    // MS-VBAL §3.4: a directive of a branch that is not live is not part of the module.
+    [TestMethod]
+    public void AnOptionBaseOfADeadBranch_IsNotReported_AndTheLiveOneIs()
+    {
+        var findings = RunWithDeadBranch(new OptionBaseAnalyzer(), "#If A Then\r\nOption Base 1\r\n#Else\r\nOption Base 1\r\n#End If\r\n", "Option Base 1");
+
+        CollectionAssert.AreEqual(new[] { 3 }, Lines(findings));
+    }
+
     #endregion
 
     #region RDC00103 Def<Type>
@@ -117,6 +136,15 @@ public sealed class SyntaxTreeAnalyzerTests
         Assert.IsTrue(findings.All(finding => finding is { Id: RDCoreDiagnosticId.ImplicitTypeDeclarationsEnabled, Severity: DiagnosticSeverity.Hint }));
         StringAssert.Contains(findings[0].Message, "DefInt");
         StringAssert.Contains(findings[1].Message, "DefStr");
+    }
+
+    // MS-VBAL §3.4: a directive of a branch that is not live is not part of the module.
+    [TestMethod]
+    public void ADefTypeOfADeadBranch_IsNotReported_AndTheLiveOneIs()
+    {
+        var findings = RunWithDeadBranch(new TypeDefDirectiveAnalyzer(), "#If A Then\r\nDefInt A-C\r\n#End If\r\nDefStr S\r\n", "DefInt");
+
+        CollectionAssert.AreEqual(new[] { 3 }, Lines(findings));
     }
 
     #endregion

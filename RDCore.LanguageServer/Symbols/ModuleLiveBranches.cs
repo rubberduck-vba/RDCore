@@ -67,6 +67,18 @@ internal sealed class ModuleLiveBranches(IWorkspaceDocumentService documents, IP
     /// </summary>
     /// <param name="checkedParse">The parse that is checked: of the document's text, or of an edit of it.</param>
     public Func<SourceLocation, bool>? DeadTestFor(ModuleParseResult checkedParse)
+        => RecordedFor(checkedParse) is var (blocks, dead) ? blocks.DeadTest(dead) : null;
+
+    /// <summary>
+    /// Where the branches that are not live are in a parse of a module, as its text writes them; <see langword="null"/> when that is not known, as for
+    /// <see cref="DeadTestFor"/>.
+    /// </summary>
+    /// <param name="checkedParse">The parse that is checked: of the document's text, or of an edit of it.</param>
+    public IReadOnlyList<SourceLocation>? DeadBranchesIn(ModuleParseResult checkedParse)
+        => RecordedFor(checkedParse) is var (blocks, dead) ? blocks.DeadLocations(dead) : null;
+
+    // the blocks of a parse the recorded ordinals are known again in, and those ordinals.
+    private (ConditionalCompilationBlocks Blocks, IReadOnlyList<(int Block, int Branch)> Dead)? RecordedFor(ModuleParseResult checkedParse)
     {
         if (checkedParse.SyntaxTree?.SourceLocation.Uri is not { } document
             || !_modules.TryGetValue(document, out var recorded)
@@ -76,6 +88,6 @@ internal sealed class ModuleLiveBranches(IWorkspaceDocumentService documents, IP
         }
 
         var blocks = ConditionalCompilationBlocks.Of(checkedParse.PrecompilerTrivia);
-        return blocks.HasShapeOf(recorded.Blocks) ? blocks.DeadTest(recorded.Dead) : null;
+        return blocks.HasShapeOf(recorded.Blocks) ? (blocks, recorded.Dead) : null;
     }
 }

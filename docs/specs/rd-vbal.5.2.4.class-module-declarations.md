@@ -176,8 +176,15 @@ in the class type's `SuperTypes` array
 [**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)).
 
 A class module also implements `Class` implicitly, which is among its implemented interfaces without a directive
-([**RD-VBAL §5.3.1.10**](rd-vbal.5.3.1.10.lifecycle-handler-declarations.md)). The directives below are the ones the source writes:
-its `ImplementedInterfaceNames`.
+([**RD-VBAL §5.3.1.10**](rd-vbal.5.3.1.10.lifecycle-handler-declarations.md)). The directives below are the ones the source writes
+in live code: its `ImplementedInterfaceNames`.
+
+A directive in a branch of an `#If` block that is not live is not part of the module (**MS-VBAL §3.4**): the class does not implement its interface and needs
+no member for it. The class module symbol keeps those names apart (`ExcludedImplementedInterfaceNames`), for what reads the code as written:
+
+- Navigation and rename follow the directive as any other.
+- A procedure named for a member of that interface is still an implementation to the analyzers.
+- The class it names still has `ClassModuleSemanticFlags.Implemented`.
 
 ### Static Semantics
 
@@ -196,7 +203,7 @@ require of it.
 What an implemented name declaration must be is [**RD-VBAL §5.3.1.9**](rd-vbal.5.3.1.9.implemented-name-declarations.md).
 
 What is wrong with a directive is reported where the directive is written: the class module symbol carries the range of each directive
-(`VBClassModuleSymbol.ImplementedInterfaceRanges`, one for each of the `ImplementedInterfaceNames`), and an interface the module does not
+(`VBClassModuleSymbol.ImplementedInterfaceLocations`, one for each of the `ImplementedInterfaceNames`), and an interface the module does not
 implement completely is reported at the directive that names it. A symbol that was not read from source has no ranges, and is reported at the module.
 
 A directive in an extensible module (`VB_Extensible = True`, [**RD-VBAL §3.1.1.8**](rd-vbal.3.1.1.attributes.md)) is invalid:

@@ -1,5 +1,6 @@
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics.Conversion;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
@@ -360,17 +361,20 @@ public sealed partial class ScriptingCallProvider
                 var attributes = given.Number(call.Assigned, 0);
                 return given.Failure is not null ? Done() : Refused(files.SetAttributes(path, attributes), request, path) ?? Done();
             case ("DATECREATED", Read):
-                return Returned(call, new VBDateValue(files.InfoOf(path, folder).CreationTime.ToOADate()));
+                return Returned(call, FileDate(files.InfoOf(path, folder).CreationTime));
             case ("DATELASTMODIFIED", Read):
-                return Returned(call, new VBDateValue(files.InfoOf(path, folder).LastWriteTime.ToOADate()));
+                return Returned(call, FileDate(files.InfoOf(path, folder).LastWriteTime));
             case ("DATELASTACCESSED", Read):
-                return Returned(call, new VBDateValue(files.InfoOf(path, folder).LastAccessTime.ToOADate()));
+                return Returned(call, FileDate(files.InfoOf(path, folder).LastAccessTime));
             case ("TYPE", Read):
                 return Text(call, ScriptingFileSystem.TypeOf(path, folder));
             default:
                 return NotAMember(call, request);
         }
     }
+
+    // a file's or a folder's date, in whole seconds as FileDateTime has it: DateLastModified is recorded in Excel, the two others follow it.
+    private static VBDateValue FileDate(DateTime time) => new(StdDateTime.CutToTheSecond(time).ToOADate());
 
     private static RuntimeSemanticsEvaluationResult Followed(Action<string> follow, string path)
     {

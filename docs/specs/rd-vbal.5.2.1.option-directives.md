@@ -17,6 +17,9 @@ A module states each directive at most once, whatever its value: `Option Base 1`
 after the first is a **VBC09387** _Duplicate Option statement_ compile-time error ([VBC09387](../diagnostics/vbc09387.md)), and the module does not load.
 A directive stated in each branch of an `#If` block is stated once.
 
+A directive in a branch that is not live is not part of the module (**MS-VBAL §3.4**): `Option Base`, `Option Compare`, `Option Explicit` and
+`Option Private Module` written there have no effect.
+
 A module's [LexicalScope](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.LexicalScope.html) carries its
 [ModuleDirectives](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.ModuleDirectives.html)
 ([**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md)):

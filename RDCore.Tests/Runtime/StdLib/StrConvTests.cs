@@ -7,7 +7,7 @@ using RDCore.Runtime.LanguageCore.Errors;
 namespace RDCore.Tests.Runtime.StdLib;
 
 /// <summary>
-/// <strong>MS-VBAL §6.1.2.11.1.37 StrConv</strong>: a String cased, or read from or written to the environment's ANSI code page,
+/// <strong>MS-VBAL §6.1.2.11.1.37 StrConv</strong>: a String cased, or read from or written to an ANSI code page,
 /// as a sum of <see cref="VBStrConv"/> values says, and between narrow and wide characters, hiragana and katakana, in the locales
 /// those conversions apply to.
 /// </summary>
@@ -267,12 +267,30 @@ public sealed class StrConvTests
     public void StrConv_WithALocaleIDThatNamesNoLocale_IsError5(int lcid)
         => Assert.AreEqual(InvalidProcedureCall, ErrorOf(Module().StrConv(V("abc"), VBStrConv.VBUpperCase, L(lcid))));
 
+    // measured in MS-VBA (Excel, 64-bit, en-US, Windows-1252), but 1081, a locale with no ANSI code page.
     [TestMethod]
-    public void StrConv_WithALocaleID_ConvertsInTheEnvironmentsCodePage()
+    [DataRow("\u3042", 1041, "82A0")]
+    [DataRow("\u3042", 0, "3F")]
+    [DataRow("\u042F", 1049, "DF")]
+    [DataRow("€", 1081, "80")]
+    public void StrConv_FromUnicode_WritesInTheCodePageOfItsLocale(string text, int lcid, string expected)
+        => Assert.AreEqual(expected, Convert.ToHexString(BytesOf(Module().StrConv(V(text), VBStrConv.VBFromUnicode, lcid == 0 ? null : L(lcid)))));
+
+    // measured in MS-VBA (Excel, 64-bit, en-US, Windows-1252).
+    [TestMethod]
+    [DataRow("82A0", 1041, "\u3042")]
+    [DataRow("82A0", 0, "\u201A\u00A0")]
+    [DataRow("DF", 1049, "\u042F")]
+    public void StrConv_Unicode_ReadsInTheCodePageOfItsLocale(string bytes, int lcid, string expected)
+        => Assert.AreEqual(expected, TextOf(Module().StrConv(V(Bytes(Convert.FromHexString(bytes))), VBStrConv.VBUnicode, lcid == 0 ? null : L(lcid))));
+
+    [TestMethod]
+    public void StrConv_WithALocaleID_RoundTripsAnOddNumberOfBytes()
     {
-        // "the default code page of the system": a Japanese LocaleID does not make it 932.
-        CollectionAssert.AreEqual(new byte[] { 0x80 }, BytesOf(Module().StrConv(V("€"), VBStrConv.VBFromUnicode, L(1041))));
-        Assert.AreEqual("€", TextOf(Module().StrConv(V(Bytes(0x80)), VBStrConv.VBUnicode, L(1041))));
+        var module = Module();
+        var narrowed = StringOf(module.StrConv(V("a\u3042"), VBStrConv.VBFromUnicode, L(Japanese)));
+        Assert.AreEqual(3, narrowed.ByteLength);
+        Assert.AreEqual("a\u3042", TextOf(module.StrConv(V(narrowed), VBStrConv.VBUnicode, L(Japanese))));
     }
 
     [TestMethod]

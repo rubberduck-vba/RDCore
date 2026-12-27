@@ -92,10 +92,10 @@ public interface IStdInteractionModule
     /// error <c>462</c>.
     /// </para>
     /// </remarks>
-    /// <param name="objectClass">A <see cref="VBStringValue"/> containing the <em>application name and class</em> of the object to create.</param>
+    /// <param name="class">A <see cref="VBStringValue"/> containing the <em>application name and class</em> of the object to create.</param>
     /// <param name="serverName">A <see cref="VBStringValue"/> containing the name of the network server where the object will be created.<br/><strong>Optional</strong>: the <em>local machine</em> is used unless specified otherwise.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBObjectValue> CreateObject(VBStringValue objectClass, VBStringValue? serverName = default);
+    RuntimeSemanticsEvaluationResult<VBObjectValue> CreateObject(VBStringValue @class, VBStringValue? serverName = default);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.5 DoEvents</strong>
@@ -113,21 +113,21 @@ public interface IStdInteractionModule
     /// <remarks>
     /// Gets a <see cref="VBVariantValue"/> (<see cref="VBStringValue"/>) associated with an implementation-defined <em>environment variable</em>.
     /// </remarks>
-    /// <param name="key">A <see cref="VBStringValue"/>, or a data value that is let-coercible to <see cref="VBLongValue"/>.</param>
+    /// <param name="expression">A <see cref="VBStringValue"/>, or a data value that is let-coercible to <see cref="VBLongValue"/>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibCategory(ExecutionCategory.Environment)]
-    RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue key);
+    RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue expression);
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.6 Environ$</strong>
     /// </summary>
     /// <remarks>
     /// Gets a <see cref="VBStringValue"/> associated with an implementation-defined <em>environment variable</em>.
     /// </remarks>
-    /// <param name="key">A <see cref="VBStringValue"/>, or a data value that is let-coercible to <see cref="VBLongValue"/>.</param>
+    /// <param name="expression">A <see cref="VBStringValue"/>, or a data value that is let-coercible to <see cref="VBLongValue"/>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibCategory(ExecutionCategory.Environment)]
     [StdLibMember("Environ$", IsStringForm = true)]
-    RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue key);
+    RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.7 GetAllSettings</strong>
@@ -185,25 +185,25 @@ public interface IStdInteractionModule
     /// running and opens no file.
     /// </remarks>
     /// <param name="pathName">The file, or the moniker, of the object; a zero-length <c>String</c> for a new one.</param>
-    /// <param name="className">The programmatic identifier of the class (<c>Excel.Application</c>).</param>
+    /// <param name="class">The programmatic identifier of the class (<c>Excel.Application</c>).</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBObjectValue> GetObject(VBVariantValue? pathName = default, VBVariantValue? className = default);
+    RuntimeSemanticsEvaluationResult<VBObjectValue> GetObject(VBVariantValue? pathName = default, VBVariantValue? @class = default);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.10 GetSetting</strong>
     /// </summary>
     /// <remarks>
-    /// Gets a <see cref="VBStringValue"/> representing the <em>key setting value</em> from the specified application's entry in an <em>implementation-defined application registry</em> if it exists; gets the specified <c>defaultValue</c> otherwise.<br/>
+    /// Gets a <see cref="VBStringValue"/> representing the <em>key setting value</em> from the specified application's entry in an <em>implementation-defined application registry</em> if it exists; gets the specified <c>Default</c> otherwise.<br/>
     /// 👉 The registry is the <em>workspace application settings</em> (<c>ProgramSettings:appName:section:key</c> in the workspace's <c>appsettings.json</c>), unless the
     /// environment asks for the legacy <em>Windows Registry</em> store (<c>LegacyRegistrySettings</c>), which only Windows has.
     /// </remarks>
     /// <param name="appName">A <see cref="VBStringValue"/> expression containing the name of the application or project whose key settings are requested.</param>
     /// <param name="section">A <see cref="VBStringValue"/> expression containing the name of the configuration section whose key settings are requested.</param>
     /// <param name="key">A <see cref="VBStringValue"/> expression containing the <em>key</em> of the requested <em>key setting</em> value.</param>
-    /// <param name="defaultValue">A <see cref="VBVariantValue"/> expression containing the value to return if no value is set in the key setting.<br/><strong>Optional</strong>: defaults to <see cref="VBStringValue.ZeroLengthString"/>.</param>
+    /// <param name="default">A <see cref="VBVariantValue"/> expression containing the value to return if no value is set in the key setting.<br/><strong>Optional</strong>: defaults to <see cref="VBStringValue.ZeroLengthString"/>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibCategory(ExecutionCategory.Registry)]
-    RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? defaultValue = default);
+    RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? @default = default);
     /// <summary>
     /// 🧩 <strong>RD-VBAL 6.1.2.8.1.10.1 GetJsonSetting</strong><br/>
     /// </summary>
@@ -241,13 +241,13 @@ public interface IStdInteractionModule
     /// </remarks>
     /// <param name="prompt">A <see cref="VBStringValue"/> expression containing the <em>message</em> to be displayed in the dialog box.</param>
     /// <param name="title">A <see cref="VBStringValue"/> expression containing the <em>title</em> of the dialog box.<br/><strong>Optional</strong>: uses the name of the <em>workspace project</em> if omitted.</param>
-    /// <param name="defaultValue">A <see cref="VBStringValue"/> expression containing the <em>default (pre-filled) value</em>.<br/><strong>Optional</strong>: defaults to <see cref="VBStringValue.ZeroLengthString"/>.</param>
+    /// <param name="default">A <see cref="VBStringValue"/> expression containing the <em>default (pre-filled) value</em>.<br/><strong>Optional</strong>: defaults to <see cref="VBStringValue.ZeroLengthString"/>.</param>
     /// <param name="xpos">A <see cref="VBLongValue"/> expression containing the <em>horizontal distance</em> (measured in <em>twips</em>) of the left edge of the dialog box from the left edge of the screen.<br/><strong>Optional</strong>: dialog is horizontally centered if omitted.</param>
     /// <param name="ypos">A <see cref="VBLongValue"/> expression containing the <em>vertical distance</em> (measured in <em>twips</em>) of the top edge of the dialog box from the top edge of the screen.<br/><strong>Optional</strong>: dialog is vertically centered if omitted.</param>
     /// <param name="helpFile">ℹ️ Unsupported legacy proprietary Microsoft help system. This parameter is <strong>out of scope</strong> of this implementation.</param>
-    /// <param name="helpContext">ℹ️ Unsupported legacy proprietary Microsoft help system. This parameter is <strong>out of scope</strong> of this implementation.</param>
+    /// <param name="context">ℹ️ Unsupported legacy proprietary Microsoft help system. This parameter is <strong>out of scope</strong> of this implementation.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBStringValue> InputBox(VBVariantValue prompt, VBVariantValue? title = default, VBVariantValue? defaultValue = default, VBVariantValue? xpos = default, VBVariantValue? ypos = default, VBVariantValue? helpFile = default, VBVariantValue? helpContext = default);
+    RuntimeSemanticsEvaluationResult<VBStringValue> InputBox(VBVariantValue prompt, VBVariantValue? title = default, VBVariantValue? @default = default, VBVariantValue? xpos = default, VBVariantValue? ypos = default, VBVariantValue? helpFile = default, VBVariantValue? context = default);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.13 MsgBox</strong>
@@ -262,10 +262,10 @@ public interface IStdInteractionModule
     /// <param name="buttons">A <see cref="VBMsgBoxStyle"/> expression containing the <strong>sum of values</strong> specifying the number and type of buttons to display, the icon style to use, the identity of the default button, and the modality of the message box.<br/><strong>Optional</strong>: defaults to <see cref="VBMsgBoxStyle.VBDefaultButton1"/> (<see cref="VBIntegerValue"/> <c>0</c>).</param>
     /// <param name="title">A <see cref="VBStringValue"/> expression containing the <em>title</em> of the dialog box.<br/><strong>Optional</strong>: uses the name of the <em>workspace project</em> if omitted.</param>
     /// <param name="helpFile">ℹ️ Unsupported legacy proprietary Microsoft help system. This parameter is <strong>out of scope</strong> of this implementation.</param>
-    /// <param name="helpContext">ℹ️ Unsupported legacy proprietary Microsoft help system. This parameter is <strong>out of scope</strong> of this implementation.</param>
+    /// <param name="context">ℹ️ Unsupported legacy proprietary Microsoft help system. This parameter is <strong>out of scope</strong> of this implementation.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibMember(ReturnType = typeof(VBMsgBoxResult))]
-    RuntimeSemanticsEvaluationResult<VBLongValue> MsgBox(VBVariantValue prompt, VBMsgBoxStyle buttons = VBMsgBoxStyle.VBDefaultButton1, VBVariantValue? title = default, VBVariantValue? helpFile = default, VBVariantValue? helpContext = default);
+    RuntimeSemanticsEvaluationResult<VBLongValue> MsgBox(VBVariantValue prompt, VBMsgBoxStyle buttons = VBMsgBoxStyle.VBDefaultButton1, VBVariantValue? title = default, VBVariantValue? helpFile = default, VBVariantValue? context = default);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.14 Partition</strong>
@@ -298,11 +298,11 @@ public interface IStdInteractionModule
     /// <strong>Asynchronously</strong> runs an executable program and returns a <see cref="VBDoubleValue"/> representing the implementation-defined program's <em>task ID</em> (or <em>process ID</em>) if successful, otherwise returns the data value <c>0</c>.<br/>
     /// 👉 Only Windows runs the program; elsewhere nothing is run, and the answer is <c>0</c>.
     /// </remarks>
-    /// <param name="path">A <see cref="VBStringValue"/> expression containing the name of the program to run, and any arguments or command-line switches it takes.</param>
+    /// <param name="pathName">A <see cref="VBStringValue"/> expression containing the name of the program to run, and any arguments or command-line switches it takes.</param>
     /// <param name="windowStyle">A <see cref="VBIntegerValue"/> (<see cref="VBAppWinStyle"/>) expression containing a value that sets the <em>style</em> of the window in which the program is to be executed.<br/><strong>Optional</strong>: <see cref="VBAppWinStyle.VBMinimizedFocus"/> unless specified otherwise.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibCategory(ExecutionCategory.ProcessLaunch)]
-    RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue path, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus);
+    RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue pathName, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.16 Switch</strong>
