@@ -39,10 +39,11 @@ public sealed class FormHostObjectPolicyTests
         "Option Explicit",
         string.Empty]);
 
-    // the form's Controls, of the class its server says: Microsoft Forms' runs, and one of no library's class is refused.
+    // the form's Controls, of the class its server says: Microsoft Forms' runs, and one of no library's class is refused. The
+    // server's Controls has no Remove (438).
     [TestMethod]
-    [DataRow("MSForms.Controls", new[] { "3", "0" }, DisplayName = "of a class of Microsoft Forms")]
-    [DataRow(null, new[] { "70" }, DisplayName = "of no class its server describes")]
+    [DataRow("MSForms.Controls", new[] { "3", "0", "438" }, DisplayName = "of a class of Microsoft Forms")]
+    [DataRow(null, new[] { "70", "70" }, DisplayName = "of no class its server describes")]
     public async Task AnObjectAUserFormHandsOut_IsTheFormsOnlyByItsClass(string? controlsClass, string[] expected)
     {
         var server = new StandInServer(controlsClass);
@@ -54,6 +55,9 @@ public sealed class FormHostObjectPolicyTests
             "    Set c = Window.Controls",
             "    On Error Resume Next",
             "    Debug.Print c.Count",
+            "    Debug.Print Err.Number",
+            "    Err.Clear",
+            "    Window.Controls.Remove \"Added\"",
             "    Debug.Print Err.Number",
             "End Sub");
 
