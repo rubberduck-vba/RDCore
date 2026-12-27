@@ -488,10 +488,32 @@ public sealed class CompiledArgumentCellTests
             "    Sum = A(1) + A(2)",
             "End Function"), "| 8 ; 5 |", calls: 1);
 
-    // an array and a String given by reference are what a call in a later argument left them: 7 elements and the new text.
+    // an array given by reference is what a call in a later argument left it: 7 elements.
+    [TestMethod]
+    public async Task AnArrayOfTheModule_ChangedByALaterArgument_IsGivenAsItLeftIt()
+        => await AssertGivenAsync(Program(
+            "Private Dyn() As Long",
+            "Public Sub Main()",
+            "    ReDim Dyn(1 To 2)",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Show Dyn, Renew()",
+            "End Sub",
+            "Private Sub Show(A() As Long, ByVal N As Long)",
+            "    Debug.Print UBound(A) & \" \" & N",
+            "End Sub",
+            "Private Function Renew() As Long",
+            "    ReDim Dyn(1 To 7)",
+            "    Renew = 2",
+            "End Function"), "| 7 2 |", calls: 2);
+
+    // with a String too, which compiled code gives by reference in no statement that calls inside an expression: the interpreter makes the call of Show,
+    // and Go is compiled around it.
     [TestMethod]
     public async Task AnArrayAndAStringOfTheModule_ChangedByALaterArgument_AreGivenAsItLeftThem()
-        => await AssertGivenAsync(Program(
+    {
+        var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
             "Private Dyn() As Long",
             "Private S As String",
             "Public Sub Main()",
@@ -509,7 +531,11 @@ public sealed class CompiledArgumentCellTests
             "    ReDim Dyn(1 To 7)",
             "    S = \"new\"",
             "    Renew = 2",
-            "End Function"), "| 7 new 2 |", calls: 2);
+            "End Function"), null, "| 7 new 2 |");
+
+        Assert.IsTrue(compiled.TryGetValue("Go", out var result), "Go was not called");
+        Assert.IsNotNull(result.Body, string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
 
     // an array of the module and one of its elements given to the same call: the array is locked while the call runs, so the callee can't resize it by the
     // name it was given (error 10), and is no longer once the call returned.
