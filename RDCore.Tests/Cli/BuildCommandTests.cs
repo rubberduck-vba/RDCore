@@ -1234,6 +1234,24 @@ public sealed class BuildCommandTests
         CollectionAssert.AreEqual(new[] { "ran" }, built.Output, built.Error);
     }
 
+    // RDForms' Units is the platform's to compute: a program with no form calls it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task TheBuiltProgram_WithNoForm_ConvertsAnRDFormsUnit()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print RDForms.Units.TwipsToPixels(150)", "End Sub")));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), """
+            { "Version": "0.1.0", "ProjectInfo": { "Name": "Probe", "Modules": [ { "RelativeUri": "Program.bas" } ], "References": [ { "Name": "RDForms" } ] } }
+            """);
+        var shipped = RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform;
+
+        var built = await BuildAndRunAsync(fileSystem, shipped, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
+
+        Assert.AreEqual(0, built.Exit, built.Error);
+        CollectionAssert.AreEqual(new[] { "10" }, built.Output, built.Error);
+    }
+
     [TestMethod]
     [DataRow(null, DisplayName = "a project that was not imported")]
     [DataRow("Probe.xlsm", DisplayName = "a project imported from anything but a .vbp")]
