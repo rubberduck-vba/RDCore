@@ -1,4 +1,6 @@
 using RDCore.Forms.Xaml;
+using RDCore.Runtime.Compiled;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
@@ -86,7 +88,87 @@ public sealed class RDFormsFormLifecycleTests
     [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsControl_LoadsItsForm()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "Text1", "QueryUnload 1", "Unload" },
-            await RunAsync(Document, "Debug.Print Form2.Text1.Text", "Unload Form2"));
+            await RunAsync(Document, "Debug.Print Form2.Text1.Value", "Unload Form2"));
+
+    // a form never shown has had the focus on no control.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task APortedFormWithNoActiveControl_HasNothing(VBExecutionEngine engine)
+    {
+        using var running = CompiledExecution.Running(engine);
+
+        CollectionAssert.AreEqual(new[] { "Initialize", "Load", "True", "QueryUnload 1", "Unload" },
+            await RunAsync(Document, "Debug.Print Form2.ActiveControl Is Nothing", "Unload Form2"));
+    }
+
+    // late bound, the control alone is its default member, which only a VB6 form's host names Text.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task APortedFormsTextBox_Alone_IsItsValue()
+        => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "Text1", "QueryUnload 1", "Unload" },
+            await RunAsync(Document, "Dim c As Object", "Set c = Form2.Text1", "Debug.Print c", "Unload Form2"));
+
+    // an RDForms CheckBox's Value is a Variant, which an early-bound assignment gives the object to: the form reads it, as late bound.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task APortedFormsControl_GivenToAnothersProperty_GivesItsValue()
+    {
+        var document = Document.Replace("</Form>",
+            "  <CheckBox Name=\"Check1\" TabIndex=\"1\" />\n  <CheckBox Name=\"Check2\" TabIndex=\"2\" />\n</Form>", StringComparison.Ordinal);
+
+        CollectionAssert.AreEqual(new[] { "Initialize", "Load", "True", "Text1", "QueryUnload 1", "Unload" },
+            await RunAsync(document, "Form2.Check2.Value = True", "Form2.Check1.Value = Form2.Check2", "Debug.Print Form2.Check1.Value",
+                "Dim o As Object", "Set o = Form2.Check1", "o.Tag = Form2.Text1", "Debug.Print o.Tag", "Unload Form2"));
+    }
+
+    // RDForms' library has a Screen of its own, in pixels, which the standard module of an RD-VBA project with an RDForms form finds. A VB6 project's finds
+    // VB's, in twips.
+    [TestMethod]
+    [DataRow(true, "VB", "15", "1", DisplayName = "VB6")]
+    [DataRow(false, "RDForms", "1", "15", DisplayName = "RD-VBA")]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ABareScreen_InAModuleOfAProjectWithAnRDFormsForm_IsTheFirstReferencedLibrarys(
+        bool isVB6, string library, string twipsPerPixel, string twipsPerUnit)
+    {
+        var printed = await ModuleWorkspace.RunAsync([], Program([$"Dim s As {library}.Screen", "Set s = Screen", "Debug.Print TypeName(Screen)",
+            "Debug.Print CStr(Screen.TwipsPerPixelX)", "Debug.Print CStr(VB.Screen.Width / Screen.Width)", "Screen.MousePointer = 11",
+            "Debug.Print CStr(s.MousePointer)", "Debug.Print s Is Screen"]),
+            Libraries, [("Form2", Code, FormXamlDocumentReader.DescriptorOf(FormOnly))], isVB6 ? SupportedLanguages.VB6 : SupportedLanguages.RDVBA);
+
+        CollectionAssert.AreEqual(new[] { "Screen", twipsPerPixel, twipsPerUnit, "11", "True" }, printed, string.Join(" | ", printed));
+    }
+
+    // the form's own code, in a VB6 project, finds RDForms' Screen, and its class, where the project's module finds VB's.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ABareScreen_InTheCodeOfAnRDFormsForm_IsInPixels()
+    {
+        var code = Code + string.Join("\r\n", "Public Sub Look()", "    Dim s As Screen", "    Set s = Screen",
+            "    Debug.Print CStr(VB.Screen.Width / s.Width)", "End Sub", string.Empty);
+
+        var printed = await ModuleWorkspace.RunAsync([], Program(["Form2.Look", "Debug.Print CStr(VB.Screen.Width / Screen.Width)"]), Libraries,
+            [("Form2", code, FormXamlDocumentReader.DescriptorOf(FormOnly))], SupportedLanguages.VB6);
+
+        CollectionAssert.IsSubsetOf(new[] { "15", "1" }, printed, string.Join(" | ", printed));
+    }
+
+    // a VB6 project's Clipboard is VB's, whose library its language references before RDForms, and an RD-VBA project's is RDForms'. The headless clipboard is in
+    // memory, and one for the process: the test runs alone.
+    [TestMethod]
+    [DataRow(true, "Clipboard", DisplayName = "VB6")]
+    [DataRow(false, "DataObject", DisplayName = "RD-VBA")]
+    [TestCategory(TestCategories.Slow)]
+    [DoNotParallelize]
+    public async Task ABareClipboard_InAProjectWithAnRDFormsForm_CopiesAndPastes(bool isVB6, string className)
+    {
+        var printed = await ModuleWorkspace.RunAsync([], Program(["Clipboard.SetText \"copied\"",
+            "Debug.Print TypeName(Clipboard) & \" \" & Clipboard.GetText & \" \" & Clipboard.GetFormat(1)", "Clipboard.Clear", "Debug.Print Clipboard.GetFormat(1)"]),
+            Libraries, [("Form2", Code, FormXamlDocumentReader.DescriptorOf(FormOnly))], isVB6 ? SupportedLanguages.VB6 : SupportedLanguages.RDVBA);
+
+        CollectionAssert.AreEqual(new[] { $"{className} copied True", "False" }, printed, string.Join(" | ", printed));
+    }
 
     // a property writable in either library is writable on an RDForms form: an RDForms TextBox's MultiLine, which MSForms lets a program set, takes an
     // early-bound assignment that runs, where a VB6 form's is a compile error and, late bound, 382.
@@ -95,6 +177,25 @@ public sealed class RDFormsFormLifecycleTests
     public async Task APortedFormsTextBox_TakesAMultiLineAssignmentThatRuns()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "True", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Form2.Text1.MultiLine = True", "Debug.Print Form2.Text1.MultiLine", "Unload Form2"));
+
+    // a project with an RDForms form has VB's library too, whose classes its controls are not of: a variable of VB's TextBox takes no RDForms TextBox, and one
+    // of HScrollBar, a name RDForms has no class of, no ScrollBar.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("VB.TextBox", "Text1")]
+    [DataRow("HScrollBar", "ScrollBar1")]
+    public async Task AVariableOfAClassOfVBs_TakesNoControlOfAPortedForm_13(string type, string control)
+    {
+        var document = Document.Replace("</Form>",
+            "  <ScrollBar Name=\"ScrollBar1\" Left=\"8\" Top=\"40\" Width=\"81\" Height=\"17\" Orientation=\"Horizontal\" TabIndex=\"1\" />\n</Form>",
+            StringComparison.Ordinal);
+
+        var printed = await RunAsync(document, $"Dim c As {type}", "On Error Resume Next", $"Set c = Form2.{control}", "Debug.Print Err.Number",
+            "Unload Form2");
+
+        CollectionAssert.AreEqual(new[] { "Initialize", "Load", "13", "QueryUnload 1", "Unload" }, printed.Select(line => line.Trim()).ToArray(),
+            string.Join(" | ", printed));
+    }
 
     // MSForms' Name Let, as Microsoft Forms 2.0 runs it: an early-bound assignment of the Name of a control of the form's file compiles and is 382, and
     // the control keeps its name; a control the program added takes the name, and the form finds it by it.

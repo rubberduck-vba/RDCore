@@ -200,15 +200,37 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         return ObjectOf(incarnation, created.Handle);
     }
 
-    // the host's windows can be started for it, which takes the program's name then, so it is told as before a window.
     /// <inheritdoc/>
     public Forms.ScreenSize GetScreenSize(bool unattended)
     {
+        var answered = SendToWindows<FormUnattendedParams, FormScreenResult>(
+            ExternalProtocol.FormScreen, new FormUnattendedParams { Unattended = unattended, HandlingEvent = _handlingEvent });
+        return new(answered.Width, answered.Height);
+    }
+
+    /// <inheritdoc/>
+    public bool ClipboardHasText(bool unattended)
+        => SendToWindows<FormUnattendedParams, FormClipboardHasTextResult>(
+            ExternalProtocol.FormClipboardHasText, new FormUnattendedParams { Unattended = unattended, HandlingEvent = _handlingEvent }).HasText;
+
+    /// <inheritdoc/>
+    public string? GetClipboardText(bool unattended)
+        => SendToWindows<FormUnattendedParams, FormClipboardTextResult>(
+            ExternalProtocol.FormClipboardText, new FormUnattendedParams { Unattended = unattended, HandlingEvent = _handlingEvent }).Text;
+
+    /// <inheritdoc/>
+    public void SetClipboardText(string? text, bool unattended)
+        => _ = SendToWindows<FormSetClipboardTextParams, ExternalDoneResult>(
+            ExternalProtocol.FormSetClipboardText, new FormSetClipboardTextParams { Text = text, Unattended = unattended, HandlingEvent = _handlingEvent });
+
+    // the host's windows can be started for the request, which takes the program's name then, so the host is told as before a window.
+    private TResult SendToWindows<TParams, TResult>(string method, TParams request)
+        where TParams : AutomationRequest
+        where TResult : ExternalResult
+    {
         var incarnation = Connect();
         TellBeforeAWindow(incarnation);
-        var answered = Send<FormScreenParams, FormScreenResult>(
-            incarnation, ExternalProtocol.FormScreen, new FormScreenParams { Unattended = unattended, HandlingEvent = _handlingEvent });
-        return new(answered.Width, answered.Height);
+        return Send<TParams, TResult>(incarnation, method, request);
     }
 
     // an incarnation not told yet (one the window starts, the session having got it ready in the background too late, or one that is up and was never
@@ -274,6 +296,14 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         var remote = Live(form);
         _ = Send<FormBoundsParams, FormBoundsResult>(
             remote.Incarnation, ExternalProtocol.FormBounds, new FormBoundsParams { Target = remote.Handle, Bounds = bounds, HandlingEvent = _handlingEvent });
+    }
+
+    /// <inheritdoc/>
+    public void SetStartUpPosition(object form, Forms.FormStartUpPosition position)
+    {
+        var remote = Live(form);
+        var request = new FormStartUpPositionParams { Target = remote.Handle, Position = position, HandlingEvent = _handlingEvent };
+        _ = Send<FormStartUpPositionParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.FormStartUpPosition, request);
     }
 
     /// <inheritdoc/>
@@ -519,7 +549,13 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         {
             if (byReference[index])
             {
-                arguments[index] = ExternalValues.FromWire(invoked.Arguments[index], handle => ObjectOf(incarnation, handle));
+                // an object of the session the server left where it was is the one it was given: the server can have let go of it by now, and the session
+                // would not find it by its identity.
+                var left = ExternalValues.FromWire(invoked.Arguments[index], handle => ObjectOf(incarnation, handle));
+                if (left is not ISessionObjectStandIn found || arguments[index] is not ISessionObjectStandIn given || found.SessionObject != given.SessionObject)
+                {
+                    arguments[index] = left;
+                }
             }
         }
 

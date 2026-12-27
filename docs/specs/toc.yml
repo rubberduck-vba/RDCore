@@ -440,5 +440,7 @@
       href: rd-vbal.6.3.vb-app-object.md
     - name: "6.4 OLE Automation Library"
       href: rd-vbal.6.4.ole-automation-library.md
-    - name: "6.5 Visual Basic 6.0 Screen Object"
+    - name: "6.5 Screen Object"
       href: rd-vbal.6.5.vb-screen-object.md
+    - name: "6.6 RDForms Clipboard Object"
+      href: rd-vbal.6.6.clipboard-object.md

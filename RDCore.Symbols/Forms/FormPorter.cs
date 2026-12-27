@@ -23,11 +23,15 @@ namespace RDCore.Symbols;
 /// <param name="Form">The form's <c>.frm</c> file.</param>
 /// <param name="Text">The <c>.frm</c> file's text, as the client has it.</param>
 /// <param name="Unsaved"><see langword="true"/> when the client holds changes of the form that are not saved: the port is of the file as it is.</param>
-/// <param name="Exists">Whether a file exists: asked of the <c>.rdform</c> and the <c>.xaml</c> the port would make.</param>
-/// <param name="Companion">The bytes of the <c>.frx</c> the <c>.frm</c> cites, <see langword="null"/> when there is none.</param>
+/// <param name="Exists">Whether a file exists: asked of the <c>.rdform</c> and the <c>.xaml</c> the port would make, and of a UserForm's <c>.frx</c> that
+/// <paramref name="Companion"/> does not hold, unless it has a <paramref name="CompanionProblem"/>.</param>
+/// <param name="Companion">The bytes of the <c>.frx</c> the <c>.frm</c> cites; <see langword="null"/> when there are none: no file, or one that was
+/// not read.</param>
+/// <param name="CompanionProblem">Why the reader of the <c>.frx</c> did not read it (<see cref="FormDesigner.ReadCompanion"/>), a link to another machine
+/// among the reasons; <see langword="null"/> when it was read, and when there is none to read.</param>
 /// <param name="AnsiCodePage">The code page the texts in a VB6 form's <c>.frx</c> are in: the environment's (<c>Environment.AnsiCodePage</c>).</param>
 public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion,
-    int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage);
+    Exception? CompanionProblem, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage);
 
 /// <summary>
 /// What a port of a form to RDForms makes: the edit that does it, and what it reports. A port that is refused makes an empty edit and a
@@ -238,12 +242,7 @@ public static class FormPorter
         };
         changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
-        // a UserForm's controls are in its .frx alone: the read says that they are lost, and this how to have them.
-        var notices = kind == FormDesignerKind.MSForms && companion is { } absent && request.Companion is null
-            ? [Note(nameof(MSFormsImportDiagnosticKind.MissingCompanion), Path.GetFileName(absent.LocalPath), name, Path.GetFileName(rdform.LocalPath),
-                Path.GetFileName(xaml.LocalPath)),
-                .. findings.Where(finding => finding.Code != Code(nameof(MSFormsImportDiagnosticKind.MissingCompanion)))]
-            : findings.ToList();
+        var notices = kind == FormDesignerKind.MSForms ? findings.Select(WithAdvice).ToList() : findings.ToList();
         var notes = new List<RefactorNotice>();
         if (uses.Where(use => use.Edits.Count > 0).ToList() is { Count: > 0 } rewritten)
         {
@@ -274,7 +273,7 @@ public static class FormPorter
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
             Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,
-            Message = Format($"Effect{use.Warning.Effect}", use.Warning.Text),
+            Message = use.Warning.Message,
             Location = port.LocationAfter(new SourceLocation(use.Document, use.Range)),
         }));
         return port;
@@ -292,6 +291,24 @@ public static class FormPorter
                 : null;
 
             RefactorNotice Kept(string why, string whose) => Note(why, file, whose) with { Code = Code("CompanionKept") };
+        }
+
+        // a UserForm's controls are in its .frx alone: where the read says that they are lost, this says why and how to have them.
+        RefactorNotice WithAdvice(RefactorNotice finding)
+        {
+            if (finding.Code != Code(nameof(MSFormsImportDiagnosticKind.MissingCompanion))
+                && finding.Code != Code(nameof(MSFormsImportDiagnosticKind.UnreadableDesignerData)))
+            {
+                return finding;
+            }
+
+            // a file the reader did not read is not asked for again: the path may lead to another machine. An empty one is read, and there.
+            var why = companion is null ? "NoCompanionNamed"
+                : request.CompanionProblem is null && !request.Exists(companion) ? nameof(MSFormsImportDiagnosticKind.MissingCompanion)
+                : finding.Code == Code(nameof(MSFormsImportDiagnosticKind.UnreadableDesignerData)) ? nameof(MSFormsImportDiagnosticKind.UnreadableDesignerData)
+                : "UnreadableCompanion";
+            return Note(why, Path.GetFileName(companion?.LocalPath ?? string.Empty), name, Path.GetFileName(rdform.LocalPath),
+                Path.GetFileName(xaml.LocalPath), finding.Message) with { Code = finding.Code };
         }
 
         RefactorNotice Note(string kind, params string[] arguments) => new()

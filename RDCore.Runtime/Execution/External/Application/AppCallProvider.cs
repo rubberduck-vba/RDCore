@@ -10,7 +10,6 @@ using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
-using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
@@ -78,7 +77,7 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
     public bool CanDispatch(ExternalCallRequest request)
         => !request.IsCreation
             && request.Member.GetProperty(SymbolProperties.ExternalTarget) is { } key
-            && (key == GlobalKey || key.StartsWith(MemberPrefix, StringComparison.Ordinal) && IsApp(request));
+            && (key == GlobalKey || key.StartsWith(MemberPrefix, StringComparison.Ordinal) && IsOf<SessionApplication>(session, request));
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
@@ -184,10 +183,6 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
 
         return Success(new VBStringValue(VersionOf(Text(Read(name, parameters[^1].ResolvedType, resolver))) ?? string.Empty));
     }
-
-    private bool IsApp(ExternalCallRequest request)
-        => request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..]
-            && session.ExternalObjects.TryGet(receiver, out var owner, out var handle) && owner is AppCallProvider && handle is SessionApplication;
 
     private static string Text(VBTypedValue? value) => value is VBStringValue { Value: var text } ? text ?? string.Empty : string.Empty;
 

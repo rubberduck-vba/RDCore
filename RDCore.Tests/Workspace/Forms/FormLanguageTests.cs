@@ -272,14 +272,99 @@ public sealed class FormLanguageTests
     public async Task APagesName_IsNoControlsName()
         => Assert.IsEmpty(await DeclarationErrorsAsync(Form("Private Page1 As Long")));
 
+    // ---- a handler that does not match its event: refused as soon as there is anything in it (Excel and VB6) ----
+
     [TestMethod]
     [DataRow("Private Sub TextBox1_Change(ByVal Value As Long)", "End Sub")]
+    [DataRow("Public Sub TextBox1_Change(ByVal Value As Long)", "End Sub")]
     [DataRow("Private Function TextBox1_Change() As Long", "End Function")]
-    public async Task AControlsHandlerThatDoesNotMatchTheEvent_IsNoError(string declaration, string end)
-        // MS-VBA compiles it: the event never calls it, which makes it dead code (RDC00407), not an invalid handler
+    public async Task AnEmptyControlsHandlerThatDoesNotMatchTheEvent_IsNoError(string declaration, string end)
+        // with nothing in it, MS-VBA compiles it: the event never calls it, which makes it dead code (RDC00407), not an invalid handler
         => Assert.IsEmpty(await DeclarationErrorsAsync(Form(declaration, end)));
 
-    // ---- RDC00407: a control's handler that does not match the event is dead, unless something calls it ----
+    [TestMethod]
+    [DataRow("Private Sub TextBox1_Change(ByVal x As Long)", "End Sub", DisplayName = "a control's, one parameter too many")]
+    [DataRow("Private Function TextBox1_Change() As Long", "End Function", DisplayName = "a control's, a Function")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal x As Long)", "End Sub", DisplayName = "a control's, of an event of its extender")]
+    [DataRow("Public Sub TextBox1_Change(ByVal x As Long)", "End Sub", DisplayName = "a control's, Public")]
+    [DataRow("Private Sub UserForm_Click(x As Long)", "End Sub", DisplayName = "the form's, one parameter too many")]
+    [DataRow("Private Sub UserForm_QueryClose()", "End Sub", DisplayName = "the form's, two too few")]
+    [DataRow("Private Sub UserForm_QueryClose(ByVal Cancel As Integer, ByVal CloseMode As Integer)", "End Sub", DisplayName = "the form's, ByVal for ByRef")]
+    [DataRow("Private Sub UserForm_QueryClose(Cancel As Long, CloseMode As Integer)", "End Sub", DisplayName = "the form's, of another type")]
+    [DataRow("Private Sub UserForm_QueryClose(Cancel As Integer, Optional CloseMode As Integer)", "End Sub", DisplayName = "the form's, one Optional")]
+    [DataRow("Private Function UserForm_Initialize() As Long", "End Function", DisplayName = "the form's, a Function")]
+    public async Task AHandlerThatDoesNotMatchTheEvent_WithCode_IsAnInvalidHandler_AtItsHeader(string declaration, string end)
+        => Assert.AreEqual((VBCompileErrorId.InvalidEventHandler, 11), Assert.ContainsSingle(await DeclarationErrorsAsync(Form(declaration, "    Debug.Print 1", end))));
+
+    [TestMethod]
+    [DataRow("    ' later", DisplayName = "a comment")]
+    [DataRow("    Rem later", DisplayName = "a Rem")]
+    [DataRow("    Dim q As Long", DisplayName = "a Dim")]
+    [DataRow("    Static q As Long", DisplayName = "a Static")]
+    [DataRow("    Const Q = 1", DisplayName = "a Const")]
+    [DataRow("    Exit Sub", DisplayName = "an Exit Sub")]
+    [DataRow("    On Error GoTo 0", DisplayName = "an On Error GoTo 0")]
+    public async Task AnythingInAHandlerThatDoesNotMatchTheEvent_IsEnoughToRefuseIt(string body)
+        => Assert.AreEqual((VBCompileErrorId.InvalidEventHandler, 11),
+            Assert.ContainsSingle(await DeclarationErrorsAsync(Form("Private Sub TextBox1_Change(ByVal x As Long)", body, "End Sub"))));
+
+    [TestMethod]
+    [DataRow("' above\r\nPrivate Sub TextBox1_Change(ByVal x As Long)\r\nEnd Sub\r\n' below", DisplayName = "a comment above it, and one after it")]
+    [DataRow("Private Sub TextBox1_Change(ByVal x As Long)\r\n\r\n    \r\nEnd Sub", DisplayName = "blank lines")]
+    [DataRow("Private Sub TextBox1_Change(ByVal x As Long)\r\n#If False Then\r\n    ' later\r\n    Debug.Print x\r\n#End If\r\nEnd Sub",
+        DisplayName = "what an excluded branch has")]
+    [DataRow("Private Sub TextBox1_Change(ByVal x As Long)\r\nEnd Sub\r\nPrivate Sub Other()\r\n    ' later\r\n    Debug.Print 1\r\nEnd Sub",
+        DisplayName = "what the next procedure has")]
+    public async Task WhatIsNotInTheHandlersBody_DoesNotRefuseIt(string code)
+        => Assert.IsEmpty(await DeclarationErrorsAsync(Form(code)));
+
+    [TestMethod]
+    [DataRow("Private Sub UserForm_QueryClose(Refused As Integer, Why As Integer)", DisplayName = "the form's, whose parameters have other names")]
+    [DataRow("Private Sub Nothing1_Click(x As Long)", DisplayName = "named for no control")]
+    [DataRow("Private Sub TextBox1_Clicked(x As Long)", DisplayName = "named for no event of the control")]
+    public async Task AProcedureThatMatchesItsEvent_OrIsNamedForNone_HasNoError(string declaration)
+        => Assert.IsEmpty(await DeclarationErrorsAsync(Form(declaration, "    Debug.Print 1", "End Sub")));
+
+    [TestMethod]
+    [DataRow("Private Sub TextBox1_Change(ByVal x As Long)", "    Debug.Print x", DisplayName = "Private, with code")]
+    [DataRow("Public Sub TextBox1_Change(ByVal x As Long)", "", DisplayName = "Public, with nothing in it")]
+    [DataRow("Sub TextBox1_Change(ByVal x As Long)", "", DisplayName = "Public as written with no modifier, with nothing in it")]
+    public async Task AHandlerThatDoesNotMatchTheEvent_AndThatTheModuleCalls_IsAnInvalidHandler(string declaration, string body)
+        => Assert.AreEqual((VBCompileErrorId.InvalidEventHandler, 11), Assert.ContainsSingle(await DeclarationErrorsAsync(
+            Form(declaration, body, "End Sub", "Public Sub Refresh()", "    TextBox1_Change 42", "End Sub"))));
+
+    [TestMethod]
+    [DataRow("", false, DisplayName = "with nothing in it")]
+    [DataRow("    ' later", true, DisplayName = "with a comment")]
+    public async Task TheHandlerOfAVariableDeclaredWithEvents_IsRefusedAsAControlsIs(string body, bool refused)
+    {
+        string[] code = ["Private WithEvents Box As MSForms.TextBox", "Private Sub Box_Change(ByVal x As Long)", body, "End Sub"];
+
+        CollectionAssert.AreEqual(refused ? new[] { (VBCompileErrorId.InvalidEventHandler, 12) } : [], (await DeclarationErrorsAsync(Form(code))).ToArray());
+        Assert.HasCount(refused ? 0 : 1, await UnmatchedHandlersAsync(code), "the hint, where there is no error");
+    }
+
+    // the run compares a handler with its event as the check does: whatever is let through, an event calls no other.
+    [TestMethod]
+    [DataRow("Sub TextBox1_Picked(ByVal Row As Long)", false, true, DisplayName = "the event's parameter")]
+    [DataRow("Sub TextBox1_Picked()", false, false, DisplayName = "one too few")]
+    [DataRow("Sub TextBox1_Picked(ByVal Row As Long, ByVal More As Long)", false, false, DisplayName = "one too many")]
+    [DataRow("Sub TextBox1_Picked(ByVal Row As Integer)", false, false, DisplayName = "another type")]
+    [DataRow("Sub TextBox1_Picked(Row As Long)", false, false, DisplayName = "ByRef for ByVal")]
+    [DataRow("Sub TextBox1_Picked(Optional ByVal Row As Long)", false, false, DisplayName = "Optional")]
+    [DataRow("Sub TextBox1_Picked(Row As Single)", true, true, DisplayName = "by count: another type, ByRef for ByVal")]
+    [DataRow("Sub TextBox1_Picked()", true, false, DisplayName = "by count: one too few")]
+    [DataRow("Sub TextBox1_Picked(Optional ByVal Row As Long)", true, false, DisplayName = "by count: Optional")]
+    public void AnEvent_CallsOnlyTheHandlerThatMatchesIt(string declaration, bool byCount, bool called)
+    {
+        var form = ComposedForm(Form(declaration, "End Sub"));
+        var row = new VBParameterSymbol(
+            form.WorkspaceRoot, form.Uri, "Row", SDK.Model.Source.SourceRange.Empty, SDK.Model.Source.SourceRange.Empty, SDK.Model.ParameterKind.ExplicitByVal, SDK.Model.Types.VBLongType.TypeInfo);
+
+        Assert.AreEqual(called, RDCore.Runtime.Execution.External.Forms.FormHandlers.CalledBy(form, "TextBox1_Picked", [row], byCount) is not null);
+    }
+
+    // ---- RDC00407: a handler that does not match its event, and has nothing in it, is dead, unless something calls it ----
 
     private static async Task<AnalyzerFinding[]> UnmatchedHandlersAsync(params string[] body)
     {
@@ -295,14 +380,18 @@ public sealed class FormLanguageTests
     [TestCategory(TestCategories.Slow)]
     public async Task AControlsHandlerThatDoesNotMatchTheEvent_IsDeadCode_OverItsWholeDeclaration()
     {
-        var findings = await UnmatchedHandlersAsync("Private Sub TextBox1_Change(ByVal Value As Long)", "    Debug.Print Value", "End Sub");
+        var findings = await UnmatchedHandlersAsync("Private Sub TextBox1_Change(ByVal Value As Long)", "End Sub");
 
         var finding = Assert.ContainsSingle(findings);
         Assert.AreEqual(RDCoreDiagnosticId.UnmatchedEventHandler, finding.Id);
         Assert.AreEqual(DiagnosticSeverity.Hint, finding.Severity);
         CollectionAssert.AreEqual(new[] { DiagnosticTag.Unnecessary }, finding.Tags.ToArray(), "rendered as code that cannot be reached");
-        Assert.AreEqual((11, 13), (finding.Range.Start.Line, finding.Range.End.Line), "from Sub to End Sub");
+        Assert.AreEqual((11, 12), (finding.Range.Start.Line, finding.Range.End.Line), "from Sub to End Sub");
     }
+
+    [TestMethod]
+    public async Task AHandlerRefusedAsAnError_HasNoHintToo()
+        => Assert.IsEmpty(await UnmatchedHandlersAsync("Private Sub TextBox1_Change(ByVal Value As Long)", "    Debug.Print Value", "End Sub"));
 
     [TestMethod]
     public async Task AHandlerThatMatches_IsNotDead()

@@ -41,9 +41,18 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// </para>
 /// <para>
 /// What the form host adds to the form is the window, so the members that are the window's are asked of it: <c>Show</c>, <c>Hide</c>, <c>Visible</c>, the
-/// <c>Caption</c>, which is the window's caption and not the Microsoft Forms form's own, and <c>Left</c>, <c>Top</c>, <c>Width</c> and <c>Height</c>, which are
-/// where the window is and its size. Every other member of the <c>UserForm</c> (<c>Controls</c>, <c>InsideWidth</c>) and every control is the form object's,
-/// called through the automation server as any server object's member is.
+/// <c>Caption</c>, which is the window's caption and not the Microsoft Forms form's own, <c>Left</c>, <c>Top</c>, <c>Width</c> and <c>Height</c>, which are
+/// where the window is and its size, and <c>Move</c>, which sets them together. Every other member of the <c>UserForm</c> (<c>Controls</c>,
+/// <c>InsideWidth</c>) and every control is the form object's, called through the automation server as any server object's member is. A control is
+/// none of the window's members, whatever its name: the server is asked for it.
+/// </para>
+/// <para>
+/// A UserForm's <c>Tag</c>, <c>HelpContextID</c>, <c>RightToLeft</c>, <c>WhatsThisButton</c>, <c>WhatsThisHelp</c> and <c>StartUpPosition</c> are what the
+/// program wrote to the instance, or else what the designer says, and are read with no window. <c>HelpContextID</c> and the two <c>WhatsThis</c> values are only
+/// kept: they open no help. <c>RightToLeft</c> is always <c>False</c>, whatever the designer says and the program writes (observed in Excel). A written
+/// <c>StartUpPosition</c> is given to the form host, which places the window by it when the form is first shown, or, written while it is shown, when it is
+/// shown again after <c>Hide</c>; a value that is none of <see cref="FormStartUpPosition"/>'s is error 380. In <c>UserForm_Terminate</c> what was written is
+/// gone, and these read the designer's values, after <c>Unload</c> too (observed in Excel).
 /// </para>
 /// <para>
 /// The standard library's <c>Load</c> and <c>Unload</c> are answered here too: <c>Unload</c> asks the form (<c>QueryClose</c>), terminates it, destroys its
@@ -60,7 +69,7 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// server calls, as it does every other member of the form.
 /// </para>
 /// <para>
-/// 🚧 Not yet: the form object's other members (<c>Move</c>, <c>Tag</c>…), which say so.
+/// 🚧 The form object's <c>PrintForm</c> and <c>WhatsThisMode</c> are not implemented: they raise error 438.
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose forms these are.</param>
@@ -87,7 +96,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
     // the VB library's global Forms, a Visual Basic 6.0 program's loaded forms: the session's one collection of them, answered here as UserForms is by the
     // standard library.
-    private const string FormsKey = "VB.Global.Forms/get";
+    internal const string FormsKey = "VB.Global.Forms/get";
 
     // RPC_E_SERVER_DIED_DNE, what MS-VBA reports for a member of a form that was unloaded: Err.Number -2147418105 (observed in Excel).
     private const int FormUnloaded = unchecked((int)0x80010007);
@@ -187,23 +196,39 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
         try
         {
-            // an unloaded form's own variables are still there, but its form is gone, and nothing loads it again (observed in Excel).
-            if (SessionForms.Of(session).IsUnloaded(identity))
+            var designer = DesignerOf(identity);
+
+            // a control of the form's designer is itself, whatever its name: it matches none of the arms below, and the automation server is asked for it.
+            var name = request.Member.GetProperty(SymbolProperties.DesignerControl) ? string.Empty : member.ToUpperInvariant();
+
+            // an unloaded form's own variables are still there, but its form is gone, and nothing loads it again (observed in Excel). The Terminate that Unload
+            // runs still reads the properties that need no window.
+            if (_forms.IsUnloaded(identity) && !(kind == PropertyGet && _forms.IsTerminating(identity) && DesignedValueOf(name, designer) is not null))
             {
                 throw new AutomationException(FormUnloaded, $"the form '{form}' was unloaded.");
             }
 
             // what needs no window is answered without making one: a form's name is its module's, and one that was never shown is not visible. A Visual Basic 6.0
             // form is loaded by any member of its form, those two included.
-            var designer = DesignerOf(identity);
             var visualBasic6 = designer is { HasVisualBasic6FormModel: true };
             var bound = session.ExternalObjects.TryGet(identity, out var owner, out _) && ReferenceEquals(owner, outside.Automation);
-            switch (member.ToUpperInvariant(), kind)
+            switch (name, kind)
             {
                 case ("NAME", PropertyGet) when !visualBasic6:
                     return RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form));
                 case ("VISIBLE", PropertyGet) when !bound && !visualBasic6:
                     return RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(false));
+                case (_, PropertyGet) when !visualBasic6 && DesignedValueOf(name, designer) is { } designed:
+                    return RuntimeSemanticsEvaluationResult.Success(_forms.WrittenTo(identity).GetValueOrDefault(name) ?? designed);
+
+                // RightToLeft takes a value and stays False (observed in Excel).
+                case ("RIGHTTOLEFT", PropertyLet) when !visualBasic6:
+                    return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+
+                // StartUpPosition is written below: the form host, which places the window by it, is told.
+                case (not "STARTUPPOSITION", PropertyLet) when !visualBasic6 && DesignedValueOf(name, designer) is { } designed:
+                    _forms.WrittenTo(identity)[name] = designed.TypeInfo.CreateValue(new ValueBindingHandle(request.Arguments[^1]));
+                    return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
 
                 // a program run unattended shows no form, modal or not, in the process or through an external host, and makes none to show: nobody is there to
                 // answer it, and the run fails (IRuntimeSession.RunsUnattended).
@@ -221,7 +246,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
                 return failed;
             }
 
-            return (member.ToUpperInvariant(), kind) switch
+            return (name, kind) switch
             {
                 ("NAME", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form)),
                 ("SHOW", _) when visualBasic6 => ShowVisualBasic6(hosted, identity, request, resolver),
@@ -235,10 +260,12 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
                     RuntimeSemanticsEvaluationResult.Success(new VBSingleValue(Side(Hosted(() => outside.Forms.GetBounds(hosted)), member))),
                 ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", PropertyLet) when !visualBasic6 =>
                     Hosted(SingleOf(request.Arguments[^1]), side => outside.Forms.SetBounds(hosted, WithSide(outside.Forms.GetBounds(hosted), member, side))),
+                ("MOVE", _) when !visualBasic6 => Move(hosted, request),
+                ("STARTUPPOSITION", PropertyLet) when !visualBasic6 => SetStartUpPosition(hosted, identity, request),
 
                 // a member of the VBA form object that the form host does not host raises 438 on a UserForm; a Visual Basic 6.0 form's own object model
                 // has it, and its server calls it.
-                _ when FormObjectMembers.Contains(member) && !visualBasic6 => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                _ when FormObjectMembers.Contains(name) && !visualBasic6 => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
                     VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{request.Describe()}: the form host does not host '{member}' yet.")),
 
                 // a control, or a member of the Microsoft Forms UserForm: a member of the form object, which the automation server calls.
@@ -645,6 +672,71 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         return Hosted(() => outside.Forms.Hide(hosted));
     }
 
+    // Move Left[, Top][, Width][, Height] of a UserForm: each argument given is read as a Single, all of them before the window is touched, and the window is
+    // then moved and sized once; a side left out stays as it is.
+    private RuntimeSemanticsEvaluationResult Move(object hosted, ExternalCallRequest request)
+    {
+        // Left, Top, Width and Height, which follow the form in the arguments.
+        var sides = new float?[4];
+        for (var index = 0; index < sides.Length && index + 1 < request.Arguments.Length; index++)
+        {
+            if (VariantOf(request.Arguments[index + 1]) is { } argument and not VBMissingValue)
+            {
+                var side = ValueConversions.ToNumeric(argument, VBSingleType.TypeInfo, session.Environment.Regional);
+                if (!side.IsSuccess)
+                {
+                    return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(side.Error ?? VBRuntimeErrorId.TypeMismatch, request.CallSite,
+                        $"{request.Describe()}: a value of type {argument.TypeInfo.Name} is no position or size."));
+                }
+
+                sides[index] = (float)((VBNumericTypedValue)side.Value!).AsDouble;
+            }
+        }
+
+        // a negative size refuses the whole call, where an assignment of one is ignored (observed in Excel).
+        if (sides[2] < 0 || sides[3] < 0)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request.CallSite,
+                $"{request.Describe()}: a width or a height is not negative."));
+        }
+
+        return Hosted(() =>
+        {
+            var bounds = outside.Forms.GetBounds(hosted);
+            outside.Forms.SetBounds(hosted, new FormBounds(sides[0] ?? bounds.Left, sides[1] ?? bounds.Top, sides[2] ?? bounds.Width, sides[3] ?? bounds.Height));
+        });
+    }
+
+    // the properties of a UserForm's object that need no window, by their names in capitals, each as it reads until the program writes it: what the designer
+    // says, or else what is read of a form whose designer says nothing. The value's type is the property's. Null for any other name.
+    private static VBTypedValue? DesignedValueOf(string name, FormDescriptor? designer) => name switch
+    {
+        "TAG" => new VBStringValue(designer?.Tag ?? string.Empty),
+        "HELPCONTEXTID" => new VBLongValue(designer?.HelpContextID ?? 0),
+        "RIGHTTOLEFT" => new VBBooleanValue(false),
+        "WHATSTHISBUTTON" => new VBBooleanValue(designer?.WhatsThisButton ?? false),
+        "WHATSTHISHELP" => new VBBooleanValue(designer?.WhatsThisHelp ?? false),
+        "STARTUPPOSITION" => new VBIntegerValue((short)(designer?.StartUpPosition ?? (int)FormStartUpPosition.CenterOwner)),
+        _ => null,
+    };
+
+    // StartUpPosition = value of a UserForm: the form host is told, and the value is then kept. A value that is none of 0 to 3 is refused, and the one there was
+    // stays (observed in Excel).
+    private RuntimeSemanticsEvaluationResult SetStartUpPosition(object hosted, VBRuntimeObjectId identity, ExternalCallRequest request)
+    {
+        // the value has been let-coerced to the Integer the property is declared with, as Left's to a Single.
+        var written = IntegerOf(request.Arguments[^1]);
+        if (!Enum.IsDefined((FormStartUpPosition)written))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidPropertyValue, request.CallSite,
+                $"{request.Describe()}: the start up position is 0 to 3."));
+        }
+
+        var told = Hosted((FormStartUpPosition)written, value => outside.Forms.SetStartUpPosition(hosted, value));
+        _forms.WrittenTo(identity)["STARTUPPOSITION"] = new VBIntegerValue(written);
+        return told;
+    }
+
     // Show [Modal]: modal when it says vbModal, and as the designer's ShowModal says when it says nothing: a UserForm's is True unless its designer says
     // otherwise, and a Visual Basic 6.0 form, or an RDForms form, has none, and is shown modeless (vbModeless). A modal form is waited for, and the
     // program gives its turn up while it does: what the form raises meanwhile is the answer to the call.
@@ -766,6 +858,9 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
     private static float SingleOf(IRuntimeValue argument)
         => VBSingleType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBSingleValue { Value: var value } ? value : 0;
+
+    private static short IntegerOf(IRuntimeValue argument)
+        => VBIntegerType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBIntegerValue { Value: var value } ? value : (short)0;
 
     private static string StringOf(IRuntimeValue argument)
         => VBStringType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBStringValue { Value: var text } ? text : string.Empty;
