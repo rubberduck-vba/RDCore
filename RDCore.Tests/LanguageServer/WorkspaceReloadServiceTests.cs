@@ -940,6 +940,222 @@ public sealed class WorkspaceReloadServiceTests
         await reload.Received(1).BeginReloadFilesAsync(Arg.Is<IReadOnlyList<Uri>>(files => files.Single() == UriOf("Form1.xaml")), Arg.Any<CancellationToken>());
     }
 
+    // the workspace once the server loaded it, which is what the host composes its session of when it starts.
+    private async Task LoadedAsync(params string[] modules)
+    {
+        await LoadAsync(modules);
+        _sut.WorkspaceLoaded();
+    }
+
+    private static string Named(string name) => $"Attribute VB_Name = \"{name}\"\r\n";
+
+    // what the host was asked to compose its session with, each time it was.
+    private HostProjectReloadParams[] Asked => [.. _host.ReceivedCalls()
+        .Where(call => call.GetMethodInfo().Name == nameof(IRDCoreClientApp.SendRequestAsync))
+        .Select(call => call.GetArguments()[0]).OfType<HostProjectReloadParams>()];
+
+    private static string NameSent(HostProjectReloadParams sent, string file) => sent.KnownModules![file].Single().Name;
+
+    // the host makes a module of its session only as it composes it: a module a file names otherwise is not analyzed, nor run, until then. The document the
+    // client has open is parsed before the workspace is defined with it.
+    [TestMethod]
+    public async Task AFileWhoseModuleIsNamedOtherwiseOnDisk_HasTheHostComposeAgain()
+    {
+        await LoadedAsync("A.bas", "B.cls");
+        _documents.Open(UriOf("B.cls"), Named("B"), 1);
+        _files.AddFile(Path.Combine(Root, "A.bas"), new MockFileData(Named("Renamed")));
+
+        await _sut.ReloadFilesAsync([UriOf("A.bas")], CancellationToken.None);
+
+        Assert.HasCount(1, Asked);
+        Received.InOrder(() =>
+        {
+            _ = _parsing.ParseDocumentAsync(UriOf("B.cls"), Arg.Any<CancellationToken>());
+            _symbols.SessionComposedAnew();
+            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        });
+    }
+
+    [TestMethod]
+    public async Task AFileChangedOnDisk_ThatKeepsItsName_ComposesNothing()
+    {
+        await LoadedAsync("A.bas", "B.cls");
+        _files.AddFile(Path.Combine(Root, "A.bas"), new MockFileData(Named("A") + "Public Changed As Long\r\n"));
+
+        await _sut.ReloadFilesAsync([UriOf("A.bas")], CancellationToken.None);
+
+        Assert.IsEmpty(Asked);
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+    }
+
+    // the file on disk has the old name: the host is told the one in the buffer. Once it is, the name is the one it has.
+    [TestMethod]
+    [DataRow(true, DisplayName = "the workspace is defined")]
+    [DataRow(false, DisplayName = "the definition does not run to its end")]
+    public async Task ADocumentRenamed_HasTheHostComposeAgain_WithTheNameInItsBuffer(bool defined)
+    {
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true).Returns(defined);
+        await LoadedAsync("A.bas", "B.cls");
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+
+        var followed = await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        var again = await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+
+        Assert.AreEqual(defined, followed);
+        Assert.IsFalse(again);
+        Assert.AreEqual("Renamed", NameSent(Asked.Single(), "A.bas"));
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+    }
+
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task ADocumentRenamedAndNamedBack_BeforeTheHostIsAsked_ComposesNothing()
+    {
+        var workspaceDefined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _symbols.WorkspaceDefinedAsync(Arg.Any<CancellationToken>()).Returns(workspaceDefined.Task);
+        await LoadedAsync("A.bas");
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+
+        // the workspace is still being brought up when the name is changed back.
+        var following = _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        Assert.IsFalse(following.IsCompleted);
+        _documents.Change(UriOf("A.bas"), 2, [new TextDocumentContentChangeEvent { Text = Named("A") }]);
+        workspaceDefined.SetResult();
+        await following.WaitAsync(SafetyCap);
+
+        Assert.IsEmpty(Asked);
+    }
+
+    private WorkspaceReloadService ServiceAsking(RDCore.LanguageServer.Debugging.IEditStatusMonitor editStatus)
+    {
+        var orchestration = Substitute.For<IPlatformOrchestrationService>();
+        orchestration.RuntimeEnvironment.Returns(_host);
+        return new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path,
+            _refresh, NullLogger<WorkspaceReloadService>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), editStatus);
+    }
+
+    // the host keeps the session a program waits in, and is not asked again at each edit made meanwhile.
+    [TestMethod]
+    public async Task AModuleRenamedWhileAProgramWaits_IsAskedOnce_ThenAgainOnceItIsOver()
+    {
+        var editStatus = Substitute.For<RDCore.LanguageServer.Debugging.IEditStatusMonitor>();
+        editStatus.Current.Returns(new DebugEditStatusResult { Suspended = true });
+        var sut = ServiceAsking(editStatus);
+        await LoadAsync("A.bas");
+        sut.WorkspaceLoaded();
+        HostAnswers(new HostProjectReloadResult { IsProgramRunning = true });
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        Assert.HasCount(1, Asked);
+
+        editStatus.Current.Returns(new DebugEditStatusResult());
+        HostAnswers(new HostProjectReloadResult { Composed = true });
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        Assert.HasCount(2, Asked);
+    }
+
+    // the host is told the module is named back, and has the session it was composed of: nothing is left to ask once the program is over.
+    [TestMethod]
+    public async Task AModuleRenamedAndNamedBackWhileAProgramWaits_IsNotAskedAgainOnceItIsOver()
+    {
+        var editStatus = Substitute.For<RDCore.LanguageServer.Debugging.IEditStatusMonitor>();
+        editStatus.Current.Returns(new DebugEditStatusResult { Suspended = true });
+        var sut = ServiceAsking(editStatus);
+        await LoadAsync("A.bas");
+        sut.WorkspaceLoaded();
+        HostAnswers(new HostProjectReloadResult { IsProgramRunning = true });
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        _documents.Change(UriOf("A.bas"), 2, [new TextDocumentContentChangeEvent { Text = Named("A") }]);
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+
+        editStatus.Current.Returns(new DebugEditStatusResult());
+        await sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Renamed", "A" }, Asked.Select(sent => NameSent(sent, "A.bas")).ToArray());
+    }
+
+    // a program that runs without waiting, a web server, keeps the host's session: the host is asked again at each pause in typing, and the workspace is defined
+    // again only for another name, or once the program is over.
+    [TestMethod]
+    public async Task AModuleRenamedWhileAProgramRuns_DefinesTheWorkspaceOnceForEachName_ThenOnceItIsOver()
+    {
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true).Returns(true);
+        await LoadedAsync("A.bas");
+        HostAnswers(new HostProjectReloadResult { IsProgramRunning = true });
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+
+        Assert.IsTrue(await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None), "renamed");
+        Assert.IsFalse(await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None), "the next pause");
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        _refresh.Received(1).Changed();
+
+        _documents.Change(UriOf("A.bas"), 2, [new TextDocumentContentChangeEvent { Text = Named("Another") }]);
+        Assert.IsTrue(await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None), "renamed again");
+
+        HostAnswers(new HostProjectReloadResult { Composed = true });
+        Assert.IsTrue(await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None), "the program is over");
+    }
+
+    // the host still keeps its session, asked with the names it was asked with: what changed on disk is defined all the same.
+    [TestMethod]
+    public async Task AFileChangedOnDisk_WhileAProgramRunsAndAModuleIsRenamed_HasTheWorkspaceDefined()
+    {
+        await LoadedAsync("A.bas", "B.cls");
+        HostAnswers(new HostProjectReloadResult { IsProgramRunning = true });
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+        await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+        _symbols.ClearReceivedCalls();
+        _files.AddFile(Path.Combine(Root, "B.cls"), new MockFileData(Named("B") + "Public Changed As Long\r\n"));
+
+        await _sut.ReloadFilesAsync([UriOf("B.cls")], CancellationToken.None);
+
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+    }
+
+    // the name is taken out before another is typed: the module keeps the one it had meanwhile.
+    [TestMethod]
+    public async Task ANameHalfTyped_KeepsTheLastOne()
+    {
+        await LoadedAsync("A.bas");
+        _documents.Open(UriOf("A.bas"), Named(string.Empty), 1);
+
+        await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+
+        Assert.IsEmpty(Asked);
+    }
+
+    [TestMethod]
+    public async Task ACaseOfTheNameAlone_ComposesAgain()
+    {
+        await LoadedAsync("A.bas");
+        _documents.Open(UriOf("A.bas"), Named("a"), 1);
+
+        await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+
+        Assert.AreEqual("a", NameSent(Asked.Single(), "A.bas"));
+    }
+
+    // a host that could not be asked has the names it had: the next pause in typing asks it again.
+    [TestMethod]
+    public async Task AHostThatCouldNotBeAsked_IsAskedAgain()
+    {
+        await LoadedAsync("A.bas");
+        _host.SendRequestAsync<HostProjectReloadParams, HostProjectReloadResult>(Arg.Any<HostProjectReloadParams>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<HostProjectReloadResult>(new IOException("the connection was lost")),
+                _ => Task.FromResult(new HostProjectReloadResult { Composed = true }));
+        _documents.Open(UriOf("A.bas"), Named("Renamed"), 1);
+
+        await Assert.ThrowsAsync<IOException>(() => _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None));
+        await _sut.FollowNamesAsync(UriOf("A.bas"), CancellationToken.None);
+
+        Assert.HasCount(2, Asked);
+    }
+
     [TestMethod]
     public async Task AFileWhoseTextIsWhatWasLoaded_ChangesNothing()
     {

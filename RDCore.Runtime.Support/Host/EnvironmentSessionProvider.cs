@@ -205,7 +205,8 @@ public interface IEnvironmentSessionProvider
     /// </summary>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
-    IReadOnlyList<VBModuleSymbol> ModulesOf(RDCoreProject project, Uri workspaceRoot);
+    /// <param name="known">The modules of each file whose source is not read, by its <c>RelativeUri</c> in the project; every file is read when omitted.</param>
+    IReadOnlyList<VBModuleSymbol> ModulesOf(RDCoreProject project, Uri workspaceRoot, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null);
 }
 
 /// <inheritdoc cref="IEnvironmentSessionProvider"/>
@@ -334,8 +335,9 @@ public sealed class EnvironmentSessionProvider(
     /// <inheritdoc/>
     public ProgramExecution Execution { get; private set; } = default!;
 
-    public IReadOnlyList<VBModuleSymbol> ModulesOf(RDCoreProject project, Uri workspaceRoot)
-        => [.. new ProjectSymbolProvider(workspaceRoot, project, fileSystem, ansiCodePage: _environment.AnsiCodePage, workspace: _workspace)
+    public IReadOnlyList<VBModuleSymbol> ModulesOf(
+        RDCoreProject project, Uri workspaceRoot, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null)
+        => [.. new ProjectSymbolProvider(workspaceRoot, project, fileSystem, known, _environment.AnsiCodePage, _workspace)
             .ProvideSymbols().OfType<VBModuleSymbol>()];
 
     /// <inheritdoc/>

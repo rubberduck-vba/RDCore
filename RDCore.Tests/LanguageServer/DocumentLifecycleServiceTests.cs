@@ -540,6 +540,48 @@ public sealed class DocumentLifecycleServiceTests
         Assert.AreEqual(2, calls, "and the files are waited for again after it");
     }
 
+    // a module the text names otherwise is a module of the host's session before the host is told of the document. What had the host follow the name defined the
+    // whole workspace, which is not defined a second time for what the module declares.
+    [TestMethod]
+    [DataRow(true, 0, DisplayName = "the workspace was defined as the host followed the name")]
+    [DataRow(false, 1, DisplayName = "it was not: the name is the one the host has, or the definition did not run to its end")]
+    public async Task AnEditThatRenamesTheModule_DefinesTheWorkspaceOnce(bool defined, int definedHere)
+    {
+        var reload = Substitute.For<IWorkspaceReloadService>();
+        var sut = new DocumentLifecycleService(_documents, _parsing, _symbols, _diagnostics, _publisher, _refresh, NullLogger<DocumentLifecycleService>.Instance,
+            TimeSpan.Zero, reload: reload);
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+        _symbols.ClearReceivedCalls();
+        reload.ClearReceivedCalls();
+        reload.FollowNamesAsync(Mod1, Arg.Any<CancellationToken>()).Returns(defined);
+
+        sut.Changed(Mod1, 2, [Full("Attribute VB_Name = \"Renamed\"\r\n" + Declares.Replace("Foo", "Bar"))]);
+        await sut.WhenRefreshedAsync(Mod1);
+
+        Received.InOrder(() =>
+        {
+            _ = reload.FollowNamesAsync(Mod1, Arg.Any<CancellationToken>());
+            _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
+        });
+        await _symbols.Received(definedHere).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+    }
+
+    [TestMethod]
+    public async Task AFailureToFollowTheName_StillPublishesTheFindings()
+    {
+        var reload = Substitute.For<IWorkspaceReloadService>();
+        reload.FollowNamesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("the host is gone"));
+        var sut = new DocumentLifecycleService(_documents, _parsing, _symbols, _diagnostics, _publisher, _refresh, NullLogger<DocumentLifecycleService>.Instance,
+            TimeSpan.Zero, reload: reload);
+
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+
+        await _symbols.Received(1).SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
+        _publisher.Received(1).Publish(Mod1, 1, Arg.Any<IReadOnlyList<Diagnostic>>());
+    }
+
     // an edit loaded while a program waits is checked at once: what is found of the document after it is of what the program does not have.
     [TestMethod]
     public async Task AnEditLoaded_HasTheProgramThatWaitsCheckedAgainstIt_BeforeItsFindingsAre()

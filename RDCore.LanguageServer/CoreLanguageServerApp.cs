@@ -309,6 +309,8 @@ internal sealed class CoreLanguageServerApp(
         {
             await workspace.LoadAsync(root, folders, RegenerateQuestionOf(server, request), cancellationToken,
                 LanguageTakerOf(request, ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>().Value.Workspace));
+            // before the client can open a document of it: what is on disk is what the environment host composes its session from.
+            ExternalServices.GetService<IWorkspaceReloadService>()?.WorkspaceLoaded();
             LogIfEnabled(LogLevel.Information, "✅ Workspace loaded");
             RDCore.SDK.Logging.StartupTimeline.Mark("workspace: loaded");
         }
