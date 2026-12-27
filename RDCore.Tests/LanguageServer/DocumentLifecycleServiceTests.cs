@@ -19,6 +19,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Progress;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using System.Collections.Concurrent;
 using System.IO.Abstractions.TestingHelpers;
@@ -110,6 +111,46 @@ public sealed class DocumentLifecycleServiceTests
     private static Diagnostic Diagnostic() => new() { Message = "wrong", Range = new Range(new Position(0, 0), new Position(0, 1)) };
 
     private static TextDocumentContentChangeEvent Full(string text) => new() { Text = text };
+
+    // ---- a form's designer ----
+
+    private static string Form(string controls)
+        => "VERSION 5.00\r\nBegin VB.Form Form1 \r\n" + controls + "End\r\nAttribute VB_Name = \"Form1\"\r\nOption Explicit\r\n";
+
+    private static string Control(string type, string name, string property = "Left = 0")
+        => $"   Begin VB.{type} {name} \r\n      {property}\r\n   End\r\n";
+
+    // the controls of a Visual Basic 6.0 form are declared by its designer and not by its code: what the other modules are told of them is told all the same.
+    [TestMethod]
+    [DataRow("TextBox:Text1:Left = 0|TextBox:Text2:Left = 0", true, DisplayName = "added")]
+    [DataRow("TextBox:Renamed:Left = 0", true, DisplayName = "renamed")]
+    [DataRow("", true, DisplayName = "removed")]
+    [DataRow("Label:Text1:Left = 0", true, DisplayName = "another type")]
+    [DataRow("TextBox:Text1:Index = 0", true, DisplayName = "gains an Index")]
+    [DataRow("TextBox:Text1:Left = 120", false, DisplayName = "moved")]
+    public async Task AChangeOfAFormsDesigner_DefinesTheWorkspaceAgain_WhenItsControlsChange(string edited, bool told)
+    {
+        var form = new Uri(Path.Combine(Root, "Form1.frm"));
+        _parsing.ParseDocumentAsync(form, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Assert.IsTrue(_documents.TryGetDocument(form, out var document));
+            var parse = new ModuleParser().Parse(form, document.Text);
+            return Task.FromResult(parse with { Designer = FormDesigner.Read(document.RelativePath, document.Text, document.Companion, out var _) });
+        });
+        var controls = string.Concat(edited.Split('|', StringSplitOptions.RemoveEmptyEntries)
+            .Select(control => control.Split(':'))
+            .Select(control => Control(control[0], control[1], control[2])));
+        _sut.Opened(form, Form(Control("TextBox", "Text1")), 1);
+        await _sut.WhenRefreshedAsync(form);
+        _refresh.ClearReceivedCalls();
+        _symbols.ClearReceivedCalls();
+
+        _ = _sut.Changed(form, 2, [Full(Form(controls))]);
+        await _sut.WhenRefreshedAsync(form);
+
+        await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        _refresh.Received(told ? 1 : 0).Changed();
+    }
 
     // ---- didOpen ----
 
