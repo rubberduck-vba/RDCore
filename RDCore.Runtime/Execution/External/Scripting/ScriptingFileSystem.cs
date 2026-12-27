@@ -299,6 +299,11 @@ internal sealed class ScriptingFileSystem
     // a read-only file is deleted only when it is forced to be (70).
     public VBRuntimeErrorId? DeleteFile(string spec, bool force)
     {
+        if (FileMask.NamesNothing(spec))
+        {
+            return VBRuntimeErrorId.FileNotFound;
+        }
+
         if (Native(spec) is not { } native)
         {
             return VBRuntimeErrorId.PathNotFound;
@@ -323,6 +328,12 @@ internal sealed class ScriptingFileSystem
 
     public VBRuntimeErrorId? DeleteFolder(string spec, bool force)
     {
+        // a path that names nothing would be the folder before it once resolved, deleted with all that is in it. . and .. are folders.
+        if (FileMask.NamesNothing(spec) && FileMask.LastPart(spec) is not ("." or ".."))
+        {
+            return VBRuntimeErrorId.PathNotFound;
+        }
+
         if (Native(spec) is not { } native)
         {
             return VBRuntimeErrorId.PathNotFound;
