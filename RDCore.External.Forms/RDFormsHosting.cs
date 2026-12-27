@@ -62,7 +62,7 @@ public static class RDFormsHosting
             return (platform, new RoutingFormHost(null, microsoftForms));
         }
 
-        var server = new RDFormsAutomationServer(options.Headless ? RDFormsPlatform.Headless : RDFormsPlatform.Desktop);
+        var server = new RDFormsAutomationServer(options.Headless ? RDFormsPlatform.Headless : RDFormsPlatform.Desktop, platform);
         return (new RoutingAutomationServer(server, platform), new RoutingFormHost(new RDFormsFormHost(server), microsoftForms));
     }
 
@@ -196,6 +196,14 @@ public static class RDFormsHosting
         // RDForms reads the screen, whatever hosts a form: a UserForm's host is not asked.
         public ScreenSize GetScreenSize(bool unattended) => ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).GetScreenSize(unattended);
 
+        // and the clipboard, for a UserForm's program too.
+        public bool ClipboardHasText(bool unattended) => ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).ClipboardHasText(unattended);
+
+        public string? GetClipboardText(bool unattended) => ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).GetClipboardText(unattended);
+
+        public void SetClipboardText(string? text, bool unattended)
+            => ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).SetClipboardText(text, unattended);
+
         // an owner from another host is not one of this host's forms.
         public void Show(object form, bool modal, object? owner = null)
         {
@@ -214,6 +222,8 @@ public static class RDFormsHosting
         public FormBounds GetBounds(object form) => HostOf(form).GetBounds(form);
 
         public void SetBounds(object form, FormBounds bounds) => HostOf(form).SetBounds(form, bounds);
+
+        public void SetStartUpPosition(object form, FormStartUpPosition position) => HostOf(form).SetStartUpPosition(form, position);
 
         public void Leave(object form) => HostOf(form).Leave(form);
 

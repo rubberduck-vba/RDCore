@@ -1,12 +1,21 @@
+using Avalonia.Threading;
+using RDCore.External.Automation;
+using RDCore.External.Client;
+using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
+using RDCore.Forms.Avalonia.Controls;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Workspace.Forms;
+using System.Globalization;
+using P = RDCore.Forms.Model.Properties;
 
 namespace RDCore.Tests.External;
 
 /// <summary>
 /// The thread the RDForms windows run their loop on: the process's main thread for a macOS desktop, whose windows run there only, and a thread of their own
 /// everywhere else. A test thread plays the part of the process's main thread, and the loop is a stand-in for Avalonia's, which a process sets up once. How
-/// a loop is started on either thread, a failed setup included, is <c>ProcessMainThread</c>'s, and pinned with it in the SDK.
+/// a loop is started on either thread, a failed setup included, is <c>ProcessMainThread</c>'s, and pinned with it in the SDK. What the thread draws while it
+/// waits for a program that runs is pinned on the real loop, headless, with a clock the test moves.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
@@ -107,5 +116,116 @@ public sealed class RDFormsUIThreadTests
         Assert.AreNotSame(Thread.CurrentThread, started.Thread);
         Assert.AreSame(started.Thread, looped);
         Assert.AreEqual(("RDForms UI", true), thread);
+    }
+
+    // an event waits for its handlers for the time it has to give, whether or not a ProgressBar waits to be drawn. The bound on the wait is what a failure
+    // takes.
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task TheHeldThreadsWaitForAnEvent_EndsAtItsTime_WithNothingToDraw()
+    {
+        RDFormsUI.StartUnattended("RDCore.Tests");
+        RDFormsUI.Hold(true);
+        try
+        {
+            var served = RDFormsUI.Dispatcher.InvokeAsync(() => RDFormsUI.Serve(TimeSpan.FromMilliseconds(20)), DispatcherPriority.Send);
+            // wakes the held thread, which runs the two in their order.
+            RDFormsUI.Run(RDCore.Forms.Avalonia.Rendering.RDFormsProgram.Default, () => { });
+
+            await served.GetTask().WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            RDFormsUI.Hold(false);
+        }
+    }
+
+    public enum Waits
+    {
+        WhileHeld,
+        ForAThreadOfTheProgram,
+        ForAnEventsHandlers,
+    }
+
+    // a program that computes handles no input, and the last Value it set can be one set too soon to be drawn: each wait of the held thread draws it once it
+    // is due. The draw is heard by the layout pass it makes; the bound on the wait for it is what a failure takes, not what a pass does.
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(Waits.WhileHeld)]
+    [DataRow(Waits.ForAThreadOfTheProgram)]
+    [DataRow(Waits.ForAnEventsHandlers)]
+    public void TheLastValueOfAProgressBar_IsDrawnByTheWaitOfTheHeldThread_WhichHandlesNoInput(Waits waits)
+    {
+        const string document = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
+            "  <ProgressBar Name=\"Bar1\" Left=\"8\" Top=\"8\" Width=\"200\" Height=\"20\" />\n" +
+            "</Form>\n";
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
+        {
+            Kind = FormDesignerKind.RDForms,
+            Caption = "Form1",
+            DesignerText = document,
+        });
+        var clock = new ManualClock();
+        using var drawn = new ManualResetEventSlim();
+        using var entered = new ManualResetEventSlim();
+        using var done = new ManualResetEvent(false);
+        Task? waiter = null;
+        try
+        {
+            host.Show(form, modal: false);
+            host.DoEvents();
+            var bar = host.Server.Invoke(form, "Bar1", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+            var window = RDFormsAutomationServer.HandleOf(form).Form.Window;
+            var program = host.Server.Program;
+            RDFormsUI.Run(program, () =>
+            {
+                RDFormsControl.SetTimeProvider(window, clock);
+                window.View.LayoutUpdated += (_, _) => drawn.Set();
+            });
+            host.Hold(true);
+
+            var handled = false;
+            var owed = RDFormsUI.Run(program, () =>
+            {
+                // the first is drawn as it is set; the second is too soon after it.
+                RDFormsAutomationServer.HandleOf(bar).Component.Set(P.ProgressBarValue, 10d);
+                RDFormsAutomationServer.HandleOf(bar).Component.Set(P.ProgressBarValue, 90d);
+                RDFormsUI.Dispatcher.Post(() => handled = true, DispatcherPriority.Input);
+                var due = RDCore.Forms.Avalonia.Rendering.RDFormsFormWindow.DrawProgress();
+                drawn.Reset();
+                return due;
+            });
+            Assert.IsNotNull(owed, "a Value waits to be drawn");
+
+            switch (waits)
+            {
+                case Waits.ForAThreadOfTheProgram:
+                    waiter = Task.Run(() => RDFormsUI.Run(program, () =>
+                    {
+                        entered.Set();
+                        ServedThread.Current!.WaitFor(done);
+                    }));
+                    entered.Wait();
+                    break;
+                case Waits.ForAnEventsHandlers:
+                    _ = RDFormsUI.Dispatcher.InvokeAsync(() => RDFormsUI.Serve(TimeSpan.FromMinutes(1)), DispatcherPriority.Send);
+                    // made by the event's wait, so that the thread is in it once this returns.
+                    RDFormsUI.Run(program, () => { });
+                    break;
+            }
+
+            clock.Advance(TimeSpan.FromMilliseconds(100));
+
+            Assert.IsTrue(drawn.Wait(TimeSpan.FromSeconds(30)), "the last Value is not drawn");
+            Assert.IsFalse(handled, "input was handled");
+        }
+        finally
+        {
+            _ = done.Set();
+            host.Hold(false);
+            waiter?.Wait();
+            host.Destroy(form);
+        }
     }
 }

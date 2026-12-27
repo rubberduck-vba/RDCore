@@ -122,7 +122,7 @@ internal sealed class PortCommand(
         var port = FormPorter.Port(
             new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), workspace.DocumentOf(form), form.Source, Unsaved: false,
                 uri => FormPorter.IsTaken(fileSystem, uri.LocalPath),
-                form.Companion.IsEmpty ? null : form.Companion.ToArray(), runner.Environment.AnsiCodePage),
+                form.Companion.IsEmpty ? null : form.Companion.ToArray(), form.CompanionProblem, runner.Environment.AnsiCodePage),
             composed.Composition, composed.Own);
         if ((port.Refusal?.Message ?? await ApplyAsync(workspace, path, port, token)) is { } refused)
         {

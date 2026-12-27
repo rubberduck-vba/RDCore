@@ -36,6 +36,9 @@
   <data name="ScreenUnavailable" xml:space="preserve">
     <value>La taille de l'écran ne peut pas être lue : RDForms, qui la lit, ne fait pas partie de ce programme ou de cette installation.</value>
   </data>
+  <data name="ClipboardUnavailable" xml:space="preserve">
+    <value>Le Presse-papiers ne peut pas être utilisé : RDForms, qui le lit et y écrit, ne fait pas partie de ce programme ou de cette installation.</value>
+  </data>
   <data name="FormsNotInstalled" xml:space="preserve">
     <value>Microsoft Forms 2.0 n'est pas installé sur cette machine : il vient avec Microsoft Office.</value>
   </data>

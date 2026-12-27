@@ -114,6 +114,13 @@ public sealed class WindowsFormHost : IFormHost
     });
 
     /// <inheritdoc/>
+    public void SetStartUpPosition(object form, FormStartUpPosition position) => OnApartment<object?>(() =>
+    {
+        HostedOf(form).StartUpPosition = position;
+        return null;
+    });
+
+    /// <inheritdoc/>
     public void Leave(object form) => OnApartment<object?>(() =>
     {
         HostedOf(form).Leave();

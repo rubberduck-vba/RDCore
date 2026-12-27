@@ -4,6 +4,7 @@ using RDCore.External.Forms;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
 using RDCore.SDK.Workspace.Forms;
+using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -241,6 +242,66 @@ public sealed class WindowsFormHostTests
 
         var failure = Assert.ThrowsExactly<AutomationException>(() => host.Forms.Show(form, modal: false));
         StringAssert.Contains(failure.Message, "not a form");
+    }
+
+    // that Microsoft Forms' live objects know each name the shipped description declares for them, which a call of one asks first (GetIDsOfNames, which runs
+    // nothing). A name the object doesn't know is error 438 in a program. It says nothing of what the member answers. The names that start with an underscore
+    // are the library's own.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public void EveryMemberTheLibraryDeclares_IsKnownToTheObject()
+    {
+        using var host = Host();
+        Assert.IsTrue(ShippedLibrariesTests.Platform.TryGet("MSForms", out var library));
+        var form = host.Forms.Create(new FormDefinition("Empty", ReadOnlyMemory<byte>.Empty));
+        var controls = host.Get(form, "Controls")!;
+        string[] classes =
+        [
+            "TextBox", "Label", "CommandButton", "ListBox", "ComboBox", "CheckBox", "OptionButton", "ToggleButton", "Frame", "MultiPage", "TabStrip", "ScrollBar",
+            "SpinButton", "Image",
+        ];
+
+        IEnumerable<string> Unknown(object target, params string[] declaredBy)
+            => declaredBy.SelectMany(name => library.Classes.Single(described => described.Name == name).Members)
+                .Select(member => member.Name)
+                .Where(name => !name.StartsWith('_') && !IsKnown(host, target, name))
+                .Distinct()
+                .Select(name => $"{declaredBy[0]}.{name}");
+
+        Assert.IsFalse(IsKnown(host, form, "NoSuchMember"), "the object says which names it doesn't know");
+        var unknown = Unknown(form, "UserForm").ToList();
+        foreach (var @class in classes)
+        {
+            unknown.AddRange(Unknown(host.Get(controls, "Add", $"Forms.{@class}.1")!, @class, "Control"));
+        }
+
+        Assert.IsEmpty(unknown, string.Join(", ", unknown));
+        host.Forms.Destroy(form);
+    }
+
+    // asked on the apartment, where the object lives.
+    private static bool IsKnown(Hosting host, object target, string name) => host.Apartment.Invoke(() =>
+    {
+        var noInterface = Guid.Empty;
+        return ((IDispatchNames)target).GetIDsOfNames(ref noInterface, [name], 1, 0x0409, new int[1]) >= 0;
+    });
+
+    // IDispatch as far as GetIDsOfNames, the one method called.
+    [ComImport]
+    [Guid("00020400-0000-0000-C000-000000000046")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDispatchNames
+    {
+        [PreserveSig]
+        int GetTypeInfoCount(out int count);
+
+        [PreserveSig]
+        int GetTypeInfo(int index, int locale, out IntPtr typeInfo);
+
+        [PreserveSig]
+        int GetIDsOfNames(
+            ref Guid identifier, [In, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] names, int count, int locale,
+            [Out, MarshalAs(UnmanagedType.LPArray)] int[] identifiers);
     }
 
     [TestMethod]

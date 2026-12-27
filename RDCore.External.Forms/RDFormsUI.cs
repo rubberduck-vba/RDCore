@@ -71,6 +71,12 @@ internal static class RDFormsUI
     private static bool _inHold;
     private static bool _holdAfterwards;
 
+    // the events the forms raised while a call waited for the clipboard, and how many calls deep the thread was as the wait began, 0 when there is none: on
+    // Linux the wait dispatches the windows' messages, and the user's clicks and keys would otherwise be handled in the middle of a statement of the
+    // program's. An event raised deeper, by a call made meanwhile, is that call's and is not kept. Touched on the UI thread only.
+    private static readonly List<Action> Kept = [];
+    private static int _keptAt;
+
     // whether the UI thread is making a call of `program`, which is what makes an event of that program's forms synchronous.
     public static bool IsInCallOf(RDFormsProgram program) => Callers.Contains(program);
 
@@ -265,6 +271,30 @@ internal static class RDFormsUI
         }
     }
 
+    // waits on the UI thread, on a frame of its own, for what a window completes there: the windows' messages are handled meanwhile, timers' included. What it
+    // fails with is thrown.
+    public static void WaitFor(Task shown)
+    {
+        if (!shown.IsCompleted)
+        {
+            var frame = new DispatcherFrame();
+            _ = shown.ContinueWith(_ => Dispatcher.Post(() => frame.Continue = false, DispatcherPriority.Send), TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+        }
+
+#pragma warning disable VSTHRD002 // the task is complete: this reads what it failed with, and does not wait.
+        shown.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
+    public static T WaitFor<T>(Task<T> shown)
+    {
+        WaitFor((Task)shown);
+#pragma warning disable VSTHRD002 // the task is complete: this reads its result, and does not wait.
+        return shown.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
     // raises an event of the windows to the program, whose handlers run on this thread or make this thread wait for them.
     public static void Raise(IAutomationEventSink sink, string name, object?[] arguments, RDFormsProgram program)
     {
@@ -304,6 +334,10 @@ internal static class RDFormsUI
             SynchronizationContext.SetSynchronizationContext(windows);
         }
     }
+
+    // calls a member of an object of the program's, by its name or by its dispatch identifier, for a call of the program's, which waits for it.
+    public static object? Call(SessionObjectReference called, string? name, int dispatchId, AutomationInvocation invocation, object?[] arguments)
+        => Handle(() => called.Host.Invoke(new SessionObjectCall(called.SessionObject, name, dispatchId, invocation, arguments, IsSynchronous: true, Serve)));
 
     // begins the hold that was asked for during a call or an event, once the last of them is over.
     private static void HoldIfAsked()
@@ -393,12 +427,48 @@ internal static class RDFormsUI
             while (!done.WaitOne(0))
             {
                 Dispatcher.RunJobs(DispatcherPriority.Send);
-                if (WaitHandle.WaitAny(either) == 0)
+                if (WaitOrDraw(either) == 0)
                 {
                     return;
                 }
             }
         }
+    }
+
+    // makes a call that waits for the clipboard, on the UI thread, and has the events raised meanwhile raised after it, in their order.
+    public static T KeepEvents<T>(Func<T> wait)
+    {
+        var outer = _keptAt;
+        _keptAt = Callers.Count;
+        try
+        {
+            return wait();
+        }
+        finally
+        {
+            _keptAt = outer;
+            if (outer == 0)
+            {
+                foreach (var raise in Kept)
+                {
+                    Dispatcher.Post(raise, DispatcherPriority.Normal);
+                }
+
+                Kept.Clear();
+            }
+        }
+    }
+
+    // keeps an event for after the wait for the clipboard: false, for an event to raise now, when there is none or a call made meanwhile raises it.
+    public static bool Keep(Action raise)
+    {
+        if (_keptAt == 0 || Callers.Count != _keptAt)
+        {
+            return false;
+        }
+
+        Kept.Add(raise);
+        return true;
     }
 
     // does the work that waits on the UI thread, held or not: what a DoEvents dispatches.
@@ -411,10 +481,19 @@ internal static class RDFormsUI
     {
         Dispatcher.RunJobs(_holding ? DispatcherPriority.Send : null);
         var began = Stopwatch.GetTimestamp();
-        for (var left = time; left > TimeSpan.Zero && _holding && Callers.Count == 0 && Arrived.WaitOne(left); left = time - Stopwatch.GetElapsedTime(began))
+        for (var left = time; left > TimeSpan.Zero && _holding && Callers.Count == 0; left = time - Stopwatch.GetElapsedTime(began))
         {
+            _ = WaitOrDraw([Arrived], left);
             Dispatcher.RunJobs(DispatcherPriority.Send);
         }
+    }
+
+    // waits for one of the handles, or until a ProgressBar's last Value is due, which it draws: no other window message is handled here. Every wait of the
+    // thread while a program runs is made here, or the bars of a program that computes stay behind.
+    private static int WaitOrDraw(WaitHandle[] handles, TimeSpan? limit = null)
+    {
+        var due = RDFormsFormWindow.DrawProgress();
+        return WaitHandle.WaitAny(handles, limit is { } at && (due is null || at < due) ? at : due ?? Timeout.InfiniteTimeSpan);
     }
 
     // a form host's program starts or stops running.
@@ -464,7 +543,7 @@ internal static class RDFormsUI
                 Dispatcher.RunJobs(DispatcherPriority.Send);
                 if (_holding)
                 {
-                    _ = Arrived.WaitOne();
+                    _ = WaitOrDraw([Arrived]);
                 }
             }
         }

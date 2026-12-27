@@ -1114,6 +1114,10 @@
     <value>Printer error</value>
     <comment>The description of the run-time error PrinterError: Err.Description and the Error function's text.</comment>
   </data>
+  <data name="RuntimeError_CantOpenClipboard" xml:space="preserve">
+    <value>Can't open Clipboard</value>
+    <comment>The description of the run-time error CantOpenClipboard: Err.Description and the Error function's text.</comment>
+  </data>
   <data name="RuntimeError_CantSaveFileToTemp" xml:space="preserve">
     <value>Can&apos;t save file to TEMP</value>
     <comment>The description of the run-time error CantSaveFileToTemp: Err.Description and the Error function's text.</comment>
