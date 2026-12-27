@@ -1,0 +1,94 @@
+using RDCore.Runtime.LanguageCore.Errors;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// A constant expression names only the constants and Enum members declared above it, or in another module (RD-VBAL §5.2.3.2, observed in Excel).
+/// </summary>
+[TestClass]
+[TestCategory("MS-VBAL 5.6.16.1 Constant Expressions")]
+public sealed class ConstantDeclarationOrderTests
+{
+    private static string Program(string lines, string header = "Option Explicit")
+        => $"Attribute VB_Name = \"Program\"\r\n{header}\r\n{lines.Replace(" ;; ", "\r\n")}\r\n";
+
+    private static string EntryPoint(string body) => $"Public Sub Main() ;; {body} ;; End Sub";
+
+    // each error as its number, the text it underlines and the line that is on.
+    private static async Task<string[]> ErrorsAsync(string source, string module = "Program", params (string Name, string Source)[] classes)
+    {
+        var model = await ModuleWorkspace.ModelAsync(classes, module == "Program" ? source : Program(EntryPoint("")), module);
+        var lines = (module == "Program" ? source : classes.Single(candidate => candidate.Name == module).Source).Split("\r\n");
+        return [.. model.CompileErrors.Select(error =>
+        {
+            var range = error.Location.Range;
+            var line = lines[range.Start.Line];
+            return $"{(VBCompileErrorId)error.ErrorId}|{line[range.Start.Character..range.End.Character]}|{line.Trim()}";
+        })];
+    }
+
+    private const string Required = nameof(VBCompileErrorId.ConstantExpressionRequired);
+
+    [TestMethod]
+    [DataRow("Private Const A = B + 1 ;; Private Const B = 5", Required + "|B|Private Const A = B + 1", DisplayName = "PC6")]
+    [DataRow("Private Const A = A", Required + "|A|Private Const A = A", DisplayName = "a Const itself")]
+    [DataRow("Const A = 1, B = C, C = 2", Required + "|C|Const A = 1, B = C, C = 2", DisplayName = "further down the same line")]
+    [DataRow("Private Const K = B1 ;; Private Enum E ;; B1 = 5 ;; End Enum", Required + "|B1|Private Const K = B1", DisplayName = "EM1")]
+    [DataRow("Enum E ;; A = B ;; B = 5 ;; End Enum", Required + "|B|A = B", DisplayName = "DF1a")]
+    [DataRow("Enum E ;; A = B ;; B = A ;; End Enum", Required + "|B|A = B", DisplayName = "DF1b")]
+    [DataRow("Enum E ;; A = A + 1 ;; End Enum", Required + "|A|A = A + 1", DisplayName = "DF1c")]
+    [DataRow("Enum E ;; A = B ;; End Enum ;; Enum F ;; B = 5 ;; End Enum", Required + "|B|A = B", DisplayName = "DF1d")]
+    [DataRow("Private Enum E ;; A1 = E.B1 ;; B1 = 5 ;; End Enum", Required + "|.B1|A1 = E.B1", DisplayName = "EM2")]
+    [DataRow("Private M(1 To K) As Long ;; Private Const K = 3", Required + "|K|Private M(1 To K) As Long", DisplayName = "EM4")]
+    [DataRow("Private Type R ;; F(1 To K) As Long ;; End Type ;; Private Const K = 3", Required + "|K|F(1 To K) As Long", DisplayName = "EM9")]
+    [DataRow("Private S As String * K ;; Private Const K = 3", Required + "|As String * K|Private S As String * K", DisplayName = "EMA")]
+    [DataRow("Public Enum E1 ;; A1 = K1 ;; End Enum ;; Public Const K1 As Long = 5", Required + "|K1|A1 = K1", DisplayName = "EN1")]
+    [DataRow("Enum E1 ;; A1 = F1() ;; End Enum ;; Function F1() As Long ;; End Function", Required + "|F1|A1 = F1()", DisplayName = "EN3")]
+    [DataRow("#If False Then ;; Private Const K = 1 ;; #End If ;; Private Const A = K ;; Private Const K = 3", Required + "|K|Private Const A = K", DisplayName = "declared above in a dead branch only")]
+    [DataRow("Enum E ;; A = vbCrLf ;; End Enum", nameof(VBCompileErrorId.TypeMismatch) + "|vbCrLf|A = vbCrLf", DisplayName = "DF1e")]
+    public async Task AModuleDeclaration_ThatNamesWhatIsNotAboveIt_IsRefusedAtTheName(string declarations, string expected)
+        => Assert.AreEqual(expected, string.Join("\n", await ErrorsAsync(Program(declarations + " ;; " + EntryPoint("")))));
+
+    [TestMethod]
+    [DataRow("Option Explicit", "Const A = B + 1 ;; Const B = 5", nameof(VBCompileErrorId.VariableNotDefined) + "|B|Const A = B + 1", DisplayName = "PC6b")]
+    [DataRow("DefVar A-Z", "Const A = B + 1 ;; Const B = 5", Required + "|B|Const A = B + 1", DisplayName = "EM7")]
+    [DataRow("Option Explicit", "Dim M(1 To K) As Long ;; Const K = 3", nameof(VBCompileErrorId.VariableNotDefined) + "|K|Dim M(1 To K) As Long", DisplayName = "EM8")]
+    public async Task AProcedureDeclaration_ThatNamesALaterConst_IsRefusedAtTheName(string header, string body, string expected)
+        => Assert.AreEqual(expected, string.Join("\n", await ErrorsAsync(Program(EntryPoint(body), header))));
+
+    [TestMethod]
+    public async Task AnEnumMember_OfAClass_ThatNamesALaterOne_IsRefused()
+    {
+        var thing = ModuleWorkspace.ClassModule("Thing", "Option Explicit", "Private Enum E", "    A1 = B1", "    B1 = 5", "End Enum");
+
+        Assert.AreEqual(Required + "|B1|A1 = B1", string.Join("\n", await ErrorsAsync(thing, "Thing", ("Thing", thing))));
+    }
+
+    [TestMethod]
+    [DataRow("Const A = 1, B = A + 1", "Debug.Print B", "2", DisplayName = "above on the same line")]
+    [DataRow("Enum E ;; A = 1: B = A * 2: C = A Or B ;; D ;; F = D + 1 ;; G = E.A + vbRed ;; End Enum", "Debug.Print B; C; F; G", "2  3  5  256", DisplayName = "members above")]
+    [DataRow("Enum E1 ;; A1 = Len(\"ab\") ;; End Enum", "Debug.Print A1", "2", DisplayName = "EN2")]
+    [DataRow("Const K = 3 ;; Private M(1 To K) As Long ;; Private Type R ;; F(1 To K) As Long ;; S As String * K ;; End Type ;; Private S As String * K",
+        "Dim x As R ;; Debug.Print UBound(M); UBound(x.F); Len(x.S); Len(S)", "3  3  3  3", DisplayName = "bounds and lengths after their constant")]
+    [DataRow("Const K = 3", "Const A = K ;; Dim M(1 To A) As Long ;; Debug.Print A; UBound(M)", "3  3", DisplayName = "locals that name what is above")]
+    [DataRow("#If True Then ;; Const B = 1 ;; #Else ;; Const B = 2 ;; #End If ;; Const A = B ;; Enum E ;; #If False Then ;; C = D ;; #End If ;; D = 5 ;; End Enum",
+        "Debug.Print A; D", "1  5", DisplayName = "conditional compilation")]
+    public async Task ADeclarationThatNamesWhatIsAboveIt_Loads(string declarations, string body, string printed)
+        => CollectionAssert.AreEqual(new[] { printed }, await ModuleWorkspace.RunAsync([], Program(declarations + " ;; " + EntryPoint(body))));
+
+    [TestMethod]
+    public async Task AnotherModulesConstantsAndMembers_AreNamedWhereverTheyAre()
+    {
+        var program = Program("Private Enum E ;; A1 = C1 ;; B1 = K9 + 1 ;; D1 = Other.C1 + 2 ;; End Enum ;; " + EntryPoint("Debug.Print A1; B1; D1"));
+        var other = ModuleWorkspace.StandardModule("Other", "Public Enum F", "    C1 = 7", "End Enum", "Public Const K9 = 20");
+
+        CollectionAssert.AreEqual(new[] { "7  21  9" }, await ModuleWorkspace.RunAsync([], [("Other", other)], program, libraries: null));
+    }
+
+    // not measured in Excel: left as it was.
+    [TestMethod]
+    [DataRow("Const K = 1", "Const A = K ;; Const K = 2", DisplayName = "a later local Const named as one of the module")]
+    [DataRow("Const A = Program.K ;; Const K = 2", "", DisplayName = "qualified by its own module")]
+    public async Task WhatIsNotMeasured_StillLoads(string declarations, string body)
+        => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], Program(declarations + " ;; " + EntryPoint(body))));
+}

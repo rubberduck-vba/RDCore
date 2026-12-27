@@ -571,7 +571,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         _ => null,
     };
 
-    // every Const this module declares, module-level and procedure-local, as the session knows them.
+    // every Const this module declares, module-level and procedure-local, and every Enum member whose value is written, as the session knows them.
     // The AST names them; the session symbols are what carry the expression to reduce and the identity
     // the folded value is keyed by. A constant declared by another module is not here — it is folded on
     // first use instead, and still only once.
@@ -588,6 +588,11 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         foreach (var member in members)
         {
+            foreach (var enumMember in ConstantExpressionStaticSemantics.EnumMembersWithAValue(session.Symbols.Resolver, member))
+            {
+                yield return enumMember;
+            }
+
             foreach (var local in MemberLocals.Of(member).OfType<VBLocalConstantSymbol>())
             {
                 yield return local;

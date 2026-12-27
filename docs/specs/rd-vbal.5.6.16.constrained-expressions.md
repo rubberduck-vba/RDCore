@@ -9,7 +9,7 @@
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.6.16.1** Constant Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d3ffced9-66c1-4352-9f55-ef7942e4b1bc).
 
-A constant expression is made of literals, constants and Enum members (bare or qualified), parentheses, unary `-`, `Not` and the binary operators. The values of `Const` declarations and the bounds of arrays are checked, and anything else there is [`VBC09350`](../diagnostics/vbc09350.md) Constant expression required. A constant whose value names itself, directly or through other constants, is the same error.
+A constant expression is made of literals, constants and Enum members (bare or qualified), parentheses, unary `-`, `Not` and the binary operators. The values of `Const` declarations and the bounds of arrays are checked, and anything else there is [`VBC09350`](../diagnostics/vbc09350.md) Constant expression required. A constant whose value names itself, directly or through other constants, is the same error. What is named is declared above, or in another module ([**RD-VBAL §5.2.3.2**](rd-vbal.5.2.3.module-declarations.md#declaration-order)).
 
 **RD-VBA differs from MS-VBAL:** fewer functions of the library are admitted, as MS-VBA has it (observed in Excel):
 

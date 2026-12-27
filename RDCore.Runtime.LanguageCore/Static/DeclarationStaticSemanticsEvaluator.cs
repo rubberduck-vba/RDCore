@@ -42,7 +42,7 @@ public static class DeclarationStaticSemanticsEvaluator
             errors.AddRange(PublicMemberSemantics.Evaluate(module, members, resolver));
 
             // what a constant's value names - a constant, a variable, a function - is known once every name resolves.
-            errors.AddRange(ConstantExpressionStaticSemantics.Evaluate(members, resolver, module is VBModuleSymbol { Directives.Base: var optionBase } ? optionBase : 0));
+            errors.AddRange(ConstantExpressionStaticSemantics.Evaluate(members, resolver, module));
         }
 
         if (module is VBClassModuleSymbol classModule)

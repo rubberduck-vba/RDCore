@@ -56,7 +56,9 @@ public static class DeclaredSizeStaticSemantics
         {
             foreach (var asType in SelfAndDescendants(region).OfType<AsTypeExpressionNode>())
             {
-                if (asType.FixedLength is { } length && LengthError(session, bounds, asType, length, scope, isExplicit) is { } error)
+                // Uris that differ in their fragment only are equal: a declaration of the module has the module's address as written.
+                if (asType.FixedLength is { } length
+                    && LengthError(session, bounds, asType, length, scope, isExplicit, ofTheModule: scope.AbsoluteUri == module.Uri.AbsoluteUri) is { } error)
                 {
                     errors.Add(error);
                 }
@@ -99,7 +101,7 @@ public static class DeclaredSizeStaticSemantics
     }
 
     private static VBCompileErrorInfo? LengthError(
-        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit)
+        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit, bool ofTheModule)
     {
         var location = asType.SourceLocation;
         if (char.IsAsciiDigit(length[0]) || length[0] == '&')
@@ -120,6 +122,13 @@ public static class DeclaredSizeStaticSemantics
         }
 
         if (named is not (VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol))
+        {
+            return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location,
+                string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
+        }
+
+        // at module level, a length names a constant declared above it, or in another module, as every constant expression does (RD-VBAL §5.2.3.2).
+        if (ofTheModule && !ConstantExpressionStaticSemantics.IsDeclaredAbove(named, location.Uri, location.Range))
         {
             return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location,
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
