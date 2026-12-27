@@ -3,6 +3,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution.Frames;
 
@@ -33,6 +34,14 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     private Light[] _lights = [];
     private int _lightCount;
     private bool _materializing;
+
+    // how many constant folds under this stack's program are under way, on any thread: what ICallStack.Directives tests before it looks for one of its own.
+    private int _folds;
+
+    // the fold under way on this thread, the innermost: a module's constants are folded on another thread while a program runs, whose comparisons it
+    // must not change.
+    [ThreadStatic]
+    private static Fold? t_fold;
 
     // the activations that last left each place of the stack an activation without a frame can be put in, a few a place (SparesAPlace), each of which the
     // next one put there that runs the same code may be made of again (TakeSpare): procedures called in turn at one place, the members a factory calls, are
@@ -453,7 +462,52 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
 
     // the directives of the activation that runs, read as CurrentProcedure reads its procedure (the top light's, else the current frame's): what every
     // comparison made while compiled code runs reads (SDK RuntimeSessionExtensions.CurrentCompareMode), without making a frame.
-    SDK.Model.Symbols.ModuleDirectives? ICallStack.Directives => _lightCount > 0 ? _lights[_lightCount - 1].Activation.Directives : Current?.Directives;
+    SDK.Model.Symbols.ModuleDirectives? ICallStack.Directives => _folds == 0 ? RunningDirectives : FoldingDirectives();
+
+    private SDK.Model.Symbols.ModuleDirectives? RunningDirectives => _lightCount > 0 ? _lights[_lightCount - 1].Activation.Directives : Current?.Directives;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private SDK.Model.Symbols.ModuleDirectives? FoldingDirectives()
+        => t_fold is { } fold && ReferenceEquals(fold.Stack, this) ? fold.Directives : RunningDirectives;
+
+    /// <summary>How many scopes <see cref="Under"/> opened are not disposed yet, on every thread.</summary>
+    internal int FoldsUnderWay => _folds;
+
+    /// <summary>
+    /// Makes <paramref name="directives"/> what <see cref="ICallStack.Directives"/> of <paramref name="stack"/> answers on this thread, whatever is on the
+    /// stack, for as long as the scope lives: a constant expression is evaluated under the <c>Option</c> directives of the module that declares it (MS-VBAL
+    /// §5.2.1.1), whichever procedure runs.
+    /// </summary>
+    /// <remarks>
+    /// Scopes nest, and each is disposed on the thread that opened it, the innermost first.
+    /// </remarks>
+    /// <param name="stack">The call stack of the session the expression is evaluated in.</param>
+    /// <param name="directives">The directives of the declaring module.</param>
+    /// <returns>The scope; disposing it puts back what was there. <see langword="null"/> for a stack that is not a <see cref="RuntimeCallStack"/>.</returns>
+    internal static IDisposable? Under(ICallStack stack, SDK.Model.Symbols.ModuleDirectives directives)
+        => stack is RuntimeCallStack running ? new Fold(running, directives) : null;
+
+    private sealed class Fold : IDisposable
+    {
+        private readonly Fold? _outer;
+
+        public Fold(RuntimeCallStack stack, SDK.Model.Symbols.ModuleDirectives directives)
+        {
+            (Stack, Directives, _outer) = (stack, directives, t_fold);
+            t_fold = this;
+            Interlocked.Increment(ref stack._folds);
+        }
+
+        public RuntimeCallStack Stack { get; }
+
+        public SDK.Model.Symbols.ModuleDirectives Directives { get; }
+
+        public void Dispose()
+        {
+            t_fold = _outer;
+            Interlocked.Decrement(ref Stack._folds);
+        }
+    }
 
     /// <summary>
     /// Makes an activation the current one, for as long as the scope lives and until something is called: whatever runs meanwhile sees that activation's variables as if

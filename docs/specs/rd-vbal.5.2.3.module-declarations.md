@@ -175,6 +175,7 @@ This section corresponds to [**MS-VBAL §5.2.3.2** Const Declarations](https://l
 
 A constant's value is a constant expression, reduced when the module is compiled. A constant can name other constants.
 A constant with no `As` clause has the type of its value.
+Strings that a constant's value compares, as the values of `Enum` members and the defaults of `Optional` parameters do, are compared under the [`Option Compare`](rd-vbal.5.2.1.option-directives.md) of the module that declares it, whichever module reads it.
 
 |Value|Compile error|
 |---|---|

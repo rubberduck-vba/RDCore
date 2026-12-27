@@ -945,6 +945,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         try
         {
+            // the strings it compares are compared as the declaring module says (MS-VBAL §5.2.1.1), and the value is kept, whoever reads it first.
+            using var declaring = RuntimeCallStack.Under(session.CallStack, RuntimeProcedureInvoker.DeclaringModuleDirectives(session.Symbols, constant));
             var result = Evaluate(session, value, context);
             if (result.IsSuccess && DeclaredTypeOfConstant(constant) is { } declaredType)
             {
