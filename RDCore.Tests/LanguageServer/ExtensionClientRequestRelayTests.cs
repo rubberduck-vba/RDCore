@@ -21,6 +21,7 @@ public sealed class ExtensionClientRequestRelayTests
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
+    private readonly IDocumentLifecycleService _lifecycle = Substitute.For<IDocumentLifecycleService>();
 
     // the handlers a relay configures, by method.
     private sealed class Handlers : IRDCoreLSPHandlerConfigurationBuilder
@@ -75,7 +76,7 @@ public sealed class ExtensionClientRequestRelayTests
     private ExtensionClientRequestRelay Relay(params IRDCoreClientApp[] extensions)
     {
         _orchestration.Extensions.Returns(extensions);
-        return new(_orchestration, _documents, _symbols, NullLogger<ExtensionClientRequestRelay>.Instance);
+        return new(_orchestration, _documents, _symbols, _lifecycle, NullLogger<ExtensionClientRequestRelay>.Instance);
     }
 
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
@@ -152,9 +153,78 @@ public sealed class ExtensionClientRequestRelayTests
         Received.InOrder(() =>
         {
             _ = _symbols.WorkspaceDefinedAsync(Arg.Any<CancellationToken>());
+            _ = _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>());
             _ = tests.WaitForReadyAsync(Arg.Any<CancellationToken>());
             _ = channel.SendRequestAsync("rdcore/test/run", Arg.Any<JsonElement?>(), Arg.Any<CancellationToken>());
         });
+    }
+
+    // a workspace with one extension that takes rdcore/test/run, and the handler the language server has for it.
+    private (IRDCoreClientApp Extension, Func<JsonElement?, CancellationToken, Task<JsonElement?>> Run) RunRequest()
+    {
+        var tests = Extension("Tests", Protocol("rdcore/test/", ["rdcore/test/run"]));
+        _documents.WorkspaceRoot.Returns("C:/Workspace");
+        var server = new Handlers();
+        Relay(tests).Configure(server);
+        return (tests, server.Requests["rdcore/test/run"]);
+    }
+
+    [TestMethod]
+    public async Task AClientsRequest_ReachesTheExtension_OnceTheEditsBeforeItAreLoaded()
+    {
+        var loaded = new TaskCompletionSource();
+        _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>()).Returns(loaded.Task);
+        var (tests, run) = RunRequest();
+
+        var answering = run(null, CancellationToken.None);
+
+        await tests.Channel.DidNotReceiveWithAnyArgs().SendRequestAsync(default!, default, default);
+        loaded.SetResult();
+        await answering;
+        await tests.Channel.Received(1).SendRequestAsync("rdcore/test/run", Arg.Any<JsonElement?>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task ACancelledRequest_StopsWaitingForTheEdits()
+    {
+        var never = new TaskCompletionSource();
+        _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>()).Returns(call => never.Task.WaitAsync((CancellationToken)call[0]));
+        var (tests, run) = RunRequest();
+        using var cancelled = new CancellationTokenSource();
+
+        var answering = run(null, cancelled.Token);
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => answering);
+        await tests.Channel.DidNotReceiveWithAnyArgs().SendRequestAsync(default!, default, default);
+    }
+
+    [TestMethod]
+    public async Task AReloadThatFailed_RefusesTheRequest_WithItsReason()
+    {
+        _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("The project file could not be read.")));
+        var (tests, run) = RunRequest();
+
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => run(null, CancellationToken.None));
+
+        Assert.AreEqual(-32803, refused.Code);
+        StringAssert.Contains(refused.Message, "The project file could not be read.");
+        await tests.Channel.DidNotReceiveWithAnyArgs().SendRequestAsync(default!, default, default);
+    }
+
+    [TestMethod]
+    public async Task ARequestWithNoWorkspace_WaitsForNothing()
+    {
+        var never = new TaskCompletionSource();
+        _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>()).Returns(never.Task);
+        var (tests, run) = RunRequest();
+        _documents.WorkspaceRoot.Returns(string.Empty);
+
+        var answering = run(null, CancellationToken.None);
+
+        await tests.Channel.Received(1).SendRequestAsync("rdcore/test/run", Arg.Any<JsonElement?>(), Arg.Any<CancellationToken>());
+        await answering;
     }
 
     [TestMethod]

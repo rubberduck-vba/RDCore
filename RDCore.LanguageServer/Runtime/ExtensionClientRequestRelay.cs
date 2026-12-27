@@ -16,7 +16,7 @@ namespace RDCore.LanguageServer.Runtime;
 // the protocols of the extensions' own (ExtensionInfo.ClientRequests): what a client sends under an extension's prefix goes to that extension, and the
 // notifications the extension declares go to the client. The language server reads none of what it relays.
 internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents,
-    ISymbolSyncService symbols, ILogger<ExtensionClientRequestRelay> logger)
+    ISymbolSyncService symbols, IDocumentLifecycleService lifecycle, ILogger<ExtensionClientRequestRelay> logger)
 {
     private volatile IResponseRouter? _client;
 
@@ -91,14 +91,10 @@ internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService 
         }
     }
 
-    // a client's request goes to the extension once the workspace the platform was brought up with is defined in the host, as a verb's does.
+    // a client's request goes to the extension once the workspace is loaded as the editor shows it, as a verb's does.
     private async Task<JsonElement?> ForwardRequestAsync(IRDCoreClientApp extension, string method, JsonElement? parameters, CancellationToken token)
     {
-        if (documents.WorkspaceRoot.Length > 0)
-        {
-            await symbols.WorkspaceDefinedAsync(token);
-        }
-
+        await WorkspaceLoadedAsync(documents, symbols, lifecycle, token);
         return await ExtensionRequests.ForwardAsync(extension, method, logger, cancel => extension.Channel.SendRequestAsync(method, parameters, cancel), token);
     }
 
