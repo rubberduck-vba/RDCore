@@ -186,7 +186,7 @@ A constant with no `As` clause has the type of its value.
 
 ### Declaration order
 
-A constant expression names only the constants and `Enum` members declared above it, or in another module, as **MS-VBA** has it (recorded in Excel). On one line, above means before. The error is at the name, whether or not anything reads the constant.
+A constant expression names only the constants and `Enum` members declared above it, or in another module, as **MS-VBA** has it (recorded in Excel). On one line, above means before. The error is at the name, whether or not anything reads the constant. The modules of one file ([§5.1](rd-vbal.5.1.module-body-structure.md)) are each other's other modules. A branch that an `#If` excludes declares nothing that is checked.
 
 |Where|What it names|Compile error|
 |---|---|---|

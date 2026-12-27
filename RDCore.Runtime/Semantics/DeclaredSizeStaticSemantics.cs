@@ -47,18 +47,20 @@ public static class DeclaredSizeStaticSemantics
     /// <param name="regions">Each part of the module's syntax tree, and the scope its names resolve from: a declaration of the module, from the module;
     /// a procedure, from the procedure.</param>
     /// <param name="members">The members the module declares.</param>
+    /// <param name="deadRanges">The excluded branches of the module, whose declarations are no code (<strong>MS-VBAL §3.4</strong>).</param>
     public static ImmutableArray<VBCompileErrorInfo> Check(
-        IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol module, IEnumerable<(SyntaxNode Region, Uri Scope)> regions, IReadOnlyList<VBTypeMemberSymbol> members)
+        IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol module, IEnumerable<(SyntaxNode Region, Uri Scope)> regions, IReadOnlyList<VBTypeMemberSymbol> members,
+        ImmutableArray<SourceLocation> deadRanges)
     {
         var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
         var isExplicit = module is VBModuleSymbol { Directives.Explicit: true };
+        var options = new StaticSemanticsOptions(deadRanges);
         foreach (var (region, scope) in regions)
         {
             foreach (var asType in SelfAndDescendants(region).OfType<AsTypeExpressionNode>())
             {
-                // Uris that differ in their fragment only are equal: a declaration of the module has the module's address as written.
-                if (asType.FixedLength is { } length
-                    && LengthError(session, bounds, asType, length, scope, isExplicit, ofTheModule: scope.AbsoluteUri == module.Uri.AbsoluteUri) is { } error)
+                if (asType.FixedLength is { } length && !options.IsDead(asType.SourceLocation)
+                    && LengthError(session, bounds, asType, length, scope, isExplicit) is { } error)
                 {
                     errors.Add(error);
                 }
@@ -101,7 +103,7 @@ public static class DeclaredSizeStaticSemantics
     }
 
     private static VBCompileErrorInfo? LengthError(
-        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit, bool ofTheModule)
+        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit)
     {
         var location = asType.SourceLocation;
         if (char.IsAsciiDigit(length[0]) || length[0] == '&')
@@ -127,17 +129,20 @@ public static class DeclaredSizeStaticSemantics
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
         }
 
-        // at module level, a length names a constant declared above it, or in another module, as every constant expression does (RD-VBAL §5.2.3.2).
-        if (ofTheModule && !ConstantExpressionStaticSemantics.IsDeclaredAbove(named, location.Uri, location.Range))
+        // a length names a constant declared above it, or in another module, as every constant expression does (RD-VBAL §5.2.3.2). One that names a Const
+        // of its own procedure declared further down is refused as a bound that does is: an undeclared name under Option Explicit, unless the name means
+        // another constant without that Const.
+        if (named is VBLocalConstantSymbol)
+        {
+            if (ConstantExpressionStaticSemantics.IsLaterLocal(session.Symbols.Resolver, named, scope, location.Range))
+            {
+                return VBCompileErrorInfo.For(ConstantExpressionStaticSemantics.LaterLocalId(isExplicit), location, length);
+            }
+        }
+        else if (!ConstantExpressionStaticSemantics.IsDeclaredAbove(named, scope, location.Range))
         {
             return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location,
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
-        }
-
-        // of a procedure, a length that names a Const of the procedure declared further down is refused as a bound that does is (EO9).
-        if (!ofTheModule && ConstantExpressionStaticSemantics.IsLaterLocal(session.Symbols.Resolver, named, scope, location.Uri, location.Range))
-        {
-            return VBCompileErrorInfo.For(ConstantExpressionStaticSemantics.LaterLocalId(isExplicit), location, length);
         }
 
         // the constant's own error - a value that does not fold - is the constant's to report, where it is declared.

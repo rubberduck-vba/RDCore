@@ -121,7 +121,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // the sizes the declarations are written with - a String * n's length, a bound that names a constant - are reduced now that the constants are.
         var sizeErrors = DeclaredSizeStaticSemantics.Check(session, new ArrayBoundEvaluator(pipeline.Expressions, pipeline.LetCoercion), module,
             syntaxTree.Children.Select(node => (node, node is MemberDeclarationNode declaration && FindMember(members, declaration) is { } member ? member.Uri : module.Uri)),
-            members);
+            members, deadRanges);
 
         // the structure of the #If blocks, whatever they evaluated to: what says that a name declared in each branch of one is declared once.
         var blocks = ConditionalCompilationBlocks.Of(parseResult.PrecompilerTrivia);

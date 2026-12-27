@@ -84,9 +84,11 @@ public static class ConstantExpressionStaticSemantics
             yield break;
         }
 
-        foreach (var listed in enumeration.Members)
+        // the type lists a member that two #If branches write twice, and both are the one that is declared.
+        foreach (var declared in enumeration.Members.Select(listed => Declared(resolver, listed)).OfType<VBEnumConstMemberSymbol>()
+            .DistinctBy(declared => declared.Uri.AbsoluteUri))
         {
-            if (Declared(resolver, listed) is { DeclaredValue: { BaseValue: not null, Offset: 0 } } declared)
+            if (declared.DeclaredValue is { BaseValue: not null, Offset: 0 })
             {
                 yield return declared;
             }
@@ -101,19 +103,23 @@ public static class ConstantExpressionStaticSemantics
                 : null;
 
     /// <summary>
-    /// Whether a constant expression written at <paramref name="place"/> of <paramref name="document"/> can name <paramref name="named"/>: it is declared
-    /// above that place, or in another document (RD-VBAL §5.2.3.2; MS-VBA, observed in Excel).
+    /// Whether a constant expression of the module of <paramref name="scope"/>, written at <paramref name="place"/>, can name <paramref name="named"/>: it
+    /// is declared above that place, or in another module (RD-VBAL §5.2.3.2; MS-VBA, observed in Excel).
     /// </summary>
     /// <param name="named">The constant or Enum member the expression names.</param>
-    /// <param name="document">The document the expression is written in.</param>
+    /// <param name="scope">The address of the declaration that holds the expression, or of what it is declared in.</param>
     /// <param name="place">Where the declaration that holds the expression is named.</param>
-    public static bool IsDeclaredAbove(Symbol named, Uri? document, SourceRange place)
-        => named is not WorkspaceSymbol written || written.DocumentUri is null || written.DocumentUri != document
-            || written.AllDefinitions.Any(site => site.State != DefinitionState.Dead
-                && (site.SelectionRange.Start.Line, site.SelectionRange.Start.Character).CompareTo((place.Start.Line, place.Start.Character)) < 0);
+    public static bool IsDeclaredAbove(Symbol named, Uri scope, SourceRange place)
+        // a library's is written in no document; the modules of one file (RD-VBAL §5.1) are each other's other modules.
+        => named is not WorkspaceSymbol written || written.DocumentUri is null || !IsOfTheSameModule(named.Uri, scope)
+            || written.AllDefinitions.Any(site => site.State != DefinitionState.Dead && site.SelectionRange.Start < place.Start);
+
+    // an address starts with its project's root and the path of its module, whatever is declared there.
+    private static bool IsOfTheSameModule(Uri left, Uri right)
+        => SymbolUri.SameRoot(left, right) && string.Equals(SymbolUri.ModuleNameOf(left), SymbolUri.ModuleNameOf(right), StringComparison.Ordinal);
 
     private static bool IsDeclaredAbove(Symbol named, Symbol declaring)
-        => declaring is not WorkspaceSymbol at || IsDeclaredAbove(named, at.DocumentUri, at.PrimarySelectionRange);
+        => declaring is not WorkspaceSymbol at || IsDeclaredAbove(named, at.Uri, at.PrimarySelectionRange);
 
     // a constant expression of a module's declaration - a Const's value, an Enum member's, an array's bound - names only the constants and Enum members
     // declared above it, or in another module: "Constant expression required", at the name (MS-VBA, observed in Excel). An Enum member's can't call a
@@ -147,7 +153,7 @@ public static class ConstantExpressionStaticSemantics
         foreach (var (named, at) in NamesOf(resolver, declaring.ParentUri, value))
         {
             if (at is SimpleNameExpressionNode && named.Uri.AbsoluteUri != declaring.Uri.AbsoluteUri && declaring is WorkspaceSymbol written
-                && IsLaterLocal(resolver, named, declaring.ParentUri, written.DocumentUri, written.PrimarySelectionRange))
+                && IsLaterLocal(resolver, named, declaring.ParentUri, written.PrimarySelectionRange))
             {
                 return VBCompileErrorInfo.For(LaterLocalId(isExplicit), at.SourceLocation, named.Name);
             }
@@ -163,10 +169,9 @@ public static class ConstantExpressionStaticSemantics
     /// <param name="resolver">The resolver.</param>
     /// <param name="named">What the name resolves to.</param>
     /// <param name="scope">The procedure.</param>
-    /// <param name="document">The document the name is written in.</param>
     /// <param name="place">Where it is written, or where the declaration that holds it is named.</param>
-    public static bool IsLaterLocal(ISymbolResolver resolver, Symbol named, Uri scope, Uri? document, SourceRange place)
-        => named is VBLocalConstantSymbol && !IsDeclaredAbove(named, document, place)
+    public static bool IsLaterLocal(ISymbolResolver resolver, Symbol named, Uri scope, SourceRange place)
+        => named is VBLocalConstantSymbol && !IsDeclaredAbove(named, scope, place)
             && resolver.ResolveValueWithout(named, scope).Symbol is not (VBConstantMemberSymbol or VBEnumConstMemberSymbol);
 
     /// <summary>

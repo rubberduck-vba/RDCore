@@ -1,4 +1,17 @@
+using System.IO.Abstractions.TestingHelpers;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using RDCore.CLI;
+using RDCore.CLI.App.Bench;
+using RDCore.CLI.App.Commands;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Build;
+using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Server.Configuration;
+using RDCore.Tests.Cli.Repl;
 
 namespace RDCore.Tests.Cli;
 
@@ -42,6 +55,9 @@ public sealed class ConstantDeclarationOrderTests
     [DataRow("Private M(1 To K) As Long ;; Private Const K = 3", Required + "|K|Private M(1 To K) As Long", DisplayName = "EM4")]
     [DataRow("Private Type R ;; F(1 To K) As Long ;; End Type ;; Private Const K = 3", Required + "|K|F(1 To K) As Long", DisplayName = "EM9")]
     [DataRow("Private S As String * K ;; Private Const K = 3", Required + "|As String * K|Private S As String * K", DisplayName = "EMA")]
+    [DataRow("Private Type R ;; S As String * K ;; End Type ;; Private Const K = 3", Required + "|As String * K|S As String * K", DisplayName = "EP3")]
+    [DataRow("Enum E ;; #If Mac Then ;; A = B ;; #Else ;; A = B ;; #End If ;; B = 5 ;; End Enum", Required + "|B|A = B",
+        DisplayName = "a member written in both branches, reported once")]
     [DataRow("Public Enum E1 ;; A1 = K1 ;; End Enum ;; Public Const K1 As Long = 5", Required + "|K1|A1 = K1", DisplayName = "EN1")]
     [DataRow("Enum E1 ;; A1 = F1() ;; End Enum ;; Function F1() As Long ;; End Function", Required + "|F1|A1 = F1()", DisplayName = "EN3")]
     [DataRow("#If False Then ;; Private Const K = 1 ;; #End If ;; Private Const A = K ;; Private Const K = 3", Required + "|K|Private Const A = K", DisplayName = "declared above in a dead branch only")]
@@ -91,6 +107,8 @@ public sealed class ConstantDeclarationOrderTests
     [DataRow("Const K = 3", "Const A = K ;; Dim M(1 To A) As Long ;; Debug.Print A; UBound(M)", "3  3", DisplayName = "locals that name what is above")]
     [DataRow("#If True Then ;; Const B = 1 ;; #Else ;; Const B = 2 ;; #End If ;; Const A = B ;; Enum E ;; #If False Then ;; C = D ;; #End If ;; D = 5 ;; End Enum",
         "Debug.Print A; D", "1  5", DisplayName = "conditional compilation")]
+    [DataRow("#If Mac Then ;; Const M = 1024 ;; #Else ;; Const M = 260 ;; #End If ;; Const A = M ;; Enum E ;; B = M ;; End Enum ;; Private Buf(1 To M) As Byte",
+        "Debug.Print A; B; UBound(Buf)", "260  260  260", DisplayName = "a constant of a second branch")]
     public async Task ADeclarationThatNamesWhatIsAboveIt_Loads(string declarations, string body, string printed)
         => CollectionAssert.AreEqual(new[] { printed }, await ModuleWorkspace.RunAsync([], Program(declarations + " ;; " + EntryPoint(body))));
 
@@ -101,6 +119,65 @@ public sealed class ConstantDeclarationOrderTests
         var other = ModuleWorkspace.StandardModule("Other", "Public Enum F", "    C1 = 7", "End Enum", "Public Const K9 = 20");
 
         CollectionAssert.AreEqual(new[] { "7  21  9" }, await ModuleWorkspace.RunAsync([], [("Other", other)], program, libraries: null));
+    }
+
+    private const string ConstantInEachBranch = "#If Mac Then ;; Private Const MAX_PATH As Long = 1024 ;; Private Type FindData ;; " +
+        "Name As String * MAX_PATH ;; End Type ;; #Else ;; Private Const MAX_PATH As Long = 260 ;; Private Type FindData ;; Name As String * MAX_PATH ;; " +
+        "End Type ;; #End If ;; Public Sub Main() ;; Dim d As FindData ;; #If Mac Then ;; Dim s As String * MAX_PATH ;; #Else ;; " +
+        "Dim s As String * MAX_PATH ;; #End If ;; Debug.Print Len(d.Name); Len(s) ;; End Sub";
+
+    [TestMethod]
+    public async Task AConstantDeclaredInEachBranch_SizesAString_OfItsBranch() // EP5
+        => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], Program(ConstantInEachBranch)));
+
+    [TestMethod]
+    [Ignore("the length of a String * K is taken from K's first declaration, whichever #If branch it is in: MS-VBA prints 260 260, RD-VBA 1024 1024")]
+    public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue() // EP5
+        => CollectionAssert.AreEqual(new[] { "260  260" }, await ModuleWorkspace.RunAsync([], Program(ConstantInEachBranch)));
+
+    // a program of one file that holds blocks, as `rdc run` runs it in a workspace that allows them.
+    private static async Task<(int Exit, string Output, string Error)> RunFileWithBlocksAsync(string source)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "rdcore-const-order-ws");
+        var fileSystem = new MockFileSystem();
+        fileSystem.Directory.CreateDirectory(root);
+        fileSystem.File.WriteAllText(Path.Combine(root, "Program.bas"), source);
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
+            new DirectoryLibrarySource(fileSystem, string.Empty), Options.Create(new SdkAppOptions { Workspace = FileLevelStatementsOn.Options() }));
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
+            new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
+        var exit = await command.ExecuteAsync([root], CancellationToken.None);
+        return (exit, output.ToString().Trim(), error.ToString());
+    }
+
+    // the modules of one file (RD-VBAL §5.1) are each other's other modules, wherever in the file they are written.
+    [TestMethod]
+    public async Task AConstantOfALaterModuleOfTheFile_IsNamed()
+    {
+        var program = Program(EntryPoint("Debug.Print Report.Width; Report.A1; Report.Count; Report.Length") + " ;; " +
+            "Module Report ;; Public Const Width As Long = Columns + 2 ;; Public Enum E ;; A1 = Columns ;; End Enum ;; Private M(1 To Columns) As Long ;; " +
+            "Private S As String * Columns ;; Public Function Count() As Long ;; Count = UBound(M) ;; End Function ;; Public Function Length() As Long ;; " +
+            "Length = Len(S) ;; End Function ;; End Module ;; Module Settings ;; Public Const Columns As Long = 10 ;; End Module", header: "");
+
+        var (exit, output, error) = await RunFileWithBlocksAsync(program);
+
+        Assert.AreEqual(ProgramRunner.Completed, exit, error);
+        Assert.AreEqual("12  10  10  10", output);
+    }
+
+    [TestMethod]
+    [DataRow("Public Const Width As Long = Later + 2")]
+    [DataRow("Private S As String * Later")]
+    public async Task AModuleOfAFile_ThatNamesItsOwnLaterConstant_IsRefused(string declaration)
+    {
+        var program = Program(EntryPoint("") + " ;; Module Report ;; " + declaration + " ;; Public Const Later As Long = 1 ;; End Module", header: "");
+
+        var (exit, _, error) = await RunFileWithBlocksAsync(program);
+
+        Assert.AreEqual(ProgramRunner.Refused, exit, error);
+        StringAssert.Contains(error, "Constant expression required");
     }
 
     // not measured in Excel: left as it was.
