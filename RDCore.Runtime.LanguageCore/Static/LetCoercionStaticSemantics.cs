@@ -1,7 +1,10 @@
 ﻿using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -61,6 +64,11 @@ public record class LetCoercionStaticSemantics : StaticSemantics
             sourceType = value.Result!;
         }
 
+        if (NeverConverts(context, expression, destinationType) is { } never)
+        {
+            return StaticSemanticsEvaluationResult.Error(never);
+        }
+
         // a record a Variant can't hold, or an array of them, is refused with what MS-VBA says of it (observed in Excel), rather than as a
         // type mismatch.
         if (RecordOf(sourceType) is { } record && destinationType is VBVariantType)
@@ -73,6 +81,50 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         return !IsLetCoercionInvalid(context.Resolver, sourceType, destinationType)
             ? StaticSemanticsEvaluationResult.Success(destinationType)
             : StaticSemanticsEvaluationResult.Error(GetStaticCoercionTypeMismatchErrorInfo(expression, operandDeclaredTypes));
+    }
+
+    // RD-VBAL §5.5.1.1: a value written out that no run could give the destination is refused as the code compiles, where MS-VBA raises 13 or 94 when it
+    // runs: the literal Null, the library's CVErr (MS-VBAL §5.5.1.2.9), and a String literal that is no number and no date in any regional setting. Only
+    // as written there: in parentheses, concatenated, or named by a constant or a variable, the value is what the run makes of it.
+    internal static VBCompileErrorInfo? NeverConverts(StaticEvaluationContext context, ExpressionNode expression, VBType destination)
+    {
+        var numberOrDate = destination is INumericType or VBEnumType or VBDateType;
+        if (!numberOrDate && destination is not (VBBooleanType or VBStringType))
+        {
+            return null;
+        }
+
+        return expression switch
+        {
+            LiteralExpressionNode { StaticValue: VBNullValue } => VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNull, expression.SourceLocation,
+                $"Null is never a {destination.Name}: only a Variant holds it."),
+            // every number has a digit but a hexadecimal or octal one, which has a '&', and so has every date and time. True and False have words of their
+            // own in each language of Windows, so a String is never said not to be a Boolean.
+            LiteralExpressionNode { StaticValue: VBStringValue text } when numberOrDate && !text.Value.Any(c => char.IsDigit(c) || c == '&')
+                => Mismatch(expression, VBStringType.TypeInfo.Name, destination),
+            IndexExpressionNode call when IsCVErr(context, call.Callee) => Mismatch(expression, "Error", destination),
+            _ => null,
+        };
+    }
+
+    private static VBCompileErrorInfo Mismatch(ExpressionNode expression, string source, VBType destination)
+        => VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
+            $"{Exceptions.VBCompileError_LetCoercionTypeMismatch_Verbose} ({source} → {destination.Name})");
+
+    // the standard library's CVErr, by its name or through its module (`VBA.CVErr`): not a procedure of the workspace named the same.
+    private static bool IsCVErr(StaticEvaluationContext context, ExpressionNode callee)
+    {
+        var symbol = callee switch
+        {
+            SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
+                => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
+            _ => null,
+        };
+
+        return symbol is VBFunctionMemberSymbol { Name: var functionName } function
+            && RDCore.SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function)
+            && string.Equals(functionName, "CVErr", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string? RecordOf(VBType type) => type switch

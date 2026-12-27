@@ -174,10 +174,10 @@ public sealed class VisualBasicFormPaintPictureTests
     [DataRow("LoadPicture(), 30, 30", "481", DisplayName = "an empty picture is 481")]
     [DataRow("p, 30, 30, 0, 20", "5", DisplayName = "a width of 0 is 5")]
     [DataRow("p, 30, 30, 20, 20, 20, 0, 5, 5", "5", DisplayName = "a source at the picture's right edge is 5")]
-    [DataRow("p, 30, 30, \"x\", 20", "13", DisplayName = "a size of x is 13")]
-    [DataRow("n, 30, 30, \"x\", 20", "13", DisplayName = "the numbers are read before the picture")]
+    [DataRow("p, 30, 30, (\"x\"), 20", "13", DisplayName = "a size of x is 13")]
+    [DataRow("n, 30, 30, (\"x\"), 20", "13", DisplayName = "the numbers are read before the picture")]
     [DataRow("n, 30, 30, 0, 20", "91", DisplayName = "the picture is checked before the sizes")]
-    [DataRow("p, Null, 30", "94", DisplayName = "Null is 94")]
+    [DataRow("p, (Null), 30", "94", DisplayName = "Null is 94")]
     [DataRow("p, 1E10, 30", "6", DisplayName = "a pixel past a Long is 6")]
     [DataRow("p, 30, 30, , , , , , , 1E10", "6", DisplayName = "an opcode past a Long is 6")]
     public async Task PaintPicture_RaisesTheErrorsOfItsArguments(string arguments, string expected)

@@ -64,7 +64,16 @@ internal sealed record class FixedStringArgument : ValueBindingHandle, IWrittenB
     /// <param name="resolver">The session's resolver.</param>
     /// <param name="found">The variable's cell.</param>
     /// <param name="foundLength">The variable's length.</param>
-    public void WriteTo(IRuntimeSymbolResolver resolver, IBindingHandle found, int foundLength)
-        => found.SetValue(resolver,
-            new VBStringValue(VBFixedStringLetCoercionRuntimeSemantics.Fit(Value.BoxedValue as string ?? string.Empty, foundLength)).RuntimeValue);
+    public void WriteTo(IRuntimeSymbolResolver resolver, IBindingHandle found, int foundLength) => WriteTo(resolver, found, foundLength, Value);
+
+    /// <summary>
+    /// Lets a fixed-length <c>String</c> variable to what a <c>String</c> given in its place holds, fitted to its length.
+    /// </summary>
+    /// <param name="resolver">The session's resolver.</param>
+    /// <param name="variable">The variable's cell.</param>
+    /// <param name="length">The variable's length.</param>
+    /// <param name="text">What the <c>String</c> holds.</param>
+    internal static void WriteTo(IRuntimeSymbolResolver resolver, IBindingHandle variable, int length, IRuntimeValue text)
+        => variable.SetValue(resolver,
+            new VBStringValue(VBFixedStringLetCoercionRuntimeSemantics.Fit(text.BoxedValue as string ?? string.Empty, length)).RuntimeValue);
 }

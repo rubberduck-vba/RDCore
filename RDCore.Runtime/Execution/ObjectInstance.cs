@@ -338,7 +338,7 @@ public sealed class ObjectInstance : IObjectInstance
                 _slots[slot] = _layout.Storage.TryRead(placed.Address, out var bound) ? bound : null;
                 _ = _layout.Storage.TryDeallocate(placed.Address);
             }
-            else if (_slots[slot] is Frames.IAddressedCell { Address: { } given })
+            else if (GivenCellOf(_slots[slot]) is { Address: { } given })
             {
                 _ = _layout.Storage.TryDeallocate(given);
             }
@@ -386,9 +386,13 @@ public sealed class ObjectInstance : IObjectInstance
         {
             _ = _layout.Storage.TryDeallocate(placed.Address);
         }
-        else if (held is Frames.IAddressedCell { Address: { } given })
+        else if (GivenCellOf(held) is { Address: { } given })
         {
             _ = _layout.Storage.TryDeallocate(given);
         }
     }
+
+    // the cell of a field a call can have been given: the one its slot holds, or the one made of a record's bytes, which the slot still holds as those.
+    private static Frames.IAddressedCell? GivenCellOf(object? held)
+        => (held is RecordBytes { IsMade: true } bytes ? bytes.Cell : held) as Frames.IAddressedCell;
 }

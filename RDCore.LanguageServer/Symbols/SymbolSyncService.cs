@@ -703,15 +703,7 @@ internal sealed class SymbolSyncService(
             var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
-            foreach (var module in changed)
-            {
-                await DefineModuleSymbolsAsync(Changed(module, SessionDefinitionPhase.Declare), token);
-            }
-
-            foreach (var module in changed)
-            {
-                await SendModuleCodeAsync(Changed(module, SessionDefinitionPhase.Code), token);
-            }
+            await DefineAndLoadAsync(changed, Changed);
         }
 
         // and so it is in the analysis session of every other project that lists it: a file two projects list is a module of each.
@@ -720,6 +712,8 @@ internal sealed class SymbolSyncService(
             return;
         }
 
+        // those the primary project references: its session has their modules too (ReferencedProjects).
+        var referenced = referencedProjects.ProjectsReferencedAtAnyDepth(documents.WorkspaceRoot);
         foreach (var other in OtherProjects().Where(other => document.Projects.Any(root => WorkspacePaths.Same(root, other.Root))
             && _analyzed.ContainsKey(SymbolUri.Root(other.Root))))
         {
@@ -738,14 +732,29 @@ internal sealed class SymbolSyncService(
             var otherResolver = ResolverOf(root, other, theirs, token);
             SessionDefinition Theirs(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, root, module, otherResolver, ImplicitScope, Replace: true);
-            foreach (var module in theirChanged)
+            await DefineAndLoadAsync(theirChanged, Theirs);
+
+            // an edit of a referenced project's code reaches the session that runs it, whether or not anything it declares changed: nothing else sends it.
+            // Only once the project has its analysis session: until then the workspace is still being defined, and that session gets every module at once.
+            if (workspaceRoot is not null && referenced.FirstOrDefault(each => WorkspacePaths.Same(each.Project.Root, other.Root)) is { } reference)
             {
-                await DefineModuleSymbolsAsync(Theirs(module, SessionDefinitionPhase.Declare), token);
+                var project = new ReferencedProjectModules(reference.Name, reference.Priority, root, theirs, otherResolver);
+                await DefineAndLoadAsync(theirChanged,
+                    (module, phase) => new(phase, workspaceRoot, module, otherResolver, ImplicitScope, Replace: true, project));
+            }
+        }
+
+        // every module's declarations before the code of any of them.
+        async Task DefineAndLoadAsync(IReadOnlyList<ParsedModule> defined, Func<ParsedModule, SessionDefinitionPhase, SessionDefinition> definitionOf)
+        {
+            foreach (var module in defined)
+            {
+                await DefineModuleSymbolsAsync(definitionOf(module, SessionDefinitionPhase.Declare), token);
             }
 
-            foreach (var module in theirChanged)
+            foreach (var module in defined)
             {
-                await SendModuleCodeAsync(Theirs(module, SessionDefinitionPhase.Code), token);
+                await SendModuleCodeAsync(definitionOf(module, SessionDefinitionPhase.Code), token);
             }
         }
     }

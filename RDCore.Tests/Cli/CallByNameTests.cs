@@ -532,6 +532,90 @@ public sealed class CallByNameTests
 
     #endregion
 
+    #region an array or a fixed-length String, given by reference, recorded in Excel
+
+    private static readonly (string Name, string Source)[] Takers =
+    [
+        ("Taker", ClassModule("Taker",
+            "Option Explicit",
+            "Public N As Long",
+            "Public Kept As Variant",
+            "Public Sub PutFirst(ParamArray a() As Variant)", "    a(0) = 99", "End Sub",
+            "Public Sub PutItem(ParamArray a() As Variant)", "    a(0)(0) = 88", "End Sub",
+            "Public Sub PutText(ParamArray a() As Variant)", "    a(0) = \"abcd\"", "End Sub",
+            "Public Function TextOf(ParamArray a() As Variant) As String", "    TextOf = a(0)", "End Function",
+            "Public Function NumberOf(ParamArray a() As Variant) As Long", "    NumberOf = a(0).N", "End Function",
+            "Public Sub Fill(a() As Long)", "    a(0) = 88", "End Sub",
+            "Public Sub SetText(ByRef x As String)", "    x = \"abcd\"", "End Sub",
+            "Public Sub SetVariant(ByRef x As Variant)", "    x = \"abcd\"", "End Sub",
+            "Public Sub SetLong(ByRef x As Long)", "    x = 1", "End Sub",
+            "Public Sub WriteCopy(ByVal x As Variant)", "    x(0) = 1", "End Sub")),
+    ];
+
+    // runs the statements with `b` a new Taker, an error resumed, in both engines, and prints what each P is given.
+    private static async Task AssertTaken(string expected, string statements)
+    {
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Private Type Texts", "    F As String * 3", "    G(1) As String * 3", "End Type",
+            "Private acc As String",
+            "Private Sub P(ByVal x As Variant)", "    acc = acc & CStr(x) & \"|\"", "End Sub",
+            "Private Function ChangeText(ByRef s As String) As Long", "    s = \"two\"", "End Function",
+            "Private Function ChangeObject(ByRef c As Taker) As Long", "    Set c = New Taker", "    c.N = 2", "End Function",
+            "Public Sub Main()",
+            "    Dim b As New Taker",
+            "    On Error Resume Next",
+            "    " + string.Join("\r\n    ", statements.Split(": ")),
+            "    Debug.Print acc",
+            "End Sub",
+            string.Empty);
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            CollectionAssert.AreEqual(new[] { expected }, await RunAsync(Takers, program, engine), $"{engine}");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Dim x As Long: x = 5: CallByName b, \"PutFirst\", VbMethod, x: P Err.Number: P x", "0|99|", DisplayName = "a Long")]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"PutFirst\", VbMethod, x(0): P Err.Number: P x(0)", "0|99|", DisplayName = "an element of an array")]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"PutFirst\", VbMethod, x: P Err.Number: P x(0)", "458|5|", DisplayName = "an array with fixed bounds, replaced")]
+    [DataRow("Dim x() As Long: ReDim x(1): x(0) = 5: CallByName b, \"PutFirst\", VbMethod, x: P Err.Number: P x(0)", "458|5|", DisplayName = "a resizable array, replaced")]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"PutItem\", VbMethod, x: P Err.Number: P x(0)", "0|88|", DisplayName = "an array with fixed bounds, written")]
+    [DataRow("Dim x() As Long: ReDim x(1): x(0) = 5: CallByName b, \"PutItem\", VbMethod, x: P Err.Number: P x(0)", "0|88|", DisplayName = "a resizable array, written")]
+    [DataRow("Dim s As String * 3: s = \"xyz\": CallByName b, \"PutText\", VbMethod, s: P Err.Number: P s", "0|abc|", DisplayName = "a fixed-length String")]
+    [DataRow("Dim s(2) As String * 3: s(1) = \"xyz\": CallByName b, \"PutText\", VbMethod, s(1): P Err.Number: P s(1)", "0|abc|", DisplayName = "an element that is one")]
+    [DataRow("Dim r As Texts: r.F = \"xyz\": CallByName b, \"PutText\", VbMethod, r.F: P Err.Number: P r.F", "0|abc|", DisplayName = "a field that is one")]
+    [DataRow("Dim r As Texts: r.G(0) = \"xyz\": CallByName b, \"PutText\", VbMethod, r.G(0): P Err.Number: P r.G(0)", "0|abc|", DisplayName = "an element of a field")]
+    public async Task AVariableGivenToAMembersParamArray_IsTheVariable(string statements, string expected)
+        => await AssertTaken(expected, statements);
+
+    [TestMethod]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"Fill\", VbMethod, x: P Err.Number: P x(0)", DisplayName = "with fixed bounds")]
+    [DataRow("Dim x() As Long: ReDim x(1): x(0) = 5: CallByName b, \"Fill\", VbMethod, x: P Err.Number: P x(0)", DisplayName = "resizable")]
+    public async Task AnArrayGivenToAnArrayParameter_IsTheCallersArray(string statements)
+        => await AssertTaken("0|88|", statements);
+
+    [TestMethod]
+    [DataRow("SetText", "0|abc|", DisplayName = "to a String")]
+    [DataRow("SetVariant", "0|abc|", DisplayName = "to a Variant")]
+    [DataRow("SetLong", "13|xyz|", DisplayName = "to a Long")]
+    public async Task AFixedLengthStringGivenByReference_IsAssignedFittedToItsLength(string member, string expected)
+        => await AssertTaken(expected, $"Dim s As String * 3: s = \"xyz\": CallByName b, \"{member}\", VbMethod, s: P Err.Number: P s");
+
+    [TestMethod]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"WriteCopy\", VbMethod, x: P Err.Number: P x(0)", DisplayName = "to a ByVal Variant")]
+    [DataRow("Dim x(1) As Long: x(0) = 5: CallByName b, \"Kept\", VbLet, x: x(0) = 9: P Err.Number: P b.Kept(0)", DisplayName = "to a public Variant")]
+    public async Task AnArrayGivenByValue_IsACopy(string statements)
+        => await AssertTaken("0|5|", statements);
+
+    [TestMethod]
+    [DataRow("Dim s As String * 3: s = \"one\": P CallByName(b, \"TextOf\", VbMethod, s, ChangeText(s))", "two|", DisplayName = "a fixed-length String")]
+    [DataRow("Dim c As Taker: Set c = New Taker: P CallByName(b, \"NumberOf\", VbMethod, c, ChangeObject(c))", "2|", DisplayName = "an object")]
+    public async Task AVariableALaterArgumentAssigns_IsReadAfterIt(string statements, string expected)
+        => await AssertTaken(expected, statements);
+
+    #endregion
+
     #region a variable declared As New, given to a ParamArray or a Variant parameter, is given an object (MS-VBAL §5.2.3.1.4)
 
     private static readonly (string Name, string Source)[] Nums =

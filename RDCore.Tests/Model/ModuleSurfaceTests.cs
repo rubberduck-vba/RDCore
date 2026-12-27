@@ -1,6 +1,7 @@
 using RDCore.LanguageServer.Services.Workspace;
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Tests.Model;
 
@@ -170,6 +171,27 @@ public sealed class ModuleSurfaceTests
 
     private const string ADocumentOfABlock = "Attribute VB_Name = \"Backup\"\r\nPublic Sub Run()\r\nEnd Sub\r\n"
         + "Module Helpers\r\nPublic Function Twice(ByVal Value As Long) As Long\r\n    Twice = Value * 2\r\nEnd Function\r\nEnd Module\r\n";
+
+    private const string Ok = "   Begin VB.CommandButton Ok \r\n      Left = 0\r\n   End\r\n";
+    private const string Cancel = "   Begin VB.CommandButton Cancel \r\n      Left = 90\r\n   End\r\n";
+
+    private static ModuleSurface SurfaceOfForm(string header, string controls)
+    {
+        var source = $"VERSION 5.00\r\nBegin {header} \r\n{controls}End\r\nAttribute VB_Name = \"Form1\"\r\n";
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), source) with { Designer = FormDesigner.Read(source)! };
+        return ModuleSurface.Of(parse)!;
+    }
+
+    // a control brought to the front is written after the others, and is the same member of the form.
+    [TestMethod]
+    public void IsTheSame_WhenAFormsControlsAreWrittenInAnotherOrder()
+        => Assert.AreEqual(SurfaceOfForm("VB.Form Form1", Ok + Cancel), SurfaceOfForm("VB.Form Form1", Cancel + Ok));
+
+    [TestMethod]
+    [DataRow("VB.MDIForm Form1", DisplayName = "the form's class")]
+    [DataRow("VB.Form Other", DisplayName = "the form's name in the designer, which its controls are reached by")]
+    public void TellsTheFormOfADesigner(string header)
+        => Assert.AreNotEqual(SurfaceOfForm("VB.Form Form1", Ok).Declarations, SurfaceOfForm(header, Ok).Declarations);
 
     private static ModuleSurface? SurfaceOfDocument(string source)
         => ModuleSurface.Of(TestUri.TestModuleUri(), new ModuleParser().Parse(TestUri.TestModuleUri(), source));

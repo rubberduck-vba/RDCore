@@ -315,6 +315,11 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             rehomed = rehomed.With(SymbolProperties.LibraryAddition, true);
         }
 
+        if (rehomed is not null && member.GetProperty(SymbolProperties.GivesControlsByName))
+        {
+            rehomed = rehomed.With(SymbolProperties.GivesControlsByName, true);
+        }
+
         return rehomed?.With(SymbolProperties.MemberFlags, member.GetProperty(SymbolProperties.MemberFlags));
     }
 

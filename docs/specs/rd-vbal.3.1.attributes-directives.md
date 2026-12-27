@@ -56,6 +56,8 @@ A module's `#Const` directives (**MS-VBAL §3.4.1**):
 
 A module's `#Const` hides a project-level constant of the same name, `Win64` included.
 
+Strings in an `#If` condition compare as the module's own `Option Compare` says.
+
 ## Other Directives
 
 Directives also include the `Implements` and `Attribute` statements:

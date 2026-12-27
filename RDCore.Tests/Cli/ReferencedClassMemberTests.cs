@@ -464,6 +464,49 @@ public sealed class ReferencedClassMemberTests
         Assert.IsEmpty(run.Output);
     }
 
+    // what the language server sends the session after an edit inside a body of a module of a referenced project (SymbolSyncService.SyncDocumentAsync): that
+    // module alone, its declarations, then its code. The project's own code, which is not sent again, runs the edited code.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, false, DisplayName = "a standard module's function, interpreted")]
+    [DataRow(VBExecutionEngine.Compiled, false, DisplayName = "a standard module's function, compiled")]
+    [DataRow(VBExecutionEngine.Interpreter, true, DisplayName = "a class's method that gains a local, interpreted")]
+    [DataRow(VBExecutionEngine.Compiled, true, DisplayName = "a class's method that gains a local, compiled")]
+    public async Task AReferencedProjectsModule_SentAgainAlone_RunsItsEditedCode(VBExecutionEngine engine, bool ofAClass)
+    {
+        static Source Values(params string[] body) => new("Values", ModuleType.StdModule, ModuleWorkspace.StandardModule("Values",
+            ["Option Explicit", "Public Function Reading() As Long", .. body, "End Function"]));
+        static Source Meter(params string[] body) => new("Meter", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Meter",
+            ["Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit",
+                "Public Function Reading() As Long", .. body, "End Function"]));
+        var before = ofAClass ? Meter("    Reading = 1") : Values("    Reading = 1");
+        var after = ofAClass ? Meter("    Dim raised As Long", "    raised = 2", "    Reading = raised") : Values("    Reading = 2");
+        string[] main = ofAClass ? ["Dim m As Meter", "Set m = New Meter", "Debug.Print m.Reading()"] : ["Debug.Print Reading()"];
+
+        var edits = Composed(NavalLib with { Modules = [.. Library, after] }).Project;
+        var changed = edits.Modules.Single(module => module.Name == after.Name);
+        ExecuteResult? first = null;
+
+        var (errors, again) = await LoadAsync([], [NavalLib with { Modules = [.. Library, before] }], run: true, inspect: null,
+            whenStopped: async (provider, result, runAgain) =>
+            {
+                first = result;
+                foreach (var phase in new[] { SessionDefinitionPhase.Declare, SessionDefinitionPhase.Code })
+                {
+                    var definition = new SessionDefinition(phase, AppRoot, changed, edits.Resolver, ImplicitDeclarationScope.Procedure, Replace: true, edits);
+                    var defined = await DefineAsync(provider, definition.ToRequest()!);
+                    Assert.IsFalse(defined.CodeErrors.Any(), string.Join("; ", defined.CodeErrors));
+                }
+
+                return await runAgain();
+            }, engine: engine, debug: false, main: main);
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, first!.Outcome, $"{first.ErrorMessage} {string.Join("; ", first.Diagnostics ?? [])}");
+        Assert.AreEqual(ExecutionOutcome.Completed, again!.Outcome, $"{again.ErrorMessage} {string.Join("; ", again.Diagnostics ?? [])}");
+        Assert.AreEqual("1", string.Join(";", first.Output.Select(line => line.Trim())));
+        Assert.AreEqual("2", string.Join(";", again.Output.Select(line => line.Trim())));
+    }
+
     // MS-VBAL §4.1: a project reference is the referencing project's own. A project the project references and its referenced project does not, is no
     // name of the referenced project's code.
     [TestMethod]
@@ -799,6 +842,21 @@ public sealed class ReferencedClassMemberTests
         Assert.AreNotEqual("0", refused);
     }
 
+    // MS-VBAL §5.3.1.1, §5.4.3.8: from a project that references the class's project, a Let of a property whose Property Let is Friend or Private is "Method
+    // or data member not found", and one with no Property Let is read-only (MS-VBA, observed in Excel).
+    [TestMethod]
+    [DataRow("c.Grade = 1", "Method or data member not found", DisplayName = "a Friend Property Let")]
+    [DataRow("c.Mark = 1", "Method or data member not found", DisplayName = "a Private Property Let")]
+    [DataRow("Widget.Size = 1", "Can't assign to read-only property", DisplayName = "no Property Let, a control")]
+    public async Task ALetOfAReferencedProjectsClassProperty_ThatTheProjectCannotReach_IsRefused(string assignment, string expected)
+    {
+        var (errors, _) = await LoadAsync([], [NavalLib with { Modules = [.. Library, Crew, Barracks] }], run: false,
+            "Dim c As Crew", "Set c = Recruit()", assignment);
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], expected);
+    }
+
     // a class of the referenced project is a type before any of its modules is bound, whatever their order: a function of a module listed before the class,
     // declared as the class, returns an object of it, which the project's code assigns.
     [TestMethod]
@@ -913,12 +971,12 @@ public sealed class ReferencedClassMemberTests
         return (stopped!, again!);
     }
 
-    // with whenStopped, the program runs under a debugger, and the run is what whenStopped answers, given the run so far and a function that runs it again.
-    // The code runs in the engine given, or the default one.
+    // with whenStopped, the program runs under a debugger (unless debug says not), and the run is what whenStopped answers, given the run so far and a function
+    // that runs it again. The code runs in the engine given, or the default one.
     private static async Task<(IReadOnlyList<string> Errors, ExecuteResult? Run)> LoadAsync(
         IReadOnlyList<Source> ownModules, IReadOnlyList<Project> references, bool run, Func<EnvironmentSessionProvider, Task>? inspect,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task<ExecuteResult>>? whenStopped = null,
-        VBExecutionEngine engine = SdkEnvironmentOptions.DefaultExecutionEngine, params string[] main)
+        VBExecutionEngine engine = SdkEnvironmentOptions.DefaultExecutionEngine, bool? debug = null, params string[] main)
     {
         var program = ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. main, "End Sub"]);
         Source[] own = [.. ownModules, new("Program", ModuleType.StdModule, program)];
@@ -977,7 +1035,7 @@ public sealed class ReferencedClassMemberTests
                     Json = PlatformJson.Serialize(new HostExecutePayload(entry.Uri, entry.Parse)),
                     ModuleName = "Program",
                     EntryPoint = "Main",
-                    Debug = whenStopped is not null,
+                    Debug = debug ?? whenStopped is not null,
                 }, CancellationToken.None);
 
         var result = await Execute();

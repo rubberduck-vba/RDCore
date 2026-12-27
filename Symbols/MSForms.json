@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 10,
   "name": "MSForms",
   "description": "Microsoft Forms 2.0 Object Library",
   "origin": {
@@ -2402,7 +2402,8 @@
           "name": "Controls",
           "kind": "propertyGet",
           "type": "Controls",
-          "dispId": 0
+          "dispId": 0,
+          "givesControlsByName": true
         },
         {
           "name": "Cycle",
@@ -3488,7 +3489,8 @@
           "name": "Controls",
           "kind": "propertyGet",
           "type": "Controls",
-          "dispId": 0
+          "dispId": 0,
+          "givesControlsByName": true
         },
         {
           "name": "Cycle",
@@ -15724,7 +15726,8 @@
           "name": "Controls",
           "kind": "propertyGet",
           "type": "Controls",
-          "dispId": 0
+          "dispId": 0,
+          "givesControlsByName": true
         },
         {
           "name": "Selected",
@@ -25591,7 +25594,8 @@
           "name": "Controls",
           "kind": "propertyGet",
           "type": "Controls",
-          "dispId": 0
+          "dispId": 0,
+          "givesControlsByName": true
         },
         {
           "name": "Cycle",
@@ -26678,7 +26682,8 @@
           "name": "Controls",
           "kind": "propertyGet",
           "type": "Controls",
-          "dispId": 0
+          "dispId": 0,
+          "givesControlsByName": true
         },
         {
           "name": "Cycle",

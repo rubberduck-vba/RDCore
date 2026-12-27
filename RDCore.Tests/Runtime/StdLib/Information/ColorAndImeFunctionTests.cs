@@ -47,14 +47,15 @@ public sealed class ColorAndImeFunctionTests
     [TestCategory(TestCategories.Slow)]
     [DataRow("-1", "ERR 5")]
     [DataRow("16", "ERR 5")]
-    // the argument is Let-coerced to Integer: it rounds to even, overflows, and refuses Null and text.
+    // the argument is Let-coerced to Integer: it rounds to even, overflows, and refuses Null and text. Those are in parentheses, as they are compile errors
+    // when written out alone.
     [DataRow("3.5", "128")]
     [DataRow("4.5", "128")]
     [DataRow("\"5\"", "8388736")]
     [DataRow("32768", "ERR 6")]
-    [DataRow("Null", "ERR 94")]
+    [DataRow("(Null)", "ERR 94")]
     [DataRow("Empty", "0")]
-    [DataRow("\"abc\"", "ERR 13")]
+    [DataRow("(\"abc\")", "ERR 13")]
     public async Task QBColor_OfAnythingElse(string argument, string expected)
         => Assert.AreEqual(expected, await Evaluate($"QBColor({argument})"));
 
@@ -72,7 +73,7 @@ public sealed class ColorAndImeFunctionTests
     [DataRow("1.5, 2.5, 0", "514")]
     [DataRow("32768, 0, 0", "ERR 6")]
     [DataRow("100000, 0, 0", "ERR 6")]
-    [DataRow("Null, 0, 0", "ERR 94")]
+    [DataRow("(Null), 0, 0", "ERR 94")]
     [DataRow("Empty, Empty, Empty", "0")]
     [DataRow("\"10\", 0, 0", "10")]
     public async Task RGB_IsBlueGreenRed(string arguments, string expected)

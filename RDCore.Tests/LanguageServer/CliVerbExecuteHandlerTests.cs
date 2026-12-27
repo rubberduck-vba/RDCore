@@ -20,6 +20,7 @@ public sealed class CliVerbExecuteHandlerTests
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
+    private readonly IDocumentLifecycleService _lifecycle = Substitute.For<IDocumentLifecycleService>();
     private readonly IRDCoreClientApp _tests = Extension("RDCore.UnitTesting.exe", new ExtensionVerb { Name = "test", Aliases = ["t"] });
     private readonly IRDCoreClientApp _other = Extension("Other.exe", new ExtensionVerb { Name = "other" });
 
@@ -49,7 +50,7 @@ public sealed class CliVerbExecuteHandlerTests
         return extension;
     }
 
-    private CliVerbExecuteHandler Handler() => new(_orchestration, _documents, _symbols, NullLogger<CliVerbExecuteHandler>.Instance);
+    private CliVerbExecuteHandler Handler() => new(_orchestration, _documents, _symbols, _lifecycle, NullLogger<CliVerbExecuteHandler>.Instance);
 
     private static readonly CliExecuteParams Verb = new() { RunId = "run", Verb = "t", Arguments = [] };
 
@@ -100,9 +101,24 @@ public sealed class CliVerbExecuteHandlerTests
         Received.InOrder(() =>
         {
             _ = _symbols.WorkspaceDefinedAsync(Arg.Any<CancellationToken>());
+            _ = _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>());
             _ = _tests.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, Arg.Any<CancellationToken>());
         });
         await _other.DidNotReceiveWithAnyArgs().SendRequestAsync<CliExecuteParams, CliExecuteResult>(default!, default);
+    }
+
+    [TestMethod]
+    public async Task AVerb_RunsInTheExtension_OnceTheEditsBeforeItAreLoaded()
+    {
+        var loaded = new TaskCompletionSource();
+        _lifecycle.WhenAllLoadedAsync(Arg.Any<CancellationToken>()).Returns(loaded.Task);
+
+        var answering = Handler().Handle(Verb, CancellationToken.None);
+
+        await _tests.DidNotReceiveWithAnyArgs().SendRequestAsync<CliExecuteParams, CliExecuteResult>(default!, default);
+        loaded.SetResult();
+        Assert.AreEqual(1, (await answering).ExitCode);
+        await _tests.Received(1).SendRequestAsync<CliExecuteParams, CliExecuteResult>(Verb, Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

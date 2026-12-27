@@ -1,3 +1,4 @@
+using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
@@ -5,6 +6,7 @@ using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Workspace;
@@ -202,6 +204,17 @@ public sealed class ControlRenameTests
     }
 
     [TestMethod]
+    public void APrivateProcedureOfAUserForm_IsNotRenamed_WhereTheFormWritesItThroughMe()
+    {
+        var context = Compose("Dialog", Dialog("Private Sub Reset()", "End Sub", "Private Sub Ok_Click()", "    Me.Reset", "End Sub"), DialogDesigner);
+        var preparation = Prepare(context, "Dialog", "Private Sub Reset", "Reset");
+
+        var refusal = SymbolRename.Plan(context, preparation.Target!, "Clear").Refusal;
+
+        Assert.AreEqual(RenameRefusalKind.Unresolved, refusal?.Kind, refusal?.ToString());
+    }
+
+    [TestMethod]
     public void AVisualBasic6Control_IsNotAUserFormControl_ThePlanNamesNoFrx()
     {
         var context = Compose("Picker", Code);
@@ -250,5 +263,81 @@ public sealed class ControlRenameTests
 
         Assert.AreEqual(DialogCode.Replace("Ok_Click", "Accept_Click").Replace("Ok.Caption", "Accept.Caption"),
             Renamed(context, "Dialog", "    Ok.Caption", "Ok", "Accept"));
+    }
+
+    // Text1, and the control array Choice.
+    private const string BoardXaml = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\">\n"
+        + "  <TextBox Name=\"Text1\" />\n"
+        + "  <CommandButton Name=\"Choice\" Index=\"0\" />\n"
+        + "  <CommandButton Name=\"Choice\" Index=\"1\" />\n"
+        + "</Form>\n";
+
+    private static readonly string BoardCode = Lines(
+        "Attribute VB_Name = \"Board\"",
+        "Option Explicit",
+        "Private Sub Text1_Changed()",
+        "End Sub",
+        "Private Sub Choice_Click(Index As Integer)",
+        "    Choice(Index).Caption = Text1.Tag",
+        "    Text1_Changed",
+        "End Sub");
+
+    // the shipped libraries a project of an RDForms form references.
+    private static readonly Lazy<IReadOnlyList<Symbol>> RDFormsSymbols = new(() => [.. new LibrarySymbolProvider(Root,
+        LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [new RDCoreReference { Name = "RDForms" }], SupportedLanguages.VB6), true)
+        .ProvideSymbols()]);
+
+    private static RenameContext ComposeBoard(string code)
+    {
+        var uri = ModuleUri("Board");
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Board.rdform"), code);
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        parse = parse with { Designer = FormXamlDocumentReader.DescriptorOf(BoardXaml) };
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(
+            Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: RDFormsSymbols.Value);
+        return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, code, parse.Designer)]);
+    }
+
+    [TestMethod]
+    [DataRow("Text1.Tag", "Text1", DisplayName = "where the code names it")]
+    [DataRow("Private Sub Text1_Changed", "Text1", DisplayName = "in the part of a handler's name that is its")]
+    public void AnRDFormsControl_IsRenamedWhereTheCodeNamesIt_AndInItsHandlers(string line, string text)
+    {
+        var context = ComposeBoard(BoardCode);
+        var preparation = Prepare(context, "Board", line, text);
+
+        Assert.AreEqual(
+            BoardCode.Replace("Text1_Changed", "Title_Changed").Replace("Text1.Tag", "Title.Tag"), Renamed(context, "Board", line, text, "Title"));
+        Assert.AreEqual((ModuleUri("Board"), "Text1"), SymbolRename.Plan(context, preparation.Target!, "Title").Control);
+        Assert.IsFalse(SymbolRename.IsUserFormControl(context, preparation.Target!));
+    }
+
+    [TestMethod]
+    public void AnRDFormsControl_NamedByAStringOrAKey_IsRenamedThereToo()
+    {
+        var code = BoardCode + Lines("Private Sub Mark()", "    Me.Controls(\"Text1\").Tag = \"Text1\"", "    Me!Text1.Tag = 1", "End Sub");
+        var renamed = code.Replace("Text1_Changed", "Title_Changed").Replace("Text1.Tag", "Title.Tag").Replace("Controls(\"Text1\")", "Controls(\"Title\")");
+
+        Assert.AreEqual(renamed, Renamed(ComposeBoard(code), "Board", "Text1.Tag", "Text1", "Title"));
+    }
+
+    [TestMethod]
+    public void AnRDFormsControlArray_IsRenamedWithItsHandler()
+    {
+        var context = ComposeBoard(BoardCode);
+
+        Assert.AreEqual(BoardCode.Replace("Choice", "Answer"), Renamed(context, "Board", "    Choice(Index)", "Choice", "Answer"));
+    }
+
+    [TestMethod]
+    [DataRow("Choice", DisplayName = "another control's")]
+    [DataRow("ClearBoard", DisplayName = "a procedure of the form's")]
+    [DataRow("Title", DisplayName = "one whose handler's name is taken")]
+    public void AnRDFormsControl_IsNotRenamedToATakenName(string newName)
+    {
+        var context = ComposeBoard(BoardCode + Lines("Private Sub ClearBoard()", "End Sub", "Private Sub Title_Changed()", "End Sub"));
+        var preparation = Prepare(context, "Board", "Text1.Tag", "Text1");
+
+        Assert.AreEqual(RenameRefusalKind.Conflict, SymbolRename.Plan(context, preparation.Target!, newName).Refusal?.Kind);
     }
 }

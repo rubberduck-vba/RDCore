@@ -225,6 +225,83 @@ public sealed class RefactoringWireTests
         Assert.IsEmpty(lifecycle.ReceivedCalls());
     }
 
+    // a form's rename renames its files. A client that renames files is sent the renames before any text change, as VS Code does not always undo whole
+    // the other order; one that does not is sent the texts where the files are.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    [DataRow(true, DisplayName = "a client that renames files")]
+    [DataRow(false, DisplayName = "a client that does not")]
+    public async Task AFormRenamedOverTheWire_HasItsFilesRenamedFirst_ByAClientThatRenamesThem(bool renamesFiles)
+    {
+        const string text = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog\r\n   Caption = \"Dialog\"\r\n   OleObjectBlob = \"Dialog.frx\":0000\r\nEnd\r\n"
+            + "Attribute VB_Name = \"Dialog\"\r\nPublic Sub Go()\r\nEnd Sub\r\n";
+        var documents = Substitute.For<IWorkspaceDocumentService>();
+        var parsing = Substitute.For<IParsingClientService>();
+        documents.WorkspaceRoot.Returns(Root);
+        documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
+        var form = new WorkspaceDocument("Dialog.frm", Root, text, version: 1);
+        var uri = form.Id.Uri.ToUri();
+        documents.GetAllDocuments().Returns([form]);
+        documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = form; return true; });
+        parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(form))));
+
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
+        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
+
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        var toServer = new Pipe();
+        var toClient = new Pipe();
+        var serving = OmniSharpLanguageServer.From(server => server
+            .WithInput(toServer.Reader)
+            .WithOutput(toClient.Writer)
+            .WithServices(services => services.AddSingleton<RenameService>(rename))
+            .WithHandler<RenameHandler>(), timeout.Token);
+        var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
+            .WithClientCapabilities(new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.ClientCapabilities
+            {
+                Workspace = new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.WorkspaceClientCapabilities
+                {
+                    WorkspaceEdit = new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.WorkspaceEditCapability
+                    {
+                        DocumentChanges = true,
+                        ResourceOperations = renamesFiles
+                            ? new Container<ResourceOperationKind>(
+                                ResourceOperationKind.Rename)
+                            : null,
+                    },
+                },
+            }), timeout.Token);
+
+        await Task.WhenAll(serving, connecting);
+        using var server = await serving;
+        using var languageClient = await connecting;
+
+        // the VB_Name, on line 5.
+        var renamed = await languageClient.SendRequest(new RenameParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(uri)), Position = new Position(5, 22), NewName = "Prompt",
+        }, timeout.Token);
+
+        var changes = renamed!.DocumentChanges!.ToList();
+        Assert.AreEqual(renamesFiles ? 2 : 0, changes.Count(change => change.IsRenameFile), "the .frm and its .frx");
+        var first = changes.FindIndex(change => change.IsTextDocumentEdit && change.TextDocumentEdit!.Edits.Any());
+        if (renamesFiles)
+        {
+            Assert.IsGreaterThan(changes.FindLastIndex(change => change.IsRenameFile), first, "the files are renamed before any text is edited");
+        }
+
+        // by path: an address that crossed the wire may be written otherwise (c%3A for C:).
+        var named = changes.Where(change => change.IsTextDocumentEdit && change.TextDocumentEdit!.Edits.Any())
+            .Select(change => change.TextDocumentEdit!).Single();
+        Assert.AreEqual(renamesFiles ? "Prompt.frm" : "Dialog.frm", Path.GetFileName(named.TextDocument.Uri.GetFileSystemPath()));
+        CollectionAssert.Contains(named.Edits.Select(edit => (edit.Range.Start.Line, edit.NewText)).ToArray(), (5, "Prompt"), "the VB_Name");
+    }
+
     // a procedure a library calls by its name in a string is renamed there too if the user confirms it: a client that takes change annotations is sent the edit
     // annotated, to ask its user itself; one that does not is asked by the server, and sent what the user chose - or nothing, when they chose nothing. A client
     // with no user to ask is sent the rest of the rename.

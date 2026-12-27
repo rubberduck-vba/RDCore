@@ -3,6 +3,7 @@ using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Statements;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -641,11 +642,6 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     {
                         return unhandledBranch;
                     }
-
-                    if (branchOutcome is null && instruction.Matching is { } select)
-                    {
-                        EndSelector(session, activation, list, select);
-                    }
                     break;
 
                 case InstructionKind.LoopBack:
@@ -674,12 +670,6 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     if (selectOutcome is { } stopSelect && InterceptError(session, activation, list, instruction.Offset, stopSelect) is { } unhandledSelect)
                     {
                         return unhandledSelect;
-                    }
-
-                    // with only a Case Else, or no Case at all, there is no comparison to hold it for.
-                    if (selectOutcome is null)
-                    {
-                        EndSelector(session, activation, list, instruction.Offset);
                     }
                     break;
 
@@ -1044,31 +1034,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         activation.SetBlockState(instruction.Offset, selectorResult.Result!);
 
-        // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and its value is read by the
-        // comparisons of the Case headers, which are statements of their own. What a variable gives is a view of it: the object is held, and not what a Case
-        // value may set the variable to.
-        if (selectorResult.Result is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue })
-        {
-            HoldForBlock(session, activation, instruction, DataValues.Copy(selectorResult.Result));
-        }
-
         activation.Pc = instruction.Offset + 1;
         return null;
-    }
-
-    // the object a Select Case holds for the comparisons of its Case headers is let go of when no comparison is left to make: a Case matched, or the last one
-    // did not.
-    private static void EndSelector(IRuntimeSession session, CallStackFrame activation, InstructionList list, int opener)
-    {
-        if (list.Items.ElementAtOrDefault(activation.Pc) is { Kind: InstructionKind.ConditionalBranch, Matching: { } select } && select == opener)
-        {
-            return;
-        }
-
-        if (activation.TakeBlockHolder(opener) is { } held)
-        {
-            ObjectReferences.Release(session, held);
-        }
     }
 
     // Returns null when the branch was taken and the loop should keep running; returns a non-null
@@ -1230,8 +1197,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // it do to the variable it was read from, and wherever the program jumps meanwhile: a jump out of the block and back in finds it (MS-VBA, observed in
     // Excel). A For Each holds what it enumerates the same way while the loop runs: its enumerator, or the array whose elements it reads. The loop goes on
     // over it after a GoSub out of the loop returns, or a handler past it resumes; it is let go of when the loop is over - its Next finds no element left,
-    // or an Exit For or a jump leaves it (LeaveLoops) - or is started again, which lets go of the one it held before, and the array is locked only while the
-    // loop runs (CallStackFrame.LocksArray). What is still held is let go of when the activation is (RuntimeProcedureInvoker).
+    // or an Exit For leaves it (LeaveLoops) - or is started again, which lets go of the one it held before. Another jump out leaves a loop over an object
+    // its enumerator, which then lets go of the members of a Collection or a Dictionary, and lets go of the block's hold on the array of a loop over an array.
+    // A header started again that fails leaves the loop that was left as it is, and its Next goes on over the collection before (MS-VBA, observed in Excel).
+    // The array is locked only while the loop runs (CallStackFrame.LocksArray). What is still held is let go of when the activation is
+    // (RuntimeProcedureInvoker).
     private static void HoldForBlock(IRuntimeSession session, CallStackFrame activation, Instruction opener, VBTypedValue value)
     {
         if (opener.End is not { } end || value is not (VBObjectValue or VBVariantValue or VBArrayValue))
@@ -1266,12 +1236,20 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         ObjectReferences.Rebind(session, cell, before);
     }
 
-    // a jump from inside a For Each to past it - an Exit For, a GoTo - ends the loop: what it held is let go of.
+    // a jump from inside a For Each to past it - an Exit For, a GoTo - lets go of what the loop held, except the enumerator of a loop that goes on: that one
+    // is kept, and lets go of the members of a Collection or a Dictionary instead (CallStackFrame.TakeLoopHoldersLeft).
     internal static void LeaveLoops(IRuntimeSession session, CallStackFrame activation, int from, int to)
     {
-        foreach (var held in activation.TakeLoopHoldersLeft(from, to))
+        foreach (var (held, goesOn) in activation.TakeLoopHoldersLeft(from, to))
         {
-            ObjectReferences.Release(session, held);
+            if (goesOn is null)
+            {
+                ObjectReferences.Release(session, held);
+            }
+            else
+            {
+                SessionLibraryObjects.Existing(session)?.Enumerators.LetGoOfMembers(goesOn.Value);
+            }
         }
     }
 

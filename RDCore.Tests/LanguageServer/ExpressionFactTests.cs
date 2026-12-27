@@ -169,6 +169,19 @@ public sealed class ExpressionFactTests
         Assert.IsTrue(fact.Flags.HasFlag(ValueExpressionSemanticFlags.LateBound));
     }
 
+    // MS-VBAL §5.6.14: the name after the ! is an argument of the default member, whatever members the class has.
+    [TestMethod]
+    public void TheKeyOfACollection_IsNoMember()
+    {
+        var fact = LastValue([], ["Dim x", "Dim k As New Keyed", "x = k!Count"], Class("Keyed",
+            "Public Property Get Item(ByVal key As String) As Long", "Attribute Item.VB_UserMemId = 0", "End Property",
+            "Public Property Get Count() As Long", "End Property"));
+
+        Assert.IsNull(fact.Binding);
+        Assert.AreEqual(ExpressionClassification.Unknown, fact.Classification);
+        Assert.AreEqual(ValueExpressionSemanticFlags.DictionaryAccess, fact.Flags);
+    }
+
     [TestMethod]
     [DataRow("Call Work", true)]
     [DataRow("Work", false)]

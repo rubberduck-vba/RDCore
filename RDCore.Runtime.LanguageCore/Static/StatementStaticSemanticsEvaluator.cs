@@ -174,6 +174,13 @@ public static class StatementStaticSemanticsEvaluator
             _ => [],
         });
 
+    // the expressions a statement evaluates: its inputs, and the bounds of a ReDim (MS-VBAL §5.4.3.3), which its dimension clause holds.
+    internal static IEnumerable<ExpressionNode> OperandsOf(StatementNode statement)
+        => statement is RedimDeclarationNode { Bounds.Dimensions: { IsDefault: false } dimensions }
+            ? statement.Inputs.OfType<ExpressionNode>().Concat(dimensions
+                .SelectMany(dimension => new[] { dimension.LowerBound, dimension.UpperBound }).OfType<ExpressionNode>())
+            : statement.Inputs.OfType<ExpressionNode>();
+
     private static void ReportDuplicateDeclaration(Walk walk, string name, SourceLocation location)
     {
         if (name.Length == 0)
@@ -317,6 +324,13 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            // a property whose Property Let the code can't reach says so first, whatever its Property Get returns and however the target is written.
+            if (UnreachablePropertyLetError(context, assignment) is { } unreachable)
+            {
+                walk.Errors.Add(unreachable);
+                return;
+            }
+
             // MS-VBAL §5.4.3.8: a value let-assigned to an object is assigned to its default member, which is not the coercion of the value to the object.
             var assignsADefaultMember = assignment.Kind != AssignmentKind.Set && targetResult.Result is VBClassType or VBObjectType;
 
@@ -380,13 +394,15 @@ public static class StatementStaticSemanticsEvaluator
 
             // RD-VBAL §5.4.3.8: the default Property Let of an object a variable holds refuses, as the property named does, a number, a String or a Boolean
             // where it takes an Object, and an array of numbers or a resizable array of Variants where it takes a number, but a Byte array (MS-VBA, recorded
-            // in Excel). Any other value is given to it when the statement runs.
+            // in Excel). A value written out that it could never take is refused too (LetCoercionStaticSemantics.NeverConverts). Any other value is given to
+            // it when the statement runs.
             if (letsADefaultMember && valueResult.IsSuccess && DefaultLetValueTypeOf(context, assignment.Target) is { } defaultTakes
                 && (defaultTakes is VBObjectType
                         && valueResult.Result is VBNumericType or VBBooleanType or (VBStringType and not VBFixedStringType)
                     || defaultTakes is VBNumericType
                         && valueResult.Result is VBResizableArrayType { ItemType: VBNumericType or VBVariantType }
-                            or VBFixedSizeArrayType { ItemType: VBNumericType and not VBByteType })
+                            or VBFixedSizeArrayType { ItemType: VBNumericType and not VBByteType }
+                    || LetCoercionStaticSemantics.NeverConverts(context, assignment.Value, defaultTakes) is not null)
                 && LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, assignment.Value, valueResult.Result!, defaultTakes) is { IsError: true } mismatch)
             {
                 CollectError(mismatch, walk);
@@ -470,15 +486,12 @@ public static class StatementStaticSemanticsEvaluator
 
         if (!walk.Structural)
         {
-            foreach (var input in statement.Inputs)
+            foreach (var expression in OperandsOf(statement))
             {
-                if (input is ExpressionNode expression)
-                {
-                    var result = ExpressionStaticSemanticsEvaluator.Evaluate(context, expression);
-                    CollectError(statement is ForEachStatementNode forEach && ReferenceEquals(expression, forEach.CollectionExpression)
-                        ? ForEachSource(expression, result)
-                        : result, walk);
-                }
+                var result = ExpressionStaticSemanticsEvaluator.Evaluate(context, expression);
+                CollectError(statement is ForEachStatementNode forEach && ReferenceEquals(expression, forEach.CollectionExpression)
+                    ? ForEachSource(expression, result)
+                    : result, walk);
             }
 
             // what a statement writes to, apart from an assignment's target: the counter or the control variable of a loop, the array a ReDim gives its
@@ -1414,9 +1427,7 @@ public static class StatementStaticSemanticsEvaluator
         if (assignment.Kind is not (AssignmentKind.LSet or AssignmentKind.RSet) && HasOnlyAPropertyGet(context, assignment.Target, isSet))
         {
             var property = assignment.Target is SimpleNameExpressionNode { IdentifierName: var named } ? named : name;
-            var error = isSet ? VBCompileErrorId.InvalidUseOfProperty
-                : HasAPrivatePropertyLet(context, assignment.Target) ? VBCompileErrorId.MethodOrDataMemberNotFound
-                : VBCompileErrorId.CantAssignToReadOnlyProperty;
+            var error = isSet ? VBCompileErrorId.InvalidUseOfProperty : VBCompileErrorId.CantAssignToReadOnlyProperty;
             return VBCompileErrorInfo.For(error, location, property);
         }
 
@@ -1523,6 +1534,7 @@ public static class StatementStaticSemanticsEvaluator
 
         return member switch
         {
+            VBPropertyGetMemberSymbol when UnreachablePropertyLetError(context, assignment) is { } unreachable => unreachable,
             VBPropertyGetMemberSymbol when HasOnlyAPropertyGet(context, callee, isSet: false)
                 => VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToReadOnlyProperty, assignment.Target.SourceLocation, name.IdentifierName),
             VBFunctionMemberSymbol => VBCompileErrorInfo.For(
@@ -1537,15 +1549,60 @@ public static class StatementStaticSemanticsEvaluator
             && (isSet ? !SetsThroughWhatItReturns(context, get.ResolvedType) : get.ResolvedType is not (VBClassType or VBObjectType or VBVariantType))
             && !members.Any(member => member.Kind == SymbolKindExt.Field);
 
-    // whether the property an object's member access names has a Property Let that is Private to its class, which the code of the project can't reach: MS-VBA
-    // says that the member is not found, where a property with no Property Let at all is read-only (observed in Excel). Only the
-    // project's own classes are looked at: a Private or Friend one of another project's class, which MS-VBA says is not found too, is still reported as read-only.
-    private static bool HasAPrivatePropertyLet(StaticEvaluationContext context, ExpressionNode target)
-        => target is MemberAccessExpressionNode access && (access.Owner is null || context.NamespaceOf(access.Owner) is null)
-            && ClassOfOwner(context, access) is { Members.IsDefault: false } declared
-            && ProjectVisibility.ProjectOf(context.Scope) is { } project && SymbolProperties.IsDefinedInProject(declared, project)
-            && declared.Members.Any(member => member is VBPropertyLetMemberSymbol { AccessModifier: AccessModifier.Private }
-                && string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase));
+    // MS-VBAL §5.3.1.1, §5.4.3.8; RD-VBAL §5.3.1.1: a Let of a property that can be read and whose Property Let the code can't reach (MS-VBA, observed in
+    // Excel). Through an object, a Private one of any class, the code's own too, and a Friend one of another project's class are "Method or data member not
+    // found", as is a standard module's Private one named through its module; by its bare name from another module, that one is "Variable not defined" under
+    // Option Explicit. A property with no Property Let at all is read-only, which TargetKindError says. Arguments given to a property that takes none and
+    // returns a Variant or an object are left alone: they may index what it returns.
+    private static VBCompileErrorInfo? UnreachablePropertyLetError(StaticEvaluationContext context, AssignmentStatementNode assignment)
+    {
+        if (assignment.Kind is not (AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet))
+        {
+            return null;
+        }
+
+        var (target, isGivenArguments) = assignment.Target is IndexExpressionNode { Callee: var callee, Arguments: var arguments }
+            ? (callee, !arguments.IsDefaultOrEmpty && arguments is not [MissingArgumentNode])
+            : (assignment.Target, false);
+
+        if (target is MemberAccessExpressionNode access && (access.Owner is null || context.NamespaceOf(access.Owner) is null))
+        {
+            var name = access.Member.IdentifierName;
+            return ClassOfOwner(context, access) is { Members.IsDefault: false } declared
+                && declared.Members.OfType<VBPropertyLetMemberSymbol>().Any(let => string.Equals(let.Name, name, StringComparison.OrdinalIgnoreCase))
+                && AccessorsOf(context, access) is { } reached
+                && !reached.OfType<VBPropertyLetMemberSymbol>().Any()
+                && reached.OfType<VBPropertyGetMemberSymbol>().FirstOrDefault() is { } get
+                && !(isGivenArguments && get.ResolvedType is VBVariantType or VBObjectType or VBClassType or VBUnknownType
+                    && get.Parameters.All(parameter => parameter.IsImplicitMe))
+                    ? VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, assignment.Target.SourceLocation, name)
+                    : null;
+        }
+
+        // a standard module's property, named through its module or by its bare name; what MS-VBA does with one given arguments isn't recorded.
+        if (isGivenArguments)
+        {
+            return null;
+        }
+
+        var (property, id) = target switch
+        {
+            MemberAccessExpressionNode { Owner: { } owner } qualified when context.NamespaceOf(owner) is { } qualifier
+                => (context.Resolver.ResolveMember(qualifier, qualified.Member, context.Scope.Uri).Symbol, VBCompileErrorId.MethodOrDataMemberNotFound),
+            SimpleNameExpressionNode bare when context.Scope.EnclosingModuleDirectives() is { Explicit: true }
+                => (context.Resolver.ResolveValue(bare, ScopeKind.Local, context.Scope.Uri).Symbol, VBCompileErrorId.VariableNotDefined),
+            _ => (null, default(VBCompileErrorId)),
+        };
+
+        // the module's own code reaches what is Private to it.
+        var module = context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Module)?.Uri;
+        return property is VBPropertyGetMemberSymbol found && module is not null && found.ParentUri.AbsoluteUri != module.AbsoluteUri
+            && context.Environment?.MembersOf?.Invoke(found.ParentUri) is { } members
+            && members.OfType<VBPropertyLetMemberSymbol>().Any(let => let.AccessModifier is AccessModifier.Private
+                && string.Equals(let.Name, found.Name, StringComparison.OrdinalIgnoreCase))
+                ? VBCompileErrorInfo.For(id, assignment.Target.SourceLocation, found.Name)
+                : null;
+    }
 
     // MS-VBAL §5.3.1.7: the declared type of a Property Let or a Property Set is the declared type of its value parameter. A property that can't be read -
     // that has no Property Get - is assigned through its Property Set by a Set statement (§5.4.3.9), and through its Property Let by a Let statement

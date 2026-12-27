@@ -113,18 +113,28 @@ internal static class ArgumentListStaticSemantics
             : null;
     }
 
-    // an `As Any` parameter - of a Declare, or of a library member (VarPtr) - takes a variable of any type but an array, which MS-VBA refuses there by its
-    // name (observed in Excel: "Type mismatch"); an element of one it takes. A parameter of another procedure that has no declared
-    // type is one whose type is not resolved, and is not this. `a()` is the array itself, as `a` is (MS-VBAL §5.6.13.1; Excel: "Type mismatch" for both).
+    // an `As Any` parameter - of a Declare, or of a library member (VarPtr) - takes a variable of any type but an array; an element of one it takes. A
+    // parameter of another procedure that has no declared type is one whose type is not resolved, and is not this. `a()` is the array itself, as `a` is
+    // (MS-VBAL §5.6.13.1; MS-VBA: "Type mismatch" for both). To a Declare, MS-VBA refuses an array however it is given (observed in Excel): see
+    // ArrayToDeclareError. A library member is refused one by its bare name only.
     private static VBCompileErrorInfo? AnyError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
+        if (parameter.ResolvedType is not VBUnknownType || parameter is ParamArrayParameterSymbol)
+        {
+            return null;
+        }
+
+        if (procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+        {
+            return ArrayToDeclareError(context, argument);
+        }
+
         if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode } emptyList && IndexExpressionNode.IsEmptyArgumentList(emptyList.Arguments))
         {
             argument = emptyList.Callee;
         }
 
-        if (parameter.ResolvedType is not VBUnknownType || parameter is ParamArrayParameterSymbol
-            || procedure is not (VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol) && procedure.GetProperty(SymbolProperties.ExternalTarget) is null
+        if (procedure.GetProperty(SymbolProperties.ExternalTarget) is null
             || argument is not SimpleNameExpressionNode name
             || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: VBArrayType } variable
             || ExpressionStaticSemanticsEvaluator.IsProcedure(variable))
@@ -132,9 +142,43 @@ internal static class ArgumentListStaticSemantics
             return null;
         }
 
-        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.SourceLocation,
-            string.Format(Exceptions.VBArgument_ArrayToAsAny_Verbose, name.IdentifierName));
+        return ArrayGivenToAsAny(argument, name.IdentifierName);
     }
+
+    // what is declared an array, however it is written: a name, a member of a module, of a record or of the With target, what a function returns, any of
+    // these in parentheses or written ByVal. What a Variant holds is declared a Variant, and so is taken (`v`, `v()`, `v(0)`).
+    private static VBCompileErrorInfo? ArrayToDeclareError(StaticEvaluationContext context, ExpressionNode argument)
+    {
+        var given = argument;
+        while (given is ByValArgumentExpressionNode or VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp })
+        {
+            given = given is ByValArgumentExpressionNode byVal ? byVal.Operand : ((VBUnaryOperatorExpressionNode)given).Operand;
+        }
+
+        // a function's own name in its own body, with no argument list, is its result variable and no call: it is left as it is.
+        if (given is SimpleNameExpressionNode own
+            && context.Resolver.ResolveValue(own, ScopeKind.Local, context.Scope.Uri).Symbol is { } symbol
+            && symbol.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
+        {
+            return null;
+        }
+
+        if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument) is not { IsSuccess: true, Result: VBArrayType })
+        {
+            return null;
+        }
+
+        // `F()` and `r.A()` are named by what is called or indexed.
+        while (given is IndexExpressionNode call)
+        {
+            given = call.Callee;
+        }
+
+        return ArrayGivenToAsAny(given, NameOf(given));
+    }
+
+    private static VBCompileErrorInfo ArrayGivenToAsAny(ExpressionNode argument, string name)
+        => VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.SourceLocation, string.Format(Exceptions.VBArgument_ArrayToAsAny_Verbose, name));
 
     // a record is passed by reference, to a parameter of its type. MS-VBA refuses one given to a Variant - ByVal, ByRef, untyped, a ParamArray, a library's
     // (`c.Add t1` of a Collection) - and one given in parentheses, which is a value and no variable to pass, `F (t1)` (observed in Excel).

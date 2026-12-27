@@ -71,7 +71,7 @@ public sealed partial class CompiledActivation
         if (_executor.Observation is not null || ReferenceOfBlock(opener) is not { } reference
             || reference is not VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }
             || target.Equals(VBObjectValue.Nothing.Value) || !TryGetInstance(target, out var instance)
-            || MemberOf(called, instance) is not { } member || !Takes(called, member))
+            || MemberOf(called, instance) is not { } member || !Takes(called, member) || !IsGiven(called, member))
         {
             return false;
         }

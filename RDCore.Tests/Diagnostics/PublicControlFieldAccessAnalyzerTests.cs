@@ -29,7 +29,11 @@ public sealed class PublicControlFieldAccessAnalyzerTests
             new ClassDescription
             {
                 Name = "UserForm",
-                Members = [new MemberDescription { Name = "Caption", Kind = MemberKind.PropertyGet, Type = "String" }],
+                Members =
+                [
+                    new MemberDescription { Name = "Caption", Kind = MemberKind.PropertyGet, Type = "String" },
+                    new MemberDescription { Name = "Controls", Kind = MemberKind.PropertyGet, Type = "Object", DispId = 0, GivesControlsByName = true },
+                ],
             },
             new ClassDescription
             {
@@ -100,6 +104,15 @@ public sealed class PublicControlFieldAccessAnalyzerTests
         => CollectionAssert.AreEqual(
             new[] { ("TextBox1", "Form1", 4), ("TextBox1", "Form1", 5) },
             await FoundAsync("Program", "Dim f As New Form1", "Form1.TextBox1.Text = \"a\"", "Debug.Print f.TextBox1.Text"));
+
+    // the host reads the form's members from their descriptors: only the fact they carry ties the key of Form1.Controls to TextBox1. A key given to the
+    // collection is a use of the control from outside its form, as one given to the form is.
+    [TestMethod]
+    public async Task AControlNamedByAKeyInAnotherModule_IsFound_AndOneNamedByAString_IsNot()
+        => CollectionAssert.AreEqual(
+            new[] { ("TextBox1", "Form1", 5), ("TextBox1", "Form1", 6), ("TextBox1", "Form1", 7) },
+            await FoundAsync("Program", "Dim x As Object", "Dim f As New Form1", "Set x = Form1!TextBox1", "Set x = Form1.Controls!TextBox1",
+                "Set x = f.Controls!TextBox1", "Set x = f.Controls(\"TextBox1\")"));
 
     [TestMethod]
     public async Task AMemberOfTheFormThatItsCodeDeclares_OrThatItsClassHas_IsNotFound()

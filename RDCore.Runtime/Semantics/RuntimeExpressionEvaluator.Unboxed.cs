@@ -103,6 +103,12 @@ public sealed partial class RuntimeExpressionEvaluator
     private bool TryEvaluateText(IRuntimeSession session, BoundNode node, out VBRuntimeValue<string> text)
     {
         text = default;
+        // a String compiled code evaluated before a call (TryKnownObject) is what Evaluate gives: it is not read here again.
+        if (KnownOperands.AnyHeld && TryKnownObject(session, node, out _))
+        {
+            return false;
+        }
+
         switch (node)
         {
             case BoundLiteral { Literal.StaticValue: VBStringValue { RuntimeValue: VBRuntimeValue<string> literal } }:

@@ -79,7 +79,7 @@ A `Let` never calls a `Property Set`. Early-bound, `c.Value = 5` is [`VBC09345`]
 `Property Set` and neither a `Property Let` nor a `Property Get`, whatever is assigned, as in MS-VBA (recorded in Excel). Through an `Object` or a
 `Variant`, it compiles.
 
-In the class's own project, a `Private` `Property Let` changes the error of an early-bound `Let` of the property through an object: see
+An early-bound `Let` of a property that has a `Property Get` and a `Property Let` the code cannot reach is a compile error: see
 [**RD-VBAL §5.3.1.1** Procedure Scope](rd-vbal.5.3.1.1.procedure-scope.md).
 
 ## Runtime Semantics
@@ -238,6 +238,10 @@ its own type is converted from its 80 bits where the type that takes it holds it
 >
 > - a `With` block nested in another whose own expression starts with a dot, on an object (`With .Child`);
 > - an indexed `Property Let` with no `Get`, named without its object (`Di(1) = x`).
+
+`Null` given late-bound to a value parameter or an index parameter that is not a `Variant`, of a default property or of one named, is run-time error 13,
+where early-bound it is error 94, and the `Property Let` does not run (observed in Excel). A method's argument is the same, in a class of the project as
+in one of a library ([**RD-VBAL §6.0** Late-Bound Calls](rd-vbal.6.0.standard-library.md#late-bound-calls)).
 
 #### An object as the value of a property
 

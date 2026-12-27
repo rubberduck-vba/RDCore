@@ -88,7 +88,8 @@ internal interface IParsingClientService
     /// Asks the host again which branches are dead, for every cached parse that has directives, and keeps the parse each makes of the module (MS-VBAL §3.4): a
     /// project's constants, or a host started again, make other branches dead.
     /// </summary>
-    Task RechooseAsync(CancellationToken token);
+    /// <returns>Whether other branches of any document are dead now.</returns>
+    Task<bool> RechooseAsync(CancellationToken token);
 
     /// <summary>
     /// Waits until the host has been told of the module as the program reads it, when the parse kept of the document is of its live lines
@@ -429,8 +430,9 @@ internal sealed class ParsingClientService(
         }
     }
 
-    public async Task RechooseAsync(CancellationToken token)
+    public async Task<bool> RechooseAsync(CancellationToken token)
     {
+        var changed = false;
         _dead.Clear();
         foreach (var (uri, cached) in _cache.Where(entry => entry.Value.Result.PrecompilerTrivia.Length > 0).ToList())
         {
@@ -442,9 +444,11 @@ internal sealed class ParsingClientService(
             var chosen = await ChooseAsync(uri, ModuleSourceOf(document), cached.Result.First ?? cached.Result, token);
             if (!ReferenceEquals(chosen, cached.Result))
             {
-                _ = _cache.TryUpdate(uri, (cached.Version, chosen), cached);
+                changed |= _cache.TryUpdate(uri, (cached.Version, chosen), cached) && !chosen.DeadBranches.SequenceEqual(cached.Result.DeadBranches);
             }
         }
+
+        return changed;
     }
 
     // The choosing state (MS-VBAL §3.4): the host's answer is outstanding. A host that has not composed its session is waited for; one that does not provide

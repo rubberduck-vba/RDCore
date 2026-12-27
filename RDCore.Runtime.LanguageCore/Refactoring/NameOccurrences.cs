@@ -53,6 +53,9 @@ internal enum OccurrenceKind
 
     // MS-VBAL §6.1.2.8.1.1
     String,
+
+    // MS-VBAL §5.6.13, §5.6.14: the text that finds a control in a collection of its form's: Controls("Text1"), Me!Text1. No scope is asked what it means.
+    ControlKey,
 }
 
 // MS-VBAL §5.3.1.7
@@ -89,6 +92,9 @@ internal readonly record struct NameOccurrence(
     // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
     public bool IsBracketed { get; init; }
 
+    // how a key may be a control's, where its form is not known.
+    public LikelyControl? Likely { get; init; }
+
     // the name without its brackets: what a rename replaces.
     public SourceRange NameRange => IsBracketed
         ? new(new(Range.Start.Line, Range.Start.Character + 1), new(Range.End.Line, Range.End.Character - 1))
@@ -97,13 +103,21 @@ internal readonly record struct NameOccurrence(
 
 internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occurrences, IReadOnlyList<NameOccurrence> Unknown)
 {
-    public static string? NameAt(RenameModule module, SourcePosition position)
+    // the keys that may name a control of a form that is not known. A key that names no control is in no list.
+    public IReadOnlyList<NameOccurrence> LikelyKeys { get; init; } = [];
+
+    public static string? NameAt(RenameModule module, SourcePosition position) => WrittenAt(module, position)?.Name;
+
+    // whether what is written at the position is a string or a key, which is a name only where it is a control's.
+    public static bool IsKeyAt(RenameModule module, SourcePosition position) => WrittenAt(module, position) is { Kind: OccurrenceKind.ControlKey };
+
+    private static WrittenName? WrittenAt(RenameModule module, SourcePosition position)
     {
         foreach (var written in WrittenNames(module))
         {
             if (Contains(written.Range, position))
             {
-                return written.Name;
+                return written;
             }
         }
 
@@ -226,6 +240,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
         var occurrences = new List<NameOccurrence>();
         var unknown = new List<NameOccurrence>();
+        var likelyKeys = new List<NameOccurrence>();
         // a module that writes no VB_Name of its own, or an empty one, is named by its file: its text may not have its name.
         foreach (var module in modules.Where(module => module.Source.Contains(name, StringComparison.OrdinalIgnoreCase)
             || string.Equals(SymbolUri.ModuleNameOf(module.Module), name, StringComparison.OrdinalIgnoreCase)))
@@ -252,6 +267,22 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             {
                 var node = written.Node;
                 var scope = ScopeAt(context, module, written.Range.Start);
+                if (written.Kind is OccurrenceKind.ControlKey)
+                {
+                    var (control, likely) = KeysIn(context, module, facts, scope).Of((ExpressionNode)node);
+                    if (control is not null || likely is not null)
+                    {
+                        (control is not null ? occurrences : likelyKeys).Add(new NameOccurrence(
+                            module.Module, written.Range, control?.SemanticId, written.Kind, scope, Node: node, Document: module.Document)
+                        {
+                            IsBracketed = IsBracketed(lines, written.Range.Start),
+                            Likely = likely,
+                        });
+                    }
+
+                    continue;
+                }
+
                 var (binding, type, known) = BindingOf(context, module, written, facts, scope);
 
                 // the name of an event its module does not declare names nothing: no value, and no type.
@@ -274,8 +305,67 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             }
         }
 
-        return new(occurrences, unknown);
+        return new(occurrences, unknown) { LikelyKeys = likelyKeys };
     }
+
+    // the constants whose text is the name and that a collection of controls is given (Controls(BOX)): the name in the constant's own string, which can be
+    // used for something else, with each place that gives it to one.
+    public static IReadOnlyList<(NameOccurrence Text, NameOccurrence Key)> KeysInConstants(RenameContext context, string name)
+    {
+        if (!LargeStackThread.IsCurrent)
+        {
+            return LargeStackThread.Run(() => KeysInConstants(context, name));
+        }
+
+        var keys = new List<(NameOccurrence, NameOccurrence)>();
+        foreach (var module in context.Modules.Where(module => module.Source.Contains(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            var lines = LinesOf(module.Source);
+            foreach (var constant in module.Syntax.WrittenDescendants().OfType<ConstantDeclarationNode>())
+            {
+                if (NameWrittenIn(constant.Children.OfType<LiteralExpressionNode>().FirstOrDefault(), lines) is not var (text, range)
+                    || !string.Equals(text, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var named = Find(context, constant.Name, context.Modules).Occurrences;
+                if (named.FirstOrDefault(occurrence => ReferenceEquals(occurrence.Node, constant)).Binding is not { } declared)
+                {
+                    continue;
+                }
+
+                var written = new NameOccurrence(
+                    module.Module, range, null, OccurrenceKind.String, ScopeAt(context, module, range.Start), Document: module.Document);
+                foreach (var use in named.Where(occurrence => occurrence.Binding == declared && occurrence.Kind is OccurrenceKind.Name or OccurrenceKind.Member))
+                {
+                    var user = context.Modules.First(candidate => candidate.Key == use.Key);
+                    if (user.Syntax.WrittenDescendants().OfType<IndexExpressionNode>().FirstOrDefault(index => index.Arguments is [var only]
+                            && ReferenceEquals(only is NamedArgumentNode argument ? argument.Value : only, use.Node)) is not { } given)
+                    {
+                        continue;
+                    }
+
+                    var (control, likely) = KeysIn(context, user, FactsOf(context, user), use.Scope).Of(given, name);
+                    if (control is not null || likely is not null)
+                    {
+                        keys.Add((written, new NameOccurrence(
+                            use.Module, use.Range, control?.SemanticId, OccurrenceKind.ControlKey, use.Scope, Node: given, Document: use.Document)
+                        {
+                            Likely = likely,
+                        }));
+                    }
+                }
+            }
+        }
+
+        return keys;
+    }
+
+    private static ControlKeys KeysIn(
+        RenameContext context, RenameModule module, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
+        => new(new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment),
+            expression => FactOf(context, expression, facts, scope), access => module.Syntax.WithExpressionAround(access.SourceLocation));
 
     public static Symbol? SymbolOf(RenameContext context, SemanticId id)
         => DeclaredOf(context, id) ?? TypeFieldOf(context, id) ?? InheritedMemberOf(context, id);
@@ -738,8 +828,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     private static bool IsBracketed(IReadOnlyList<string> lines, SourcePosition start) => TextAt(lines, start, 1) == "[";
 
-    // the name a node writes, and where it starts: none for a node that writes no name, and none for the key of a dictionary access, which is a string written
-    // as a name.
+    // the name a node writes, and where it starts: none for a node that writes no name. The one string an index expression is given, and the key of a
+    // dictionary access, are written by the expression, whose collection says what they name (ControlKeys).
     private static (string Name, SourceRange Range, OccurrenceKind Kind)? NameWrittenBy(SyntaxNode node, SyntaxNode? parent, IReadOnlyList<string> lines)
     {
         switch (node)
@@ -755,6 +845,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
             case MemberAccessExpressionNode access:
                 return (access.Member.IdentifierName, NameRange(access.Member.SourceLocation.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
+
+            case DictionaryAccessExpressionNode { Member: var key }:
+                return (key.IdentifierName, NameRange(key.SourceLocation.Range.Start, key.IdentifierName), OccurrenceKind.ControlKey);
+
+            case IndexExpressionNode { Arguments: [var only] } when NameWrittenIn(LiteralOf(only), lines) is var (text, within):
+                return (text, within, OccurrenceKind.ControlKey);
 
             // the clause's range runs from New, or a qualifier, to the name: the name is the last of what it writes.
             case AsTypeExpressionNode { TypeName: { Length: > 0 } name, SourceLocation.Range: var clause }
@@ -899,7 +995,14 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             module.Module, NameRange(start, name), null, OccurrenceKind.String, scope, parts.Length > 1 ? parts[^2] : null, Document: module.Document);
     }
 
-    private static LiteralExpressionNode? LiteralOf(ExpressionNode argument) => argument switch
+    // what a string says, and where it says it, between its quotes; none for one that writes a quote, which is in no name.
+    private static (string Text, SourceRange Range)? NameWrittenIn(LiteralExpressionNode? literal, IReadOnlyList<string> lines)
+        => literal is { StaticValue: VBStringValue { Value: { Length: > 0 } text }, SourceLocation.Range.Start: var start }
+            && IsWrittenAt(lines, start, $"\"{text}\"")
+                ? (text, NameRange(new SourcePosition(start.Line, start.Character + 1), text))
+                : null;
+
+    internal static LiteralExpressionNode? LiteralOf(ExpressionNode argument) => argument switch
     {
         LiteralExpressionNode literal => literal,
         NamedArgumentNode { Value: LiteralExpressionNode literal } => literal,

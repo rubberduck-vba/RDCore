@@ -128,7 +128,7 @@ public sealed class RegExpTests
     [TestMethod]
     public async Task AnArgument_IsCoercedToTheTypeOfItsParameter()
         => Assert.AreEqual("94|94|94|94|13|94|RegExp|MatchCollection|5|", await RunInWorkspace(
-            """Dim r As New RegExp ;; Err.Clear ;; r.Pattern = Null ;; P Err.Number ;; Err.Clear ;; P r.Test(Null) ;; P Err.Number ;; Err.Clear ;; P r.Execute(Null).Count ;; P Err.Number ;; Err.Clear ;; P r.Replace(Null, "x") ;; P Err.Number ;; Err.Clear ;; P r.Replace("a", Null) ;; P Err.Number ;; Err.Clear ;; r.Global = Null ;; P Err.Number ;; P TypeName(r) ;; Dim m As MatchCollection ;; Set m = r.Execute("a") ;; P TypeName(m) ;; Err.Clear ;; P m(3).Value ;; P Err.Number"""));
+            """Dim r As New RegExp ;; Err.Clear ;; r.Pattern = (Null) ;; P Err.Number ;; Err.Clear ;; P r.Test((Null)) ;; P Err.Number ;; Err.Clear ;; P r.Execute((Null)).Count ;; P Err.Number ;; Err.Clear ;; P r.Replace((Null), "x") ;; P Err.Number ;; Err.Clear ;; P r.Replace("a", Null) ;; P Err.Number ;; Err.Clear ;; r.Global = (Null) ;; P Err.Number ;; P TypeName(r) ;; Dim m As MatchCollection ;; Set m = r.Execute("a") ;; P TypeName(m) ;; Err.Clear ;; P m(3).Value ;; P Err.Number"""));
 
     // R19.
     [TestMethod]

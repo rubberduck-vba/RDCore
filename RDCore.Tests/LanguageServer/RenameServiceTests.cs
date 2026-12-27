@@ -4,6 +4,7 @@ using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Services.Workspace;
@@ -13,6 +14,7 @@ using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Forms;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
@@ -40,6 +42,9 @@ public sealed class RenameServiceTests
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
+
+    [ClassInitialize]
+    public static void RegisterTheFormReader(TestContext _) => FormDesigner.Register(FormXamlDocumentReader.Instance);
 
     private const string Helpers = """
         Attribute VB_Name = "Helpers"
@@ -222,6 +227,10 @@ public sealed class RenameServiceTests
         Assert.IsTrue(changes[^1].IsRenameFile, "the file is renamed last, once the edits of its text are made");
         Assert.AreEqual(Document("Tools.bas").AbsoluteUri, changes[^1].RenameFile!.NewUri.ToUri().AbsoluteUri);
         Assert.AreEqual(true, changes[^1].RenameFile!.Options?.IgnoreIfExists, "a file of that name is left as it is");
+
+        // VS Code skips the rename onto a file that exists only when the options it is sent have no overwrite at all.
+        var sent = Newtonsoft.Json.Linq.JObject.Parse(new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer().SerializeObject(changes[^1].RenameFile!));
+        Assert.IsNull(sent["options"]!["overwrite"], sent.ToString());
     }
 
     [TestMethod]
@@ -250,6 +259,35 @@ public sealed class RenameServiceTests
         Assert.AreEqual((new Range(3, 20, 3, 30), "Prompt.frx"), (named.Edits.Single().Range, named.Edits.Single().NewText));
         var designer = changes.First(change => change.IsTextDocumentEdit).TextDocumentEdit!;
         Assert.IsTrue(designer.Edits.Any(edit => edit.Range.Start.Line == 1 && edit.NewText == "Prompt"), "the designer's Begin line");
+    }
+
+    // VB6 cites a long text in a .frx as $"Board.frx":0000.
+    [TestMethod]
+    public async Task AVisualBasic6FormWhoseFrxHoldsOnlyALongText_IsRenamedWithIt_AndStillCitesItWithItsDollarSign()
+    {
+        const string text = "VERSION 5.00\r\nBegin VB.Form Board\r\n   Begin VB.TextBox Notes\r\n      Text            =   $\"Board.frx\":0000\r\n   End\r\nEnd\r\n"
+            + "Attribute VB_Name = \"Board\"\r\nPublic Sub Go()\r\nEnd Sub\r\n";
+        var board = new WorkspaceDocument("Board.frm", Root, text, version: 1);
+        var all = _documents.GetAllDocuments().ToList();
+        _documents.GetAllDocuments().Returns([.. all, board]);
+        var uri = board.Id.Uri.ToUri();
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = board; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(board))));
+        byte[] frx = [5, 0, 0, 0, .. "Notes"u8];
+        var files = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            [Path.Combine(Root, "Board.frm")] = new(text),
+            [Path.Combine(Root, "Board.frx")] = new(frx),
+        });
+
+        var answer = await Sut().RenameAsync(Document("Board.frm"), new Position(6, 22), "Panel", CancellationToken.None);
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var applied = await new WorkspaceEditFiles(files, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(answer.Value, _ => 1, CancellationToken.None);
+
+        Assert.IsTrue(applied.Applied, applied.FailureReason);
+        CollectionAssert.AreEquivalent(new[] { "Panel.frm", "Panel.frx" }, files.AllFiles.Select(Path.GetFileName).ToArray());
+        CollectionAssert.AreEqual(frx, files.File.ReadAllBytes(Path.Combine(Root, "Panel.frx")));
+        StringAssert.Contains(files.File.ReadAllText(Path.Combine(Root, "Panel.frm")), "Text            =   $\"Panel.frx\":0000");
     }
 
     [TestMethod]
@@ -536,5 +574,234 @@ public sealed class RenameServiceTests
         Assert.IsNull(answer.Value);
         Assert.AreEqual(RefactoringTitles.RenameRefusal(RenameRefusalKind.UserFormControlNotWritten, "OkButton", reason), answer.Refusal);
         Assert.AreEqual(1, files.AllFiles.Count(), "nothing is staged");
+    }
+
+    // ---- a control of an RDForms form ----
+
+    // Text1, and the control array Choice.
+    private const string BoardXaml = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\">\n"
+        + "  <TextBox Name=\"Text1\" />\n"
+        + "  <CommandButton Name=\"Choice\" Index=\"0\" />\n"
+        + "  <CommandButton Name=\"Choice\" Index=\"1\" />\n"
+        + "</Form>\n";
+
+    private const string BoardCode = "Attribute VB_Name = \"Board\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n"
+        + "Private Sub Text1_Changed()\r\nEnd Sub\r\n"
+        + "Private Sub Choice_Click(Index As Integer)\r\n    Choice(Index).Caption = Text1.Tag\r\nEnd Sub\r\n";
+
+    private static readonly Lazy<ReferencedLibraries> RDForms = new(()
+        => LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [new RDCoreReference { Name = "RDForms" }], SupportedLanguages.VB6));
+
+    // the RDForms form Board, whose parse has the controls of the saved text of its .xaml, which the client may have open with another; and another module.
+    private OpenFormDocuments Board(string code = BoardCode, string saved = BoardXaml, string? open = null, WorkspaceDocument? other = null)
+    {
+        var form = new WorkspaceDocument("Board.rdform", Root, code, version: 1) { Companion = System.Text.Encoding.UTF8.GetBytes(saved) };
+        WorkspaceDocument[] documents = other is null ? [form] : [form, other];
+        _documents.GetAllDocuments().Returns(documents);
+        foreach (var document in documents)
+        {
+            var held = document;
+            var uri = held.Id.Uri.ToUri();
+            var parse = new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(held));
+            if (held == form)
+            {
+                parse = parse with { Designer = FormXamlDocumentReader.DescriptorOf(saved) };
+            }
+
+            _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = held; return true; });
+            _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
+        }
+
+        var openForms = new OpenFormDocuments(NullLogger<OpenFormDocuments>.Instance);
+        if (open is not null)
+        {
+            openForms.Opened(DocumentUri.From(Document("Board.xaml")), open, 4);
+        }
+
+        return openForms;
+    }
+
+    private RenameService BoardSut(OpenFormDocuments openForms, WorkspaceCompositionCache? compositions = null)
+    {
+        // the same symbols at each request, as the server's service keeps them.
+        IReadOnlyList<Symbol>? symbols = null;
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
+            => symbols ??= [.. new LibrarySymbolProvider(call.Arg<Uri>(), RDForms.Value, true).ProvideSymbols()]);
+        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = SupportedLanguages.VB6.Id } });
+        return new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry(), compositions, openForms: openForms);
+    }
+
+    private Task<RenameAnswer<WorkspaceEdit>> RenameAsync(OpenFormDocuments openForms, string fileName, int line, int character, string newName)
+        => BoardSut(openForms).RenameAsync(Document(fileName), new Position(line, character), newName, CancellationToken.None);
+
+    // a file's text once the rename's edits of it are made, and the version they name.
+    private static (string Text, int? Version) Edited(RenameAnswer<WorkspaceEdit> answer, string fileName, string text)
+    {
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var changes = answer.Value.DocumentChanges!.Select(change => change.TextDocumentEdit!)
+            .Single(change => change.TextDocument.Uri.ToUri().AbsoluteUri == Document(fileName).AbsoluteUri);
+        var lines = text.Split('\n');
+        foreach (var edit in changes.Edits.OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character))
+        {
+            var line = lines[edit.Range.Start.Line];
+            lines[edit.Range.Start.Line] = line[..edit.Range.Start.Character] + edit.NewText + line[edit.Range.End.Character..];
+        }
+
+        return (string.Join('\n', lines), changes.TextDocument.Version);
+    }
+
+    // a refusal's sentence up to the first thing it says besides the name, in the language the test runs in.
+    private static string StartOf(RenameRefusalKind kind, string name) => RefactoringTitles.RenameRefusal(kind, name, "\u0001", "\u0001").Split('\u0001')[0];
+
+    private static string WithTextBox(string name) => BoardXaml.Replace("</Form>", "  <TextBox Name=\"" + name + "\" />\n</Form>");
+
+    [TestMethod]
+    [DataRow("Text1", 29, "Title", DisplayName = "a control")]
+    [DataRow("Choice", 5, "Answer", DisplayName = "each element of a control array")]
+    public async Task AnRDFormsControl_IsRenamedInItsDocument(string name, int character, string newName)
+    {
+        var answer = await RenameAsync(Board(), "Board.rdform", 6, character, newName);
+
+        Assert.AreEqual((BoardXaml.Replace("Name=\"" + name + "\"", "Name=\"" + newName + "\""), (int?)null), Edited(answer, "Board.xaml", BoardXaml));
+        Assert.AreEqual(BoardCode.Replace(name, newName), Edited(answer, "Board.rdform", BoardCode).Text);
+    }
+
+    [TestMethod]
+    public async Task AMenuOfAnRDFormsForm_IsRenamedWhereAContextMenuNamesIt()
+    {
+        var saved = BoardXaml.Replace("<TextBox Name=\"Text1\" />", "<TextBox Name=\"Text1\" ContextMenu=\"Edit\" />")
+            .Replace("</Form>", "  <Menu Name=\"Edit\" Caption=\"Edit\" />\n</Form>");
+        var code = BoardCode + "Private Sub Mark()\r\n    Edit.Enabled = False\r\nEnd Sub\r\n";
+
+        var answer = await RenameAsync(Board(code, saved), "Board.rdform", 9, 5, "Popup");
+
+        Assert.AreEqual(saved.Replace("Name=\"Edit\"", "Name=\"Popup\"").Replace("ContextMenu=\"Edit\"", "ContextMenu=\"Popup\""),
+            Edited(answer, "Board.xaml", saved).Text);
+        Assert.AreEqual(code.Replace("Edit.Enabled", "Popup.Enabled"), Edited(answer, "Board.rdform", code).Text);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_NamedInAnotherModule_IsRenamedThere()
+    {
+        const string caller = "Attribute VB_Name = \"Caller\"\r\nPublic Sub Fill()\r\n    Board.Text1.Tag = 1\r\nEnd Sub\r\n";
+        var code = BoardCode + "Private Sub Mark()\r\n    Me.Text1.Tag = 2\r\nEnd Sub\r\n";
+        var openForms = Board(code, other: new WorkspaceDocument("Caller.bas", Root, caller, version: 1));
+
+        var answer = await RenameAsync(openForms, "Caller.bas", 2, 11, "Title");
+
+        Assert.AreEqual(caller.Replace("Text1", "Title"), Edited(answer, "Caller.bas", caller).Text);
+        Assert.AreEqual(code.Replace("Text1", "Title"), Edited(answer, "Board.rdform", code).Text);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_AddedInTheOpenDocument_IsRenamed()
+    {
+        var open = WithTextBox("Text2");
+        var openForms = Board(BoardCode + "Private Sub Mark()\r\n    Text2.Tag = 1\r\nEnd Sub\r\n", open: open);
+
+        var answer = await RenameAsync(openForms, "Board.rdform", 9, 5, "Extra");
+
+        Assert.AreEqual((open.Replace("Text2", "Extra"), (int?)4), Edited(answer, "Board.xaml", open));
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_RenamedTwiceBeforeASave_IsRenamedBothTimes()
+    {
+        var open = BoardXaml.Replace("Text1", "Title");
+        var code = BoardCode.Replace("Text1", "Title");
+        var openForms = Board(code, open: open);
+
+        var answer = await RenameAsync(openForms, "Board.rdform", 6, 29, "Score");
+
+        Assert.AreEqual((open.Replace("Title", "Score"), (int?)4), Edited(answer, "Board.xaml", open));
+        Assert.AreEqual(code.Replace("Title", "Score"), Edited(answer, "Board.rdform", code).Text);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_IsNotRenamedToTheNameOfOneAddedInTheOpenDocument()
+    {
+        var answer = await RenameAsync(Board(open: WithTextBox("Title")), "Board.rdform", 6, 29, "Title");
+
+        Assert.IsNull(answer.Value);
+        StringAssert.StartsWith(answer.Refusal, StartOf(RenameRefusalKind.Conflict, "Title"));
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_RemovedFromTheOpenDocument_IsNotRenamed()
+    {
+        var openForms = Board(open: BoardXaml.Replace("  <TextBox Name=\"Text1\" />\n", string.Empty));
+
+        var answer = await RenameAsync(openForms, "Board.rdform", 6, 29, "Title");
+
+        Assert.IsNull(answer.Value);
+        Assert.IsTrue(new[] { RenameRefusalKind.Unresolved, RenameRefusalKind.NotDeclaredByWorkspace }
+            .Any(kind => answer.Refusal!.StartsWith(StartOf(kind, "Text1"), StringComparison.Ordinal)), answer.Refusal);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_WhoseOpenDocumentCannotBeRead_IsRefused()
+    {
+        var openForms = Board(open: BoardXaml.Replace("<TextBox Name=\"Text1\" />", "<TextBox Name=\"Text1\""));
+
+        var answer = await RenameAsync(openForms, "Board.rdform", 6, 29, "Title");
+
+        Assert.IsNull(answer.Value);
+        Assert.AreEqual(RefactoringTitles.RenameRefusal(RenameRefusalKind.FormDocumentNotRead, "Text1", "Board.xaml"), answer.Refusal);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_IsRenamedForAClientThatCannotUndoAFileChange()
+    {
+        var sut = BoardSut(Board());
+
+        var prepared = await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
+        var renamed = await sut.RenameAsync(Document("Board.rdform"), new Position(6, 29), "Title", CancellationToken.None);
+
+        Assert.IsNull(prepared.Refusal);
+        Assert.IsNotNull(renamed.Value, renamed.Refusal);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsControl_NamedAsItsForm_LeavesTheFormsName()
+    {
+        var saved = BoardXaml.Replace("Text1", "Board");
+        var code = BoardCode.Replace("Text1_Changed", "Board_Changed").Replace("Text1.Tag", "Board.Tag");
+
+        var answer = await RenameAsync(Board(code, saved), "Board.rdform", 3, 13, "Title");
+
+        Assert.AreEqual(saved.Replace("<TextBox Name=\"Board\"", "<TextBox Name=\"Title\""), Edited(answer, "Board.xaml", saved).Text);
+    }
+
+    [TestMethod]
+    public async Task AnOpenDocument_IsReadOnceForTheSameText()
+    {
+        var compositions = new WorkspaceCompositionCache();
+        var sut = BoardSut(Board(open: "<!-- mine -->\n" + BoardXaml), compositions);
+
+        await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
+        var again = await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
+
+        Assert.IsNotNull(again.Value, again.Refusal);
+        Assert.AreEqual(1, compositions.Composed);
+    }
+
+    // the sync composes the saved form: the open one is kept beside that composition, and neither takes the place of the other.
+    [TestMethod]
+    public async Task AnOpenDocument_LeavesTheCompositionOfTheSavedForm()
+    {
+        var compositions = new WorkspaceCompositionCache();
+        var openForms = Board();
+        var sut = BoardSut(openForms, compositions);
+        var board = DocumentUri.From(Document("Board.xaml"));
+
+        await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
+        openForms.Opened(board, WithTextBox("Title"), 4);
+        await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
+        openForms.Closed(board);
+        await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
+
+        Assert.AreEqual(2, compositions.Composed);
     }
 }

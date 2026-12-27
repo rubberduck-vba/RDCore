@@ -8,6 +8,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
+using RDCore.Symbols;
 using System.IO.Abstractions;
 
 namespace RDCore.CLI.Host.Handlers;
@@ -62,12 +63,12 @@ internal sealed class HostProjectReloadHandler(
                 logger.LogInformation("📌 The project file changed while a program is {state}: the runtime session is kept.", sessionProvider.Execution.State);
             }
 
-            Gained(project);
+            Gained(project, request.KnownModules);
             return new HostProjectReloadResult { IsProgramRunning = true };
         }
 
         // the projects it references are read again too: their own references are the libraries their code binds against.
-        var referenced = await WorkspaceProjects.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
+        var referenced = await ProjectReferenceTree.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
 
         // the session that is left is wiped as an End wipes it, as a structural edit of a type does (HeldDefinitions): what it holds is freed, and no
         // Terminate runs.
@@ -78,7 +79,7 @@ internal sealed class HostProjectReloadHandler(
 
         // in the environment the host's settings say now, in the project's language: the settings are the workspace's, settled.
         sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), RuntimeEnvironmentProfile.Of(options.Value, language),
-            referenced, request.KnownModules);
+            [.. referenced.Select(each => new ReferencedProject(each.Name, each.Project))], request.KnownModules);
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -91,11 +92,12 @@ internal sealed class HostProjectReloadHandler(
     }
 
     // a module the project gained while the program is in progress is not of the program, which is not resumed without it, and is defined once the program is
-    // over (HeldDefinitions.Added); one it gained and no longer lists is taken out again.
-    private void Gained(ProjectFile project)
+    // over (HeldDefinitions.Added); one it gained and no longer lists is taken out again. A module whose name changed is gained by its new name, which a file
+    // the client has not saved has in the client's buffer only.
+    private void Gained(ProjectFile project, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known)
     {
         var session = sessionProvider.Session;
-        var listed = sessionProvider.ModulesOf(project.ProjectInfo, SymbolUri.Root(project.Uri));
+        var listed = sessionProvider.ModulesOf(project.ProjectInfo, SymbolUri.Root(project.Uri), known);
         foreach (var module in listed.Where(module => !session.Symbols.TryGetModule(module.Uri, out _)))
         {
             HeldDefinitions.Added(session, module);

@@ -113,6 +113,13 @@ public sealed class DeclarationUsageTests
     public void ALocalThatIsOnlyRead_IsReadAndNotWritten()
         => Assert.AreEqual(new DeclarationReferences(1, 0, 0), References(Facts("Public Sub Run()", "Dim x", "Dim n As Long", "x = n", "End Sub"), "n"));
 
+    // MS-VBAL §5.4.3.3: a bound of a ReDim is an expression the statement evaluates.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.3 ReDim Statement")]
+    public void ALocalOnlyReadInTheBoundsOfAReDim_IsReadOnceForEach()
+        => Assert.AreEqual(new DeclarationReferences(2, 0, 0),
+            References(Facts("Public Sub Run()", "Dim a() As Long", "Dim n As Long", "ReDim a(n To n + 1)", "End Sub"), "n"));
+
     [TestMethod]
     public void ALocalThatIsWrittenAndRead_IsCountedBoth()
         => Assert.AreEqual(new DeclarationReferences(1, 1, 0), References(Facts("Public Sub Run()", "Dim x", "Dim n As Long", "n = 1", "x = n", "End Sub"), "n"));

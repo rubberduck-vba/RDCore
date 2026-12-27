@@ -10,10 +10,11 @@ namespace RDCore.External.Protocol;
 /// What a value that crosses to or from the external host is.
 /// </summary>
 /// <remarks>
-/// The neutral values of <see cref="IAutomationServer"/>, one kind each: a server tells apart what the language tells apart - a <c>Currency</c> from a <c>Decimal</c>, an
-/// <c>Error</c> from a <c>Long</c> - and so does the wire.
+/// The neutral values of <see cref="IAutomationServer"/>, one kind each: a server tells apart what the language tells apart (a <c>Currency</c> from a <c>Decimal</c>, an
+/// <c>Error</c> from a <c>Long</c>), and so does the wire. A kind fits a byte, which is how a packed array carries it
+/// (<see cref="ExternalValue.ElementKinds"/>).
 /// </remarks>
-public enum ExternalValueKind
+public enum ExternalValueKind : byte
 {
     /// <summary>An <c>Empty</c>: <see langword="null"/>.</summary>
     Empty,
@@ -133,19 +134,21 @@ public sealed record class ExternalValue
     public ExternalValue[]? Elements { get; init; }
 
     /// <summary>
-    /// What each element of an <see cref="ExternalValueKind.Array"/> of scalars is, the first subscript varying fastest: an <c>Empty</c>, a <c>Null</c>,
-    /// or a scalar whose value is the next of <see cref="Numbers"/> or of <see cref="Texts"/>, by its kind.
+    /// What each element of an <see cref="ExternalValueKind.Array"/> of scalars is, the first subscript varying fastest, one byte an element (an
+    /// <see cref="ExternalValueKind"/>): an <c>Empty</c>, a <c>Null</c>, or a scalar whose value is the next of <see cref="Numbers"/> or of
+    /// <see cref="Texts"/>, by its kind.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ExternalValueKind[]? ElementKinds { get; init; }
+    public byte[]? ElementKinds { get; init; }
 
     /// <summary>
     /// The values of the elements of <see cref="ElementKinds"/> that a <see cref="double"/> holds exactly, in order: a <c>Boolean</c> as 1 or 0, a
     /// <see cref="byte"/>, a <see cref="sbyte"/>, a <see cref="short"/>, a <see cref="ushort"/>, an <see cref="int"/>, a <see cref="uint"/>, a finite
-    /// <see cref="float"/> or <see cref="double"/>, and a date as its day number in OLE Automation.
+    /// <see cref="float"/> or <see cref="double"/>, and a date as its day number in OLE Automation. Each is the 8 bytes of its <see cref="double"/>, in
+    /// the byte order of the machine, which both ends run on.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double[]? Numbers { get; init; }
+    public byte[]? Numbers { get; init; }
 
     /// <summary>
     /// The values of the other elements of <see cref="ElementKinds"/>, in order, each as <see cref="Text"/> writes it.
@@ -246,8 +249,8 @@ public static class ExternalValues
         _ => null,
     };
 
-    // the kind of a scalar a double holds exactly, and that number, which JSON writes as a number: none for any other value, and for a number that is not
-    // finite, which JSON has no number of.
+    // the kind of a scalar a double holds exactly, and that number: none for any other value, and for a number that is not finite, whose array crosses
+    // element by element, each value as its text.
     private static (ExternalValueKind Kind, double Number)? NumberOf(object? value) => value switch
     {
         bool boolean => (ExternalValueKind.Boolean, boolean ? 1 : 0),
@@ -308,30 +311,31 @@ public static class ExternalValues
             : wire with { Elements = [.. elements.Select(element => ToWire(element, handleOf))] };
     }
 
-    private static (ExternalValueKind[] Kinds, double[] Numbers, string[] Texts)? Packed(object?[] elements)
+    private static (byte[] Kinds, byte[] Numbers, string[] Texts)? Packed(object?[] elements)
     {
-        var kinds = new ExternalValueKind[elements.Length];
-        var numbers = new List<double>(elements.Length);
+        var kinds = new byte[elements.Length];
+        var numbers = new double[elements.Length];
+        var numberCount = 0;
         var texts = new List<string>();
         for (var index = 0; index < elements.Length; index++)
         {
             switch (elements[index])
             {
                 case null:
-                    kinds[index] = ExternalValueKind.Empty;
+                    kinds[index] = (byte)ExternalValueKind.Empty;
                     break;
 
                 case DBNull:
-                    kinds[index] = ExternalValueKind.Null;
+                    kinds[index] = (byte)ExternalValueKind.Null;
                     break;
 
                 case var element when NumberOf(element) is { } number:
-                    kinds[index] = number.Kind;
-                    numbers.Add(number.Number);
+                    kinds[index] = (byte)number.Kind;
+                    numbers[numberCount++] = number.Number;
                     break;
 
                 case var element when TextOf(element) is { } text && !IsNumber(text.Kind):
-                    kinds[index] = text.Kind;
+                    kinds[index] = (byte)text.Kind;
                     texts.Add(text.Text);
                     break;
 
@@ -340,7 +344,7 @@ public static class ExternalValues
             }
         }
 
-        return (kinds, [.. numbers], [.. texts]);
+        return (kinds, MemoryMarshal.AsBytes(numbers.AsSpan(0, numberCount)).ToArray(), [.. texts]);
     }
 
     // the elements of an array, the first subscript varying fastest: the order a SAFEARRAY is laid out in.
@@ -511,6 +515,11 @@ public static class ExternalValues
         var elements = value.ElementKinds is { } kinds
             ? Unpacked(kinds, value.Numbers ?? [], value.Texts ?? [])
             : [.. (value.Elements ?? []).Select(element => FromWire(element, objectOf, sessionObjectOf))];
+        if (elements.Length != result.Length)
+        {
+            throw ArrayMismatch();
+        }
+
         if (value.ElementKind == ExternalValueKind.Object)
         {
             // CA1416: reading a wrapper's object asks nothing of COM, whatever the platform.
@@ -523,24 +532,30 @@ public static class ExternalValues
         return result;
     }
 
-    private static object?[] Unpacked(ExternalValueKind[] kinds, double[] numbers, string[] texts)
+    // what a packed array holds, one value an element. Its kinds, numbers and texts come from the other end: each kind that has a value finds it, and
+    // none is left over, part of a number included.
+    private static object?[] Unpacked(byte[] kinds, byte[] numbers, string[] texts)
     {
         var elements = new object?[kinds.Length];
+        var held = MemoryMarshal.Cast<byte, double>(numbers);
         var number = 0;
         var text = 0;
         for (var index = 0; index < kinds.Length; index++)
         {
-            elements[index] = kinds[index] switch
+            elements[index] = (ExternalValueKind)kinds[index] switch
             {
                 ExternalValueKind.Empty => null,
                 ExternalValueKind.Null => DBNull.Value,
-                var kind when IsNumber(kind) => FromNumber(kind, numbers[number++]),
-                var kind => FromText(kind, texts[text++]),
+                var kind when IsNumber(kind) => number < held.Length ? FromNumber(kind, held[number++]) : throw ArrayMismatch(),
+                var kind => text < texts.Length ? FromText(kind, texts[text++]) : throw ArrayMismatch(),
             };
         }
 
-        return elements;
+        return number * sizeof(double) == numbers.Length && text == texts.Length ? elements : throw ArrayMismatch();
     }
+
+    private static AutomationException ArrayMismatch()
+        => new(TypeMismatch, string.Format(CultureInfo.CurrentCulture, ExternalMessages.ValueCannotCross, ExternalValueKind.Array));
 
     // the element types the neutral values have arrays of; an array of anything else crosses as an array of anything.
     private static ExternalValueKind KindOf(Type elementType) => Type.GetTypeCode(elementType) switch

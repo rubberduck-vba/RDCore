@@ -1038,7 +1038,10 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             var ofWith = EmitReceiver(call.WithAt, held, call.Receiver);
             _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.CanCallMemberOfWith) : nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(call.Receiver is { } receiver ? ReceiverFailure(receiver, failure) : failure));
+
+            // a member of a library that a cell only VBA code reads would be given (CompiledActivation.IsGiven): the interpreter makes this call alone.
+            var declined = _analysis.Callees[call.Callee].GivesCellsOnlyVbaReads ? RecoverAt(call.Offset) : failure;
+            _il.Emit(OpCodes.Brfalse, Fail(call.Receiver is { } receiver ? ReceiverFailure(receiver, declined) : declined));
         }
 
         // a statement whose call returns what the session holds as its temporaries is begun before the call, and ended once the call returned and what it
@@ -1290,7 +1293,26 @@ internal sealed partial class ProcedureEmitter
                 continue;
             }
 
-            // a String: the address of the variable given, or the text given.
+            // a String, a record or an array that is no variable of the activation (a field, a variable of a module, a Static): its cell, which knows the
+            // address the variable has. One held in no such cell is the interpreter's, which makes the call.
+            if (call.Arguments[i] switch { TextReferenceNode byText => byText.Slot, AliasReferenceNode byAlias => byAlias.Slot, _ => (int?)null }
+                is { } outside && _analysis.FieldSlots.Contains(outside))
+            {
+                if (call.Arguments[i] is AliasReferenceNode aliased)
+                {
+                    LoadAliasCell(aliased);
+                }
+                else
+                {
+                    _il.Emit(OpCodes.Ldloc, arguments[i].Local!);
+                }
+
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetFieldReference))!);
+                _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
+                continue;
+            }
+
+            // a String of the activation: the address of the variable given, or the text given.
             if (call.Arguments[i] is TextReferenceNode reference)
             {
                 _il.Emit(OpCodes.Ldc_I4, reference.Slot);
@@ -2154,12 +2176,19 @@ internal sealed partial class ProcedureEmitter
             case TemporaryNode temporary:
                 return EmitPayload(temporary.Value, failure);
             case TextArgumentNode text:
-                return new Operand(EmitTextInto(text.Value, failure), 0, 0);
+                var evaluated = EmitTextInto(text.Value, failure);
+                if (text.Syntax >= 0)
+                {
+                    _known.Add(new KnownLocal(text.Syntax, default, evaluated, IsText: true));
+                }
+
+                return new Operand(evaluated, 0, 0);
             case TextReferenceNode reference:
                 EmitWriteAppended(reference.Slot);
-                _il.Emit(OpCodes.Ldloc, _texts[reference.Slot]);
+                var referred = TextCellOf(reference.Slot);
+                _il.Emit(OpCodes.Ldloc, referred);
                 _il.Emit(OpCodes.Brfalse, failure);
-                return new Operand(_texts[reference.Slot], 0, 0);
+                return new Operand(referred, 0, 0);
 
             // what a call returns, made where the argument is evaluated, in a cell of its own (EmitObjectCall).
             case ObjectArgumentNode { Call: { } returned }:
@@ -2174,7 +2203,7 @@ internal sealed partial class ProcedureEmitter
                 return new Operand(EmitNew(made), 0, 0);
 
             // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetVariableReference); a record or an
-            // array is given its cell, or its address, alike.
+            // array is given its cell, or its address, alike (SetFieldReference).
             case ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode:
                 return default;
 
@@ -2632,7 +2661,7 @@ internal sealed partial class ProcedureEmitter
     // the subtype of what a Variant expression evaluates to, as it is speculated (VariantSpeculation): none, of one that makes a call, which is made once
     // where the slow way of a speculated operation would evaluate its operands again.
     private ScalarKind? SpeculatedKindOf(VariantNode node)
-        => ProcedureAnalysis.MakesACall(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
+        => ProcedureAnalysis.MakesACall(node) || ProcedureAnalysis.KeepsALibraryResult(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
 
     // a Variant expression evaluated in the subtypes it is speculated to be of, into a local of its kind: each Variant read guarded on the subtype it is
     // speculated to hold, each operation the one planned for the subtypes of its operands - both converted to the subtype it is done in

@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.LanguageServer.Workspace.Services;
 
@@ -11,7 +13,18 @@ namespace RDCore.LanguageServer.Workspace.Services;
 // here. A rename reads it from another thread than the one the messages arrive on, so a text and its version are replaced together.
 internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
 {
-    private readonly ConcurrentDictionary<string, (string Text, int Version)> _documents = new(WorkspacePaths.Comparer);
+    // the text and version of an open document, and what was made of the two (ParseOf), which goes with them.
+    private sealed class OpenDocument(string text, int version)
+    {
+        public string Text { get; } = text;
+
+        public int Version { get; } = version;
+
+        // by the parse of the form's module, which the table does not keep alive: a module that is no longer loaded leaves nothing here.
+        public ConditionalWeakTable<ModuleParseResult, ModuleParseResult> Parses { get; } = new();
+    }
+
+    private readonly ConcurrentDictionary<string, OpenDocument> _documents = new(WorkspacePaths.Comparer);
 
     public static bool Is(DocumentUri uri)
         => Path.GetExtension(uri.Path).Equals(FormDesigner.RDFormsDocumentExtension, StringComparison.OrdinalIgnoreCase);
@@ -20,7 +33,7 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
     {
         if (PathOf(uri) is { } path)
         {
-            _documents[path] = (text, version);
+            _documents[path] = new(text, version);
         }
     }
 
@@ -43,7 +56,7 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
             return;
         }
 
-        _documents[path] = (DocumentText.Apply(document.Text, changes), version);
+        _documents[path] = new(DocumentText.Apply(document.Text, changes), version);
     }
 
     public void Closed(DocumentUri uri)
@@ -55,7 +68,31 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
     }
 
     // by the path of the file; none for one the client does not have open.
-    public (string Text, int Version)? Of(string path) => _documents.TryGetValue(path, out var document) ? document : null;
+    public (string Text, int Version)? Of(string path) => _documents.TryGetValue(path, out var document) ? (document.Text, document.Version) : null;
+
+    // the parse a form's module is read with while its document, at the path, is open with another text than the one the parse has: what `read` makes of the
+    // open text, made once for the text and the parse, so that what is composed of it is reused. The parse as it is for a document that is not open, or whose
+    // text is the parse's own.
+    public ModuleParseResult ParseOf(string path, ModuleParseResult parse, Func<string, ModuleParseResult> read)
+    {
+        if (!_documents.TryGetValue(path, out var document) || string.Equals(document.Text, parse.Designer?.DesignerText, StringComparison.Ordinal))
+        {
+            return parse;
+        }
+
+        // one is kept for each document: two requests at once read it once, and a new parse of the module replaces the last.
+        lock (document)
+        {
+            if (!document.Parses.TryGetValue(parse, out var made))
+            {
+                made = read(document.Text);
+                document.Parses.Clear();
+                document.Parses.Add(parse, made);
+            }
+
+            return made;
+        }
+    }
 
     // a document that is no file (untitled:, git:) is not a form's.
     private static string? PathOf(DocumentUri uri)

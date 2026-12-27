@@ -86,7 +86,7 @@ public sealed class ExtensionClientRequestWireTests
             var documents = Substitute.For<IWorkspaceDocumentService>();
             documents.WorkspaceRoot.Returns(string.Empty);
             var relay = new ExtensionClientRequestRelay(orchestration, documents, Substitute.For<ISymbolSyncService>(),
-                NullLogger<ExtensionClientRequestRelay>.Instance);
+                Substitute.For<IDocumentLifecycleService>(), NullLogger<ExtensionClientRequestRelay>.Instance);
 
             // the extension answers its protocol as RDCore.UnitTesting would: the run sends its results, then answers how many it sent.
             var (extensionServing, toExtensionConnecting) = Connect(

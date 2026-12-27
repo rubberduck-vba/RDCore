@@ -278,7 +278,9 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
                 {
                     for (var element = 0; element < collected.Length; element++)
                     {
-                        if (collected.CellAt(element) is VariantReferenceBindingHandle { Variable: var variable, DeclaredType: var variableType })
+                        // a fixed-length String is given as its value.
+                        if (collected.CellAt(element) is VariantReferenceBindingHandle { Variable: var variable, DeclaredType: var variableType }
+                            && variableType is not VBFixedStringType)
                         {
                             passed.Add(AutomationMarshaller.ToAutomation(TypedAs(variableType, variable.Value), _objects.ToServer), variableType, variable);
                             continue;

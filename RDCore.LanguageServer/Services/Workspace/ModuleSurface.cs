@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
@@ -82,7 +83,25 @@ public sealed record class ModuleSurface(string Declarations, string References)
             AppendDirective(declarations, directive, procedures, inProcedure: false);
         }
 
+        AppendDesigner(declarations, parse.Designer);
+
         return new ModuleSurface(declarations.ToString(), references.ToString());
+    }
+
+    // what a form's designer declares and its code does not: the form, and the members its class has for its controls. Only what their symbols are made of is
+    // told, and in the order of their names, so that a control that is moved, resized or brought to the front changes nothing.
+    private static void AppendDesigner(StringBuilder surface, FormDescriptor? designer)
+    {
+        if (designer is null)
+        {
+            return;
+        }
+
+        surface.Append("Designer ").Append(designer.Name).Append(' ').Append(designer.Class).Append('\n');
+        foreach (var control in designer.DeclaredControls().OrderBy(control => control.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            surface.Append(control.Name).Append(' ').Append(control.Class).Append(control.Index is null ? "" : "()").Append('\n');
+        }
     }
 
     private static bool IsProcedure(SyntaxNode node)

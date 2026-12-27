@@ -67,6 +67,20 @@ and so is the address an `AddressOf` expression gives: `ByVal lpfn As Long` take
 it in a 64-bit one. The rule holds wherever a value is Let-coerced: an assignment, and an argument given to a parameter of
 a value type.
 
+## A value written out that never converts
+
+RD-VBA refuses, at compile time, a value written out that no run could give its target. MS-VBA compiles each of these and raises the error every time the statement runs; under `On Error Resume Next` it skips the statement and goes on. In RD-VBA the project has to correct it.
+
+|Written|Given to|Reported|MS-VBA, at run time|
+|---|---|---|---|
+|A `String` literal with no digit and no `&`, the empty one included|a number, an enumeration, a `Date`|[`VBC09310`](../diagnostics/vbc09310.md) Type mismatch|13|
+|A call of the standard library's `CVErr`|a number, an enumeration, a `Date`, a `Boolean`, a `String`|`VBC09310` Type mismatch|13|
+|The `Null` literal|a number, an enumeration, a `Date`, a `Boolean`, a `String`, a fixed-length `String`|[`VBC09393`](../diagnostics/vbc09393.md) Invalid use of Null|94|
+
+It applies where the static pass Let-coerces the value: an assignment (to a variable, an element, a field, a property, the result of a function, or a default `Property Let`), an argument given to a typed parameter, of a library's procedure too, the arguments of `RaiseEvent`, the start, length and value of the `Mid` statement, the path and record length of `Open`, and the two paths of `Name`.
+
+Only the value as written is refused. In parentheses, concatenated, or named by a constant or a variable, it compiles and raises its error when it runs. A text that some regional setting converts (`"1,5"`, `"$5"`, a date) is never refused, and neither is any text given to a `Boolean`, whose words for `True` and `False` differ with the language of Windows. A constant declared with such a value is refused too, as MS-VBA refuses it.
+
 ## The `Empty` and `Null` literals
 
 **MS-VBAL §3.3.5.2** gives the `Empty` and `Null` literals a declared type of `Variant`, and a `Variant` is valid to

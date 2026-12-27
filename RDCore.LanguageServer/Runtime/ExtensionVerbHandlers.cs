@@ -35,19 +35,15 @@ internal sealed class ExtensionCliOutputHandler(CliOutputRelay relay) : IJsonRpc
 }
 
 // rdcore/cli/execute, from the client: the verb is run by the extension that declares it, once the workspace the platform was brought up with is defined in
-// the host, which is what a verb that runs its procedures needs.
+// the host and the edits made before it are loaded, which is what a verb that runs its procedures needs.
 internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols,
-    ILogger<CliVerbExecuteHandler> logger) : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
+    IDocumentLifecycleService lifecycle, ILogger<CliVerbExecuteHandler> logger) : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
 {
     public async Task<CliExecuteResult> Handle(CliExecuteParams request, CancellationToken cancellationToken)
     {
         var extension = orchestration.Extensions.FirstOrDefault(extension => extension.ExtensionInfo?.Verbs.Any(verb => verb.IsCalled(request.Verb)) == true)
             ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, $"No extension of the platform has the verb '{request.Verb}'.");
-        if (documents.WorkspaceRoot.Length > 0)
-        {
-            await symbols.WorkspaceDefinedAsync(cancellationToken);
-        }
-
+        await ExtensionRequests.WorkspaceLoadedAsync(documents, symbols, lifecycle, cancellationToken);
         return await ExtensionRequests.ForwardAsync(extension, CliVerbRequests.Execute, logger,
             cancel => extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancel), cancellationToken);
     }

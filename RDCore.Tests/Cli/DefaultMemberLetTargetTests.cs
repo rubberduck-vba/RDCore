@@ -106,11 +106,9 @@ public sealed class DefaultMemberLetTargetTests
     [DataRow("h As New TakesVariant", "h = Null", DisplayName = "As Variant, Null")]
     [DataRow("h As New TakesVariant, n As New Num", "h = n", DisplayName = "As Variant, an object")]
     [DataRow("h As New TakesLong", "h = 5", DisplayName = "As Long, a number")]
-    [DataRow("h As New TakesLong", "h = \"abc\"", DisplayName = "As Long, text")]
+    [DataRow("h As New TakesLong, s As String", "h = s", DisplayName = "As Long, text in a variable")]
     [DataRow("h As New TakesLong", "h = Empty", DisplayName = "As Long, Empty")]
-    [DataRow("h As New TakesLong", "h = CVErr(2042)", DisplayName = "As Long, an error value")]
     [DataRow("h As New TakesLong, a As Variant", "h = a", DisplayName = "As Long, a Variant that may hold an array")]
-    [DataRow("h As New TakesLong", "h = Null", DisplayName = "As Long, Null")]
     [DataRow("h As New TakesLong, n As New Num", "h = n", DisplayName = "As Long, an object")]
     [DataRow("h As New TakesLong, b() As Byte", "h = b", DisplayName = "As Long, a dynamic Byte array")]
     public async Task ALetThroughADefaultProperty_OfAValueMsVbaTakes_Compiles(string declarations, string assignment)
@@ -124,4 +122,52 @@ public sealed class DefaultMemberLetTargetTests
     [TestMethod]
     public async Task ALetToAVariantThatHoldsAnObject_ReplacesTheObject()
         => await AssertInBothEnginesAsync(Program("Dim V As Variant", "Set V = Q.Item", "V = 5", "Debug.Print TypeName(V) & Q.Item.Value"), "Integer0");
+
+    // a class that counts the calls of its members, each with a parameter of the type, or with an index that is a Long.
+    private static (string Name, string Source) Counted(string type)
+        => ("Counted", ClassModule("Counted", "Option Explicit", "Public Hits As Long",
+            $"Public Property Get V() As {type}", "Attribute V.VB_UserMemId = 0", "End Property",
+            $"Public Property Let V(ByVal n As {type})", "Attribute V.VB_UserMemId = 0", "Hits = Hits + 1", "End Property",
+            "Public Property Get P(ByVal i As Long) As Long", "Hits = Hits + 1", "End Property",
+            "Public Property Let P(ByVal i As Long, ByVal n As Long)", "Hits = Hits + 1", "End Property",
+            $"Public Sub ByV(ByVal n As {type})", "Hits = Hits + 1", "End Sub",
+            $"Public Sub ByR(ByRef n As {type})", "Hits = Hits + 1", "End Sub"));
+
+    // h is a Counted and o the same object late-bound; v is a Variant that holds Null. What the statement raises, and how often a member was entered
+    // (recorded in Excel 16.0.20625: late-bound, the object's IDispatch converts the Null to no type).
+    [TestMethod]
+    [DataRow("Long", "o = Null", "13 0", DisplayName = "late-bound, the default property, As Long")]
+    [DataRow("Double", "o = Null", "13 0", DisplayName = "late-bound, the default property, As Double")]
+    [DataRow("String", "o = Null", "13 0", DisplayName = "late-bound, the default property, As String")]
+    [DataRow("Boolean", "o = Null", "13 0", DisplayName = "late-bound, the default property, As Boolean")]
+    [DataRow("Date", "o = Null", "13 0", DisplayName = "late-bound, the default property, As Date")]
+    [DataRow("Long", "o.V = Null", "13 0", DisplayName = "late-bound, a property by name")]
+    [DataRow("Long", "With o: .V = Null: End With", "13 0", DisplayName = "late-bound, in a With block")]
+    [DataRow("Long", "o.P(Null) = 1", "13 0", DisplayName = "late-bound, the index of a Property Let")]
+    [DataRow("Long", "o.P(1) = Null", "13 0", DisplayName = "late-bound, the value of an indexed Property Let")]
+    [DataRow("Long", "x = o.P(Null)", "13 0", DisplayName = "late-bound, the index of a Property Get")]
+    [DataRow("Long", "o.ByV Null", "13 0", DisplayName = "late-bound, a ByVal argument")]
+    [DataRow("Long", "o.ByV v", "13 0", DisplayName = "late-bound, a ByVal argument that is a Variant")]
+    [DataRow("Long", "o.ByR Null", "13 0", DisplayName = "late-bound, a ByRef argument")]
+    [DataRow("Long", "o.ByR v", "13 0", DisplayName = "late-bound, a ByRef argument that is a Variant")]
+    [DataRow("String", "o.ByV Null", "13 0", DisplayName = "late-bound, a String argument")]
+    [DataRow("Long", "h = v", "94 0", DisplayName = "early-bound, the default property")]
+    [DataRow("Long", "h.V = v", "94 0", DisplayName = "early-bound, a property by name")]
+    [DataRow("Long", "x = h.P(v)", "94 0", DisplayName = "early-bound, an index")]
+    [DataRow("Long", "h.ByV v", "94 0", DisplayName = "early-bound, an argument")]
+    [DataRow("Variant", "o = Null", "0 1", DisplayName = "late-bound, to a Variant")]
+    [DataRow("Long", "o = \"abc\"", "13 0", DisplayName = "late-bound, text to a Long")]
+    [DataRow("Long", "o = CVErr(2042)", "13 0", DisplayName = "late-bound, an error value to a Long")]
+    public async Task ANullGivenLateBound_ToAParameterThatTakesNone_IsATypeMismatch(string type, string statement, string expected)
+    {
+        var program = StandardModule("Program", "Option Explicit", "Public Sub Main()",
+            "Dim h As New Counted, o As Object, v As Variant, x As Variant", "Set o = h: v = Null", "On Error Resume Next", statement,
+            "Debug.Print Err.Number & \" \" & h.Hits", "End Sub");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync([Counted(type)], program, engine);
+            Assert.AreEqual(expected, string.Join(" | ", output), engine.ToString());
+        }
+    }
 }

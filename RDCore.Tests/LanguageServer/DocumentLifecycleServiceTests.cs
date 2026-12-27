@@ -13,10 +13,13 @@ using RDCore.LanguageServer.Workspace.States;
 using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Progress;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using System.Collections.Concurrent;
 using System.IO.Abstractions.TestingHelpers;
@@ -108,6 +111,46 @@ public sealed class DocumentLifecycleServiceTests
     private static Diagnostic Diagnostic() => new() { Message = "wrong", Range = new Range(new Position(0, 0), new Position(0, 1)) };
 
     private static TextDocumentContentChangeEvent Full(string text) => new() { Text = text };
+
+    // ---- a form's designer ----
+
+    private static string Form(string controls)
+        => "VERSION 5.00\r\nBegin VB.Form Form1 \r\n" + controls + "End\r\nAttribute VB_Name = \"Form1\"\r\nOption Explicit\r\n";
+
+    private static string Control(string type, string name, string property = "Left = 0")
+        => $"   Begin VB.{type} {name} \r\n      {property}\r\n   End\r\n";
+
+    // the controls of a Visual Basic 6.0 form are declared by its designer and not by its code: what the other modules are told of them is told all the same.
+    [TestMethod]
+    [DataRow("TextBox:Text1:Left = 0|TextBox:Text2:Left = 0", true, DisplayName = "added")]
+    [DataRow("TextBox:Renamed:Left = 0", true, DisplayName = "renamed")]
+    [DataRow("", true, DisplayName = "removed")]
+    [DataRow("Label:Text1:Left = 0", true, DisplayName = "another type")]
+    [DataRow("TextBox:Text1:Index = 0", true, DisplayName = "gains an Index")]
+    [DataRow("TextBox:Text1:Left = 120", false, DisplayName = "moved")]
+    public async Task AChangeOfAFormsDesigner_DefinesTheWorkspaceAgain_WhenItsControlsChange(string edited, bool told)
+    {
+        var form = new Uri(Path.Combine(Root, "Form1.frm"));
+        _parsing.ParseDocumentAsync(form, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Assert.IsTrue(_documents.TryGetDocument(form, out var document));
+            var parse = new ModuleParser().Parse(form, document.Text);
+            return Task.FromResult(parse with { Designer = FormDesigner.Read(document.RelativePath, document.Text, document.Companion, out var _) });
+        });
+        var controls = string.Concat(edited.Split('|', StringSplitOptions.RemoveEmptyEntries)
+            .Select(control => control.Split(':'))
+            .Select(control => Control(control[0], control[1], control[2])));
+        _sut.Opened(form, Form(Control("TextBox", "Text1")), 1);
+        await _sut.WhenRefreshedAsync(form);
+        _refresh.ClearReceivedCalls();
+        _symbols.ClearReceivedCalls();
+
+        _ = _sut.Changed(form, 2, [Full(Form(controls))]);
+        await _sut.WhenRefreshedAsync(form);
+
+        await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        _refresh.Received(told ? 1 : 0).Changed();
+    }
 
     // ---- didOpen ----
 
@@ -446,6 +489,75 @@ public sealed class DocumentLifecycleServiceTests
         await loaded.WaitAsync(Patience);
     }
 
+    // a client's request to an extension, over this lifecycle: the request is sent to the extension only once the host has what the editor shows.
+    private (IRDCorePlatformChannel Channel, Func<Task> Request) RelayedRequest(DocumentLifecycleService sut)
+    {
+        var extension = Substitute.For<IRDCoreClientApp>();
+        extension.ExtensionInfo.Returns(new RDCore.SDK.Extensibility.ExtensionInfo
+        {
+            Name = "Tests.exe",
+            Title = "Tests",
+            Version = new Version(1, 0),
+            Publisher = "",
+            PublisherWebUrl = "",
+            Description = "",
+            FileHash = "",
+            Capabilities = [],
+            ClientRequests = [new RDCore.SDK.Extensibility.ExtensionClientRequests { Prefix = "rdcore/test/", Requests = ["rdcore/test/run"] }],
+        });
+        var channel = Substitute.For<IRDCorePlatformChannel>();
+        extension.Channel.Returns(channel);
+        var orchestration = Substitute.For<RDCore.LanguageServer.IPlatformOrchestrationService>();
+        orchestration.Extensions.Returns([extension]);
+        var builder = Substitute.For<IRDCoreLSPHandlerConfigurationBuilder>();
+        Func<System.Text.Json.JsonElement?, CancellationToken, Task<System.Text.Json.JsonElement?>>? handler = null;
+        builder.WithJsonRequest("rdcore/test/run", Arg.Do<Func<System.Text.Json.JsonElement?, CancellationToken, Task<System.Text.Json.JsonElement?>>>(given => handler = given));
+        new RDCore.LanguageServer.Runtime.ExtensionClientRequestRelay(orchestration, _documents, _symbols, sut,
+            NullLogger<RDCore.LanguageServer.Runtime.ExtensionClientRequestRelay>.Instance).Configure(builder);
+        return (channel, () => handler!(null, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task ARequestAfterAnEdit_IsForwarded_AfterTheDocumentAndItsDependentsAreSent()
+    {
+        _publisher.IsEnabled.Returns(false);
+        var sut = WaitingForMoreEdits();
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+        var (channel, request) = RelayedRequest(sut);
+        _symbols.ClearReceivedCalls();
+
+        _ = sut.Changed(Mod1, 2, [Full(Declares.Replace("Foo", "Bar"))]);
+        await request().WaitAsync(Patience);
+
+        Received.InOrder(() =>
+        {
+            _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
+            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+            _ = channel.SendRequestAsync("rdcore/test/run", Arg.Any<System.Text.Json.JsonElement?>(), Arg.Any<CancellationToken>());
+        });
+    }
+
+    // a refresh asks the diagnostics providers, an extension among them, for a client that is pushed to: the request waits for that before the extension has it.
+    [TestMethod]
+    public async Task ARequestAfterAnEdit_OfAClientThatIsPushedTo_IsForwarded_AfterTheFindingsAreAskedFor()
+    {
+        var sut = WaitingForMoreEdits();
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+        var (channel, request) = RelayedRequest(sut);
+        _diagnostics.ClearReceivedCalls();
+
+        _ = sut.Changed(Mod1, 2, [Full(Declares.Replace("Foo", "Bar"))]);
+        await request().WaitAsync(Patience);
+
+        Received.InOrder(() =>
+        {
+            _ = _diagnostics.GetPhaseAsync(Mod1, AnalysisPhase.Static, Arg.Any<CancellationToken>());
+            _ = channel.SendRequestAsync("rdcore/test/run", Arg.Any<System.Text.Json.JsonElement?>(), Arg.Any<CancellationToken>());
+        });
+    }
+
     [TestMethod]
     public async Task TheWorkspaceLoaded_IsNotWaitedFor_WhenNothingIsBeingLoaded()
     {
@@ -538,6 +650,48 @@ public sealed class DocumentLifecycleServiceTests
         released[0].SetResult();
         await loaded.WaitAsync(Patience);
         Assert.AreEqual(2, calls, "and the files are waited for again after it");
+    }
+
+    // a module the text names otherwise is a module of the host's session before the host is told of the document. What had the host follow the name defined the
+    // whole workspace, which is not defined a second time for what the module declares.
+    [TestMethod]
+    [DataRow(true, 0, DisplayName = "the workspace was defined as the host followed the name")]
+    [DataRow(false, 1, DisplayName = "it was not: the name is the one the host has, or the definition did not run to its end")]
+    public async Task AnEditThatRenamesTheModule_DefinesTheWorkspaceOnce(bool defined, int definedHere)
+    {
+        var reload = Substitute.For<IWorkspaceReloadService>();
+        var sut = new DocumentLifecycleService(_documents, _parsing, _symbols, _diagnostics, _publisher, _refresh, NullLogger<DocumentLifecycleService>.Instance,
+            TimeSpan.Zero, reload: reload);
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+        _symbols.ClearReceivedCalls();
+        reload.ClearReceivedCalls();
+        reload.FollowNamesAsync(Mod1, Arg.Any<CancellationToken>()).Returns(defined);
+
+        sut.Changed(Mod1, 2, [Full("Attribute VB_Name = \"Renamed\"\r\n" + Declares.Replace("Foo", "Bar"))]);
+        await sut.WhenRefreshedAsync(Mod1);
+
+        Received.InOrder(() =>
+        {
+            _ = reload.FollowNamesAsync(Mod1, Arg.Any<CancellationToken>());
+            _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
+        });
+        await _symbols.Received(definedHere).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+    }
+
+    [TestMethod]
+    public async Task AFailureToFollowTheName_StillPublishesTheFindings()
+    {
+        var reload = Substitute.For<IWorkspaceReloadService>();
+        reload.FollowNamesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("the host is gone"));
+        var sut = new DocumentLifecycleService(_documents, _parsing, _symbols, _diagnostics, _publisher, _refresh, NullLogger<DocumentLifecycleService>.Instance,
+            TimeSpan.Zero, reload: reload);
+
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+
+        await _symbols.Received(1).SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
+        _publisher.Received(1).Publish(Mod1, 1, Arg.Any<IReadOnlyList<Diagnostic>>());
     }
 
     // an edit loaded while a program waits is checked at once: what is found of the document after it is of what the program does not have.

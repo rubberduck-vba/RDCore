@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 /// A <c>String</c> given to a procedure of the workspace by compiled code, as the interpreter gives it (MS-VBAL §5.3.1.11): the text of Strings given by
 /// value, of which the callee makes a <c>String</c> of its own; a <c>String</c> variable given by reference, which the parameter is a second name for, with
 /// the variable's one address. A compiled callee is called directly, through its typed entry: its activation holds the cells of its Strings, and its frame
-/// is given them once something is to see it. What compiled code gives nothing of (a <c>Variant</c>, a number, a field, an element) the interpreter gives,
+/// is given them once something is to see it. What compiled code gives nothing of (a <c>Variant</c>, a number, an element) the interpreter gives,
 /// making the call. A program runs the same either way.
 /// </summary>
 [TestClass]
@@ -284,10 +284,10 @@ public sealed class CompiledStringArgumentTests
         AssertCallsAreStepped(program, result, "= Size(F)");
     }
 
-    // a String field of the module, and an element of an array of Strings, given by reference: the interpreter gives them, making the call, as a support
-    // call. The Let of the field and the read of it are compiled, in its cell, which the call writes: 0.
+    // a String field of the module given by reference is given by its cell, in a call compiled code makes: 1. An element of an array of Strings is the
+    // interpreter's to give, making the call, as a support call. The Let of the field and the read of it are compiled, in the same cell: 0.
     [TestMethod]
-    public async Task AStringFieldAndAStringElementGivenByReference_AreTheInterpretersToGive()
+    public async Task AStringFieldIsGivenByReference_AndAStringElementIsTheInterpretersToGive()
     {
         var program = Program(
             "Private Field As String",
@@ -310,7 +310,8 @@ public sealed class CompiledStringArgumentTests
             "End Sub");
         var result = await AssertAlikeAsync(program, "Given", recoveries: 0);
 
-        AssertCallsAreSupportCalls(program, result, "    Appended ");
+        AssertCallsAreSupportCalls(program, result, "    Appended A(1)");
+        AssertCalledDirectly(result, 1);
     }
 
     // a String variable given by reference has one address, whichever of its names it is asked for by, as MS-VBA gives it (VarPtr of a ByRef parameter is
@@ -577,4 +578,93 @@ public sealed class CompiledStringArgumentTests
             Assert.AreEqual((1L, 1L), (passed.DirectCalls, passed.IndirectCalls), "Passed's calls made directly, and through the invoker");
         }
     }
+
+    // a String given by value left of a call that changes what it was read from, when the interpreter is handed the instruction after that call: Change
+    // returns a String in a Variant, which compiled code does not go on with. A member, a function or an argument of a late-bound call was read before
+    // the call. Of a call bound early, an argument that calls nothing is read after the calls, whichever engine reads it (recorded in Excel).
+    [TestMethod]
+    [DataRow("r = Show(B.Name, Change(B))", "| old5 |", DisplayName = "a public variable of an object")]
+    [DataRow("r = Show(TypeName(o), Change(B))", "| Box5 |", DisplayName = "the type name of an object")]
+    [DataRow("Err.Raise 5 : r = Show(Err.Description, Change(B))", "| Invalid procedure call or argument5 |", DisplayName = "the description of an error")]
+    [DataRow("T.Take m & \"?\", Change(B) : r = T.Got", "| old!?5 |", DisplayName = "strings joined, given to a late-bound call")]
+    [DataRow("r = Show(m & \"?\", Change(B))", "| new!?5 |", DisplayName = "strings joined, read after the call")]
+    [DataRow("r = Show(m, Change(B))", "| new!5 |", DisplayName = "a variable, read after the call")]
+    public async Task AStringGivenByValueBeforeACall_IsWhatItWasRead(string statement, string printed)
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Private o As Box, m As String",
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim B As Box, r As String, T As Object",
+            "    Set B = New Box",
+            "    Set o = B",
+            "    Set T = New Box",
+            "    B.Name = \"old\"",
+            "    m = \"old!\"",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    Outer = r",
+            "End Function",
+            "Private Function Change(ByVal B As Box) As Variant",
+            "    B.Name = \"new\"",
+            "    Set o = Nothing",
+            "    Err.Clear",
+            "    m = \"new!\"",
+            "    Change = \"5\"",
+            "End Function",
+            "Private Function Show(ByVal a As String, ByVal n As Long) As String",
+            "    Show = a & n",
+            "End Function"),
+            [("Box", ModuleWorkspace.ClassModule("Box", "Option Explicit",
+                "Public Name As String",
+                "Public Got As String",
+                "Public Sub Take(ByVal a As String, ByVal n As Long)",
+                "    Got = a & n",
+                "End Sub"))],
+            expected: printed);
+
+        var body = compiled["Outer"].Body;
+        Assert.IsNotNull(body, string.Join("; ", compiled["Outer"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsGreaterThan(0L, body.DirectCalls + body.IndirectCalls, "Outer made its call in compiled code");
+        }
+    }
+
+    // a number given late bound to a member compiled code expected a String parameter of (of the first class that has it), when the object is of another
+    // class: the interpreter, handed the call after the one among its arguments, gives the member the number and not its text.
+    [TestMethod]
+    [DataRow("T.Take 5, Change()", "| Integer 5 5 |", DisplayName = "a literal")]
+    [DataRow("T.Take n + 1, Change()", "| Long 4 5 |", DisplayName = "an operation of a Long")]
+    public async Task ANumberBeforeACall_GivenLateBoundToAnotherClass_StaysANumber(string statement, string printed)
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim T As Object, n As Long",
+            "    n = 3",
+            "    Set T = New Values",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    Outer = T.Got",
+            "End Function",
+            "Private Function Change() As Long",
+            "    Change = 5",
+            "End Function"),
+            [
+                ("ATexts", ModuleWorkspace.ClassModule("ATexts", "Option Explicit",
+                    "Public Got As String",
+                    "Public Sub Take(ByVal a As String, ByVal n As Long)",
+                    "    Got = \"text\"",
+                    "End Sub")),
+                ("Values", ModuleWorkspace.ClassModule("Values", "Option Explicit",
+                    "Public Got As String",
+                    "Public Sub Take(ByVal a As Variant, ByVal n As Long)",
+                    "    Got = TypeName(a) & \" \" & a & \" \" & n",
+                    "End Sub")),
+            ],
+            expected: printed);
 }

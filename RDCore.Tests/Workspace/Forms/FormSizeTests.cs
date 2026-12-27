@@ -202,7 +202,7 @@ public sealed class FormSizeTests
         RequireMeasuredDpi();
 
         var printed = await RunAsync(SizeForm(),
-            "SizeForm.Width = \"abc\"", "P Err.Number", "Err.Clear",
+            "SizeForm.Width = (\"abc\")", "P Err.Number", "Err.Clear",
             "SizeForm.Width = 1E+30", "P Err.Number", "Err.Clear", "P SizeForm.Width",
             "SizeForm.Width = \"250\"", "P Err.Number", "P SizeForm.Width");
 

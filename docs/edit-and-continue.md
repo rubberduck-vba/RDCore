@@ -79,6 +79,10 @@ with its reason. Take the edit back and go on, or run the program again to have 
 **Code that doesn't compile:** a typo, a renamed procedure that something still calls, a variable that isn't declared under `Option Explicit`. There's no
 program to go on with until it compiles again. Fix it, and **Continue** goes on.
 
+**The files of a referenced project**, in a debugger: the program loads the files of the projects your project references when it starts, and not again.
+After an edit saved in one of them, **Continue**, a step and Set Next Statement are refused, and the debugger's output says why. Take the edit back and
+go on, or restart the program to have it.
+
 ## Where you see it
 
 ### In the editor
