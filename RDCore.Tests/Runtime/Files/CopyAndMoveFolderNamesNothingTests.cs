@@ -38,7 +38,8 @@ public sealed class CopyAndMoveFolderNamesNothingTests
         CollectionAssert.AreEqual(before, fileSystem.AllPaths.Order().ToArray());
     }
 
-    // a root was not observed in Excel, so it goes on as any source does: here to the file that is at the destination, which ends both before anything is copied or moved.
+    // a root was not observed in Excel, so it goes on as any source does: here to the file that is at the destination, which ends both before
+    // anything is copied or moved.
     [TestMethod]
     public void CopyFolderAndMoveFolder_OfARoot_AreNotRefusedByItsName()
     {
