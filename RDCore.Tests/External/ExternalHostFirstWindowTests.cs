@@ -15,7 +15,7 @@ namespace RDCore.Tests.External;
 [TestCategory("External host")]
 public sealed class ExternalHostFirstWindowTests
 {
-    private static ExternalHost HostOf(IFormHost forms, IUserInteraction dialogs)
+    internal static ExternalHost HostOf(IFormHost forms, IUserInteraction dialogs)
         => ExternalHosts.InThisProcess(UnavailableAutomationServer.Instance, forms, dialogs);
 
     private static FormDefinition Form() => new("Form1", ReadOnlyMemory<byte>.Empty);
@@ -39,6 +39,11 @@ public sealed class ExternalHostFirstWindowTests
         /// The screen's size, which can start the host's windows.
         /// </summary>
         Screen,
+
+        /// <summary>
+        /// The clipboard, which can start them too.
+        /// </summary>
+        Clipboard,
     }
 
     // what the external host's forms had been told when the program's first window was made: the theme, whether a program runs (null when not told), the name.
@@ -68,6 +73,12 @@ public sealed class ExternalHostFirstWindowTests
             told = Now();
             return new ScreenSize(1920, 1080);
         });
+        forms.ClipboardHasText(true).Returns(_ =>
+        {
+            told = Now();
+            return true;
+        });
+        forms.GetClipboardText(true).Returns("\u00E9\n", (string?)null);
         using var host = HostOf(forms, dialogs);
         var servers = new RemoteAutomationServer(host);
         say(servers);
@@ -83,6 +94,17 @@ public sealed class ExternalHostFirstWindowTests
         {
             Assert.AreEqual(new ScreenSize(1920, 1080), ((IFormHost)servers).GetScreenSize(unattended: true), "the external host answered with its size");
             forms.Received().GetScreenSize(true);
+        }
+        else if (window == FirstWindow.Clipboard)
+        {
+            var clipboard = (IFormHost)servers;
+            Assert.IsTrue(clipboard.ClipboardHasText(unattended: true), "the external host answered with its clipboard's");
+            Assert.AreEqual("\u00E9\n", clipboard.GetClipboardText(unattended: true));
+            Assert.IsNull(clipboard.GetClipboardText(unattended: true), "no text is not an empty one");
+            clipboard.SetClipboardText(string.Empty, unattended: true);
+            clipboard.SetClipboardText(null, unattended: false);
+            forms.Received(1).SetClipboardText(string.Empty, true);
+            forms.Received(1).SetClipboardText(null, false);
         }
         else
         {
@@ -112,6 +134,7 @@ public sealed class ExternalHostFirstWindowTests
     [DataRow(FirstWindow.Dialog, DisplayName = "a MsgBox")]
     [DataRow(FirstWindow.Form, DisplayName = "a form")]
     [DataRow(FirstWindow.Screen, DisplayName = "the screen's size")]
+    [DataRow(FirstWindow.Clipboard, DisplayName = "the clipboard")]
     public void AProgramsFirstWindow_IsMadeUnderTheProgramsName(FirstWindow window)
         => Assert.AreEqual("Payroll", WhenTheFirstWindowIsMade(window, servers => servers.ApplicationName = "Payroll").Name,
             "the external host's forms have the program's name by the time the window is made");

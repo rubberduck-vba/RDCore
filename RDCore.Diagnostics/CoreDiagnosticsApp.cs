@@ -184,6 +184,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, UnresolvedLateBoundMemberAccessAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, LateBoundAccessibilityAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, MemberNotOnDeclaredInterfaceAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, RenamedTextMemberAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ConstantOnlyArgumentAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ParenthesizedDeclareStringAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ByValStringOfADeclareAnalyzer>();

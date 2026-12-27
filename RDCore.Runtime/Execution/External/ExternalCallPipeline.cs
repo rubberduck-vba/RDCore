@@ -147,7 +147,7 @@ public sealed record class ExternalCallPipeline(
                 ExternalCallDecision decision;
                 try
                 {
-                    decision = policy.Intercept(request, ref runner, resolver);
+                    decision = policy.Intercept(request, Session, ref runner, resolver);
                 }
                 catch (AutomationException failure)
                 {

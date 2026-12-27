@@ -4,7 +4,6 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
-using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
@@ -74,70 +73,19 @@ public static class MemberRoles
             }
         }
 
-        // a UserForm's control raises the events of the extender it is wrapped in too (Enter, Exit, BeforeUpdate, AfterUpdate)
-        var extender = designer is null ? null : FormClasses.ExtenderOf(designer, resolver, module.Uri);
-        foreach (var variable in module.WithEventsVariables)
+        // a handler that does not match its event is bound to its source, and to no event.
+        foreach (var handler in ClassModuleEventSemantics.HandlersIn(module, resolver, designer))
         {
-            // the events of a control array are those of its controls' class
-            var array = FormControlArray.ElementOf(variable.ResolvedType);
-            if ((array ?? variable.ResolvedType) is not VBClassType declared)
-            {
-                continue;
-            }
-
-            var source = VBProjectSymbol.ResolveClass(resolver, declared.Symbol) ?? declared.Symbol;
-            if (source.Uri.AbsoluteUri == module.Uri.AbsoluteUri)
-            {
-                continue;
-            }
-
-            var isControl = variable.GetProperty(SymbolProperties.DesignerControl);
-            foreach (var handled in FormControlExtender.EventsOf(variable, source, extender))
-            {
-                // the handler of an event of a form's control that does not match the event is never called by it: MS-VBA compiles it (observed in Excel)
-                if (isControl)
+            var member = handler.Procedure.SemanticId;
+            bindings.TryAdd(member, handler.Mismatch is null
+                ? Described(new(member, DeclarationRole.EventHandler, handler.Source.SemanticId, handler.Handled.SemanticId), handler.Source, handler.Declaring)
+                : new(member, DeclarationRole.UnmatchedEventHandler, handler.Source.SemanticId, null)
                 {
-                    var required = array is not null ? WithIndex(handled) : handled.Parameters;
-                    MarkHandlers(ClassModuleEventSemantics.HandlersOf(module, variable, handled), required, variable, handled, source, bindings);
-                    continue;
-                }
-
-                Mark(module, $"{variable.Name}_{handled.Name}", DeclarationRole.EventHandler, variable, handled, source, bindings);
-            }
-        }
-
-        // a form handles its own events by procedures named for the class its designer hosts, whatever its name: UserForm_EventName for the events of the
-        // Microsoft Forms UserForm and of the VBA form object (FormObject), Form_EventName for those of a Visual Basic 6.0 Form. One that does not match its
-        // event is never called by it, as for a control's.
-        if (designer is not null && FormClasses.HandlerPrefixOf(designer) is { } prefix)
-        {
-            foreach (var form in FormClasses.Of(designer, resolver, module.Uri, module.WorkspaceRoot))
-            {
-                foreach (var handled in form.Events)
-                {
-                    MarkHandlers(module.Members.Where(member => member is VBProcedureMemberSymbol or VBFunctionMemberSymbol
-                        && string.Equals(member.Name, $"{prefix}_{handled.Name}", StringComparison.OrdinalIgnoreCase)),
-                        handled.Parameters, form, handled, form, bindings);
-                }
-            }
+                    IsSourceAControl = handler.Source.GetProperty(SymbolProperties.DesignerControl),
+                });
         }
 
         return bindings;
-    }
-
-    // a handler that does not match its event is bound to its source, and to no event.
-    private static void MarkHandlers(IEnumerable<VBTypeMemberSymbol> candidates, ImmutableArray<VBParameterSymbol> required, Symbol source, Symbol handled,
-        Symbol declaring, Dictionary<SemanticId, DeclarationBinding> bindings)
-    {
-        foreach (var candidate in candidates)
-        {
-            bindings.TryAdd(candidate.SemanticId, ClassModuleEventSemantics.Matches(candidate, required)
-                ? Described(new(candidate.SemanticId, DeclarationRole.EventHandler, source.SemanticId, handled.SemanticId), source, declaring)
-                : new(candidate.SemanticId, DeclarationRole.UnmatchedEventHandler, source.SemanticId, null)
-                {
-                    IsSourceAControl = source.GetProperty(SymbolProperties.DesignerControl),
-                });
-        }
     }
 
     // the library the class that declares the event or the interface member is of, as SymbolProperties tags it (none for the session's own project), and

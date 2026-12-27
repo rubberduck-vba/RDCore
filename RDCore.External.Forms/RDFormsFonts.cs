@@ -185,7 +185,7 @@ internal static class RDFormsFontMembers
     public static object? Invoke(RDFormsFont handle, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
     {
         var font = handle.Font;
-        var name = member is "_Default" or "[DISPID=0]" ? "Name" : member;
+        var name = member is "_Default" or RDFormsArrayMembers.DefaultMember ? "Name" : member;
         var assigns = invocation is AutomationInvocation.Let or AutomationInvocation.Set;
         if (assigns ? arguments.Length != 1 : arguments.Length != 0)
         {
@@ -196,8 +196,7 @@ internal static class RDFormsFontMembers
         // member is called for a call of the program's, which waits for it, and a change runs the handlers of the font's FontChanged.
         if (handle.Program is { } program)
         {
-            return RDFormsUI.Handle(() => program.Host.Invoke(
-                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, RDFormsUI.Serve)));
+            return RDFormsUI.Call(program, name, ByName, invocation, arguments);
         }
 
         if (!assigns)

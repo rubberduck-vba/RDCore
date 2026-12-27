@@ -93,6 +93,10 @@ True, a change through either is seen through the other, and a control given ano
 `Name`, its default member, and a `Set` to `Nothing` raises 380. `FontBold`, `FontItalic`, `FontName`, `FontSize`, `FontStrikethru` and
 `FontUnderline` are the `Font`'s `Bold`, `Italic`, `Name`, `Size`, `Strikethrough` and `Underline`.
 
+An object assigned to a control's text, number or Boolean property gives the value of its default member, late bound as early bound: with `o` a control held
+`As Object`, `o.Tag = Text2` stores the text of `Text2`. Late bound, `Nothing` and an object with no default member raise 13, and the property keeps its
+value.
+
 A form and a PictureBox draw with `Cls`, `Line`, `Circle`, `PSet`, `Point`, `PaintPicture`, `Scale`, `CurrentX` and `CurrentY`, in their own scale.
 `PaintPicture` draws a picture of the program's, such as one `LoadPicture` gives, or another control's `Picture`. It raises what VB6 raises: 91 for
 `Nothing`, and, given late bound, 13 for a value that is not an object and 481 for an object that is not a picture.
@@ -100,6 +104,9 @@ A form and a PictureBox draw with `Cls`, `Line`, `Circle`, `PSet`, `Point`, `Pai
 A form's `Left`, `Top`, `Width` and `Height` are its whole window's, in twips, with its title bar, borders and menu bar, and setting one moves or sizes
 the window; `ScaleWidth` and `ScaleHeight` are the inside. A form whose `StartUpPosition` is Manual opens where its file says. On Linux, the window
 manager has the last word on where a window goes.
+
+A form's `WindowState` is read and set with `vbNormal`, `vbMinimized` and `vbMaximized`, and moving or sizing a minimized or maximized form raises
+384, as in VB6.
 
 A control's `Container` is the form, Frame or PictureBox that holds it. `Set Command1.Container = Frame1` moves the control, with what it holds, into
 another container of the same form. It keeps its place in pixels, and its `Left` and `Top` read in the new container's scale. `Nothing`, a control that

@@ -101,6 +101,11 @@ public static class ExternalProtocol
     /// </summary>
     public const string FormBounds = "rdcore/external/forms/bounds";
 
+    /// <summary>
+    /// <c>rdcore/external/forms/startUpPosition</c>: says where a form starts up (<see cref="Forms.IFormHost.SetStartUpPosition"/>).
+    /// </summary>
+    public const string FormStartUpPosition = "rdcore/external/forms/startUpPosition";
+
     /// <summary><c>rdcore/external/forms/leave</c>: the focus leaves a form for good - its active control is exited - as it does when the form is unloaded.</summary>
     public const string FormLeave = "rdcore/external/forms/leave";
 
@@ -127,6 +132,21 @@ public static class ExternalProtocol
     public const string FormScreen = "rdcore/external/forms/screen";
 
     /// <summary>
+    /// <c>rdcore/external/forms/clipboardHasText</c>: whether the clipboard holds a text (<see cref="Forms.IFormHost.ClipboardHasText"/>).
+    /// </summary>
+    public const string FormClipboardHasText = "rdcore/external/forms/clipboardHasText";
+
+    /// <summary>
+    /// <c>rdcore/external/forms/clipboardText</c>: the clipboard's text (<see cref="Forms.IFormHost.GetClipboardText"/>).
+    /// </summary>
+    public const string FormClipboardText = "rdcore/external/forms/clipboardText";
+
+    /// <summary>
+    /// <c>rdcore/external/forms/setClipboardText</c>: puts a text on the clipboard, or empties it (<see cref="Forms.IFormHost.SetClipboardText"/>).
+    /// </summary>
+    public const string FormSetClipboardText = "rdcore/external/forms/setClipboardText";
+
+    /// <summary>
     /// <c>rdcore/external/forms/messageBox</c>: shows a <c>MsgBox</c> beside the forms (<see cref="Interaction.IUserInteraction.ShowMessage"/>), answered once
     /// it is closed.
     /// </summary>
@@ -146,7 +166,8 @@ public static class ExternalProtocol
 
     /// <summary>
     /// The status code <see cref="FormMessageBox"/> and <see cref="FormInputBox"/> fail with when the external host cannot show the dialog at all: it has no
-    /// dialogs, or the windows it would show them in cannot be started. The environment host shows the dialog itself then.
+    /// dialogs, or the windows it would show them in cannot be started. The environment host shows the dialog itself then. A member of a control that shows a
+    /// dialog fails with it too, in a program run unattended.
     /// </summary>
     public const int NoDialogs = unchecked((int)0x80080005);
 
