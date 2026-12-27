@@ -2152,7 +2152,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// "Returns a String converted as specified", Conversion being "the sum of values specifying the type of conversion to
     /// perform", of which "most can be combined [...] except when they are mutually exclusive". <c>vbUpperCase</c> and
     /// <c>vbLowerCase</c> case each character the same way in every locale (below).
-    /// <c>vbProperCase</c> "converts the first letter of every word in string to uppercase", a word beginning where the String does and after each of "the valid word separators for proper casing":
+    /// <c>vbProperCase</c> "converts the first letter of every word in string to uppercase", a word beginning where the String does and after
+    /// each of "the valid word separators for proper casing":
     /// <c>Chr$(0)</c>, <c>Chr$(9)</c> to <c>Chr$(13)</c> and <c>Chr$(32)</c>. <c>vbUnicode</c> reads the String's bytes, a
     /// trailing one included, as text in an ANSI code page, and <c>vbFromUnicode</c> writes its characters as that code page's
     /// bytes, a character the code page lacks being what its encoder maps it to. The code page is the one of LocaleID's locale,
