@@ -325,6 +325,37 @@ public sealed class ReDimArrayLockTests
             "    End If",
             "End Sub"), "10 3 5 ; 4 6", Ending);
 
+    // the same array lent at two depths, the inner call made through the invoker: it lets go of its own lock, and the outer call's stays.
+    [TestMethod]
+    public async Task ARecordArray_AfterAnInnerCallGivenAnElementReturned_IsStillLockedForTheOuterOne_Error10()
+        => await AssertCallerCallsAsync(RecordProgram(
+            "If Line.Quantity = 4 Then Line.Quantity = 8: Further: On Error Resume Next: ReDim Lines(1 To 5): Debug.Print Err.Number;", "Price Lines(2)"),
+            "10 | 3  4");
+
+    // MS-VBA lets go of the lock before what the callee returned is assigned: the object the Variant held ends then, and re-dimensions the array (recorded in
+    // Excel). The call of a procedure whose compilation is under way is made through the invoker.
+    [TestMethod]
+    public async Task ARecordArray_AsTheResultOfARecursiveCalleeGivenAnElementIsAssigned_IsNoLongerLocked()
+        => await AssertCallerCallsAsync(EndingProgram(
+            "Private Sub Caller()",
+            "    Dim P As TLine, V As Variant",
+            "    V = F(P)",
+            "End Sub",
+            "Private Sub Again()",
+            "    Dim V As Variant",
+            "    Set V = New Ending",
+            "    V = F(Lines(2))",
+            "End Sub",
+            "Private Function F(ByRef L As TLine) As Variant",
+            "    Depth = Depth + 1",
+            "    If Depth = 1 Then",
+            "        Again",
+            "    Else",
+            "        L.Price = 5",
+            "        F = 1",
+            "    End If",
+            "End Function"), "0 9 5 ; 4 6", Ending);
+
     // Main runs Caller, then prints the error the Class_Terminate of an Ending had from its ReDim of Lines, and gives Lines and Others other bounds.
     private static string EndingProgram(params string[] procedures)
         => CompiledDirectCallTests.Program([

@@ -832,10 +832,11 @@ public sealed partial class CompiledActivation : ILightActivation
     /// variable given to one, which the parameter is a second name for (<see cref="CellReference"/>; the address of a <c>String</c> variable,
     /// <see cref="SetVariableReference"/>), and the value of anything else, of which the callee
     /// makes a cell of its own: the instruction at <paramref name="pc"/> is the one that makes
-    /// the call, which the frame says while the callee runs.
+    /// the call, which the frame says while the callee runs. The arrays locked for the call (<see cref="LockArray"/>) are let go of once the invoker returns,
+    /// before what the callee returned is assigned.
     /// </summary>
     /// <returns>Whether the call returned: what it returned is then a payload of its kind. When not, the interpreter is given the call (<see cref="AfterFailedCall"/>).</returns>
-    public bool Call(int pc, int callee, out long integral, out double floating)
+    public bool Call(int pc, int callee, int locks, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
         SetCall(pc, callee);
@@ -845,11 +846,14 @@ public sealed partial class CompiledActivation : ILightActivation
         if (_executor.Expressions.ScalarInvokerOf(called.Procedure) is not { } invoker)
         {
             ForgetReferences(called);
+            _stack?.Unlock(locks);
             return false;
         }
 
         _suspensionsBeforeCall = Suspensions;
         var result = called.TakesReferences ? invoker.Invoke(called.Procedure, _session.Symbols.Resolver, ArgumentsOf(called, 0)) : invoker.InvokeScalars(called.Procedure, PayloadsOf(called));
+        // before what it returned is assigned, which may end an object whose Class_Terminate re-dimensions the array (MS-VBA, observed in Excel).
+        _stack?.Unlock(locks);
         return Returned(called, result, out integral, out floating);
     }
 

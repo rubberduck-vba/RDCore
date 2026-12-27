@@ -600,15 +600,15 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray), or let go of, once the
-    // invoker returned, whether the callee raised an error or not (CompiledActivation.UnlockArray). The locks of a call made directly end with its activation.
-    private void EmitArrayLocks(CallStep call, bool locks)
+    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray). The locks of a call made
+    // directly end with its activation; those of one made through the invoker, when the invoker returns (CompiledActivation.Call, CallMember).
+    private void EmitArrayLocks(CallStep call)
     {
         foreach (var argument in call.Arguments.OfType<ElementAliasNode>())
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldloc, _elementAliases[argument].Array);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(locks ? nameof(CompiledActivation.LockArray) : nameof(CompiledActivation.UnlockArray))!);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LockArray))!);
         }
     }
 
