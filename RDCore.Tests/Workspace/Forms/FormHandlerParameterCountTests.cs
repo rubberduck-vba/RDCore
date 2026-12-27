@@ -6,6 +6,7 @@ using RDCore.Forms.Xaml;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
+using RDCore.Tests.External;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 
@@ -177,6 +178,46 @@ public sealed class FormHandlerParameterCountTests
 
         CollectionAssert.AreEqual(printed, output, string.Join(" | ", output));
         Assert.AreEqual(keyAscii, key[0], "what the server finds in KeyAscii");
+    }
+
+    // RDForms gives a UserForm's key handler the key itself, which Microsoft Forms gives in an object: what the handler leaves in it is what the control gets.
+    [TestMethod]
+    public async Task AUserFormsHandlers_AreCalled_AndChangeTheKey_AfterThePort()
+    {
+        var code = PortedHandlersTests.PortedUserForm(multiSelect: false, PortedHandlersTests.UserForm1With(
+            "Private Sub UserForm_Activate()", "    Debug.Print \"Activate\"", "End Sub",
+            "Private Sub UserForm_Resize()", "    Debug.Print \"Resize\"", "End Sub",
+            "Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", "    Debug.Print \"DblClick\"", "End Sub",
+            "Private Sub List1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)",
+            "    Debug.Print KeyCode & \",\" & Shift",
+            "    If KeyCode = vbKeyDelete Then KeyCode = 0",
+            "End Sub",
+            "Private Sub List1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
+            "    Debug.Print Chr(KeyAscii)",
+            "    KeyAscii.Value = Asc(UCase(Chr(KeyAscii.Value)))",
+            "End Sub",
+            "Private Sub List1_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", "    Cancel = True", "End Sub"));
+        var server = new StandInServer("List1");
+        object?[] down = [(short)46, (short)1];
+        object?[] key = [(short)97];
+        object?[] cancel = [false];
+        var forms = new StandInForms(form =>
+        {
+            server.Raise(form, "Activate");
+            server.Raise(form, "Resize");
+            server.Raise(form, "DblClick", false);
+            server.Raise(server.Control("List1"), "KeyDown", down);
+            server.Raise(server.Control("List1"), "KeyPress", key);
+            server.Raise(server.Control("List1"), "DblClick", cancel);
+        });
+
+        var output = await RunAsync(server, forms, [], ("UserForm1", code, PortedHandlersTests.RDFormsUserForm1(multiSelect: false)), SupportedLanguages.VB6,
+            "UserForm1.Show", "Unload UserForm1");
+
+        CollectionAssert.AreEqual(new[] { "Activate", "Resize", "DblClick", "46,1", "a" }, output, string.Join(" | ", output));
+        Assert.AreEqual((short)0, down[0], "what the server finds in KeyCode");
+        Assert.AreEqual((short)65, key[0], "what the server finds in KeyAscii");
+        Assert.AreEqual(true, cancel[0], "what the server finds in Cancel");
     }
 
     // QueryClose is asked: one that declares another number of parameters is called, with 0 for what the event does not give, and can cancel. The cancelled form

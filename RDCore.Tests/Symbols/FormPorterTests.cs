@@ -399,7 +399,7 @@ public sealed class FormPorterTests
     }
 
     // without the .frx the names of the controls are not known, and neither is whose event a procedure handles: what is said of the file stands for them. The
-    // form's own handler is known.
+    // form's own handler is known, and moves.
     [TestMethod]
     public void AUserFormWhoseFrxIsMissing_WarnsOfNoHandlerOfAControl()
     {
@@ -409,7 +409,7 @@ public sealed class FormPorterTests
         var port = Port(files, "ExampleView");
 
         Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
-        CollectionAssert.AreEqual(new[] { "portForm.missingCompanion", "portForm.handlerOfTheForm" }, port.Findings.Select(finding => finding.Code).ToArray());
+        CollectionAssert.AreEqual(new[] { "portForm.missingCompanion" }, port.Findings.Select(finding => finding.Code).ToArray());
     }
 
     [TestMethod]

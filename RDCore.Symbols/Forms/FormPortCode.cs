@@ -134,7 +134,7 @@ internal sealed partial class FormPortCode
         var scale = new Lazy<FormScale>(() => designed != FormScale.Other && readers.Any(reader => reader.ChangesTheScale()) ? FormScale.Other : designed);
         readers = [.. context.Modules.Select(module
             => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false)))];
-        var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers() ?? HandlerMoves.None;
+        var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers(readers) ?? HandlerMoves.None;
         var uses = readers.SelectMany(reader => reader.Uses(moves)).ToList();
         var order = context.Modules.Select(module => module.Document.AbsoluteUri).ToList();
         return [.. uses.DistinctBy(use => (use.Document.AbsoluteUri, use.Range, use.Written))
@@ -166,6 +166,11 @@ internal sealed partial class FormPortCode
                 case TypeOfIsExpressionNode { TypeExpression: var tested, Operand: var operand } when TypeNameOf(tested) is var (name, library)
                     && IsPortedType(name, library, node) && _own?.PlacedOf(operand) is null or Placed.Unknown:
                     yield return TypeUse(tested, name, library, FormCodeEffect.AnotherResult);
+                    break;
+
+                // X or Y of a mouse handler, read in the unit RDForms gives it in.
+                case SimpleNameExpressionNode position when moves.Reads.TryGetValue(position, out var converted):
+                    yield return Use(position, position.IdentifierName, [converted]);
                     break;
 
                 case SimpleNameExpressionNode name when !IsMemberName(name):
@@ -210,8 +215,9 @@ internal sealed partial class FormPortCode
                     yield return Use(node, $"\"{window}\"", [], new(FormCodeEffect.AnotherResult, "WindowClass", window));
                     break;
 
-                // a handler the port renames, named by a string (CallByName Me, "Check1_Click"): what the string names is not known.
-                case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named):
+                // a handler the port renames, named by a string (CallByName Me, "Check1_Click"): what the string names is not known. In another module that has
+                // a procedure of that name, as every UserForm may have a UserForm_Initialize, it is taken for the module's own.
+                case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named) && (_isForm || !Declares(named)):
                     yield return Use(node, $"\"{named}\"", [], Renamed(named, moves));
                     break;
 

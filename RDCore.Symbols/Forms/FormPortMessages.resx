@@ -105,6 +105,9 @@
   <data name="HandlerCoordinates" xml:space="preserve">
     <value>X and Y are in twips in RDForms, and this handler expects points. Use X / 20 and Y / 20.</value>
   </data>
+  <data name="HandlerCoordinatesCalled" xml:space="preserve">
+    <value>X and Y are in twips in RDForms, and this handler expects points. Use X / 20 and Y / 20. Your code also calls this handler: in those calls, pass twips, which are points times 20.</value>
+  </data>
   <data name="HandlerOfTheForm" xml:space="preserve">
     <value>The handlers of an RDForms form start with Form_. Write {0}.</value>
   </data>
