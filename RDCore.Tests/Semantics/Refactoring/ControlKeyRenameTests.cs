@@ -384,6 +384,30 @@ public sealed class ControlKeyRenameTests
         }
     }
 
+    // a rename does not edit a project that references the form's (RenameElsewhere), so a key there that names the control, or that is known to be on its form,
+    // refuses it. Program alone is looked at, as a module of such a project is.
+    [TestMethod]
+    [DataRow("Set x = Board.Controls(\"Text1\")", true, DisplayName = "the form, by its name")]
+    [DataRow("Dim f As Object | Set f = New Board | Set x = f.Controls(\"Text1\")", true, DisplayName = "As Object, set to the form")]
+    [DataRow("Dim f As Object | Set f = New Board | Set x = f!Text1", true, DisplayName = "As Object, set to the form, !")]
+    [DataRow("Dim f As Object | Set f = Lookup(\"a\") | Set x = f!Text1", false, DisplayName = "As Object, of a form that is not known")]
+    [DataRow("Dim f As Object | Set f = New Keyed | Set x = f!Text1", false, DisplayName = "As Object, set to another class")]
+    public void AControlNamedInAnotherProject_IsAUseThereWhenItsFormIsKnown(string statements, bool isUse)
+    {
+        foreach (var kind in Kinds)
+        {
+            var context = Workspace(kind, "Program", statements);
+            var target = SymbolRename.Prepare(context, ModuleUri("Board"), At(context, "Board", ".Tag = \"x\"", "Text1")).Target;
+            Assert.IsNotNull(target, kind);
+            var shared = RenameElsewhere.SharedSymbolsOf(context, target);
+            Assert.IsNotEmpty(shared, kind);
+
+            var use = RenameElsewhere.UseIn(context with { Modules = [ModuleOf(context, "Program")] }, shared, "Text1");
+
+            Assert.AreEqual<bool?>(isUse ? true : null, use?.IsKnown, kind);
+        }
+    }
+
     // a collection of controls that a variable holds, declared as its class, is of a form that is not known.
     [TestMethod]
     [DataRow("Dim c As MSForms.Controls | Set c = Board.Controls | Set x = c(\"Text1\")")]
