@@ -582,8 +582,36 @@ internal sealed partial class ProcedureEmitter
         return default;
     }
 
-    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray), or let go of, as soon as
-    // it returned, whether it raised an error or not (CompiledActivation.UnlockArray).
+    // whether a step is a call given an element of an array of records by reference, that runs nothing of the program before it is made: a call or a New among
+    // its arguments may give a holder another array before the element is found.
+    private static bool LendsAnElement(CompiledStep step)
+        => step is CallStep call && call.Arguments.Any(static argument => argument is ElementAliasNode) && !ProcedureAnalysis.MakesACall(call)
+            && !ProcedureAnalysis.CallsForAnObject(call);
+
+    // after a call that lent elements (LendsAnElement), and the end of its statement: every array kept is let go of, since the callee may have given any holder
+    // another one, but each array an element was lent of, while its holder holds it still (ArrayOperations.KeepHeld). The lock alone does not say so: it ends
+    // with the callee, before an object the call returned, or one its result replaces, is let go of, whose Class_Terminate can ReDim the array. A call that
+    // failed does not come here: every variable is read back after it, and no array is kept (EmitReload).
+    private void EmitKeepLent(CallStep call)
+    {
+        var lent = call.Arguments.OfType<ElementAliasNode>().Select(static alias => alias.Array).ToHashSet();
+        foreach (var (array, known) in _knownArrays)
+        {
+            _il.Emit(OpCodes.Ldloca, known);
+            if (lent.Contains(array))
+            {
+                _il.Emit(OpCodes.Ldloc, _arrays[array]);
+                _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.KeepHeld))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Initobj, typeof(KeptArray));
+            }
+        }
+    }
+
+    // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray), or let go of, once the
+    // invoker returned, whether the callee raised an error or not (CompiledActivation.UnlockArray). The locks of a call made directly end with its activation.
     private void EmitArrayLocks(CallStep call, bool locks)
     {
         foreach (var argument in call.Arguments.OfType<ElementAliasNode>())

@@ -164,14 +164,16 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Locks <paramref name="array"/> for the call compiled code is about to make, which is given an element of it by reference: a <c>ReDim</c> or an
-    /// <c>Erase</c> of it, or an array assigned to it, raises error 10 until the call returned (<see cref="UnlockArray"/>), as the interpreter's callee
-    /// locks it (MS-VBAL §5.4.3.3; <see cref="RuntimeCallStack.Lock"/>).
+    /// <c>Erase</c> of it, or an array assigned to it, raises error 10 until the callee has let go of what its variables hold, as the interpreter's callee
+    /// locks it (MS-VBAL §5.4.3.3; <see cref="RuntimeCallStack.Lock"/>). The lock ends with the activation of a call made directly, which is on the
+    /// stack already.
     /// </summary>
     /// <param name="array">The array <see cref="AliasOfElement"/> was given.</param>
     public void LockArray(object array) => _stack!.Lock(Unsafe.As<VBArrayValue>(array));
 
     /// <summary>
-    /// Lets go of the lock <see cref="LockArray"/> took on <paramref name="array"/>, as the call returns, whether it raised an error or not.
+    /// Lets go of the lock <see cref="LockArray"/> took on <paramref name="array"/> for a call made through the invoker, once it returned, whether it raised an error or
+    /// not.
     /// </summary>
     /// <param name="array">The array <see cref="LockArray"/> was given.</param>
     public void UnlockArray(object array) => _stack!.Unlock(Unsafe.As<VBArrayValue>(array));
