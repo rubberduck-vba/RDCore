@@ -30,7 +30,8 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
         var array = new VBResizableArrayValue([(0, arglist.Length - 1)], VBVariantType.TypeInfo);
         for (var index = 0; index < arglist.Length; index++)
         {
-            array.TrySetElement(Semantics.ElementCells.OfVariant(arglist[index]), index);
+            // an array a variable holds is the variable's: the element is a copy.
+            array.TrySetElement(Semantics.ElementCells.OfVariant((VBVariantValue)DataValues.Copy(arglist[index])), index);
         }
 
         return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(array));

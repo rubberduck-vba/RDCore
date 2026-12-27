@@ -154,7 +154,9 @@ public sealed class StdInteraction(
         }
 
         var ordinal = ((VBLongValue)position.Result!).Value;
-        return Succeed(ordinal >= 1 && ordinal <= choice.Length ? choice[ordinal - 1] : NullVariant);
+
+        // an array a variable holds is the variable's: what is returned is a copy.
+        return Succeed(ordinal >= 1 && ordinal <= choice.Length ? (VBVariantValue)DataValues.Copy(choice[ordinal - 1]) : NullVariant);
     }
 
     /// <inheritdoc/>
@@ -181,7 +183,8 @@ public sealed class StdInteraction(
 
             if (IsTrue(condition.Result!))
             {
-                return Succeed(varExpr[pair + 1]);
+                // a copy, as Choose returns.
+                return Succeed((VBVariantValue)DataValues.Copy(varExpr[pair + 1]));
             }
         }
 
@@ -345,6 +348,7 @@ public sealed class StdInteraction(
         }
 
         var bound = new IRuntimeValue[parameters.Length];
+        List<(IBindingHandle Variable, int Length, TextCell Text)>? fixedStrings = null;
         for (var index = 0; index < parameters.Length; index++)
         {
             var parameter = parameters[index];
@@ -378,10 +382,12 @@ public sealed class StdInteraction(
             // MS-VBA gives the member a variable passed to a ByRef parameter by reference, as IDispatch is given a VT_BYREF argument: the member writes the
             // caller's variable, or the element of its array (observed in Excel). A Variant parameter is given a variable of
             // any type, which keeps its type (a Long incremented is a Long); a variable of another type than the parameter's, a Variant among them, is a type
-            // mismatch, and the member is not called.
+            // mismatch, and the member is not called. An array is given to an array parameter whatever its bounds are.
             if (!isValue && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && args[argument].Handle is VariantReferenceBindingHandle variable)
             {
-                if (variable.DeclaredType.Equals(parameter.ResolvedType))
+                if (variable.DeclaredType.Equals(parameter.ResolvedType)
+                    || variable.DeclaredType is VBArrayType && parameter.ResolvedType is VBArrayType
+                        && Semantics.RuntimeExpressionEvaluator.IsOfDeclaredType(parameter, variable.DeclaredType))
                 {
                     bound[index] = new CellReference(variable.Variable);
                     continue;
@@ -390,6 +396,15 @@ public sealed class StdInteraction(
                 if (parameter.ResolvedType is VBVariantType)
                 {
                     bound[index] = new CellReference(variable.Variable, variable.DeclaredType);
+                    continue;
+                }
+
+                // a fixed-length String is given as a String of its own, which the variable is let to when the call returned (FixedStringArgument).
+                if (variable.DeclaredType is VBFixedStringType { Length: var length } && parameter.ResolvedType is VBStringType)
+                {
+                    var text = new TextCell(variable.Variable.Value);
+                    bound[index] = new CellReference(text);
+                    (fixedStrings ??= []).Add((variable.Variable, length, text));
                     continue;
                 }
 
@@ -415,6 +430,11 @@ public sealed class StdInteraction(
         if (!called.IsSuccess)
         {
             return CallFailed(called);
+        }
+
+        foreach (var (variable, length, text) in fixedStrings ?? [])
+        {
+            FixedStringArgument.WriteTo(session.Symbols.Resolver, variable, length, text.Value);
         }
 
         return Succeed(called.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(called.Result));
@@ -690,7 +710,9 @@ public sealed class StdInteraction(
         var value = Unwrapped(argument);
         if (declared is VBVariantType)
         {
-            return RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(argument);
+            // a variable given by value is a copy of what it holds.
+            return RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(
+                argument.Handle is VariantReferenceBindingHandle ? DataValues.Copy(argument) : argument);
         }
 
         if (IsOfObjects(declared))

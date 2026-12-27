@@ -739,6 +739,11 @@ public sealed class LetAssignmentEvaluator(
         // an element of a param array given a variable is the variable, assigned as it is declared (MS-VBAL §5.3.1.5; VariantReferenceBindingHandle).
         var elementType = VariantReferenceBindingHandle.DeclaredTypeOf(elementCell, array.ItemType);
 
+        if (isElement && elementType is VBArrayType && RefusalOfAWholeArray(array[indices], value, isSet) is { } refusal)
+        {
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(refusal, arrayExpression.SourceLocation, elementType.Name));
+        }
+
         // MS-VBAL §5.4.3.8: a value let to an element of a class or Object is let to the default property of the object the element holds. When the element is
         // not known, because a subscript or the array is not, neither is its object or what that object's default property is given, and nothing is assigned.
         if (!isSet && elementType is VBClassType or VBObjectType)
@@ -791,7 +796,10 @@ public sealed class LetAssignmentEvaluator(
 
         if (!coerced.IsSuccess)
         {
-            return RuntimeExecutionOutcome.Error(coerced.ErrorInfo!);
+            // an array of another element type, assigned to an array of the caller's.
+            return RuntimeExecutionOutcome.Error(elementType is VBArrayType && coerced.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.TypeMismatch
+                ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, arrayExpression.SourceLocation, elementType.Name)
+                : coerced.ErrorInfo!);
         }
 
         if (!isElement)
@@ -807,6 +815,20 @@ public sealed class LetAssignmentEvaluator(
 
         StoreElement(session, array, indices, coerced.Result!);
         return RuntimeExecutionOutcome.Next;
+    }
+
+    // the error of an assignment to an element of a param array that is held, an array of the caller's: a Set is a type mismatch, and a value that is no
+    // array, nor a Variant that holds one, error 458 (MS-VBA, observed in Excel). An array with fixed bounds is not replaced: 458 too (RD-VBAL §5.3.1.11).
+    private static VBRuntimeErrorId? RefusalOfAWholeArray(VBTypedValue? held, VBTypedValue value, bool isSet)
+    {
+        if (isSet)
+        {
+            return VBRuntimeErrorId.TypeMismatch;
+        }
+
+        var hasFixedBounds = held is not null && RuntimeExpressionEvaluator.UnwrappedOwner(held) is VBFixedSizeArrayValue;
+        var isNoArray = !value.IsIndeterminate && RuntimeExpressionEvaluator.UnwrappedOwner(value) is not VBArrayValue;
+        return hasFixedBounds || isNoArray ? VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported : null;
     }
 
     // the record of an element let a record in place, what it holds counted as StoreElement counts it: false when the element holds no record to let.
