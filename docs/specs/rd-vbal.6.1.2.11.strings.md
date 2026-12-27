@@ -689,9 +689,10 @@ then compares the two as the relational operators do, a trailing byte included, 
 a pair MS-VBAL makes "mutually exclusive": `vbUnicode` and `vbFromUnicode`, `vbWide` and `vbNarrow`, `vbKatakana` and
 `vbHiragana`. As in MS-VBA, `vbUnicode` or `vbFromUnicode` with any other conversion is error `5` too.
 
-- `vbUnicode` reads the `String`'s bytes, a trailing one included, as text in "the default code page of the system", the
-  environment's ANSI code page. `vbFromUnicode` writes the characters as that code page's bytes: `"abc"` becomes a
-  `String` of three bytes. A `LocaleID` does not change that code page.
+- `vbUnicode` reads the `String`'s bytes, a trailing one included, as text in an ANSI code page. `vbFromUnicode` writes
+  the characters as that code page's bytes: `"abc"` becomes a `String` of three bytes. The code page is that of
+  `LocaleID`'s locale, as in MS-VBA (recorded in Excel): the environment's when `LocaleID` is left out or `0`, or names a
+  locale with no ANSI code page.
 - Every other conversion reads the `String` in the ANSI code page of `LocaleID`'s locale, and writes the result back from
   it, as MS-VBA does. Left out or `0`, or naming a locale with no ANSI code page, it is the environment's code page. A
   character the code page lacks is the one its encoder maps it to, or `?`, before any conversion sees it: in Windows-1252
