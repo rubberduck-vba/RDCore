@@ -234,6 +234,7 @@ internal sealed partial class ProcedureEmitter
 
         DeclareTextCells();
         DeclareArrays();
+        DeclareElementBlocks();
 
         foreach (var next in _analysis.Steps.OfType<VariantForNextStep>())
         {
@@ -1052,10 +1053,15 @@ internal sealed partial class ProcedureEmitter
 
         // what the call returns is assigned by the interpreter once it returned (CompiledActivation.AssignReturned), in the context of the statement: a
         // record block the With deferred is opened first, as it is before the interpreter is given the activation (EmitOpenDeferredBlocks), or the
-        // assignment finds no block, and a member written with no object before the dot is error 91.
+        // assignment finds no block, and a member written with no object before the dot is error 91. Before any other call, only the blocks that lock an
+        // array are opened.
         if (_analysis.Callees[call.Callee].Use is CallUse.Assigned)
         {
             EmitOpenDeferredBlocks();
+        }
+        else
+        {
+            EmitOpenElementBlocks(call.Offset);
         }
 
         var called = _il.DefineLabel();
@@ -1787,9 +1793,12 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // the Exit at offset, or the end of the body at its length.
+    // the Exit at offset, or the end of the body at its length. It lets go of what the activation holds (its variables, the object of another With block
+    // it exits) while the blocks are still open, so a Class_Terminate that runs then finds their arrays locked.
     private void EmitExit(int offset)
     {
+        EmitOpenElementBlocks(offset);
+
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
         if (_result is { } result)
