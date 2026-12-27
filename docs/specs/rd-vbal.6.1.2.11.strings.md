@@ -208,8 +208,9 @@ RD-VBA follows MS-VBAL where it and MS-VBA's own documentation differ, and reads
 where its literal reading contradicts the same page's declaration or table.
 
 - Parameters have the names MS-VBA's type library gives them where MS-VBAL's differ: `Asc`'s is `String`. `StrConv`'s
-  locale is `LocaleID`, and `LCID` is "Named argument not found", as in MS-VBA. `InStr` and `InStrB` keep MS-VBAL's `Arg1`,
-  `Arg2` and `Arg3`: MS-VBA refuses `Start:=` for either as a syntax error.
+  locale is `LocaleID`, and naming it `LCID` is "Named argument not found", as in MS-VBA.
+- `InStr` and `InStrB` keep MS-VBAL's `Arg1`, `Arg2` and `Arg3`. **RD-VBA differs from MS-VBA:** it takes named arguments
+  for both, which MS-VBA refuses (`Start:=` is a syntax error there).
 - `LTrim`, `RTrim` and `Trim` remove spaces, as MS-VBAL says, and a space is U+0020 alone: an ideographic space (U+3000)
   stays, whatever the code page.
 - `ChrW` accepts `-32768` to `65535`. MS-VBAL bounds it at `-32,767`, read here as the bottom of an `Integer`: `AscW` of
