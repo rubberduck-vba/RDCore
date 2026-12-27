@@ -832,9 +832,14 @@ public sealed partial class CompiledActivation : ILightActivation
     /// variable given to one, which the parameter is a second name for (<see cref="CellReference"/>; the address of a <c>String</c> variable,
     /// <see cref="SetVariableReference"/>), and the value of anything else, of which the callee
     /// makes a cell of its own: the instruction at <paramref name="pc"/> is the one that makes
-    /// the call, which the frame says while the callee runs. The arrays locked for the call (<see cref="LockArray"/>) are let go of once the invoker returns,
-    /// before what the callee returned is assigned.
+    /// the call, which the frame says while the callee runs.
     /// </summary>
+    /// <param name="pc">The offset of the instruction that makes the call.</param>
+    /// <param name="callee">The number of the call among the body's callees.</param>
+    /// <param name="locks">How many arrays were locked for the call (<see cref="LockArray"/>), let go of once the invoker returns, before what the callee
+    /// returned is assigned.</param>
+    /// <param name="integral">What the callee returned, when it is of an integral kind.</param>
+    /// <param name="floating">What the callee returned, when it is of a floating-point kind.</param>
     /// <returns>Whether the call returned: what it returned is then a payload of its kind. When not, the interpreter is given the call (<see cref="AfterFailedCall"/>).</returns>
     public bool Call(int pc, int callee, int locks, out long integral, out double floating)
     {

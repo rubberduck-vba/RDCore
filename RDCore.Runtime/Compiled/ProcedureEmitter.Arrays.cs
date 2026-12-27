@@ -601,7 +601,7 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the arrays of the elements a call is given by reference locked, just before the callee runs (CompiledActivation.LockArray). The locks of a call made
-    // directly end with its activation; those of one made through the invoker, when the invoker returns (CompiledActivation.Call, CallMember).
+    // directly end with its activation; those of one made through the invoker, when the invoker returns (CompiledActivation.Call).
     private void EmitArrayLocks(CallStep call)
     {
         foreach (var argument in call.Arguments.OfType<ElementAliasNode>())
