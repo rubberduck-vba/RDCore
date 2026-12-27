@@ -272,6 +272,14 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var declared = DeclarationUsage.DeclaredBy(members).ToList();
         var document = module is VBClassModuleSymbol documentClass ? DocumentModuleFact.Of(documentClass, session.Symbols.Resolver) : null;
         var excludedBranchNames = ExcludedBranchNames.Of(asWritten, deadRanges);
+        // MS-VBAL §3.4, §5.2.4.2: the classes named by an Implements directive of a branch that is not compiled: interfaces still, whose members are not
+        // taken for those of a class nothing implements.
+        var excludedImplements = asWritten.GetExcludedImplementedInterfaceNames();
+        var implementedInExcludedBranches = excludedImplements
+            .Select(name => VBProjectSymbol.ResolveWrittenType(session.Symbols.Resolver, name, module.Uri).Symbol)
+            .OfType<VBClassModuleSymbol>()
+            .Select(found => found.Uri.AbsoluteUri)
+            .ToHashSet(StringComparer.Ordinal);
         var byRefArguments = DeclarationUsage.ArgumentsOf(declared, procedureModels, arguments);
         var moduleModel = new ModuleSemanticModel(module.Uri, declarationErrors, procedureModels.ToImmutable())
         {
@@ -282,7 +290,11 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             Directives = module is VBModuleSymbol { Directives: var directives } ? directives : null,
             Declarations = DeclarationUsage.Of(
                 declared, procedureModels,
-                module is VBClassModuleSymbol classModule ? MemberRoles.BindingsOf(classModule, session.Symbols.Resolver, parseResult.Designer, document) : null,
+                // the roles of a class read its Implements as written: a procedure for a directive of a branch that is not compiled is still an implementation.
+                module is VBClassModuleSymbol classModule
+                    ? MemberRoles.BindingsOf(classModule with { ExcludedImplementedInterfaceNames = excludedImplements }, session.Symbols.Resolver,
+                        parseResult.Designer, document)
+                    : null,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
                 symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
@@ -311,7 +323,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
             LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments,
-            AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members));
+            AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members), implementedInExcludedBranches);
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
     }

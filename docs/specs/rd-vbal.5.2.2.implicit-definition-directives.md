@@ -31,5 +31,7 @@ A directive lists single letters and letter ranges, such as `DefInt A-C, X, M-P`
 - A range can be written in either direction: `DefInt N-I` covers the same names as `DefInt I-N`.
 - Letters are matched without regard to case.
 
+A `Def<Type>` directive in a branch of an `#If` block that is not live is not part of the module (**MS-VBAL §3.4**) and gives no name a type.
+
 Which declarations take the type is described in
 [**RD-VBAL §5.2.3.1.5** Implicit Type Determination](rd-vbal.5.2.3.module-declarations.md#52315-implicit-type-determination).

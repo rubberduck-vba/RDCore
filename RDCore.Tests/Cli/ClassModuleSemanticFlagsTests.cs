@@ -81,6 +81,19 @@ public sealed class ClassModuleSemanticFlagsTests
         Assert.AreEqual(ClassModuleSemanticFlags.Implemented, model?.Class);
     }
 
+    // MS-VBAL §3.4: the directive is not compiled, but the class is written as an interface: what is said of an interface is still right of it.
+    [TestMethod]
+    public async Task AClassImplementedOnlyInABranchThatIsNotCompiled_IsStillImplemented()
+    {
+        var model = await ModelOfAsync("IShape", Shape, ("Square", ClassModule("Square",
+            "Option Explicit",
+            "#If DEBUGMODE Then",
+            "Implements IShape",
+            "#End If")));
+
+        Assert.AreEqual(ClassModuleSemanticFlags.Implemented, model?.Class);
+    }
+
     [TestMethod]
     public async Task AClassThatImplementsAnother_IsNotItselfImplemented()
     {

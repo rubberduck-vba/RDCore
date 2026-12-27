@@ -130,6 +130,38 @@ public sealed class ProcedureNotUsedAnalyzerTests
         Assert.IsEmpty(findings, string.Join(", ", NamesAt(findings, source)));
     }
 
+    // MS-VBAL §3.4, §5.2.4.2: only the directive is conditional, and the procedure is compiled either way; where the branch is live it implements a member.
+    [TestMethod]
+    [DataRow("#If DEBUGMODE Then|Implements IHook|#End If|Private Sub IHook_Run(ByVal n As Long)|End Sub", DisplayName = "a dead Implements")]
+    [DataRow("#If DEBUGMODE Then|Implements IHook|#Else|Implements ISized|#End If|Private Sub IHook_Run(ByVal n As Long)|End Sub|"
+        + "Private Sub ISized_Size(ByVal n As Long)|End Sub", DisplayName = "one Implements in each branch")]
+    public async Task AnImplementationOfAnImplementsThatIsNotCompiled_HasNoUnusedHint(string lines)
+    {
+        var project = ProjectOf("Worker", lines);
+        project = project with
+        {
+            Classes = [.. project.Classes,
+                ("IHook", ModuleWorkspace.ClassModule("IHook", "Public Sub Run(ByVal n As Long)", "End Sub")),
+                ("ISized", ModuleWorkspace.ClassModule("ISized", "Public Sub Size(ByVal n As Long)", "End Sub"))],
+        };
+
+        var (procedures, source) = await FindingsAsync(project, "Worker");
+        var (parameters, _) = await FindingsAsync(new ParameterNotUsedAnalyzer(), RDCoreDiagnosticId.ParameterNotUsed, project, "Worker");
+
+        Assert.IsEmpty(procedures, string.Join(", ", NamesAt(procedures, source)));
+        Assert.IsEmpty(parameters, string.Join(", ", NamesAt(parameters, source)));
+    }
+
+    [TestMethod]
+    public async Task AnUnusedProcedureBesideADeadImplements_IsReported()
+    {
+        var project = ProjectOf("Worker", "#If DEBUGMODE Then|Implements IShape|#End If|Private Sub Unused()|End Sub");
+
+        var (findings, source) = await FindingsAsync(project, "Worker");
+
+        CollectionAssert.Contains(NamesAt(findings, source), "Unused");
+    }
+
     // RDC00217 says a function's callers all discard its value; one that only calls itself has no caller, and is RDC01025's alone.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]

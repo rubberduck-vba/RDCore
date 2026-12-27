@@ -27,6 +27,7 @@ using RDCore.SDK.Workspace;
 using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Symbols;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace RDCore.Tests.LanguageServer;
@@ -174,6 +175,14 @@ public sealed class ImplementInterfaceServiceTests
     private static readonly string LiveSub = Hiding("LiveSub", "1", "Private Sub IGreeting_Hello()\r\nEnd Sub\r\n");
     private static readonly string DeadVariable = Hiding("DeadVariable", "0", "Private IGreeting_Hello As Long\r\n");
 
+    // a Class block of a .bas (RD-VBAL §5.1, which the workspace allows), line 1, that implements IGreet (line 6); the dead branch names two more interfaces.
+    private const string Blocks =
+        "Attribute VB_Name = \"Blocks\"\r\n" +
+        "Class Tag\r\n" +
+        "#If False Then\r\nImplements IGreeting\r\nImplements IShape\r\n#End If\r\n" +
+        "Implements IGreet\r\n" +
+        "End Class\r\n";
+
     // a library whose interface has an indexed Property Get, and a class that implements it (line 6).
     private static readonly LibraryDescription Grids = new()
     {
@@ -221,7 +230,7 @@ public sealed class ImplementInterfaceServiceTests
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
-    private readonly IOptions<SdkAppOptions> _options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
+    private readonly IOptions<SdkAppOptions> _options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true } });
     private readonly Dictionary<Uri, ModuleParseResult> _parses = [];
     private readonly ModuleLiveBranches _liveBranches;
     private readonly RenameService _rename;
@@ -237,7 +246,7 @@ public sealed class ImplementInterfaceServiceTests
             new("Branchy.cls", Root, Branchy, version: 1), new("IGreeting.cls", Root, IGreeting, version: 1), new("DeadSub.cls", Root, DeadSub, version: 1),
             new("LiveSub.cls", Root, LiveSub, version: 1),
             new("DeadVariable.cls", Root, DeadVariable, version: 1), new("Sheet.cls", Root, Sheet, version: Version),
-            new("Feed.cls", Root, Feed, version: Version),
+            new("Feed.cls", Root, Feed, version: Version), new("Blocks.bas", Root, Blocks, version: Version),
         ];
         _documents.GetAllDocuments().Returns(documents);
         // the client has them open, so their edits name the version it has.
@@ -245,14 +254,21 @@ public sealed class ImplementInterfaceServiceTests
         foreach (var document in documents)
         {
             var uri = document.Id.Uri.ToUri();
-            var parse = _parses[uri] = new ModuleParser().Parse(uri, document.Text);
+            var parse = FileLevelStatementsOn.Parser().Parse(uri, document.Text);
+            if (document.Text == Blocks)
+            {
+                // as the parsing service keeps it once the host has said which branch is dead.
+                parse = parse.WithExcludedDirectives(TestDeadBranches.HoldingLine(parse, document.Text, "Implements IShape"));
+            }
+
+            _parses[uri] = parse;
             _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = document; return true; });
             _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
             _parsing.TryGetCached(uri, document.Version, out Arg.Any<ModuleParseResult>()).Returns(call => { call[2] = parse; return true; });
         }
 
         _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
+            .Returns(call => Task.FromResult(FileLevelStatementsOn.Parser().Parse(call.Arg<Uri>(), call.Arg<string>())));
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
@@ -396,6 +412,19 @@ public sealed class ImplementInterfaceServiceTests
 
         var ambiguous = Assert.ContainsSingle(errors.Where(error => error.ErrorId == (int)VBCompileErrorId.AmbiguousName));
         Assert.AreEqual(DeadSub.Split("\r\n").Length + 1, ambiguous.Location.Range.Start.Line + 1, "the stub, after the class's last line and the blank one");
+    }
+
+    [TestMethod]
+    public async Task ADirectiveOfADeadBranchInAClassBlock_AsksForNoMember_OfTheEditedClass()
+    {
+        HostEvaluated("Blocks.bas", ifBranchIsDead: true);
+
+        var answer = await _service.ImplementAsync(Document("Blocks.bas"), At(6, 0), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var edited = DeclarationEdits.ApplyTo(Blocks, answer.Edits!);
+        StringAssert.Contains(edited, "Private Sub IGreet_Hello()\r\n");
+        Assert.IsTrue(edited.IndexOf("IGreet_Hello", StringComparison.Ordinal) < edited.IndexOf("End Class", StringComparison.Ordinal), edited);
     }
 
     // ---- the code action ----

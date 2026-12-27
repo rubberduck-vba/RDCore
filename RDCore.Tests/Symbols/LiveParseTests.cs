@@ -1,5 +1,6 @@
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
@@ -48,6 +49,29 @@ public sealed class LiveParseTests
     {
         var first = new ModuleParser().Parse(File, Plain);
         var chosen = await LiveParse.OfAsync(first, Plain, [], (_, _) => throw new AssertFailedException("parsed again"));
+
+        Assert.AreSame(first, chosen);
+    }
+
+    // MS-VBAL §3.4: the parse the language server keeps of a module that no branch splits says which of its directives a dead branch holds.
+    [TestMethod]
+    public async Task ADirectiveOfADeadBranch_IsExcluded_FromAModuleWithNoSplitBlock()
+    {
+        const string text = "#If False Then\r\nOption Base 1\r\n#End If\r\nSub M()\r\nEnd Sub\r\n";
+
+        var (chosen, _, reparsed) = await ChooseAsync(text, "Option Base 1");
+
+        Assert.AreEqual(0, chosen.SyntaxTree!.GetOptionBase());
+        Assert.IsEmpty(reparsed);
+    }
+
+    // no branch is known to be dead: an array that was never filled is as an empty one.
+    [TestMethod]
+    public async Task AnUnfilledListOfDeadBranches_LeavesTheModuleAsWritten()
+    {
+        var first = new ModuleParser().Parse(File, Plain);
+
+        var chosen = await LiveParse.OfAsync(first, Plain, default, (_, _) => throw new AssertFailedException("parsed again"));
 
         Assert.AreSame(first, chosen);
     }

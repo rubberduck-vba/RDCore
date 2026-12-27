@@ -257,6 +257,7 @@ internal sealed class RenameService(
                     modules.Add(new(document, module.Uri, module.Kind, module.Parse, source)
                     {
                         Range = module.Range, NameRange = nameRange, Part = part, Split = chosen.First is not null,
+                        DeadBranchesIn = reparse => liveBranches?.DeadBranchesIn(reparse),
                     });
                     parts.Add(part);
                 }
@@ -1241,13 +1242,19 @@ internal sealed class RenameWorkspace
         public bool Is(Uri module, Uri? document)
             => Module.AbsoluteUri == module.AbsoluteUri && (document is null || Parse.SyntaxTree?.SourceLocation.Uri.AbsoluteUri == document.AbsoluteUri);
 
+        // where the branches that are not live are in a parse of an edit of the document; none are known when it is omitted
+        // (ModuleLiveBranches.DeadBranchesIn).
+        public Func<SDK.Model.AST.ModuleParseResult, IReadOnlyList<SourceLocation>?>? DeadBranchesIn { get; init; }
+
         // the part of a parse of the document's whole text that the module is: a block's module its block, the document's own module the rest
-        // (RDCoreDocument.ParseOf), as the module's own parse is.
+        // (RDCoreDocument.ParseOf), as the module's own parse is, its dead directives marked as that one's are.
         public SDK.Model.AST.ModuleParseResult PartOf(SDK.Model.AST.ModuleParseResult reparse)
         {
             var file = Document.Id.Uri.ToUri();
-            var document = new RDCoreDocument(file, reparse);
-            return document.ParseOf(Range is null ? file : RDCoreDocument.BlockUri(file, SymbolUri.ModuleNameOf(Module))) ?? reparse;
+            // MS-VBAL §3.4: an edit is checked against the module as it was composed, where a directive of a dead branch is excluded.
+            var marked = reparse.WithExcludedDirectives(DeadBranchesIn?.Invoke(reparse) ?? []);
+            var document = new RDCoreDocument(file, marked);
+            return document.ParseOf(Range is null ? file : RDCoreDocument.BlockUri(file, SymbolUri.ModuleNameOf(Module))) ?? marked;
         }
 
         public bool Holds(SourcePosition position) => Range is { } range && position.Line >= range.Start.Line && position.Line <= range.End.Line;

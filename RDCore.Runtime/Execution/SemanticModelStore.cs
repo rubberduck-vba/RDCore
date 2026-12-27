@@ -38,7 +38,7 @@ public sealed class SemanticModelStore
     internal sealed record Stored(
         ModuleSemanticModel Model, ModuleDeclarationFacts? Declarations, IReadOnlySet<string>? ExcludedBranchNames, ModulePlatforms? Platforms,
         LateBoundNames? LateBound, IReadOnlySet<string>? UnanalyzedNames, ByRefArguments? ByRefArguments,
-        AnnotatedMembers? Annotated);
+        AnnotatedMembers? Annotated, IReadOnlySet<string>? ImplementedInExcludedBranches);
 
     // the models as they are at one moment, by the address of their module, and how many times one was stored or removed until then. The facts that come of
     // evaluating a module's code are added to its model without a count: AcrossProject reads none of them.
@@ -109,16 +109,21 @@ public sealed class SemanticModelStore
     /// The members of the module, each with the declaration its annotations are written above; <see langword="null"/> when that is not known.
     /// <see cref="AcrossProject"/> says which members an extension calls from outside the project by them.
     /// </param>
+    /// <param name="implementedInExcludedBranches">
+    /// The classes, by their address, that the module's <c>Implements</c> directives of excluded <c>#If</c> branches name; <see langword="null"/> when there
+    /// is none.
+    /// </param>
     public void Store(
         ModuleSemanticModel model, Func<CancellationToken, ImmutableDictionary<SemanticId, RuntimeFacts>>? evaluate, ModuleDeclarationFacts? declarations = null,
         IReadOnlySet<string>? excludedBranchNames = null, ModulePlatforms? platforms = null, LateBoundNames? lateBound = null,
         IReadOnlySet<string>? unanalyzedNames = null, ByRefArguments? byRefArguments = null,
-        AnnotatedMembers? annotated = null)
+        AnnotatedMembers? annotated = null, IReadOnlySet<string>? implementedInExcludedBranches = null)
     {
         lock (_storing)
         {
             var key = model.Module.AbsoluteUri;
-            var stored = new Stored(model, declarations, excludedBranchNames, platforms, lateBound, unanalyzedNames, byRefArguments, annotated);
+            var stored = new Stored(model, declarations, excludedBranchNames, platforms, lateBound, unanalyzedNames, byRefArguments, annotated,
+                implementedInExcludedBranches);
             _state = new State(_state.Models.SetItem(key, stored), _state.Stores + 1);
             Stop(key);
 
@@ -321,7 +326,8 @@ public sealed class SemanticModelStore
             .ToImmutableDictionary(stored => stored.Model.Module.AbsoluteUri, stored => stored.ByRefArguments!, StringComparer.Ordinal);
         return DeclarationUsage.AcrossProject(
             [.. snapshot.Select(stored => stored.Model)], declarations, project, excluded, entryPoint, isLibrary, lateBound, membersOf, unanalyzed,
-            byRefArguments, called);
+            byRefArguments, called,
+            snapshot.SelectMany(stored => stored.ImplementedInExcludedBranches ?? (IEnumerable<string>)[]).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>

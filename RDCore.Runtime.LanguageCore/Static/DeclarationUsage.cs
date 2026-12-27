@@ -218,7 +218,7 @@ public static class DeclarationUsage
         IReadOnlyDictionary<string, IReadOnlySet<string>>? excludedBranchNames = null, SemanticId? entryPoint = null, bool isLibrary = false,
         IReadOnlyDictionary<string, LateBoundNames>? lateBound = null, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>>? membersOf = null,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? unanalyzedNames = null, IReadOnlyDictionary<string, ByRefArguments>? byRefArguments = null,
-        IReadOnlySet<SemanticId>? extensionEntryPoints = null)
+        IReadOnlySet<SemanticId>? extensionEntryPoints = null, IReadOnlySet<string>? implementedInExcludedBranches = null)
     {
         // the members of a module as the session's symbols have them: a standard module's symbol does not hold its own.
         membersOf ??= module => module.Members;
@@ -268,9 +268,11 @@ public static class DeclarationUsage
         var modules = projectModules.Select(module => module.Uri.AbsoluteUri).ToHashSet(StringComparer.Ordinal);
         var privateModules = projectModules.Where(module => module is not VBClassModuleSymbol && module.Directives.PrivateModule)
             .Select(module => module.Uri.AbsoluteUri).ToHashSet(StringComparer.Ordinal);
-        // MS-VBAL §5.2.4.2: a class that the Implements directive of a module of the project names is implemented, whether or not the code is analyzed.
+        // MS-VBAL §5.2.4.2: a class that the Implements directive of a module of the project names is implemented, whether or not the code is analyzed; also one
+        // named only in a branch that is not compiled (MS-VBAL §3.4, by the class's address), which is written to be compiled in another configuration.
         var implemented = projectModules.OfType<VBClassModuleSymbol>().SelectMany(module => module.ImplementedInterfaces)
-            .Select(implementedClass => implementedClass.Uri.AbsoluteUri).Where(modules.Contains).ToHashSet(StringComparer.Ordinal);
+            .Select(implementedClass => implementedClass.Uri.AbsoluteUri).Concat(implementedInExcludedBranches ?? (IEnumerable<string>)[])
+            .Where(modules.Contains).ToHashSet(StringComparer.Ordinal);
         models = [.. models.Select(model => model.Class is { } flags && implemented.Contains(model.Module.AbsoluteUri)
             ? model with { Class = flags | ClassModuleSemanticFlags.Implemented }
             : model)];
