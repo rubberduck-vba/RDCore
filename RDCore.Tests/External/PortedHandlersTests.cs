@@ -266,7 +266,8 @@ public sealed class PortedHandlersTests
     }
 
     // the mouse is pressed at 200 pixels of the form's window, or at 28 of the list, which is 8 from the form's left, and released 8 pixels further right: 150 and
-    // 15 points, and 6 more. A click of the form is its own; the key goes to the list, which has the focus.
+    // 15 points, and 6 more. A click of the form is its own; the key goes to the list, which the user clicks first: the list has the focus by itself only once
+    // the window is activated.
     [TestMethod]
     [DataRow("UserForm", 200, new[] { "down 150", "move 156", "up 156", "click", "key 46", "closed" }, DisplayName = "the form")]
     [DataRow("List1", 28, new[] { "down 15", "move 21", "up 21", "key 46", "closed" }, DisplayName = "a control")]
@@ -292,7 +293,7 @@ public sealed class PortedHandlersTests
         {
             if (window.Title == caption)
             {
-                Dispatcher.UIThread.Post(() => Act(window, new Point(pressed, 28)), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => Act(window, new Point(pressed, 28), source == "UserForm" ? new Point(28, 28) : null), DispatcherPriority.Background);
             }
         }));
         string[] printed;
@@ -309,13 +310,19 @@ public sealed class PortedHandlersTests
         CollectionAssert.AreEqual(expected, printed, string.Join(" | ", printed));
     }
 
-    private static void Act(Window window, Point from)
+    private static void Act(Window window, Point from, Point? list)
     {
         try
         {
             window.MouseDown(from, MouseButton.Left);
             window.MouseMove(from + new Point(8, 0), RawInputModifiers.LeftMouseButton);
             window.MouseUp(from + new Point(8, 0), MouseButton.Left);
+            if (list is { } point)
+            {
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+
             window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
         }
         finally
