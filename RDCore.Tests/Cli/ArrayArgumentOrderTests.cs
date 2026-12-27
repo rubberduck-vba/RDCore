@@ -67,6 +67,31 @@ public sealed class ArrayArgumentOrderTests
         }
     }
 
+    // Excel rows AR21 to AR24 of the 2026-12 audit: what a later call's ReDim or Erase leaves is what the array holds.
+    [TestMethod]
+    [DataRow("ReDim Held.Items(0 To 1) ;; Held.Items(0) = 1 ;; w = Array(Held.Items, Redo(Held.Items))", "3 err 0", DisplayName = "ReDim of another module's array")]
+    [DataRow("ReDim Held.Items(0 To 1) ;; Held.Items(0) = 1 ;; w = Array(Held.Items, Wipe(Held.Items))", "none err 9", DisplayName = "Erase of another module's array")]
+    [DataRow("ReDim r.Items(0 To 1) ;; r.Items(0) = 1 ;; w = Array(r.Items, Wipe(r.Items))", "none err 9", DisplayName = "Erase of a record's array field")]
+    [DataRow("ReDim a(0 To 1) ;; a(0) = 1 ;; w = Array(a, Wipe(a))", "none err 9", DisplayName = "Erase of a local array")]
+    public async Task AWholeArray_ResizedOrErasedByTheLaterCall_IsWhatTheCallLeft(string body, string expected)
+    {
+        var held = ModuleWorkspace.StandardModule("Held", "Option Explicit", "Public Items() As Long");
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"", "Option Explicit",
+            "Private Type TDyn", "    Items() As Long", "End Type",
+            "Private Function Redo(ByRef v() As Long) As Long", "    ReDim v(0 To 1)", "    v(0) = 3", "    Redo = 9", "End Function",
+            "Private Function Wipe(ByRef v() As Long) As Long", "    Erase v", "    Wipe = 9", "End Function",
+            "Private Function Shown(ByVal w As Variant) As String", "    On Error Resume Next", "    Shown = \"none\"", "    Shown = CStr(w(0)(0))",
+            "    Shown = Shown & \" err \" & Err.Number", "End Function",
+            "Public Sub Main()", "    Dim w As Variant, a() As Long, r As TDyn", "    " + string.Join("\r\n    ", body.Split(" ;; ")),
+            "    Debug.Print Shown(w)", "End Sub", string.Empty);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, string.Join("|", await ModuleWorkspace.RunAsync([], [("Held", held)], program, engine)), engine.ToString());
+        }
+    }
+
     // a subscript or a call on the way: it is read where it is written, so that nothing is evaluated after the later call. MS-VBA's order for the first is not
     // recorded.
     [TestMethod]
