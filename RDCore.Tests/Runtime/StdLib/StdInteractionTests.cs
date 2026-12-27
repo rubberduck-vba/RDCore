@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
@@ -210,6 +211,21 @@ public sealed class StdInteractionTests
     [TestMethod]
     public void Switch_ExpressionsThatAreNotPaired_AreError5()
         => Assert.AreEqual(5, Fail("Debug.Print Switch(True, \"a\", False)").Number);
+
+    [TestMethod]
+    public void ChooseAndSwitch_GivenAnArrayInAVariant_ReturnACopyOfIt()
+    {
+        var module = new StdInteraction(SubstituteSession.Create());
+        var given = new VBResizableArrayValue([(0, 0)], VBVariantType.TypeInfo);
+        given.TrySetElement(BindingKnowledge.NewCell(new VBVariantValue(new VBLongValue(5))), 0);
+
+        var chosen = module.Choose(new VBSingleValue(1), new VBVariantValue(given));
+        var switched = module.Switch(new VBVariantValue(new VBBooleanValue(true)), new VBVariantValue(given));
+        given.TrySetElement(BindingKnowledge.NewCell(new VBVariantValue(new VBLongValue(88))), 0);
+
+        Assert.AreEqual(5, ((VBLongValue)((VBArrayValue)chosen.Result!.TypedValue)[0]!.Unwrapped).Value, "Choose");
+        Assert.AreEqual(5, ((VBLongValue)((VBArrayValue)switched.Result!.TypedValue)[0]!.Unwrapped).Value, "Switch");
+    }
 
     // ---- MsgBox ----
 

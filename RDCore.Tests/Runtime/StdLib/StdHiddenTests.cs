@@ -103,6 +103,20 @@ public sealed class StdHiddenTests
     }
 
     [TestMethod]
+    public void TheLibrarysMember_GivenAnArrayInAVariant_HoldsACopyOfIt()
+    {
+        var (_, _, session) = Run(null, ModuleDirectives.None);
+        var given = new VBResizableArrayValue([(0, 0)], VBVariantType.TypeInfo);
+        given.TrySetElement(BindingKnowledge.NewCell(new VBVariantValue(new VBLongValue(5))), 0);
+
+        var result = new StdHidden(session).Array(new VBVariantValue(given));
+        given.TrySetElement(BindingKnowledge.NewCell(new VBVariantValue(new VBLongValue(88))), 0);
+
+        var held = (VBArrayValue)((VBArrayValue)result.Result!.TypedValue)[0]!.Unwrapped;
+        Assert.AreEqual(5, ((VBLongValue)held[0]!.Unwrapped).Value);
+    }
+
+    [TestMethod]
     public void TheArrayKeyword_ReferencesTheObjectsItHolds()
         // an object in an element is held by the array: one that was only ever in the array is released with it.
         => CollectionAssert.AreEqual(new[] { "a" }, Run("Dim v As Variant", "v = Array(\"a\")", "Debug.Print v(LBound(v))"));
