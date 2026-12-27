@@ -76,9 +76,12 @@ run-time error.
 3. Otherwise, assign the next element to the control variable, and branch back to the body's first instruction
    (`Instruction.Target`).
 
-A loop is over when it runs out, or when `Exit For` or a jump leaves it, and its `ForEachState` is then removed: a jump
-back into its body runs the body again, and the `Next` raises error 92, as in MS-VBA (observed in Excel for a loop that
-ran out and for `Exit For`). A loop that a `GoSub` or an error handler leaves and comes back to is not over.
+A loop is over when it runs out or when `Exit For` leaves it, and its `ForEachState` is then removed: a jump back into
+its body runs the body again, and the `Next` raises error 92. A loop that a `GoTo`, a `GoSub` or an error handler
+leaves is not over: back in its body, it goes on with the elements it has left. MS-VBA does both (observed in Excel).
+
+**RD-VBA differs from MS-VBA:** a `GoTo` out of a loop over an object, such as a `Collection`, lets go of its enumerator,
+and the `Next` reached after coming back raises error 438. MS-VBA goes on with the elements left.
 
 **RD-VBA differs from MS-VBAL:** MS-VBAL §5.4.2.4 Set-assigns only when the declared type of the array is `Object`.
 MS-VBA also Set-assigns an element that is an object whatever the array is declared as, such as in a `Variant` array,
@@ -134,7 +137,8 @@ this. RD-VBA does what MS-VBA does. These are the cases recorded in Excel:
 |The array or the collection has no element: `Array()`, `Split("")`, an empty `Collection`.|`Empty`, or `Nothing`.|
 |The body assigns the control variable, then the loop runs out.|`Empty`: the assigned value is lost.|
 |`Exit For`, a `GoTo` out of the loop, `Exit Sub`, an error handled outside the loop or raised to the caller, even on the last element.|The element the loop was at.|
-|A `Next` finds no loop running (error 92), and the control variable is a `Variant`.|`Empty`, unless the collection is declared as an array: then it is left as it was.|
+|A `Next` finds no loop running (error 92), the loop is over and went over an array, and the control variable is a `Variant`.|Left as it was.|
+|A `Next` finds no loop running (error 92), the loop never started or went over an object such as a `Collection`, and the control variable is a `Variant`.|`Empty`, unless the collection is declared as an array: then it is left as it was.|
 |A `Next` finds no loop running (error 92), and the control variable is an object variable.|Left as it was.|
 
 A `ByRef` parameter used as the control variable empties the caller's variable. The rule is the same for a module
@@ -158,7 +162,7 @@ RD-VBA accepts a control variable of an `Enum` type, and one of any type over a 
 |Condition|Run-time error|
 |---|---|
 |The collection is an array that was never initialized (`VBArrayValue.IsInitialized` is false).|92 (For loop not initialized)|
-|`ForEachNext` finds no stored `ForEachState` for its `Matching` offset: a `GoTo` landed in the body or on the closer of a loop that never started or is over (it ran out, or `Exit For` or a jump left it), or the opener raised an error that was resumed past. A `Variant` control variable is emptied first, unless the collection is declared as an array.|92 (For loop not initialized)|
+|`ForEachNext` finds no stored `ForEachState` for its `Matching` offset: a `GoTo` landed in the body or on the closer of a loop that never started or is over (it ran out, or `Exit For` left it), or the opener raised an error that was resumed past. A `Variant` control variable is emptied first, unless the collection is declared as an array, or the loop is over and went over an array.|92 (For loop not initialized)|
 |The collection is `Nothing`.|424 (Object required)|
 |The collection's `VB_UserMemId = -4` member returns `Nothing`.|451 (Property let procedure not defined and property get procedure did not return an object)|
 |The collection is a live object with no `VB_UserMemId = -4` member, or the enumerator it returns has no `MoveNext` and `Current`.|438 (Object doesn't support this property or method)|

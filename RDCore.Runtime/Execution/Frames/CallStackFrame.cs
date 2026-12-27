@@ -1,6 +1,8 @@
 ﻿using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -52,6 +54,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         public Dictionary<int, ScalarPayload>? SelectorPayloads;
         public Dictionary<int, ForLoopState>? ForLoopState;
         public Dictionary<int, ForEachState>? ForEachState;
+        public HashSet<int>? EndedArrayLoops;
         public Stack<int>? GoSubReturns;
         public Dictionary<int, (int? End, ValueBindingHandle Cell)>? BlockHolders;
         public Dictionary<int, ValueBindingHandle>? SourceHolders;
@@ -317,6 +320,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             occasional.SelectorPayloads = Rekeyed(occasional.SelectorPayloads, rebased.Offsets);
             occasional.ForLoopState = Rekeyed(occasional.ForLoopState, rebased.Offsets);
             occasional.ForEachState = Rekeyed(occasional.ForEachState, rebased.Offsets);
+            occasional.EndedArrayLoops = Realigned(occasional.EndedArrayLoops, alignment);
             // a With's target is held until its End With, and has no end; a For Each's until the loop is over, and the end of its block says whether it still
             // runs (LocksArray). What a For Each made of its collection expression is held until the activation returns. One whose block the edit did not keep
             // is held apart, and let go of when the activation returns, as a retired local is.
@@ -355,6 +359,10 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // what a block the activation has left behind kept, and that can't be moved, is let go of.
     private static Dictionary<int, T>? Rekeyed<T>(Dictionary<int, T>? state, IReadOnlyDictionary<int, int> offsets)
         => state?.Where(entry => offsets.ContainsKey(entry.Key)).ToDictionary(entry => offsets[entry.Key], entry => entry.Value);
+
+    // the marks of ended loops (EndForEach) go where their statements went; one whose statement the edit did not keep is forgotten. None of them refuses an edit.
+    private static HashSet<int>? Realigned(HashSet<int>? openers, InstructionAlignment alignment)
+        => openers?.Where(opener => alignment[opener] is not null).Select(opener => alignment[opener]!.Value).ToHashSet();
 
     private sealed record class Rebasing(int Pc, bool Moved, int WaitedAt, ErrorHandlerState ErrorHandler, IReadOnlyDictionary<int, int> Offsets)
     {
@@ -400,6 +408,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 occasional.ForLoopState = loops.Where(loop => alignment[loop.Key] is not null).ToDictionary(loop => alignment[loop.Key]!.Value, loop => loop.Value);
             }
+
+            occasional.EndedArrayLoops = Realigned(occasional.EndedArrayLoops, alignment);
 
             if (occasional.GoSubReturns is { } returns)
             {
@@ -848,12 +858,25 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Takes away the holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an <c>Exit For</c>, a
-    /// <c>GoTo</c>), for what they hold to be let go of: the loop is over. Its state goes too, so a <c>Next</c> reached from then on finds no loop running.
+    /// <c>GoTo</c>), for what they hold to be let go of. An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from
+    /// then on finds no loop running. A loop a <c>GoTo</c> leaves is not over, and goes on when the program comes back.
     /// </summary>
     /// <param name="from">The offset of the jump.</param>
     /// <param name="to">The offset it goes to.</param>
     public IReadOnlyList<ValueBindingHandle> TakeLoopHoldersLeft(int from, int to)
     {
+        // the innermost For Each around an Exit For, holding or not: a GoTo out of it before let go of what it held, and left it to go on.
+        if (_occasional?.ForEachState is { Count: > 0 } loops && Body?.Items[from].Node is KeywordStatementNode { Token: Tokens.ExitFor })
+        {
+            foreach (var opener in loops.Keys)
+            {
+                if (Body.Items[opener].End is { } loopEnd && from >= opener && from < loopEnd && to >= loopEnd)
+                {
+                    EndForEach(opener);
+                }
+            }
+        }
+
         if (_occasional?.BlockHolders is not { Count: > 0 } holders)
         {
             return [];
@@ -866,7 +889,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 (left ??= []).Add(cell);
                 holders.Remove(opener);
-                _ = _occasional.ForEachState?.Remove(opener);
             }
         }
 
@@ -913,16 +935,36 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <summary>
     /// Takes away the holder of the block opened at <paramref name="openerOffset"/>, for what it holds to be let go of: a <c>With</c>'s, at its
     /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left; a <c>Select Case</c>'s, when no <c>Case</c> is left to compare.
-    /// A <c>For Each</c>'s loop state goes too, so a <c>Next</c> reached from then on finds no loop running (MS-VBAL §5.4.2.4).
+    /// A <c>For Each</c>'s loop is over: its state goes too, so a <c>Next</c> reached from then on finds no loop running (MS-VBAL §5.4.2.4).
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opened the block.</param>
     /// <returns>The holder; <see langword="null"/> when the block holds nothing.</returns>
     public ValueBindingHandle? TakeBlockHolder(int openerOffset)
     {
-        // only a For Each has a loop state: there is none to remove for a With or a Select Case.
-        _ = _occasional?.ForEachState?.Remove(openerOffset);
+        EndForEach(openerOffset);
         return _occasional?.BlockHolders is { } holders && holders.Remove(openerOffset, out var holder) ? holder.Cell : null;
     }
+
+    // the loop of the For Each at opener is over, run out or left by Exit For: its state goes, so a Next reached from then on finds no loop running. One that
+    // went over an array is marked, without the array, for that Next to leave its control variable as it is (RD-VBAL §5.4.2.4). The mark is read only when the
+    // loop has no state, and the next end of the loop writes it again. Nothing for a With or a Select Case, which have no loop state.
+    private void EndForEach(int opener)
+    {
+        if (_occasional?.ForEachState is { } loops && loops.Remove(opener, out var state))
+        {
+            if (state.Array is not null)
+            {
+                _ = (_occasional.EndedArrayLoops ??= []).Add(opener);
+            }
+            else
+            {
+                _ = _occasional.EndedArrayLoops?.Remove(opener);
+            }
+        }
+    }
+
+    // whether the For Each at openerOffset is over, having gone over an array: asked by a Next that finds no loop running.
+    internal bool HasEndedOverAnArray(int openerOffset) => _occasional?.EndedArrayLoops?.Contains(openerOffset) == true;
 
     /// <summary>
     /// The holder of the block opened at <paramref name="openerOffset"/>, left where it is: what <see cref="TakeBlockHolder"/> would take away.

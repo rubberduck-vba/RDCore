@@ -1,14 +1,19 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Compiled;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Platform.Components;
 
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A <c>For Each</c> that is over (it ran out, or <c>Exit For</c> or a jump left it) has no loop running: a <c>Next</c> reached from a jump back into its
-/// body is error 92, after the body ran once more (MS-VBA, observed in Excel; RD-VBAL §5.4.2.4). A loop left by a <c>GoSub</c> or an error handler is not
-/// over. Both engines do the same.
+/// A <c>For Each</c> that is over (it ran out, or <c>Exit For</c> left it) has no loop running: a <c>Next</c> reached from a jump back into its body is error
+/// 92, after the body ran once more, and a <c>Variant</c> control variable is left as it was when the loop went over an array, emptied when it went over a
+/// <c>Collection</c>. A loop left by a <c>GoTo</c>, a <c>GoSub</c> or an error handler is not over (MS-VBA, observed in Excel; RD-VBAL §5.4.2.4). Both
+/// engines do the same.
 /// </summary>
 [TestClass]
 public sealed class ForEachEnteredAfterItsEndTests
@@ -72,24 +77,22 @@ public sealed class ForEachEnteredAfterItsEndTests
             "H:",
             "Debug.Print \"err \" & Err.Number & \" \" & n"]);
 
-    // row QB27: Exit For leaves the control variable its value. A GoTo out of the loop ends it the same way.
+    // row QB27: Exit For leaves the control variable its value.
     [TestMethod]
-    [DataRow("Array(10, 20, 30)", "Exit For", DisplayName = "an array left by Exit For")]
-    [DataRow("C", "Exit For", DisplayName = "a collection left by Exit For")]
-    [DataRow("Array(10, 20, 30)", "GoTo Past", DisplayName = "an array left by GoTo")]
-    public async Task ALoopThatWasLeft_JumpedBackInto_RunsTheBodyOnce_ThenItsNextIsError92(string collection, string leave)
+    [DataRow("Array(10, 20, 30)", DisplayName = "an array")]
+    [DataRow("C", DisplayName = "a collection")]
+    public async Task ALoopLeftByExitFor_JumpedBackInto_RunsTheBodyOnce_ThenItsNextIsError92(string collection)
         => await AssertPrintsAsync("body 2 10|err 92 2", [
             "Dim v As Variant, n As Long, C As New Collection",
             "C.Add 10: C.Add 20: C.Add 30",
             "On Error GoTo H",
             "For Each v In " + collection,
             "    n = n + 1",
-            "    If n = 1 Then " + leave,
+            "    If n = 1 Then Exit For",
             "Inside:",
             "    Debug.Print \"body \" & n & \" \" & v",
             "    If n > 9 Then Exit For",
             "Next v",
-            "Past:",
             "If n = 1 Then n = 2: GoTo Inside",
             "Debug.Print \"done \" & n",
             "Exit Sub",
@@ -97,8 +100,8 @@ public sealed class ForEachEnteredAfterItsEndTests
             "Debug.Print \"err \" & Err.Number & \" \" & n"]);
 
     [TestMethod]
-    public async Task TheError_UnderResumeNext_GoesOnAfterTheNext_WithTheVariantEmptied()
-        => await AssertPrintsAsync("after 0 Integer|after 92 Empty|done 2", [
+    public async Task TheError_UnderResumeNext_GoesOnAfterTheNext_AndKeepsTheVariantOfAnArrayLoop()
+        => await AssertPrintsAsync("after 0 Integer|after 92 Integer|done 2", [
             "Dim v As Variant, n As Long",
             "On Error Resume Next",
             "For Each v In Array(10, 20)",
@@ -231,6 +234,237 @@ public sealed class ForEachEnteredAfterItsEndTests
             "Exit Sub",
             "H:",
             "Resume Next"]);
+
+    private static string[] GoToOutAndBack(string collection)
+        => [
+            "Dim v As Variant, n As Long, C As New Collection",
+            "C.Add 10: C.Add 20: C.Add 30",
+            "For Each v In " + collection,
+            "    n = n + 1",
+            "    If n = 1 Then GoTo Away",
+            "Back:",
+            "    Debug.Print TypeName(v) & \" \" & v",
+            "Next v",
+            "Debug.Print \"done \" & n & \" \" & TypeName(v)",
+            "Exit Sub",
+            "Away:",
+            "GoTo Back"];
+
+    // row GJ1: a loop a GoTo leaves is not over, and goes on with the elements it has left when the program comes back.
+    [TestMethod]
+    public async Task AnArrayLoopLeftByGoTo_AndComeBackTo_GoesOn()
+        => await AssertPrintsAsync("Integer 10|Integer 20|Integer 30|done 3 Empty", GoToOutAndBack("Array(10, 20, 30)"));
+
+    // row GJ2. The GoTo out lets go of the enumerator, which only the loop holds, and the Next is error 438 (as on main).
+    [TestMethod]
+    [Ignore("a GoTo out of a For Each over a Collection lets go of its enumerator: the Next after coming back is error 438 (row GJ2)")]
+    public async Task ACollectionLoopLeftByGoTo_AndComeBackTo_GoesOn()
+        => await AssertPrintsAsync("Integer 10|Integer 20|Integer 30|done 3 Empty", GoToOutAndBack("C"));
+
+    // row GJ3.
+    [TestMethod]
+    public async Task ALoopLeftByGoTo_GoesOn_AfterAnotherLoopRanMeanwhile()
+        => await AssertPrintsAsync("w1|w2|Integer 10|Integer 20|Integer 30|done 3 Empty", [
+            "Dim v As Variant, w As Variant, n As Long",
+            "For Each v In Array(10, 20, 30)",
+            "    n = n + 1",
+            "    If n = 1 Then GoTo Away",
+            "Back:",
+            "    Debug.Print TypeName(v) & \" \" & v",
+            "Next v",
+            "Debug.Print \"done \" & n & \" \" & TypeName(v)",
+            "Exit Sub",
+            "Away:",
+            "For Each w In Array(1, 2)",
+            "    Debug.Print \"w\" & w",
+            "Next w",
+            "GoTo Back"]);
+
+    // row GJ5.
+    [TestMethod]
+    public async Task AnInnerLoopLeftIntoTheOuterOne_ByGoTo_GoesOn()
+        => await AssertPrintsAsync("away|1-10|1-20|away|2-10|2-20|done 2 Empty", [
+            "Dim v As Variant, w As Variant, n As Long",
+            "For Each w In Array(1, 2)",
+            "    n = 0",
+            "    For Each v In Array(10, 20)",
+            "        n = n + 1",
+            "        If n = 1 Then GoTo Away",
+            "Back:",
+            "        Debug.Print w & \"-\" & v",
+            "    Next v",
+            "    GoTo NextOuter",
+            "Away:",
+            "    Debug.Print \"away\"",
+            "    GoTo Back",
+            "NextOuter:",
+            "Next w",
+            "Debug.Print \"done \" & n & \" \" & TypeName(v)"]);
+
+    // a GoTo out of the loop let go of what it held; an Exit For after coming back ends it all the same.
+    [TestMethod]
+    [DataRow("Array(10, 20, 30)", "err 92 Integer", DisplayName = "an array")]
+    [DataRow("C", "err 92 Empty", DisplayName = "a collection")]
+    public async Task ALoopLeftByGoTo_ThenByExitFor_IsOver(string collection, string error)
+        => await AssertPrintsAsync("10|10|" + error, [
+            "Dim v As Variant, n As Long, C As New Collection",
+            "C.Add 10: C.Add 20: C.Add 30",
+            "On Error GoTo H",
+            "For Each v In " + collection,
+            "    GoTo Away",
+            "Back:",
+            "    Debug.Print v",
+            "    If n = 0 Then Exit For",
+            "Next v",
+            "n = n + 1",
+            "If n = 1 Then GoTo Back",
+            "Exit Sub",
+            "Away:",
+            "GoTo Back",
+            "H:",
+            "Debug.Print \"err \" & Err.Number & \" \" & TypeName(v)"]);
+
+    // Exit Do is not Exit For: the For Each it jumps out of is not over.
+    [TestMethod]
+    public async Task ALoopLeftByExitDo_IsNotOver()
+        => await AssertPrintsAsync("10|20|done", [
+            "Dim v As Variant, n As Long",
+            "Do",
+            "    For Each v In Array(10, 20)",
+            "        n = n + 1",
+            "        If n = 1 Then Exit Do",
+            "Back:",
+            "        Debug.Print v",
+            "    Next v",
+            "    Debug.Print \"done\"",
+            "    Exit Sub",
+            "Loop",
+            "GoTo Back"]);
+
+    // row GJ4.
+    [TestMethod]
+    public async Task TheNextOfAnArrayLoopLeftByExitFor_KeepsTheVariant()
+        => await AssertPrintsAsync("body 10|err 92 Integer", [
+            "Dim v As Variant, n As Long",
+            "On Error GoTo Bad",
+            "For Each v In Array(10, 20, 30)",
+            "    n = n + 1",
+            "    If n > 5 Then GoTo Fin",
+            "    If n = 1 Then Exit For",
+            "Back:",
+            "    Debug.Print \"body \" & v",
+            "Next v",
+            "If n < 3 Then n = n + 1: GoTo Back",
+            "Fin:",
+            "Debug.Print \"done \" & n & \" \" & TypeName(v)",
+            "Exit Sub",
+            "Bad:",
+            "Debug.Print \"err \" & Err.Number & \" \" & TypeName(v)"]);
+
+    // rows GJ6 (an array that ran out) and GJ8 (a loop that never started, even over Array()). A Collection that ran out has no row: it is emptied as one left
+    // by Exit For is (GJ7).
+    [TestMethod]
+    [DataRow("", "Array(10)", "body mine|over 1 Empty|body mine|err 92 String", DisplayName = "GJ6, an array that ran out")]
+    [DataRow("GoTo Back", "Array(10)", "body mine|err 92 Empty", DisplayName = "GJ8, a loop that never started")]
+    [DataRow("", "C", "body mine|body mine|over 2 Empty|body mine|err 92 Empty", DisplayName = "a collection that ran out")]
+    public async Task TheNextOfALoopThatIsNotRunning_KeepsOrEmptiesTheVariant(string before, string collection, string expected)
+        => await AssertPrintsAsync(expected, [
+            "Dim v As Variant, n As Long, C As New Collection",
+            "C.Add 10: C.Add 20",
+            "On Error GoTo Bad",
+            before,
+            "For Each v In " + collection,
+            "    n = n + 1",
+            "Back:",
+            "    v = \"mine\"",
+            "    Debug.Print \"body \" & v",
+            "Next v",
+            "Debug.Print \"over \" & n & \" \" & TypeName(v)",
+            "If n < 3 Then n = 3: GoTo Back",
+            "Debug.Print \"done \" & n",
+            "Exit Sub",
+            "Bad:",
+            "Debug.Print \"err \" & Err.Number & \" \" & TypeName(v)"]);
+
+    // row GJ7.
+    [TestMethod]
+    public async Task TheNextOfACollectionLoopLeftByExitFor_EmptiesTheVariant()
+        => await AssertPrintsAsync("over 1 Integer|body 10|err 92 Empty", [
+            "Dim v As Variant, n As Long, C As New Collection",
+            "C.Add 10: C.Add 20",
+            "On Error GoTo Bad",
+            "For Each v In C",
+            "    n = n + 1",
+            "    If n = 1 Then Exit For",
+            "Back:",
+            "    Debug.Print \"body \" & v",
+            "Next v",
+            "Debug.Print \"over \" & n & \" \" & TypeName(v)",
+            "If n < 3 Then n = 3: GoTo Back",
+            "Debug.Print \"done \" & n",
+            "Exit Sub",
+            "Bad:",
+            "Debug.Print \"err \" & Err.Number & \" \" & TypeName(v)"]);
+
+    // one For Each statement over an array, then over a collection: what the last end of the loop went over is what counts.
+    [TestMethod]
+    public async Task AStatementThatWentOverAnArray_ThenACollection_EmptiesTheVariant()
+        => await AssertPrintsAsync("err 92 Empty", [
+            "Dim v As Variant, x As Variant, k As Long, C As New Collection",
+            "C.Add 10",
+            "x = Array(1)",
+            "On Error GoTo H",
+            "For k = 1 To 2",
+            "    For Each v In x",
+            "        If k < 3 Then Exit For",
+            "Inside:",
+            "        v = \"mine\"",
+            "    Next v",
+            "    Set x = C",
+            "Next k",
+            "GoTo Inside",
+            "H:",
+            "Debug.Print \"err \" & Err.Number & \" \" & TypeName(v)"]);
+
+    // the loop ended before an edit made at a Stop, which moves its statement: its Next still finds it over, and over an array. The Stop is in a procedure the
+    // loop's calls, so a compiled activation is moved when the call returns.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnEditAtAStop_AfterTheLoopEnded_LeavesItEnded(VBExecutionEngine engine)
+    {
+        var program = ProgramOf([
+            "Dim v As Variant, n As Long",
+            "On Error GoTo H",
+            "' here",
+            "For Each v In Array(10, 20)",
+            "Inside:",
+            "    n = n + 1",
+            "    If n = 1 Then Exit For",
+            "Next v",
+            "Pause",
+            "If n = 1 Then GoTo Inside",
+            "Exit Sub",
+            "H:",
+            "Debug.Print \"err \" & Err.Number & \" \" & TypeName(v)"],
+            "Private Sub Pause()",
+            "    Stop",
+            "End Sub");
+        ExecuteResult? resumed = null;
+        using var running = CompiledExecution.Running(engine);
+        await ModuleWorkspace.InspectAsync([], program, async (provider, stopped, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            var edited = program.Replace("' here", "n = 0\r\nn = 0", StringComparison.Ordinal);
+            var errors = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, edited));
+            Assert.AreEqual(0, errors.Count, string.Join("; ", errors));
+            resumed = await new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
+                .Handle(new HostDebugResumeParams(), CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(5));
+        }, debug: true, engine: engine);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "err 92 Integer" }, resumed.Output.Select(line => line.Trim()).ToArray());
+    }
 
     // a counted For keeps its end and step after it is over, and its Next steps the counter on.
     [TestMethod]
