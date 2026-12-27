@@ -2234,7 +2234,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // an *application* error (RD-VBAL §2.6.3, the VBA family) rather than one the runtime semantics
         // reported: the family follows who raised it, and workspace source raised this one. `Error 11` is
         // VBA00011, not VBR00011, even though 11 is a code MS-VBA defines.
-        var number = ((VBIntegerValue)numberResult.Result!).Value;
+        var number = ((VBLongValue)numberResult.Result!).Value;
 
         // its help context is the error's, as for an error the runtime raises, whatever one Err has: Error 9 is 1000009, and Error 5 after
         // Err.Raise 13, , , , 77 is 1000005 (observed in Excel). Like an Err.Raise, it says nothing beyond its description: that the

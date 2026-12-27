@@ -52,8 +52,8 @@ public sealed class ObsoleteSyntaxFixTests
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow("    Error 5", "    Err.Clear: Err.Raise 5", DisplayName = "an Integer literal")]
-    [DataRow("    Error n", "    Err.Clear: Err.Raise CInt(n)", DisplayName = "a variable")]
-    [DataRow("    Error n + 1", "    Err.Clear: Err.Raise CInt(n + 1)", DisplayName = "an expression")]
+    [DataRow("    Error n", "    Err.Clear: Err.Raise n", DisplayName = "a variable")]
+    [DataRow("    Error n + 1", "    Err.Clear: Err.Raise n + 1", DisplayName = "an expression")]
     public async Task AnErrorStatement_IsWrittenErrRaise(string statement, string written)
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteErrorSyntax,
             ["Private Sub S(ByVal n As Long)", statement, "End Sub"], ["Private Sub S(ByVal n As Long)", written, "End Sub"]);
@@ -70,10 +70,10 @@ public sealed class ObsoleteSyntaxFixTests
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    public async Task AnErrorNumberThatIsNoInteger_StillOverflows()
+    public async Task AnErrorNumberPastAnInteger_IsStillThatNumber()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteErrorSyntax,
             ["Public Sub Main()", "    Dim n As Long", "    n = 40000", "    On Error Resume Next", "    Error n", "    Debug.Print Err.Number", "End Sub"],
-            ["Public Sub Main()", "    Dim n As Long", "    n = 40000", "    On Error Resume Next", "    Err.Clear: Err.Raise CInt(n)", "    Debug.Print Err.Number", "End Sub"],
+            ["Public Sub Main()", "    Dim n As Long", "    n = 40000", "    On Error Resume Next", "    Err.Clear: Err.Raise n", "    Debug.Print Err.Number", "End Sub"],
             runs: true);
 
     [TestMethod]
