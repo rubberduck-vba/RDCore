@@ -231,7 +231,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // never even reached the host. Its folded value stands in here instead.
         if (ConstantValueOf(symbol) is { } constantValue)
         {
-            return FoldConstant(session, context, symbol!, constantValue);
+            // a name in the value means what it means where the constant is declared, not where it is read.
+            return FoldConstant(session, new RuntimeEvaluationContext(symbol!.ParentUri), symbol!, constantValue);
         }
 
         // a member of an enumeration that a library or the standard library stated has its value on the symbol, there being no declaration to fold
