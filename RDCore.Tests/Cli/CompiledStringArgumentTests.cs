@@ -631,4 +631,39 @@ public sealed class CompiledStringArgumentTests
             Assert.IsGreaterThan(0L, body.DirectCalls + body.IndirectCalls, "Outer made its call in compiled code");
         }
     }
+
+    // a number given late bound to a member compiled code expected a String parameter of (of the first class that has it), when the object is of another
+    // class: the interpreter, handed the call after the one among its arguments, gives the member the number and not its text.
+    [TestMethod]
+    [DataRow("T.Take 5, Change()", "| Integer 5 5 |", DisplayName = "a literal")]
+    [DataRow("T.Take n + 1, Change()", "| Long 4 5 |", DisplayName = "an operation of a Long")]
+    public async Task ANumberBeforeACall_GivenLateBoundToAnotherClass_StaysANumber(string statement, string printed)
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim T As Object, n As Long",
+            "    n = 3",
+            "    Set T = New Values",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    Outer = T.Got",
+            "End Function",
+            "Private Function Change() As Long",
+            "    Change = 5",
+            "End Function"),
+            [
+                ("ATexts", ModuleWorkspace.ClassModule("ATexts", "Option Explicit",
+                    "Public Got As String",
+                    "Public Sub Take(ByVal a As String, ByVal n As Long)",
+                    "    Got = \"text\"",
+                    "End Sub")),
+                ("Values", ModuleWorkspace.ClassModule("Values", "Option Explicit",
+                    "Public Got As String",
+                    "Public Sub Take(ByVal a As Variant, ByVal n As Long)",
+                    "    Got = TypeName(a) & \" \" & a & \" \" & n",
+                    "End Sub")),
+            ],
+            expected: printed);
 }

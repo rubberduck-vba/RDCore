@@ -309,11 +309,12 @@ internal sealed partial class ProcedureAnalysis
     // its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value are given their text, of which the
     // callee makes a cell of its own, and so is an optional String the call leaves out, given the text of its default (vbNullString when it declares none).
     // Anything else (a Variant, a number, a field given by reference, an element) is let-coerced or passed by the interpreter, which makes the call, and so
-    // is a default that raises an error, or that holds an odd number of bytes.
+    // is a default that raises an error, or that holds an odd number of bytes. The text of a number is not what the number is known as: the interpreter may
+    // give it to a parameter of another type, of a member bound late.
     private PayloadNode? TextArgumentOf(BoundArgument argument) => argument switch
     {
         { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when TextSlotOf(variable) is { } slot => new TextReferenceNode(slot),
-        { Passing: ArgumentPassing.Value, Value: { } given } => Text(given) is { } text ? new TextArgumentNode(text, KnownAt(given)) : null,
+        { Passing: ArgumentPassing.Value, Value: { } given } => Text(given) is { } text ? new TextArgumentNode(text, IsStringItem(given) ? KnownAt(given) : -1) : null,
         { Passing: ArgumentPassing.Omitted, Parameter: var parameter }
             when _evaluator.OmittedArgument(_session, parameter) is { IsSuccess: true, Result: VBStringValue { TrailingByte: null } omitted }
             => new TextArgumentNode(new TextConstantNode(omitted.IsNullString ? null : omitted.Value)),

@@ -987,27 +987,30 @@ public sealed class CompiledNestedCallTests
         }
     }
 
-    // the same, of a call that waits: compiled code hands the activation to the interpreter once it returns (a step out, a breakpoint).
+    // the same, of a call that waits while the procedure is edited after the instruction: compiled code hands the activation to the interpreter once it
+    // returns.
     [TestMethod]
-    [DataRow("s = TypeName(C(1)) & Inner(C)", "| Integer5 |", DisplayName = "the type of an item")]
-    [DataRow("s = C.Count * 1000 + Inner(C)", "| 2005 |", DisplayName = "a count")]
+    [DataRow("s = TypeName(C(1)) & Inner(C)", "| Integer5! |", DisplayName = "the type of an item")]
+    [DataRow("s = C.Count * 1000 + Inner(C)", "| 2005! |", DisplayName = "a count")]
     public async Task WhatTheLibraryGaveBeforeACallThatWaits_IsWhatTheStatementGoesOnWith(string statement, string printed)
-        => StringAssert.Contains(await AssertWaitedAlikeAsync(Program(
-            "Public Sub Main()",
-            "    Stop",
-            "    Debug.Print Outer()",
-            "End Sub",
-            "Private Function Outer() As String",
-            "    Dim C As Collection, s As String",
-            "    Set C = New Collection",
-            "    C.Add 10",
-            "    C.Add 20",
-            $"    {statement}",
-            "    Outer = s",
-            "End Function",
-            "Private Function Inner(ByVal C As Collection) As Long",
-            "    C.Add \"a\", , 1",
-            "    Stop",
-            "    Inner = 5",
-            "End Function"), null), printed);
+        => StringAssert.Contains(await AssertWaitedAlikeAsync(Waiting(statement, "s"), Waiting(statement, "s & \"!\"")), printed);
+
+    private static string Waiting(string statement, string returned) => Program(
+        "Public Sub Main()",
+        "    Stop",
+        "    Debug.Print Outer()",
+        "End Sub",
+        "Private Function Outer() As String",
+        "    Dim C As Collection, s As String",
+        "    Set C = New Collection",
+        "    C.Add 10",
+        "    C.Add 20",
+        $"    {statement}",
+        $"    Outer = {returned}",
+        "End Function",
+        "Private Function Inner(ByVal C As Collection) As Long",
+        "    C.Add \"a\", , 1",
+        "    Stop",
+        "    Inner = 5",
+        "End Function");
 }
