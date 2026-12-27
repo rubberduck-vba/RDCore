@@ -82,7 +82,7 @@ public sealed class ConstantDeclarationOrderTests
         => Assert.AreEqual(expected, string.Join("\n", await ErrorsAsync(Program(EntryPoint(body), header))));
 
     [TestMethod]
-    public async Task AnEnumMember_ThatCallsAFunctionOfAnotherModule_IsRefused()
+    public async Task AnEnumMember_ThatCallsAFunctionOfAnotherModule_IsRefused() // EO6
     {
         var other = ModuleWorkspace.StandardModule("Other", "Public Function F9() As Long", "End Function");
         var program = Program("Private Enum E ;; A1 = F9() ;; End Enum ;; " + EntryPoint(""));
@@ -127,12 +127,12 @@ public sealed class ConstantDeclarationOrderTests
         "Dim s As String * MAX_PATH ;; #End If ;; Debug.Print Len(d.Name); Len(s) ;; End Sub";
 
     [TestMethod]
-    public async Task AConstantDeclaredInEachBranch_SizesAString_OfItsBranch()
+    public async Task AConstantDeclaredInEachBranch_SizesAString_OfItsBranch() // EP5
         => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], Program(ConstantInEachBranch)));
 
     [TestMethod]
     [Ignore("the length of a String * K is taken from K's first declaration, whichever #If branch it is in: MS-VBA prints 260 260, RD-VBA 1024 1024")]
-    public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue()
+    public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue() // EP5
         => CollectionAssert.AreEqual(new[] { "260  260" }, await ModuleWorkspace.RunAsync([], Program(ConstantInEachBranch)));
 
     // a program of one file, as `rdc run` runs it in a workspace that allows blocks in a module file; a script is run by its path.
