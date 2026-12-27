@@ -76,8 +76,9 @@ run-time error.
 3. Otherwise, assign the next element to the control variable, and branch back to the body's first instruction
    (`Instruction.Target`).
 
-A loop is over when it runs out or when `Exit For` leaves it, and its `ForEachState` is then removed: a jump back into
-its body runs the body again, and the `Next` raises error 92. A loop that a `GoTo`, a `GoSub` or an error handler
+A loop is over when it runs out or when `Exit For` leaves it: a jump back into its body runs the body again, and the
+`Next` raises error 92. Of a loop that went over an array, the activation keeps a `ForEachState` with neither array nor
+enumerator, which `TryGetForEachState` doesn't give out; of one over an object, none. A loop that a `GoTo`, a `GoSub` or an error handler
 leaves is not over: back in its body, it goes on with the elements it has left. MS-VBA does both (observed in Excel).
 
 **RD-VBA differs from MS-VBA:** a `GoTo` out of a loop over an object, such as a `Collection`, lets go of its enumerator,

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -450,12 +451,157 @@ public sealed class ForEachEnteredAfterItsEndTests
             "Private Sub Pause()",
             "    Stop",
             "End Sub");
+        var edited = program.Replace("' here", "n = 0\r\nn = 0", StringComparison.Ordinal);
+
+        Assert.AreEqual("err 92 Integer", await EditedAtTheStopAsync(program, edited, engine));
+    }
+
+    // an Exit For ends the loop it is in, and no other.
+    [TestMethod]
+    [DataRow("For Each b In Array(10, 20)", "1-10|2-10|done", DisplayName = "an inner For Each over an array")]
+    [DataRow("For Each b In C", "1-10|2-10|done", DisplayName = "an inner For Each over a collection")]
+    [DataRow("For b = 1 To 2", "1-1|2-1|done", DisplayName = "an inner counted For")]
+    public async Task AnExitFor_LeavesOnlyTheInnerLoop_WhileTheOuterOneGoesOn(string inner, string expected)
+        => await AssertPrintsAsync(expected, [
+            "Dim a As Variant, b As Variant, C As New Collection",
+            "C.Add 10: C.Add 20",
+            "For Each a In Array(1, 2)",
+            "    " + inner,
+            "        Debug.Print a & \"-\" & b",
+            "        Exit For",
+            "    Next b",
+            "Next a",
+            "Debug.Print \"done\""]);
+
+    // the loop around the call of a compiled activation moves with its statement when an edit made in the callee adds lines before it, or takes them out.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Array(10, 20)", false, "", "10|20|done")]
+    [DataRow(VBExecutionEngine.Compiled, "Array(10, 20)", false, "", "10|20|done")]
+    [DataRow(VBExecutionEngine.Interpreter, "Array(10, 20)", false, "Exit For", "10|done")]
+    [DataRow(VBExecutionEngine.Compiled, "Array(10, 20)", false, "Exit For", "10|done")]
+    [DataRow(VBExecutionEngine.Compiled, "C", false, "", "10|20|done")]
+    [DataRow(VBExecutionEngine.Compiled, "C", false, "Exit For", "10|done")]
+    [DataRow(VBExecutionEngine.Interpreter, "Array(10, 20)", true, "Exit For", "10|done")]
+    [DataRow(VBExecutionEngine.Compiled, "Array(10, 20)", true, "Exit For", "10|done")]
+    [DataRow(VBExecutionEngine.Compiled, "Array(10, 20)", true, "", "10|20|done")]
+    public async Task AnEditMadeInTheCallee_MovesTheForEachAroundTheCall(
+        VBExecutionEngine engine, string collection, bool takeOut, string leave, string expected)
+    {
+        var above = string.Join("\r\n", Enumerable.Range(1, 12).Select(i => $"k = {i}"));
+        var program = ProgramOf([
+            "Dim v As Variant, n As Long, k As Long, C As New Collection",
+            "C.Add 10: C.Add 20",
+            "' here",
+            above,
+            "For Each v In " + collection,
+            "    n = n + 1",
+            "    If n = 1 Then Pause",
+            "    Debug.Print v",
+            "    " + leave,
+            "Next v",
+            "Debug.Print \"done\""], Pause);
+
+        var edited = takeOut
+            ? program.Replace(above + "\r\n", "", StringComparison.Ordinal)
+            : program.Replace("' here", "k = 0\r\nk = 0", StringComparison.Ordinal);
+
+        Assert.AreEqual(expected, await EditedAtTheStopAsync(program, edited, engine));
+    }
+
+    // what the loop holds moves with it: the array stays locked while the loop runs, far from where the statement was.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnEditMadeInTheCallee_LeavesTheArrayOfTheLoopAroundTheCallLocked(VBExecutionEngine engine)
+    {
+        var program = ProgramOf([
+            "Dim v As Variant, n As Long, k As Long, A() As Long",
+            "ReDim A(0 To 1)",
+            "On Error GoTo H",
+            "' here",
+            "For Each v In A",
+            "    n = n + 1",
+            "    If n = 1 Then Pause",
+            "    ReDim A(0 To 5)",
+            "Next v",
+            "Debug.Print \"done\"",
+            "Exit Sub",
+            "H:",
+            "Debug.Print \"err \" & Err.Number",
+            "Resume Next"], Pause);
+        var edited = program.Replace("' here", string.Join("\r\n", Enumerable.Repeat("k = 0", 12)), StringComparison.Ordinal);
+
+        Assert.AreEqual("err 10|err 10|done", await EditedAtTheStopAsync(program, edited, engine));
+    }
+
+    // the loop's statement moves to where the With's around it was.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnEditMadeInTheCallee_MovingTheLoopToWhereAWithWas_LetsTheProgramGoOn(VBExecutionEngine engine)
+    {
+        var program = ProgramOf([
+            "Dim v As Variant, n As Long, k As Long, C As New Collection",
+            "k = 1",
+            "With C",
+            "    For Each v In Array(10, 20)",
+            "        n = n + 1",
+            "        If n = 1 Then Pause",
+            "        Debug.Print v",
+            "    Next v",
+            "End With",
+            "Debug.Print \"done\""], Pause);
+        var edited = program.Replace("k = 1\r\n", "", StringComparison.Ordinal);
+
+        Assert.AreEqual("10|20|done", await EditedAtTheStopAsync(program, edited, engine));
+    }
+
+    // a loop that ended over an array refuses no edit, not even of its own statement while the program is in its body again.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnEditOfTheStatementOfAnEndedLoop_IsNotRefused(VBExecutionEngine engine)
+    {
+        var program = ProgramOf([
+            "Dim v As Variant, n As Long",
+            "On Error GoTo H",
+            "For Each v In Array(10, 20)",
+            "Inside:",
+            "    n = n + 1",
+            "    If n = 2 Then Stop",
+            "    If n = 1 Then Exit For",
+            "Next v",
+            "GoTo Inside",
+            "H:",
+            "Debug.Print \"err \" & Err.Number"]);
+        var edited = program.Replace("Array(10, 20)", "Array(10, 30)", StringComparison.Ordinal);
+
+        Assert.AreEqual("err 92", await EditedAtTheStopAsync(program, edited, engine));
+    }
+
+    private static readonly string[] Pause = ["Private Sub Pause()", "    Stop", "End Sub"];
+
+    // the program run to its Stop, edited as the language server sends it, and resumed: what it printed. A compiled activation that waits in a call of Pause
+    // is one that runs compiled.
+    private static async Task<string> EditedAtTheStopAsync(string program, string edited, VBExecutionEngine engine)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
         ExecuteResult? resumed = null;
+        
         using var running = CompiledExecution.Running(engine);
         await ModuleWorkspace.InspectAsync([], program, async (provider, stopped, _) =>
         {
             Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
-            var edited = program.Replace("' here", "n = 0\r\nn = 0", StringComparison.Ordinal);
+            var frames = provider.Session.CallStack.Frames.OfType<CallStackFrame>().ToArray();
+            if (engine is VBExecutionEngine.Compiled && !CompiledExecution.HandsOverAtRandom && program.Contains("Private Sub Pause", StringComparison.Ordinal))
+            {
+                Assert.IsTrue(frames[1].RunsCompiled, "the caller of Pause runs compiled");
+            }
+
             var errors = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, edited));
             Assert.AreEqual(0, errors.Count, string.Join("; ", errors));
             resumed = await new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
@@ -463,7 +609,7 @@ public sealed class ForEachEnteredAfterItsEndTests
         }, debug: true, engine: engine);
 
         Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
-        CollectionAssert.AreEqual(new[] { "err 92 Integer" }, resumed.Output.Select(line => line.Trim()).ToArray());
+        return string.Join("|", resumed.Output.Select(line => line.Trim()));
     }
 
     // a counted For keeps its end and step after it is over, and its Next steps the counter on.
