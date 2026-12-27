@@ -72,9 +72,9 @@ public sealed class DeletedDeclarationsTests
         (string, string)[] classes = [.. modules.Where(module => module.Type is ModuleType.ClassModule).Select(module => (module.Name, module.Text))];
         (string, string)[] standard = [.. modules.Where(module => module.Type is ModuleType.StdModule && module.Name != "Program").Select(module => (module.Name, module.Text))];
         var program = modules.Single(module => module.Name == "Program");
-        var errors = await ModuleWorkspace.LoadErrorsAsync(classes, standard, program.Text);
         (string, string, string) state = default;
-        await ModuleWorkspace.WithHostAsync(classes, program.Text, async provider => state = await StateAsync(provider, errors, program), standard);
+        await ModuleWorkspace.WithHostAsync(classes, program.Text,
+            async provider => state = await StateAsync(provider, await DefineAsync(provider, modules), program), standard);
         return state;
     }
 
@@ -88,13 +88,13 @@ public sealed class DeletedDeclarationsTests
             Assert.AreEqual($"{ExecutionOutcome.Completed}: {prints}", fresh.Ran, "premise: what a fresh session prints");
         }
 
-        foreach (var isReversed in new[] { false, true })
-        {
-            Source[] InOrder(Source[] modules) => isReversed ? [.. modules.Reverse()] : modules;
-            await ModuleWorkspace.WithHostAsync(
-                [.. before.Where(module => module.Type is ModuleType.ClassModule).Select(module => (module.Name, module.Text))], Empty.Text,
-                async provider =>
+        await ModuleWorkspace.WithHostAsync(
+            [.. before.Where(module => module.Type is ModuleType.ClassModule).Select(module => (module.Name, module.Text))], Empty.Text,
+            async provider =>
+            {
+                foreach (var isReversed in new[] { false, true })
                 {
+                    Source[] InOrder(Source[] modules) => isReversed ? [.. modules.Reverse()] : modules;
                     _ = await DefineAsync(provider, InOrder(before));
                     var errors = await DefineAsync(provider, InOrder(after));
                     var state = await StateAsync(provider, errors, after.Single(module => module.Name == "Program"));
@@ -102,9 +102,9 @@ public sealed class DeletedDeclarationsTests
                     Assert.AreEqual(fresh.Errors, state.Errors, $"the errors, reversed: {isReversed}");
                     Assert.AreEqual(fresh.Ran, state.Ran, $"what it prints, reversed: {isReversed}");
                     Assert.AreEqual(fresh.Model, state.Model, $"the model, reversed: {isReversed}");
-                },
-                [.. before.Where(module => module.Type is ModuleType.StdModule && module.Name != "Program").Select(module => (module.Name, module.Text))]);
-        }
+                }
+            },
+            [.. before.Where(module => module.Type is ModuleType.StdModule && module.Name != "Program").Select(module => (module.Name, module.Text))]);
     }
 
     // each is declared by Module2 and named by Program, whose text did not change.
