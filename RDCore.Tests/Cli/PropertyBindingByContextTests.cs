@@ -272,11 +272,9 @@ public sealed class PropertyBindingByContextTests
         }
     }
 
-    // RD-VBAL §5.3.1.1: a Private Let is not run early-bound, nor late-bound where the only other accessor is a Friend Get: the assignment is an error. Which
-    // one is told by the tests of a read-only property.
+    // RD-VBAL §5.3.1.1: a Private Let is not run late-bound where the only other accessor is a Friend Get: the assignment is an error.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
-    [DataRow("b.V = 5", DisplayName = "early-bound")]
     [DataRow("o.G = 5", DisplayName = "late-bound, the Get is Friend")]
     public async Task ALetOfAPropertyWhosePrivateLetIsOutOfReach_IsAnError_AndDoesNotRunIt(string lines)
     {
@@ -533,4 +531,104 @@ public sealed class PropertyBindingByContextTests
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.CantAssignToReadOnlyProperty }, errors);
     }
+
+    // MS-VBAL §5.4.3.8, RD-VBAL §5.3.1.1: a Private Property Let is "Method or data member not found" whatever the Property Get returns (MS-VBA, observed in
+    // Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("Variant")]
+    [DataRow("Object")]
+    public async Task ALetBoundEarly_OfAPrivatePropertyLet_IsMemberNotFound_WhateverThePropertyGetReturns(string type)
+    {
+        var errors = await ErrorIdsOfAsync(["Option Explicit", $"Public Property Get Value() As {type}", "End Property",
+            $"Private Property Let Value(ByVal v As {type})", "End Property"], ["    c.Value = 5"]);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
+    }
+
+    // RD-VBAL §5.3.1.1: the same when the target is written with arguments (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("", "Long", "c.Value(0) = 5", DisplayName = "arguments of a property that takes none")]
+    [DataRow("ByVal k As Long", "Long", "c.Value(1) = 5", DisplayName = "an indexed property")]
+    [DataRow("ByVal k As Long", "Variant", "c.Value(1) = 5", DisplayName = "an indexed property declared Variant")]
+    public async Task ALetBoundEarly_OfAPrivatePropertyLet_WrittenWithArguments_IsMemberNotFound(string parameters, string type, string statement)
+    {
+        var value = parameters.Length == 0 ? $"ByVal v As {type}" : $"{parameters}, ByVal v As {type}";
+        var errors = await ErrorIdsOfAsync(["Option Explicit", $"Public Property Get Value({parameters}) As {type}", "End Property",
+            $"Private Property Let Value({value})", "End Property"], [$"    {statement}"]);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
+    }
+
+    // MS-VBAL §5.4.3.8: what compiles beside the refusals. A Friend Property Let of the own project is reached, an object declared As Object or Variant is
+    // bound when it runs, and arguments given to a property that takes none and returns a Variant index what it returns.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("Friend", new[] { "    c.Value = 5" }, DisplayName = "a Friend Property Let")]
+    [DataRow("Private", new[] { "    Dim late As Object", "    Set late = c", "    late.Value = 5" }, DisplayName = "through an Object")]
+    [DataRow("Private", new[] { "    Dim held As Variant", "    Set held = c", "    held.Value = 5" }, DisplayName = "through a Variant")]
+    [DataRow("Private", new[] { "    c.Value(0) = 5" }, DisplayName = "an index of what the property returns")]
+    [DataRow("Private", new[] { "    Set c.Value = o" }, DisplayName = "a Set, which calls no Property Let")]
+    public async Task ALetThatReachesAPropertyLet_OrIsNotBoundToIt_Compiles(string access, string[] body)
+    {
+        var errors = await ErrorIdsOfAsync(["Option Explicit", "Public Property Get Value() As Variant", "End Property",
+            $"{access} Property Let Value(ByVal v As Variant)", "End Property"], body);
+
+        Assert.IsEmpty(errors);
+    }
+
+    // MS-VBAL §5.4.3.8: with no Property Let, a Let of a property that returns an object assigns that object's default member.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    public async Task ALetThroughAPropertyGet_ToTheDefaultMemberOfWhatItReturns_Compiles()
+    {
+        var box = ModuleWorkspace.ClassModule("Box", "Option Explicit",
+            "Public Property Get Item() As Long", "Attribute Item.VB_UserMemId = 0", "End Property",
+            "Public Property Let Item(ByVal v As Long)", "Attribute Item.VB_UserMemId = 0", "End Property");
+        var cell = ModuleWorkspace.ClassModule("Cell", "Option Explicit", "Public Property Get Value() As Box", "    Set Value = New Box", "End Property");
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit", "Public Sub Main()", "    Dim c As New Cell", "    c.Value = 5", "End Sub");
+
+        Assert.IsEmpty((await ModuleWorkspace.ModelAsync([("Box", box), ("Cell", cell)], program)).CompileErrors);
+    }
+
+    // MS-VBAL §5.6.10: without Option Explicit, the bare name of another module's property whose Property Let is Private is not reported as undefined. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    public async Task ALetByBareName_OfAStandardModulesPrivatePropertyLet_WithoutOptionExplicit_Compiles()
+        => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], [("Store", StoreWith("Variant", "Private"))],
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    M = 5", "End Sub")));
+
+    // a standard module whose M has a Property Get and a Property Let of the given access, and whose Go assigns it from inside.
+    private static string StoreWith(string type, string access)
+        => ModuleWorkspace.StandardModule("Store", "Option Explicit", $"Public Property Get M() As {type}", "End Property",
+            $"{access} Property Let M(ByVal v As {type})", "End Property", "Public Sub Go()", "    M = 5", "    Store.M = 5", "End Sub");
+
+    private static Task<string[]> LoadErrorsWithStoreAsync(string type, string access, string statement)
+        => ModuleWorkspace.LoadErrorsAsync([], [("Store", StoreWith(type, access))],
+            ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Go", $"    {statement}", "End Sub"));
+
+    // MS-VBAL §5.3.1.1, §5.4.3.8: a standard module's Private Property Let, from another module (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("Long", "Store.M = 5", "Method or data member not found", DisplayName = "through the module")]
+    [DataRow("Variant", "Store.M = 5", "Method or data member not found", DisplayName = "a Variant one, through the module")]
+    [DataRow("Long", "M = 5", "Variable not defined", DisplayName = "by its bare name")]
+    [DataRow("Variant", "M = 5", "Variable not defined", DisplayName = "a Variant one, by its bare name")]
+    public async Task ALetOfAStandardModulesPrivatePropertyLet_FromAnotherModule_IsRefused(string type, string statement, string expected)
+    {
+        var errors = await LoadErrorsWithStoreAsync(type, "Private", statement);
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], expected);
+    }
+
+    // MS-VBAL §5.3.1.1: a Public one is assigned from another module. A control: the module's own assignments compile in both.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("Store.M = 5")]
+    [DataRow("M = 5")]
+    public async Task ALetOfAStandardModulesPublicPropertyLet_FromAnotherModule_Compiles(string statement)
+        => Assert.IsEmpty(await LoadErrorsWithStoreAsync("Long", "Public", statement));
 }
