@@ -100,7 +100,7 @@ public sealed class SelectCaseObjectSelectorTests
     [DataRow("Variant", "1.7", DisplayName = "a Variant, a fraction")]
     [DataRow("Variant", "\"2.0\"", DisplayName = "a Variant, a text")]
     public async Task AVariantsValue_IsComparedAsItIs(string declared, string value)
-        => await AssertBothAsync("else/terminated",
+        => await AssertBothAsync("terminated/else",
             $"    Dim o As {declared}",
             "    Set o = Make(2)",
             "    Select Case o",
