@@ -579,38 +579,38 @@ public sealed class CompiledStringArgumentTests
     }
 
     // a String given by value left of a call that changes what it was read from, when the interpreter is handed the instruction after that call: Change
-    // returns a String in a Variant, which compiled code does not go on with. It was read before the call (MS-VBAL §5.3.1.11).
+    // returns a String in a Variant, which compiled code does not go on with. A member, a function or an argument of a late-bound call was read before
+    // the call. Of a call bound early, an argument that calls nothing is read after the calls, whichever engine reads it (recorded in Excel).
     [TestMethod]
-    [DataRow("r = Show(B.Name, Change(B, s))", "| old5 |", DisplayName = "a public variable of an object")]
-    [DataRow("r = Show(TypeName(o), Change(B, s))", "| Box5 |", DisplayName = "the type name of an object")]
-    [DataRow("Err.Raise 5 : r = Show(Err.Description, Change(B, s))", "| Invalid procedure call or argument5 |", DisplayName = "the description of an error")]
-    [DataRow("r = Show(s, Change(B, s))", "| old!5 |", DisplayName = "a variable given by reference to the call")]
-    [DataRow("r = Show(s & \"?\", Change(B, s))", "| old!?5 |", DisplayName = "strings joined")]
-    [DataRow("s = vbNullString : r = Show(s, Change(B, s))", "| 5 |", DisplayName = "a null string")]
-    [DataRow("T.Take s & \"?\", Change(B, s) : r = T.Got", "| old!?5 |", DisplayName = "strings joined, given to a late-bound call")]
+    [DataRow("r = Show(B.Name, Change(B))", "| old5 |", DisplayName = "a public variable of an object")]
+    [DataRow("r = Show(TypeName(o), Change(B))", "| Box5 |", DisplayName = "the type name of an object")]
+    [DataRow("Err.Raise 5 : r = Show(Err.Description, Change(B))", "| Invalid procedure call or argument5 |", DisplayName = "the description of an error")]
+    [DataRow("T.Take m & \"?\", Change(B) : r = T.Got", "| old!?5 |", DisplayName = "strings joined, given to a late-bound call")]
+    [DataRow("r = Show(m & \"?\", Change(B))", "| new!?5 |", DisplayName = "strings joined, read after the call")]
+    [DataRow("r = Show(m, Change(B))", "| new!5 |", DisplayName = "a variable, read after the call")]
     public async Task AStringGivenByValueBeforeACall_IsWhatItWasRead(string statement, string printed)
     {
         var compiled = await AssertAlikeAsync(Program(
-            "Private o As Box",
+            "Private o As Box, m As String",
             "Public Sub Main()",
             "    Debug.Print Outer()",
             "End Sub",
             "Private Function Outer() As String",
-            "    Dim B As Box, s As String, r As String, T As Object",
+            "    Dim B As Box, r As String, T As Object",
             "    Set B = New Box",
             "    Set o = B",
             "    Set T = New Box",
             "    B.Name = \"old\"",
-            "    s = \"old!\"",
+            "    m = \"old!\"",
             "    On Error Resume Next",
             $"    {statement}",
             "    Outer = r",
             "End Function",
-            "Private Function Change(ByVal B As Box, ByRef s As String) As Variant",
+            "Private Function Change(ByVal B As Box) As Variant",
             "    B.Name = \"new\"",
             "    Set o = Nothing",
             "    Err.Clear",
-            "    s = \"new!\"",
+            "    m = \"new!\"",
             "    Change = \"5\"",
             "End Function",
             "Private Function Show(ByVal a As String, ByVal n As Long) As String",
