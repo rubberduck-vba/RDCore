@@ -80,10 +80,10 @@ public static class OperationPlanner
 
     private static VBType? BinaryEffectiveType(string @operator, VBType left, VBType right) => @operator switch
     {
-        Tokens.AdditionOp => AdditionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
-        Tokens.SubtractionOp => SubtractionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
-        Tokens.MultiplicationOp => MultiplicationEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
-        Tokens.DivisionOp => DivisionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
+        Tokens.AdditionOp => DecimalEffectiveType(left, right) ?? AdditionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
+        Tokens.SubtractionOp => DecimalEffectiveType(left, right) ?? SubtractionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
+        Tokens.MultiplicationOp => DecimalEffectiveType(left, right) ?? MultiplicationEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
+        Tokens.DivisionOp => DecimalEffectiveType(left, right) ?? DivisionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
         Tokens.IntegerDivisionOp or Tokens.ModuloOp => IntegerDivisionEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
         Tokens.PowerOp => ExponentEffectiveType(left, right) ?? ArithmeticEffectiveType(left, right),
         Tokens.ConcatOp => ConcatEffectiveType(left, right),
@@ -134,15 +134,21 @@ public static class OperationPlanner
         VBDateType when right is IIntegralNumericType or VBBooleanType or IFloatingPointNumericType or VBCurrencyType or VBStringType or VBDateType or VBEmptyType => VBDateType.TypeInfo,
         IIntegralNumericType or VBBooleanType or IFloatingPointNumericType or VBCurrencyType or VBStringType or VBDateType or VBEmptyType when right is VBDateType => VBDateType.TypeInfo,
 
-        VBDecimalType when right is INumericType or VBBooleanType or VBStringType or VBDateType or VBEmptyType => VBDecimalType.TypeInfo,
-        INumericType or VBBooleanType or VBStringType or VBDateType or VBEmptyType when right is VBDecimalType => VBDecimalType.TypeInfo,
-
         VBNullType when right is INumericType or VBBooleanType or VBStringType or VBDateType or VBEmptyType or VBNullType => VBNullType.TypeInfo,
         INumericType or VBBooleanType or VBStringType or VBDateType or VBEmptyType or VBNullType when right is VBNullType => VBNullType.TypeInfo,
 
         // the operation of two Error values is planned in Error, which the evaluation of its operands refuses; one Error is a type mismatch.
         VBErrorType when right is VBErrorType => VBErrorType.TypeInfo,
 
+        _ => null,
+    };
+
+    // RD-VBAL 5.6.9.3: a '+', '-', '*' or '/' with a Decimal operand is a Decimal, a Date on the other side included, where MS-VBAL's tables make some of
+    // those a Double (observed in Excel). It comes before the table of each of the four operators. '\', Mod and '^' have tables of their own.
+    private static VBType? DecimalEffectiveType(VBType left, VBType right) => left switch
+    {
+        VBDecimalType when right is INumericType or VBBooleanType or VBStringType or VBDateType or VBEmptyType => VBDecimalType.TypeInfo,
+        INumericType or VBBooleanType or VBStringType or VBDateType or VBEmptyType when right is VBDecimalType => VBDecimalType.TypeInfo,
         _ => null,
     };
 
@@ -170,6 +176,7 @@ public static class OperationPlanner
     };
 
     // MS-VBAL 5.6.9.3.5: a division is in Double, but for one of Single and an integral or Single value, which the table above makes Single.
+    // One with a Decimal is decided before this table (DecimalEffectiveType).
     private static VBType? DivisionEffectiveType(VBType left, VBType right) => left switch
     {
         VBByteType or VBBooleanType or VBIntegerType or VBLongType or VBLongLongType or VBEmptyType

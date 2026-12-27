@@ -62,7 +62,7 @@ public sealed class DivisionOperatorStaticSemanticsTests : BinaryOperatorStaticS
             (VBCurrencyType.TypeInfo, VBSingleType.TypeInfo, VBDoubleType.TypeInfo),
             (VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo, VBDoubleType.TypeInfo),
             (VBCurrencyType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
-            (VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo, VBDoubleType.TypeInfo),
+            (VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo, VBDecimalType.TypeInfo),
             (VBCurrencyType.TypeInfo, VBStringType.TypeInfo, VBDoubleType.TypeInfo),
             (VBByteType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
             (VBIntegerType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
@@ -70,7 +70,7 @@ public sealed class DivisionOperatorStaticSemanticsTests : BinaryOperatorStaticS
             (VBLongLongType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
             (VBSingleType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
             (VBDoubleType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
-            (VBDecimalType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
+            (VBDecimalType.TypeInfo, VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo),
             (VBDateType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
             (VBDateType.TypeInfo, VBByteType.TypeInfo, VBDoubleType.TypeInfo),
             (VBDateType.TypeInfo, VBIntegerType.TypeInfo, VBDoubleType.TypeInfo),
@@ -79,7 +79,7 @@ public sealed class DivisionOperatorStaticSemanticsTests : BinaryOperatorStaticS
             (VBDateType.TypeInfo, VBSingleType.TypeInfo, VBDoubleType.TypeInfo),
             (VBDateType.TypeInfo, VBDoubleType.TypeInfo, VBDoubleType.TypeInfo),
             (VBDateType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo),
-            (VBDateType.TypeInfo, VBDecimalType.TypeInfo, VBDoubleType.TypeInfo),
+            (VBDateType.TypeInfo, VBDecimalType.TypeInfo, VBDecimalType.TypeInfo),
             (VBDateType.TypeInfo, VBStringType.TypeInfo, VBDoubleType.TypeInfo),
             (VBByteType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
             (VBIntegerType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
@@ -88,7 +88,7 @@ public sealed class DivisionOperatorStaticSemanticsTests : BinaryOperatorStaticS
             (VBSingleType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
             (VBDoubleType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
             (VBCurrencyType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
-            (VBDecimalType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo),
+            (VBDecimalType.TypeInfo, VBDateType.TypeInfo, VBDecimalType.TypeInfo),
             (VBStringType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo));
 
     [TestMethod]
