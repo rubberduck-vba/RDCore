@@ -14,6 +14,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics.Precompiler;
@@ -111,14 +112,16 @@ internal sealed class DefineSymbolsHandler(
             return parse;
         }
 
-        var answer = DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) }, project);
+        // the module is not defined yet: its Option directives are the ones its text writes.
+        var answer = DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) }, project,
+            parse.SyntaxTree?.GetModuleDirectives());
         return answer.Composed ? RDCore.Symbols.LiveParse.Of(parse, source, [.. answer.DeadBranches], reparse) : parse;
     }
 
     // MS-VBAL §3.4: the dead branches of a module's directives, asked before the module is read from its live lines (DeadBranchesParams). Evaluated in the
     // session the define would use, with the one evaluation the define shares: the run session for a module of the project the host runs, the analysis session
     // of the project the request names for another; a host that has not composed that session has no constants to evaluate with, and says so.
-    internal DeadBranchesResult DeadBranchesOf(DeadBranchesParams request, string? project = null)
+    internal DeadBranchesResult DeadBranchesOf(DeadBranchesParams request, string? project = null, ModuleDirectives? directives = null)
     {
         Target target;
         if (request.WorkspaceRoot is { } root && analyses.TryGet(root, out var analysis))
@@ -141,7 +144,7 @@ internal sealed class DefineSymbolsHandler(
             [
                 .. DeadBranchesOf(target, request.PrecompilerTriviaJson.Length == 0
                     ? []
-                    : PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), project: project),
+                    : PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), project: project, directives: directives),
             ],
         };
     }
@@ -263,20 +266,21 @@ internal sealed class DefineSymbolsHandler(
 
         if (Replay is { } replay)
         {
-            return replay.DeadBranchesOf(request, trivia => DeadBranchesOf(target, trivia));
+            return replay.DeadBranchesOf(request, trivia => DeadBranchesOf(target, trivia, directives: request.Directives));
         }
 
         // a module is defined in phases, each request carrying the same directives: they are read and evaluated once per session and module, for as long as
         // the project's constants are what they were evaluated with.
         var evaluated = DeadRangesBySession.GetOrCreateValue(session);
-        var key = request.ModuleUri?.ToString() ?? request.ModuleName;
+        // Option Compare can change and leave the directives' trivia as it was.
+        var key = $"{request.ModuleUri?.ToString() ?? request.ModuleName}|{request.Directives.Compare}";
         var constants = string.Join(";", (session.Symbols.ScopeOf(StaticSymbol.GlobalUri)?.Declarations ?? []).OfType<PrecompilerConstantSymbol>()
             .Select(constant => $"{constant.Name}={constant.Value.Handle.Value.BoxedValue}").Order(StringComparer.OrdinalIgnoreCase));
         if (!evaluated.TryGetValue(key, out var cached) || !string.Equals(cached.Json, request.PrecompilerTriviaJson, StringComparison.Ordinal)
             || !string.Equals(cached.Constants, constants, StringComparison.Ordinal))
         {
             var trivia = PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson);
-            cached = (request.PrecompilerTriviaJson, constants, DeadBranchesOf(target, trivia));
+            cached = (request.PrecompilerTriviaJson, constants, DeadBranchesOf(target, trivia, directives: request.Directives));
             evaluated[key] = cached;
         }
 
@@ -286,7 +290,8 @@ internal sealed class DefineSymbolsHandler(
     // MS-VBAL §3.4.1: evaluated in the scope of the module that is read, whose project's constants it reads (ProjectConditionalConstants); the global scope is
     // the session's own project's. A module of a referenced project that is not defined yet has no scope, and names its project.
     private ImmutableArray<SourceLocation> DeadBranchesOf(
-        Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia, Uri? module = null, string? project = null)
+        Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia, Uri? module = null, string? project = null,
+        ModuleDirectives? directives = null)
     {
         if (trivia.IsDefaultOrEmpty)
         {
@@ -296,8 +301,8 @@ internal sealed class DefineSymbolsHandler(
         var expressions = RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions;
         var context = new RDCore.Runtime.Semantics.RuntimeEvaluationContext(module ?? StaticSymbol.GlobalUri);
         return (project is null
-            ? PrecompilerLiveBranchEvaluator.Evaluate(target.Session, expressions, context, trivia)
-            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, expressions, context, trivia, project)).DeadBranches;
+            ? PrecompilerLiveBranchEvaluator.Evaluate(target.Session, expressions, context, trivia, directives)
+            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, expressions, context, trivia, project, directives)).DeadBranches;
     }
 
     // whether a declaration is in a dead branch; null when no branch is dead. A dead branch is of the file it is written in.
@@ -484,7 +489,8 @@ internal sealed class DefineSymbolsHandler(
         ImmutableArray<SourceLocation> deadBranches = request.PrecompilerTriviaJson.Length == 0
             ? []
             : DeadBranchesOf(
-                target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri);
+                target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri,
+                directives: request.Directives);
         var isDead = DeadTestOf(deadBranches);
         if (request.DeclareTypesOnly)
         {

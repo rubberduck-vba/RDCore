@@ -14,6 +14,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
+using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.Semantics.Precompiler;
@@ -77,12 +78,18 @@ public static class PrecompilerLiveBranchEvaluator
     /// <param name="evaluator">Evaluates a condition's expression tree.</param>
     /// <param name="context">The scope a condition's constants resolve from.</param>
     /// <param name="precompilerTrivia">A module's <c>ModuleParseResult.PrecompilerTrivia</c>.</param>
+    /// <param name="directives">The <c>Option</c> directives of the module, for a caller that has them and may run before the module is defined.
+    /// <see langword="null"/> takes those of the module the session has at <paramref name="context"/>'s scope, or none.</param>
     /// <remarks>
+    /// Strings compare under the module's <c>Option Compare</c> (<strong>MS-VBAL §5.2.1.1</strong>), whatever runs while the condition is evaluated.
+    /// <para>
     /// A condition is evaluated a call for each level of its expression: the module's conditions are evaluated on a large-stack thread, one for the module
     /// (<see cref="LargeStackThread"/>).
+    /// </para>
     /// </remarks>
-    public static PrecompilerEvaluation Evaluate(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, ImmutableArray<SyntaxNode> precompilerTrivia)
-        => EvaluateUnder(session, evaluator, context, precompilerTrivia, platform: null).Evaluation;
+    public static PrecompilerEvaluation Evaluate(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, ImmutableArray<SyntaxNode> precompilerTrivia,
+        ModuleDirectives? directives = null)
+        => EvaluateUnder(session, evaluator, context, precompilerTrivia, platform: null, directives).Evaluation;
 
     /// <summary>
     /// Evaluates the conditional compilation of a module of a project the session's project references, before the module is defined in the session: with the
@@ -93,9 +100,11 @@ public static class PrecompilerLiveBranchEvaluator
     /// <param name="context">The scope a condition is evaluated in.</param>
     /// <param name="precompilerTrivia">A module's <c>ModuleParseResult.PrecompilerTrivia</c>.</param>
     /// <param name="project">The name of the referenced project.</param>
-    public static PrecompilerEvaluation Evaluate(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, ImmutableArray<SyntaxNode> precompilerTrivia, string project)
+    /// <param name="directives">The <c>Option</c> directives of the module, as the other overload takes them.</param>
+    public static PrecompilerEvaluation Evaluate(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, ImmutableArray<SyntaxNode> precompilerTrivia, string project,
+        ModuleDirectives? directives = null)
         => EvaluateUnder(session, evaluator, context, precompilerTrivia,
-            name => ProjectConditionalConstants.ValueOf(session, project, name) ?? new VBIntegerValue(0)).Evaluation;
+            name => ProjectConditionalConstants.ValueOf(session, project, name) ?? new VBIntegerValue(0), directives).Evaluation;
 
     /// <summary>
     /// The platforms each position of a module is compiled on (<see cref="CompiledPlatforms"/>): the module's <c>#If</c> blocks evaluated once for each
@@ -164,11 +173,11 @@ public static class PrecompilerLiveBranchEvaluator
 
     private static (PrecompilerEvaluation Evaluation, ImmutableArray<SourceLocation> Undecided) EvaluateUnder(
         IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, ImmutableArray<SyntaxNode> precompilerTrivia,
-        Func<string, VBTypedValue?>? platform)
+        Func<string, VBTypedValue?>? platform, ModuleDirectives? directives = null)
     {
         if (!LargeStackThread.IsCurrent)
         {
-            return LargeStackThread.Run(() => EvaluateUnder(session, evaluator, context, precompilerTrivia, platform));
+            return LargeStackThread.Run(() => EvaluateUnder(session, evaluator, context, precompilerTrivia, platform, directives));
         }
 
         var state = new Evaluation(session, evaluator, context, platform);
@@ -176,6 +185,10 @@ public static class PrecompilerLiveBranchEvaluator
         {
             return (new([], []), []);
         }
+
+        // MS-VBAL §5.2.1.1: the module's Option Compare, not the one of a procedure on the stack. The scope is per thread, so it is opened here.
+        directives ??= session.Symbols.TryGetModule(context.Scope, out var module) ? module.Directives : ModuleDirectives.None;
+        using var declaring = RuntimeCallStack.Under(session.CallStack, directives.Value);
 
         foreach (var node in precompilerTrivia)
         {
