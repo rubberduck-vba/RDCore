@@ -172,13 +172,6 @@ public sealed partial class CompiledActivation
     public void LockArray(object array) => _stack!.Lock(Unsafe.As<VBArrayValue>(array));
 
     /// <summary>
-    /// Lets go of the lock <see cref="LockArray"/> took on <paramref name="array"/> for a call made through the invoker, once it returned, whether it raised an error or
-    /// not.
-    /// </summary>
-    /// <param name="array">The array <see cref="LockArray"/> was given.</param>
-    public void UnlockArray(object array) => _stack!.Unlock(Unsafe.As<VBArrayValue>(array));
-
-    /// <summary>
     /// Gives the record parameter at <paramref name="index"/> of the call compiled code is about to make through the invoker the cell of an element of an
     /// array (<see cref="AliasOfElement"/>), which the parameter's slot holds: the parameter is a second name for the element.
     /// </summary>

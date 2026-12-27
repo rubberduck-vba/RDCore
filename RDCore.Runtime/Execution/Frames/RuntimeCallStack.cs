@@ -180,20 +180,15 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     /// <summary>
-    /// Lets go of the lock <see cref="Lock"/> took on <paramref name="array"/> last, before the invoker made the call, once the invoker returned, whether the
-    /// callee raised an error or not.
+    /// Lets go of the last <paramref name="count"/> locks <see cref="Lock"/> took, which are those of the call the invoker just returned from, whether the
+    /// callee raised an error or not: those taken while it ran ended with its activations.
     /// </summary>
-    /// <param name="array">The array the element given to the call is in.</param>
-    internal void Unlock(VBArrayValue array)
+    /// <param name="count">How many arrays were locked for the call.</param>
+    internal void Unlock(int count)
     {
-        for (var at = _lockCount - 1; at >= 0; at--)
+        while (count-- > 0)
         {
-            if (ReferenceEquals(_locks[at].Array, array))
-            {
-                Array.Copy(_locks, at + 1, _locks, at, _lockCount - at - 1);
-                _locks[--_lockCount] = default;
-                return;
-            }
+            _locks[--_lockCount] = default;
         }
     }
 
