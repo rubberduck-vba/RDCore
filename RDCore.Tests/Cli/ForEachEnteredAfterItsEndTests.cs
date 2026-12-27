@@ -274,7 +274,6 @@ public sealed class ForEachEnteredAfterItsEndTests
             "If n = 1 Then GoTo Back",
             "Debug.Print \"done \" & n"]);
 
-    // row GJ2.
     [TestMethod]
     public async Task ACollectionLoopLeftByGoTo_AndComeBackTo_GoesOn()
         => await AssertPrintsAsync("Integer 10|Integer 20|Integer 30|done 3 Empty", GoToOutAndBack("C"));

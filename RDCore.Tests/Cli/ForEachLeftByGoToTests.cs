@@ -7,8 +7,9 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A <c>For Each</c> over an object that a <c>GoTo</c> leaves keeps its enumerator, which holds no member of a <c>Collection</c> or a <c>Dictionary</c> any more (MS-VBA, observed
-/// in Excel; RD-VBAL §5.4.2.4): the loop goes on when the program comes back, and each object ends when the program's own references to it do. Both engines.
+/// A <c>For Each</c> over an object that a <c>GoTo</c> leaves keeps its enumerator, which holds no member of a <c>Collection</c> or a
+/// <c>Dictionary</c> any more (MS-VBA, observed in Excel; RD-VBAL §5.4.2.4): the loop goes on when the program comes back, and each object ends when the
+/// program's own references to it do. Both engines.
 /// </summary>
 [TestClass]
 public sealed class ForEachLeftByGoToTests
@@ -79,7 +80,7 @@ public sealed class ForEachLeftByGoToTests
         "v = Empty",
         "Debug.Print \"emptied\""];
 
-    // rows GK1, GK2, GK3 and GM4, with three members.
+    // observed in Excel, with three members.
     [TestMethod]
     [DataRow("Made()", "GoTo Past", "left|gone 1|gone 2|gone 3|emptied|gone 1|gone 2|gone 3|returned", DisplayName = "GK1, a function's, by GoTo")]
     [DataRow("Made()", "Exit For", "left|gone 1|gone 2|gone 3|emptied|gone 1|gone 2|gone 3|returned", DisplayName = "GK2, a function's, by Exit For")]
@@ -111,7 +112,8 @@ public sealed class ForEachLeftByGoToTests
     public async Task ALoopOverADictionary_GoesOnAfterAGoTo()
         => await AssertPrintsAsync("1|2|3|over|gone 1|gone 2|gone 3|returned", OutAndBack("c As Object", "Set c = Keyed()", "c", "", "v.Id"));
 
-    // row GM3b: a header that fails when the loop would start again leaves the loop the GoTo left, and its Next goes on over the collection before.
+    // observed in Excel: a header that fails when the loop would start again leaves the loop the GoTo left, and its Next goes on over the collection
+    // before.
     [TestMethod]
     public async Task AHeaderThatFails_WhenALoopLeftByGoToStartsAgain_LeavesTheNextToGoOnOverTheCollectionBefore()
         => await AssertPrintsAsync("1-Integer err 0; 2-Integer err 424; 2-Integer err 0; 2-Integer err 0; after 0; done 3|returned",
@@ -132,12 +134,12 @@ public sealed class ForEachLeftByGoToTests
             "Next w",
             "Debug.Print r & \"done \" & keep.Count");
 
-    // no row: the object nothing holds any more is destroyed where the program removes it, and is not given out after that.
+    // not observed in Excel: the object nothing holds any more is destroyed where the program removes it, and is not given out after that.
     [TestMethod]
     public async Task AMemberRemovedAndDestroyedWhileTheLoopIsLeft_IsPassedOver()
         => await AssertPrintsAsync("gone 2|1|3|over|gone 1|gone 3|returned", OutAndBack("c As Collection", "Set c = Made()", "c", "c.Remove 2", "v.Id"));
 
-    // Excel is not asked about a Collection destroyed while its loop is left: all that is held to here is that the run ends.
+    // a Collection destroyed while its loop is left was not observed in Excel: all that is held to here is that the run ends.
     [TestMethod]
     [DataRow("Set c = Made()", DisplayName = "objects")]
     [DataRow("Set c = New Collection: c.Add 10: c.Add 20: c.Add 30", DisplayName = "numbers")]

@@ -882,8 +882,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// The holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an
-    /// <c>Exit For</c>, a <c>GoTo</c>). An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from then on finds no
-    /// loop running. A loop a <c>GoTo</c> leaves is not over, and goes on when the program comes back (RD-VBAL §5.4.2.4): the holder of one over an object
+    /// <c>Exit For</c>, a <c>GoTo</c>). An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from then on finds
+    /// no loop running. A loop a <c>GoTo</c> leaves is not over, and goes on when the program comes back (RD-VBAL §5.4.2.4): the holder of one over an object
     /// stays, and is returned with its enumerator, for that to let go of what it enumerates. Every other holder is taken away, for what it holds to be let
     /// go of.
     /// </summary>
@@ -962,7 +962,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Takes away the holder of the block opened at <paramref name="openerOffset"/>, for what it holds to be let go of: a <c>With</c>'s, at its
-    /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left; a <c>Select Case</c>'s, when no <c>Case</c> is left to compare.
+    /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left.
     /// A <c>For Each</c>'s loop is over: its state goes too, so a <c>Next</c> reached from then on finds no loop running (MS-VBAL §5.4.2.4).
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opened the block.</param>
@@ -975,7 +975,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     // the loop of the For Each at opener is over, run out or left by Exit For: a Next reached from then on finds no loop running. One that went over an array
     // keeps an entry that says so, with neither array nor enumerator, for that Next to leave its control variable as it is (RD-VBAL §5.4.2.4); starting the
-    // loop again replaces it. One over an object keeps none. Nothing for a With or a Select Case, which have no loop state.
+    // loop again replaces it. One over an object keeps none. Nothing for a With, which has no loop state.
     private void EndForEach(int opener)
     {
         if (_occasional?.ForEachState is not { } loops)
