@@ -578,7 +578,7 @@ public sealed class RenameServiceTests
 
     // ---- a control of an RDForms form ----
 
-    // Text1, and the control array Choice. No menu: the RDForms package this builds on does not say where a ContextMenu names one.
+    // Text1, and the control array Choice.
     private const string BoardXaml = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\">\n"
         + "  <TextBox Name=\"Text1\" />\n"
         + "  <CommandButton Name=\"Choice\" Index=\"0\" />\n"
@@ -666,6 +666,20 @@ public sealed class RenameServiceTests
 
         Assert.AreEqual((BoardXaml.Replace("Name=\"" + name + "\"", "Name=\"" + newName + "\""), (int?)null), Edited(answer, "Board.xaml", BoardXaml));
         Assert.AreEqual(BoardCode.Replace(name, newName), Edited(answer, "Board.rdform", BoardCode).Text);
+    }
+
+    [TestMethod]
+    public async Task AMenuOfAnRDFormsForm_IsRenamedWhereAContextMenuNamesIt()
+    {
+        var saved = BoardXaml.Replace("<TextBox Name=\"Text1\" />", "<TextBox Name=\"Text1\" ContextMenu=\"Edit\" />")
+            .Replace("</Form>", "  <Menu Name=\"Edit\" Caption=\"Edit\" />\n</Form>");
+        var code = BoardCode + "Private Sub Mark()\r\n    Edit.Enabled = False\r\nEnd Sub\r\n";
+
+        var answer = await RenameAsync(Board(code, saved), "Board.rdform", 9, 5, "Popup");
+
+        Assert.AreEqual(saved.Replace("Name=\"Edit\"", "Name=\"Popup\"").Replace("ContextMenu=\"Edit\"", "ContextMenu=\"Popup\""),
+            Edited(answer, "Board.xaml", saved).Text);
+        Assert.AreEqual(code.Replace("Edit.Enabled", "Popup.Enabled"), Edited(answer, "Board.rdform", code).Text);
     }
 
     [TestMethod]

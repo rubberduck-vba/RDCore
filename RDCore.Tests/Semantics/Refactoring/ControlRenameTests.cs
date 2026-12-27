@@ -254,7 +254,7 @@ public sealed class ControlRenameTests
             Renamed(context, "Dialog", "    Ok.Caption", "Ok", "Accept"));
     }
 
-    // Text1, and the control array Choice. No menu: the RDForms package this builds on does not say where a ContextMenu names one.
+    // Text1, and the control array Choice.
     private const string BoardXaml = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\">\n"
         + "  <TextBox Name=\"Text1\" />\n"
         + "  <CommandButton Name=\"Choice\" Index=\"0\" />\n"
@@ -299,6 +299,15 @@ public sealed class ControlRenameTests
             BoardCode.Replace("Text1_Changed", "Title_Changed").Replace("Text1.Tag", "Title.Tag"), Renamed(context, "Board", line, text, "Title"));
         Assert.AreEqual((ModuleUri("Board"), "Text1"), SymbolRename.Plan(context, preparation.Target!, "Title").Control);
         Assert.IsFalse(SymbolRename.IsUserFormControl(context, preparation.Target!));
+    }
+
+    [TestMethod]
+    public void AnRDFormsControl_NamedByAStringOrAKey_IsRenamedThereToo()
+    {
+        var code = BoardCode + Lines("Private Sub Mark()", "    Me.Controls(\"Text1\").Tag = \"Text1\"", "    Me!Text1.Tag = 1", "End Sub");
+        var renamed = code.Replace("Text1_Changed", "Title_Changed").Replace("Text1.Tag", "Title.Tag").Replace("Controls(\"Text1\")", "Controls(\"Title\")");
+
+        Assert.AreEqual(renamed, Renamed(ComposeBoard(code), "Board", "Text1.Tag", "Text1", "Title"));
     }
 
     [TestMethod]
