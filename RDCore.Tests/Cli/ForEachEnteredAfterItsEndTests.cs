@@ -256,6 +256,24 @@ public sealed class ForEachEnteredAfterItsEndTests
     public async Task AnArrayLoopLeftByGoTo_AndComeBackTo_GoesOn()
         => await AssertPrintsAsync("Integer 10|Integer 20|Integer 30|done 3 Empty", GoToOutAndBack("Array(10, 20, 30)"));
 
+    // the same when the jump lands right past the Next, where an Exit For lands too.
+    [TestMethod]
+    [DataRow("GoTo Past", DisplayName = "GoTo")]
+    [DataRow("On n GoTo Past", DisplayName = "On GoTo")]
+    public async Task AnArrayLoopLeftByAJumpToRightPastItsNext_IsNotOver(string jump)
+        => await AssertPrintsAsync("at 1|10|20|30|at 3|done 3", [
+            "Dim v As Variant, n As Long",
+            "For Each v In Array(10, 20, 30)",
+            "    n = n + 1",
+            "    If n = 1 Then " + jump,
+            "Back:",
+            "    Debug.Print v",
+            "Next v",
+            "Past:",
+            "Debug.Print \"at \" & n",
+            "If n = 1 Then GoTo Back",
+            "Debug.Print \"done \" & n"]);
+
     // row GJ2. The GoTo out lets go of the enumerator, which only the loop holds, and the Next is error 438 (as on main).
     [TestMethod]
     [Ignore("a GoTo out of a For Each over a Collection lets go of its enumerator: the Next after coming back is error 438 (row GJ2)")]
