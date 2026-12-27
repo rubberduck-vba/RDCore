@@ -258,7 +258,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var excludedBranchNames = ExcludedBranchNames.Of(asWritten, deadRanges);
         // MS-VBAL §3.4, §5.2.4.2: the classes named by an Implements directive of a branch that is not compiled: interfaces still, whose members are not
         // taken for those of a class nothing implements.
-        var implementedInExcludedBranches = asWritten.GetExcludedImplementedInterfaceNames()
+        var excludedImplements = asWritten.GetExcludedImplementedInterfaceNames();
+        var implementedInExcludedBranches = excludedImplements
             .Select(name => VBProjectSymbol.ResolveWrittenType(session.Symbols.Resolver, name, module.Uri).Symbol)
             .OfType<VBClassModuleSymbol>()
             .Select(found => found.Uri.AbsoluteUri)
@@ -273,7 +274,11 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             Directives = module is VBModuleSymbol { Directives: var directives } ? directives : null,
             Declarations = DeclarationUsage.Of(
                 declared, procedureModels,
-                module is VBClassModuleSymbol classModule ? MemberRoles.BindingsOf(classModule, session.Symbols.Resolver, parseResult.Designer, document) : null,
+                // the roles of a class read its Implements as written: a procedure for a directive of a branch that is not compiled is still an implementation.
+                module is VBClassModuleSymbol classModule
+                    ? MemberRoles.BindingsOf(classModule with { ExcludedImplementedInterfaceNames = excludedImplements }, session.Symbols.Resolver,
+                        parseResult.Designer, document)
+                    : null,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
                 symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,

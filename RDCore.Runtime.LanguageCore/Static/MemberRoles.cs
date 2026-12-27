@@ -57,7 +57,7 @@ public static class MemberRoles
         }
 
         // the names of a branch that is not live too (MS-VBAL §3.4): a rename of the interface renames the procedures that implement it in that branch. The host
-        // composes none of them.
+        // composes none of them: ModuleLoader gives them to the class it passes here.
         foreach (var name in module.ImplementedInterfaceNames.Concat(module.ExcludedImplementedInterfaceNames))
         {
             // the name is bound from the module's own project scope, as ImplementedInterfaceResolution and ImplementsSemantics bind it.
