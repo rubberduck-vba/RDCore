@@ -18,7 +18,7 @@ internal sealed partial class SessionFileChannels
     private DirSearch? _search;
 
     // a search that has given its first name. The names to come are null until the next one is asked for, when the directory is read again.
-    private sealed record class DirSearch(string Directory, string Mask, VBFileAttribute Attributes, string First)
+    private sealed record class DirSearch(string Directory, Func<string, bool> Matches, VBFileAttribute Attributes, string First)
     {
         public Queue<string>? Rest { get; set; }
     }
@@ -120,6 +120,7 @@ internal sealed partial class SessionFileChannels
     public RDCoreDiagnosticCode? TryFindFirst(string pattern, VBFileAttribute attributes, out string name)
     {
         name = string.Empty;
+        var written = pattern;
         if (Resolve(ref pattern) is { } unavailable)
         {
             _search = null;
@@ -140,7 +141,10 @@ internal sealed partial class SessionFileChannels
             return null;
         }
 
-        var found = Matches(directory, mask, attributes).ToList();
+        // the mask is the one written, whatever resolving the path made of it. Three dots or more are a name no file has (recorded in Excel).
+        var last = FileMask.LastPart(written);
+        var matches = FileMask.Of(last.Length > 2 && !last.AsSpan().ContainsAnyExcept('.') ? last : FileMask.Read(fileSystem, directory, written, mask));
+        var found = Entries(directory, matches, attributes).ToList();
         if (found.Count == 0)
         {
             return null;
@@ -150,9 +154,9 @@ internal sealed partial class SessionFileChannels
 
         // MS-VBA reads the directory as it goes: what the program renames or adds once it has the first name can still be found (recorded in Excel). Under a
         // mask that matches . it has read the directory whole by then.
-        _search = new DirSearch(directory, mask, attributes, name)
+        _search = new DirSearch(directory, matches, attributes, name)
         {
-            Rest = name is "." or ".." || Matches(".", mask) ? new Queue<string>(found.Skip(1)) : null,
+            Rest = name is "." or ".." || matches(".") ? new Queue<string>(found.Skip(1)) : null,
         };
         return null;
     }
@@ -184,7 +188,7 @@ internal sealed partial class SessionFileChannels
     // what a directory holds now that comes after the first name a search gave, in Dir's order: nothing once the directory is gone.
     private IEnumerable<string> NamesAfterTheFirst(DirSearch search)
         => fileSystem.Directory.Exists(search.Directory)
-            ? Matches(search.Directory, search.Mask, search.Attributes).Where(name => InDirOrder(name, search.First) > 0)
+            ? Entries(search.Directory, search.Matches, search.Attributes).Where(name => InDirOrder(name, search.First) > 0)
             : [];
 
     // by upper-case spelling, and two that differ by capitals alone, as a file system that keeps them apart holds, by their ordinal.
@@ -193,17 +197,17 @@ internal sealed partial class SessionFileChannels
 
     // what is in a directory that a mask matches, in the order Dir gives them: . and .. first, then by their upper-case spelling (D03, D11). A directory only
     // with vbDirectory, a hidden or a system file only with vbHidden or vbSystem.
-    private IEnumerable<string> Matches(string directory, string mask, VBFileAttribute attributes)
+    private IEnumerable<string> Entries(string directory, Func<string, bool> matches, VBFileAttribute attributes)
     {
         var withDirectories = attributes.HasFlag(VBFileAttribute.VBDirectory);
         var found = new List<string>();
         if (withDirectories)
         {
-            found.AddRange(new[] { ".", ".." }.Where(dots => Matches(dots, mask)));
+            found.AddRange(new[] { ".", ".." }.Where(matches));
         }
 
         var entries = fileSystem.DirectoryInfo.New(directory).EnumerateFileSystemInfos()
-            .Where(entry => Matches(entry.Name, mask))
+            .Where(entry => matches(entry.Name))
             .Where(entry => withDirectories || !entry.Attributes.HasFlag(FileAttributes.Directory))
             .Where(entry => attributes.HasFlag(VBFileAttribute.VBHidden) || !entry.Attributes.HasFlag(FileAttributes.Hidden))
             .Where(entry => attributes.HasFlag(VBFileAttribute.VBSystem) || !entry.Attributes.HasFlag(FileAttributes.System))
@@ -213,7 +217,7 @@ internal sealed partial class SessionFileChannels
         return found;
     }
 
-    // a mask's * is any run of characters and ? any one, whatever their case; *.* is anything, as it always was on the file systems VBA grew up on.
+    // Kill's mask, matched as it is written: * is any run of characters and ? any one, whatever their case; *.* is anything.
     private static bool Matches(string name, string mask)
         => mask is "*" or "*.*" || System.IO.Enumeration.FileSystemName.MatchesWin32Expression(mask, name, ignoreCase: true);
 
@@ -354,7 +358,7 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
-        var files = Matches(directory, mask, VBFileAttribute.VBNormal).Select(match => fileSystem.Path.Combine(directory, match)).ToList();
+        var files = Entries(directory, entry => Matches(entry, mask), VBFileAttribute.VBNormal).Select(match => fileSystem.Path.Combine(directory, match)).ToList();
         if (files.Count == 0)
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();

@@ -65,6 +65,146 @@ public sealed class FileSystemModuleTests
     [DataRow("sub/,sub/x.txt", "P Dir(\"/ws/sub/\") ;; P Dir(\"/ws/sub/*.*\") ;; P Dir(\"/ws/sub/X.TXT\")", "x.txt|x.txt|x.txt|", DisplayName = "in a directory")]
     public void Dir_IsTheNamesThatMatch(string files, string body, string expected) => AssertPrinted(expected, files, body);
 
+    private const string Five = "a.txt,ab.txt,abc.txt,anoext,long.html";
+
+    // prints every name Dir gives for a mask, in brackets.
+    private static string Listing(string mask)
+        => $"s = \"\" ;; f = Dir(\"{mask}\") ;; Do While f <> \"\" ;; s = s & f & \" \" ;; f = Dir ;; Loop ;; P \"[\" & RTrim(s) & \"]\"";
+
+    // Excel (R5F5), but *.htm, which it matched by a short name. A relative mask is one a path function rewrites.
+    [TestMethod]
+    [DataRow("a?.txt", "[a.txt ab.txt]|")]
+    [DataRow("a??.txt", "[a.txt ab.txt abc.txt]|")]
+    [DataRow("a*.*", "[a.txt ab.txt abc.txt anoext]|")]
+    [DataRow("*.", "[anoext]|")]
+    [DataRow("a*.", "[anoext]|")]
+    [DataRow("/ws/*.", "[anoext]|")]
+    [DataRow("*.*", "[a.txt ab.txt abc.txt anoext long.html]|")]
+    [DataRow("?", "[]|")]
+    [DataRow("a.txt.", "[a.txt]|")]
+    [DataRow("*.htm", "[]|")]
+    public void Dir_MatchesWildcards_AsExcelDoes(string mask, string expected)
+        => AssertPrinted(expected, Five, $"Dim f As String, s As String ;; {Listing(mask)}");
+
+    // Excel (KD3): a dot at the end of a mask that has another is dropped, and three dots are no name.
+    [TestMethod]
+    [DataRow("*.txt.", "[a.b.txt a.txt ab.txt]|")]
+    [DataRow("a?.txt.", "[a.txt ab.txt]|")]
+    [DataRow("a*.*.", "[a.b.txt a.txt ab.txt anoext]|")]
+    [DataRow("*..", "[anoext]|")]
+    [DataRow("...", "[]|")]
+    public void Dir_OfAMaskThatEndsInADot_AsExcelDoes(string mask, string expected)
+        => AssertPrinted(expected, "a.txt,ab.txt,a.b.txt,anoext", $"Dim f As String, s As String ;; {Listing(mask)}");
+
+    // Excel (KW3). It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
+    [TestMethod]
+    [DataRow("report.*", "[report report.txt]|")]
+    [DataRow("*.xls?", "[b.xls b.xlsx]|")]
+    [DataRow("b.xls?", "[b.xls b.xlsx]|")]
+    [DataRow("*.???", "[a.x b.xls c.txt cd cd.txt report report.txt]|")]
+    [DataRow("*.?", "[a.x cd report]|")]
+    [DataRow("c?", "[cd]|")]
+    [DataRow("c??", "[cd]|")]
+    [DataRow("c??.txt", "[c.txt cd.txt]|")]
+    [DataRow("*.*", "[a.x b.xls b.xlsx c.txt cd cd.txt report report.txt]|")]
+    [DataRow("*.txt.", "[c.txt cd.txt report.txt]|")]
+    [DataRow("*.xls", "[b.xls]|")]
+    public void Dir_OfAnOrdinaryMask_AsExcelDoes(string mask, string expected)
+        => AssertPrinted(expected, "a.x,b.xls,b.xlsx,c.txt,cd,cd.txt,report,report.txt", $"Dim f As String, s As String ;; {Listing(mask)}");
+
+    // Excel (KW4): where a ? follows a dot.
+    [TestMethod]
+    [DataRow("*.?", "[a.x cd d.e.f]|")]
+    [DataRow("*.??", "[a.x b.xy cd d.e.f]|")]
+    [DataRow("*.???", "[a.x b.xy c.xyz cd d.e.f d.e.fgh]|")]
+    [DataRow("c*.?", "[cd]|")]
+    [DataRow("*.?*", "[a.x b.xy c.xyz cd d.e.f d.e.fgh]|")]
+    [DataRow("*.*.?", "[a.x b.xy c.xyz cd d.e.f d.e.fgh]|")]
+    [DataRow("*.*.*", "[a.x b.xy c.xyz cd d.e.f d.e.fgh]|")]
+    [DataRow("?.?", "[a.x]|")]
+    [DataRow("?.*", "[a.x b.xy c.xyz d.e.f d.e.fgh]|")]
+    [DataRow("*?.?", "[a.x b.xy c.xyz cd d.e.f d.e.fgh]|")]
+    [DataRow("*.?y", "[b.xy]|")]
+    [DataRow("*.x?", "[a.x b.xy]|")]
+    [DataRow("*.e.?", "[d.e.f]|")]
+    [DataRow("*.?.*", "[a.x cd d.e.f d.e.fgh]|")]
+    [DataRow("d*", "[d.e.f d.e.fgh]|")]
+    [DataRow("d?*", "[d.e.f d.e.fgh]|")]
+    [DataRow("d.*", "[d.e.f d.e.fgh]|")]
+    [DataRow("d.?", "[]|")]
+    [DataRow("d.e", "[]|")]
+    [DataRow("d.e?", "[]|")]
+    [DataRow("d.e.?", "[d.e.f]|")]
+    public void Dir_OfAQuestionMarkAfterADot_AsExcelDoes(string mask, string expected)
+        => AssertPrinted(expected, "a.x,b.xy,c.xyz,cd,d.e.f,d.e.fgh", $"Dim f As String, s As String ;; {Listing(mask)}");
+
+    // Windows' own answers: every dot at the end of a mask is dropped, and a * left there stops at the last dot.
+    [TestMethod]
+    [DataRow("*a.", "[a aa]|")]
+    [DataRow("a?.", "[a aa]|")]
+    [DataRow("?..", "[a b]|")]
+    [DataRow("a.*.", "[a a.b]|")]
+    public void Dir_OfAMaskThatEndsInADot_AsWindowsDoes(string mask, string expected)
+        => AssertPrinted(expected, "a,aa,a.b,b,a..b", $"Dim f As String, s As String ;; {Listing(mask)}");
+
+    // a name that ends in a dot, which Linux and macOS keep apart from the name without it. The paths are full, so the in-memory file system keeps the dot.
+    [TestMethod]
+    [DataRow("notes,notes.", "[notes.]|", DisplayName = "both names")]
+    [DataRow("notes.", "[notes.]|", DisplayName = "the name with the dot alone")]
+    [DataRow("notes", "[notes]|", DisplayName = "the name without it alone")]
+    public void Dir_OfANameThatEndsInADot_IsTheFileOfThatNameWhereThereIsOne(string files, string expected)
+        => AssertPrinted(expected, files, "P \"[\" & Dir(CurDir & \"\\notes.\") & \"]\"");
+
+    // Kill does not match as Dir does: these are what it deletes on Windows, whose path functions drop the dot at the end of a relative path.
+    [TestMethod]
+    [DataRow("*.", "0|[]|")]
+    [DataRow("a*.", "0|[long.html]|")]
+    [DataRow("a?.txt", "0|[a.txt abc.txt anoext long.html]|")]
+    [DataRow("a??.txt", "0|[a.txt ab.txt anoext long.html]|")]
+    [DataRow("a*.*", "0|[anoext long.html]|")]
+    [DataRow("*.*", "0|[]|")]
+    [DataRow("a.txt.", "0|[ab.txt abc.txt anoext long.html]|")]
+    [DataRow("anoext.", "0|[a.txt ab.txt abc.txt long.html]|")]
+    [DataRow("?", "53|[a.txt ab.txt abc.txt anoext long.html]|")]
+    [DataRow("*.htm", "53|[a.txt ab.txt abc.txt anoext long.html]|")]
+    [DataRow("zz*.", "53|[a.txt ab.txt abc.txt anoext long.html]|")]
+    public void Kill_DeletesItsMatches(string mask, string expected)
+    {
+        if (mask.EndsWith('.') && !OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Windows' path functions drop the dot at the end");
+        }
+
+        AssertPrinted(expected, Five, $"Dim f As String, s As String ;; Err.Clear ;; Kill \"{mask}\" ;; P Err.Number ;; {Listing("*")}");
+    }
+
+    // a full path keeps the dot at the end of DeleteFile's mask, which then finds nothing.
+    [TestMethod]
+    [DataRow("/ws/*.", "FileNotFound", "a.txt ab.txt abc.txt anoext long.html")]
+    [DataRow("/ws/a*.", "FileNotFound", "a.txt ab.txt abc.txt anoext long.html")]
+    [DataRow("/ws/a?.txt", "", "a.txt abc.txt anoext long.html")]
+    [DataRow("/ws/a??.txt", "", "a.txt ab.txt anoext long.html")]
+    [DataRow("/ws/a*.*", "", "anoext long.html")]
+    [DataRow("/ws/*.*", "", "anoext")]
+    [DataRow("a.txt.", "", "ab.txt abc.txt anoext long.html")]
+    [DataRow("/ws/?", "FileNotFound", "a.txt ab.txt abc.txt anoext long.html")]
+    [DataRow("/ws/*.htm", "FileNotFound", "a.txt ab.txt abc.txt anoext long.html")]
+    public void DeleteFile_DeletesItsMatches(string spec, string error, string left)
+    {
+        if (spec == "a.txt." && !OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Windows' path functions drop the dot at the end");
+        }
+
+        var (fileSystem, scripting) = Scripting(Five.Split(','));
+        var given = spec.StartsWith('/') ? Full(fileSystem, spec[(Root.Length + 1)..]) : spec;
+
+        var raised = scripting.DeleteFile(given, force: false);
+
+        Assert.AreEqual(error, raised?.ToString() ?? string.Empty);
+        Assert.AreEqual(left, string.Join(" ", fileSystem.Directory.GetFiles(Root).Select(fileSystem.Path.GetFileName).Order(StringComparer.Ordinal)));
+    }
+
     // recorded in Excel (KD1, KD5): a path whose last part is empty, or of dots and spaces alone, names no file. Windows' path functions would make a folder of
     // it. A name that starts with > is after CurDir, so a full path on every platform.
     [TestMethod]
