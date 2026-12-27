@@ -147,8 +147,8 @@ public static class ConstantExpressionStaticSemantics
     }
 
     // a Const or a bound of a procedure that names a Const of the procedure declared further down: "Variable not defined" under Option Explicit, and
-    // "Constant expression required" without it (MS-VBA, observed in Excel). Where the name means a constant without the later one, nothing is measured,
-    // and nothing is said. A Const that names itself is CycleError's.
+    // "Constant expression required" without it (MS-VBA, observed in Excel). Where the name means a constant without the later one, nothing is
+    // reported. A Const that names itself is CycleError's.
     private static VBCompileErrorInfo? LaterLocalError(ISymbolResolver resolver, Symbol declaring, ExpressionNode value, bool isExplicit)
     {
         foreach (var (named, at) in NamesOf(resolver, declaring.ParentUri, value))
@@ -182,7 +182,7 @@ public static class ConstantExpressionStaticSemantics
     public static VBCompileErrorId LaterLocalId(bool isExplicit)
         => isExplicit ? VBCompileErrorId.VariableNotDefined : VBCompileErrorId.ConstantExpressionRequired;
 
-    // where an offending name is written: the name itself, or `.B1` of `E.B1`. What a module qualifies (`Module1.K`) is not measured, and is not reported.
+    // where an offending name is written: the name itself, or `.B1` of `E.B1`. What a module qualifies (`Module1.K`) is not reported.
     private static SourceLocation? WrittenNameOf(ISymbolResolver resolver, Uri scope, ExpressionNode name) => name switch
     {
         SimpleNameExpressionNode => name.SourceLocation,

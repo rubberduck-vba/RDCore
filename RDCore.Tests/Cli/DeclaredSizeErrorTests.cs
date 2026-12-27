@@ -157,7 +157,7 @@ public sealed class DeclaredSizeErrorTests
         => AssertErrors(await LoadErrorsAsync([], Modules, Program(["Private Function F(ByVal a As Long, Optional ByVal b As Long) As Long", "End Function"],
             "Dim a(F(1, )) As Long")), "Constant expression required", RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_TrailingOmittedArgument_Verbose);
 
-    // MS-VBAL §3.4: what an excluded branch declares is no code, so no length of it is one to check; a live branch's is.
+    // MS-VBAL §3.4: what an excluded branch declares is not code, so no length of it is checked; a live branch's is.
     [TestMethod]
     public Task AFixedLengthAnExcludedBranchNamesByItsConstant_IsNotChecked()
         => AssertPrinted("260", ["#If Win16 Then", "Private Const SIZE As Long = 128", "Private buffer As String * SIZE", "#Else",

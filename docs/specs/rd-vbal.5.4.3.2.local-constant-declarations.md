@@ -18,7 +18,7 @@ declared in the procedure body; see
 In MS-VBAL, a local `Const`'s value is substituted at compile time; it has no run-time address.
 
 RD-VBA does the same: a constant's expression is reduced once, when its module is loaded, and a read of the constant is that value. The expression is evaluated in the scope
-where the constant is written, and may name another constant declared above it ([**RD-VBAL §5.2.3.2**](rd-vbal.5.2.3.module-declarations.md#declaration-order)).
+where the constant is written, and may name another constant declared above it or in another module ([**RD-VBAL §5.2.3.2**](rd-vbal.5.2.3.module-declarations.md#declaration-order)).
 
 ## Implementation
 

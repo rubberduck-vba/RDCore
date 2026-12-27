@@ -48,7 +48,7 @@ public static class DeclaredSizeStaticSemantics
     /// <param name="regions">Each part of the module's syntax tree, and the scope its names resolve from: a declaration of the module, from the module;
     /// a procedure, from the procedure.</param>
     /// <param name="members">The members the module declares.</param>
-    /// <param name="deadRanges">The excluded branches of the module, whose declarations are no code (<strong>MS-VBAL §3.4</strong>).</param>
+    /// <param name="deadRanges">The excluded branches of the module, whose declarations are not code (<strong>MS-VBAL §3.4</strong>).</param>
     public static ImmutableArray<VBCompileErrorInfo> Check(
         IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol module, IEnumerable<(SyntaxNode Region, Uri Scope)> regions, IReadOnlyList<VBTypeMemberSymbol> members,
         ImmutableArray<SourceLocation> deadRanges)

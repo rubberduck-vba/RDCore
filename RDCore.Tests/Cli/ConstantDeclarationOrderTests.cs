@@ -82,7 +82,7 @@ public sealed class ConstantDeclarationOrderTests
         => Assert.AreEqual(expected, string.Join("\n", await ErrorsAsync(Program(EntryPoint(body), header))));
 
     [TestMethod]
-    public async Task AnEnumMember_ThatCallsAFunctionOfAnotherModule_IsRefused() // EO6
+    public async Task AnEnumMember_ThatCallsAFunctionOfAnotherModule_IsRefused()
     {
         var other = ModuleWorkspace.StandardModule("Other", "Public Function F9() As Long", "End Function");
         var program = Program("Private Enum E ;; A1 = F9() ;; End Enum ;; " + EntryPoint(""));
@@ -127,12 +127,12 @@ public sealed class ConstantDeclarationOrderTests
         "Dim s As String * MAX_PATH ;; #End If ;; Debug.Print Len(d.Name); Len(s) ;; End Sub";
 
     [TestMethod]
-    public async Task AConstantDeclaredInEachBranch_SizesAString_OfItsBranch() // EP5
+    public async Task AConstantDeclaredInEachBranch_SizesAString_OfItsBranch()
         => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], Program(ConstantInEachBranch)));
 
     [TestMethod]
     [Ignore("the length of a String * K is taken from K's first declaration, whichever #If branch it is in: MS-VBA prints 260 260, RD-VBA 1024 1024")]
-    public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue() // EP5
+    public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue()
         => CollectionAssert.AreEqual(new[] { "260  260" }, await ModuleWorkspace.RunAsync([], Program(ConstantInEachBranch)));
 
     // a program of one file, as `rdc run` runs it in a workspace that allows blocks in a module file; a script is run by its path.
@@ -193,7 +193,7 @@ public sealed class ConstantDeclarationOrderTests
         StringAssert.Contains(error, "Constant expression required");
     }
 
-    // not measured in Excel: left as it was.
+    // MS-VBA refuses both; RD-VBA accepts them.
     [TestMethod]
     [DataRow("Const K = 1", "Const A = K ;; Const K = 2", DisplayName = "a later local Const named as one of the module")]
     [DataRow("Const A = Program.K ;; Const K = 2", "", DisplayName = "qualified by its own module")]
