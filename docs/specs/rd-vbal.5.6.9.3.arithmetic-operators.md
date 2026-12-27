@@ -33,6 +33,16 @@ The error carries the value IEEE-754 arithmetic gave the operation, and a `Let` 
 §5.6.9.3.5 says this of a division of operands declared `Double`; MS-VBA does it for every floating-point
 operation, and RD-VBA follows MS-VBA.
 
+### `Decimal` operands
+
+`+`, `-`, `*` and `/` with a `Decimal` operand have the effective type `Decimal` when the other operand is a number of any
+type, a `Boolean`, a `String`, a `Date` or `Empty`, on either side. No `Double` is on the way: `CDate(2) * CDec("1.0000000000000000000001")` is the `Decimal`
+`2.0000000000000000000002`. With `Null` the result is `Null`. An operand that no `Decimal` holds (`1E+300`) is 6, and a
+divisor that converts to the `Decimal` 0 (`1E-30`, `Empty`) is 11, whatever the dividend.
+
+**RD-VBA differs from MS-VBAL** (observed in Excel): MS-VBAL §5.6.9.3.4 multiplies a `Date` by a `Decimal` in `Double`, and
+§5.6.9.3.5 divides a `Decimal` by or into a `Double`, a `String`, a `Currency` or a `Date` in `Double`.
+
 ### Extended intermediates
 
 MS-VBAL §5.6.9.3 lets an implementation "perform floating point operations with a higher-precision than the effective
@@ -174,8 +184,9 @@ The effective type is that of **MS-VBAL §5.6.9.3**, except:
 
 |Operands|Effective type|
 |---|---|
+|A `Decimal` with any operand but `Null`|`Decimal` ([`Decimal` operands](#decimal-operands))|
 |A `Currency` with a `Single`, a `Double` or a `String`|`Double`|
-|A `Date` with a number, a `Boolean`, a `String`, a `Date` or `Empty`|`Double`|
+|A `Date` with a number other than a `Decimal`, a `Boolean`, a `String`, a `Date` or `Empty`|`Double`|
 
 ## 5.6.9.3.5 / Operator
 
@@ -185,6 +196,7 @@ The effective type is that of **MS-VBAL §5.6.9.3**, except:
 |Operands|Effective type|
 |---|---|
 |Two integral, `Boolean` or `Empty` operands|`Double`|
+|A `Decimal` with any operand but `Null`|`Decimal` ([`Decimal` operands](#decimal-operands))|
 |A `Double`, `String`, `Currency` or `Date` with an operand that is not a `Decimal` or `Null`|`Double`|
 |A `Single` with a `Byte`, `Boolean`, `Integer`, `Single` or `Empty`|`Single`|
 |A `Single` with a `Long` or `LongLong`|`Double`|
