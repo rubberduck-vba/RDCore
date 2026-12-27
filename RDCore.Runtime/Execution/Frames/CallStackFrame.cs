@@ -837,12 +837,11 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// held until the loop is over (<see cref="TakeLoopHoldersLeft"/>), started again, or the activation returns, wherever a <c>GoSub</c> or an error
     /// handler takes the program meanwhile, and which the loop runs on while the activation is in its block, or will go back into it
     /// (<see cref="LocksArray"/>); a <c>With</c>'s target, which is held until its <c>End With</c> lets go of it (<see cref="TakeBlockHolder"/>), wherever
-    /// the program jumps meanwhile; the object that is a <c>Select Case</c>'s selector, which is held until no <c>Case</c> is left to compare with it. A
-    /// <c>For Each</c> over an object keeps its enumerator here even when a jump other than <c>Exit For</c> leaves it, as the loop goes on when the program
-    /// comes back.
+    /// the program jumps meanwhile. A <c>For Each</c> over an object keeps its enumerator here even when a jump other than <c>Exit For</c> leaves it, as
+    /// the loop goes on when the program comes back.
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opens the block.</param>
-    /// <param name="end">The offset right past the block of a <c>For Each</c> or a <c>Select Case</c>; <see langword="null"/> for a <c>With</c>'s.</param>
+    /// <param name="end">The offset right past the block of a <c>For Each</c>; <see langword="null"/> for a <c>With</c>'s.</param>
     public ValueBindingHandle BlockHolder(int openerOffset, int? end)
     {
         var holders = Occasionally.BlockHolders ??= [];
@@ -882,7 +881,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     }
 
     /// <summary>
-    /// The holders of the <c>For Each</c> and <c>Select Case</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an
+    /// The holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an
     /// <c>Exit For</c>, a <c>GoTo</c>). An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from then on finds no
     /// loop running. A loop a <c>GoTo</c> leaves is not over, and goes on when the program comes back (RD-VBAL §5.4.2.4): the holder of one over an object
     /// stays, and is returned with its enumerator, for that to let go of what it enumerates. Every other holder is taken away, for what it holds to be let

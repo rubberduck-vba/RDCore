@@ -2,6 +2,7 @@ using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Compiled;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Tests.Cli;
 
