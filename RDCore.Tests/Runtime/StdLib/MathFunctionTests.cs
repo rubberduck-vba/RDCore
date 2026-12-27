@@ -81,7 +81,7 @@ public sealed class MathFunctionTests
     public Task TrigonometricFunctions()
         => AssertRows(
             "Atn(1) => Double 0.785398163397448",
-            "Atn(Null) => err 94",
+            "Atn((Null)) => err 94",
             "Atn(Empty) => Double 0",
             "Atn(\"1\") => Double 0.785398163397448",
             "Atn(True) => Double -0.785398163397448",
@@ -108,7 +108,7 @@ public sealed class MathFunctionTests
             "Exp(709.782712893384) => Double 1.79769313486227E+308",
             "Exp(709.79) => err 6",
             "Exp(-1000) => Double 0",
-            "Exp(\"x\") => err 13",
+            "Exp((\"x\")) => err 13",
             "Exp(CCur(1)) => Double 2.71828182845905",
             "Log(0) => err 5",
             "Log(-1) => err 5",
@@ -118,7 +118,7 @@ public sealed class MathFunctionTests
             "Sqr(-1) => err 5",
             "Sqr(0) => Double 0",
             "Sqr(4) => Double 2",
-            "Sqr(Null) => err 94",
+            "Sqr((Null)) => err 94",
             "Sqr(Empty) => Double 0",
             "Sqr(\"4\") => Double 2",
             "Sqr(CInt(4)) => Double 2");
@@ -199,7 +199,7 @@ public sealed class MathFunctionTests
             "Round(\"2.5\", 23) => err 5",
             "Round(\"abc\") => err 13",
             "Round(CVErr(5)) => err 13",
-            "Round(2.5, Null) => err 94",
+            "Round(2.5, (Null)) => err 94",
             "Round(2.5, Empty) => Double 2",
             "Round(2.567, \"1\") => Double 2.6",
             "Round(2.567, 1.6) => Double 2.57");

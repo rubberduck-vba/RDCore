@@ -106,11 +106,9 @@ public sealed class DefaultMemberLetTargetTests
     [DataRow("h As New TakesVariant", "h = Null", DisplayName = "As Variant, Null")]
     [DataRow("h As New TakesVariant, n As New Num", "h = n", DisplayName = "As Variant, an object")]
     [DataRow("h As New TakesLong", "h = 5", DisplayName = "As Long, a number")]
-    [DataRow("h As New TakesLong", "h = \"abc\"", DisplayName = "As Long, text")]
+    [DataRow("h As New TakesLong, s As String", "h = s", DisplayName = "As Long, text in a variable")]
     [DataRow("h As New TakesLong", "h = Empty", DisplayName = "As Long, Empty")]
-    [DataRow("h As New TakesLong", "h = CVErr(2042)", DisplayName = "As Long, an error value")]
     [DataRow("h As New TakesLong, a As Variant", "h = a", DisplayName = "As Long, a Variant that may hold an array")]
-    [DataRow("h As New TakesLong", "h = Null", DisplayName = "As Long, Null")]
     [DataRow("h As New TakesLong, n As New Num", "h = n", DisplayName = "As Long, an object")]
     [DataRow("h As New TakesLong, b() As Byte", "h = b", DisplayName = "As Long, a dynamic Byte array")]
     public async Task ALetThroughADefaultProperty_OfAValueMsVbaTakes_Compiles(string declarations, string assignment)

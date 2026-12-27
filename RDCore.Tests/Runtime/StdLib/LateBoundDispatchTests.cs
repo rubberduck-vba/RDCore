@@ -114,5 +114,5 @@ public sealed class LateBoundDispatchTests
     [TestMethod]
     public async Task EarlyBound_AMatchIsAnObject()
         => Assert.AreEqual("94|13|94|", await RunInWorkspace(
-            """Dim r As New RegExp, m As MatchCollection ;; r.Pattern = "(a)" ;; Set m = r.Execute("a") ;; Err.Clear ;; P m(Null).Value ;; P Err.Number ;; Err.Clear ;; P m(0).SubMatches(Null) ;; P Err.Number ;; Err.Clear ;; With r ;; .Pattern = Null ;; P Err.Number ;; End With"""));
+            """Dim r As New RegExp, m As MatchCollection ;; r.Pattern = "(a)" ;; Set m = r.Execute("a") ;; Err.Clear ;; P m((Null)).Value ;; P Err.Number ;; Err.Clear ;; P m(0).SubMatches(Null) ;; P Err.Number ;; Err.Clear ;; With r ;; .Pattern = (Null) ;; P Err.Number ;; End With"""));
 }

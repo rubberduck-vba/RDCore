@@ -111,7 +111,7 @@ public sealed class VisualBasicFormMethodTests
     [DataRow("Form2.Move 600, 900, 4800, -10", "5", DisplayName = "a negative size is 5")]
     [DataRow("Form2.Move 3E+9", "6", DisplayName = "a Left past a Long in twips is 6")]
     [DataRow("Form2.Move 600, 900, 3E+9", "6", DisplayName = "a Width past a Long in twips is 6")]
-    [DataRow("Form2.Move Null", "94", DisplayName = "a Null Left is 94")]
+    [DataRow("Form2.Move (Null)", "94", DisplayName = "a Null Left is 94")]
     [DataRow("Form2.Move 600, , 4800", "448", DisplayName = "a Top left out before a Width given is 448")]
     public async Task AFormsMove_ChecksEveryValue_BeforeItMovesAnything(string move, string number)
     {

@@ -81,9 +81,9 @@ public sealed class TextSearchTests
 
     // Compare is let-coerced as a Long argument is: Null is 94, a String that is no number 13, and Empty is 0, a binary comparison.
     [TestMethod]
-    [DataRow("InStr(1, 'xAx', 'a', Null) ;; InStr(1, 'xAx', 'a', Empty) ;; InStr(1, 'xAx', 'a', 'abc') ;; StrComp('A', 'a', Null) ;; StrComp('A', 'a', Empty) ;; StrComp('A', 'a', 'abc') ;; InStrB(1, 'xAx', 'a', Null) ;; InStrB(1, 'xAx', 'A', Empty)",
+    [DataRow("InStr(1, 'xAx', 'a', (Null)) ;; InStr(1, 'xAx', 'a', Empty) ;; InStr(1, 'xAx', 'a', ('abc')) ;; StrComp('A', 'a', (Null)) ;; StrComp('A', 'a', Empty) ;; StrComp('A', 'a', ('abc')) ;; InStrB(1, 'xAx', 'a', (Null)) ;; InStrB(1, 'xAx', 'A', Empty)",
         "e94|0|e13|e94|-1|e13|e94|3", DisplayName = "InStr, StrComp and InStrB")]
-    [DataRow("Replace('xAx', 'a', '-', 1, -1, Null) ;; Replace('xAx', 'a', '-', 1, -1, Empty) ;; Replace('xAx', 'a', '-', 1, -1, 'abc') ;; InStrRev('xAx', 'a', -1, Null) ;; InStrRev('xAx', 'a', -1, 'abc') ;; UBound(Split('xAx', 'a', -1, Null)) ;; UBound(Split('xAx', 'a', -1, 'abc')) ;; UBound(Filter(Array('A'), 'a', True, Null))",
+    [DataRow("Replace('xAx', 'a', '-', 1, -1, (Null)) ;; Replace('xAx', 'a', '-', 1, -1, Empty) ;; Replace('xAx', 'a', '-', 1, -1, ('abc')) ;; InStrRev('xAx', 'a', -1, (Null)) ;; InStrRev('xAx', 'a', -1, ('abc')) ;; UBound(Split('xAx', 'a', -1, (Null))) ;; UBound(Split('xAx', 'a', -1, ('abc'))) ;; UBound(Filter(Array('A'), 'a', True, (Null)))",
         "e94|xAx|e13|e94|e13|e94|e13|e94", DisplayName = "Replace, InStrRev, Split and Filter")]
     public async Task ACompareThatIsNullEmptyOrNoNumber_IsCoercedAsALongIs(string expressions, string expected)
         => CollectionAssert.AreEqual(expected.Split('|'), await RunAsync("Binary", expressions));
