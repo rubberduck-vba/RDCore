@@ -24,9 +24,9 @@ A `Random` channel whose `Open` statement declares no `Len` clause counts positi
 
 ### The End of an `Input` File
 
-A file open `For Input` ends at its first byte 26 (Ctrl+Z), if it has one, as in **MS-VBA** (recorded in Excel). `EOF` is
+A file open `For Input` ends at its first byte 26 (Ctrl+Z), if it has one, as in **MS-VBA**. `EOF` is
 `True` there, and `Line Input #`, `Input #`, `Input` and `InputB` read nothing from the byte on: a read past it is error
-[62](../diagnostics/vbr00062.md), _Input past end of file_.
+[62](../diagnostics/vbr00062.md), _Input past end of file_ (recorded in Excel, but for `InputB`).
 
 `LOF` still counts the whole file. `Binary` reads the byte as any other, and `Append` writes after the whole file, the byte
 kept.
