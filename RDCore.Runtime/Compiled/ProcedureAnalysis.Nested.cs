@@ -23,6 +23,9 @@ internal sealed partial class ProcedureAnalysis
     // it is in that statement (KnownOperands.IndexOf), for the interpreter to be given when the instruction is handed to it after a call.
     private StatementNode? _nesting;
 
+    // the instruction being translated gives no record or array field by reference: the interpreter makes the calls that do.
+    private bool _withoutGivenFields;
+
     // a Let of a scalar, String or Variant variable of the activation or of the function result variable, of a field of a record, of a member of an object,
     // or of an element of an array, a call statement, a Debug.Print, a condition of an If or a loop, the bounds of a For, the selector of a Select Case or
     // the values of a Case, that calls a function inside an expression, is translated with what it reads and what it calls known (CallNode, KnownNode).
@@ -36,18 +39,20 @@ internal sealed partial class ProcedureAnalysis
             var step = AnalyzeStep(instruction);
 
             // a statement with a call for an object that compiled code cannot make is translated again without it, the interpreter making the call.
-            if (step is not null && _nesting is not null && CallsForAnObject(step) && (!Admits(step) || ReadAndPassed(step) is not null))
+            if (IsRefused(step) && CallsForAnObject(step!))
             {
                 ForgetReasonsSince(before);
                 _withoutObjectCalls = true;
-                try
-                {
-                    step = AnalyzeStep(instruction);
-                }
-                finally
-                {
-                    _withoutObjectCalls = false;
-                }
+                step = AnalyzeStep(instruction);
+            }
+
+            // so is one that gives a record or array field by reference beside a field it reads: the interpreter makes that call, and the rest of the
+            // procedure is compiled.
+            if (IsRefused(step))
+            {
+                ForgetReasonsSince(before);
+                _withoutGivenFields = true;
+                step = AnalyzeStep(instruction);
             }
 
             if (step is not null && _nesting is not null && !Admits(step))
@@ -67,9 +72,12 @@ internal sealed partial class ProcedureAnalysis
         }
         finally
         {
-            _nesting = null;
+            (_nesting, _withoutObjectCalls, _withoutGivenFields) = (null, false, false);
         }
     }
+
+    private bool IsRefused(CompiledStep? step)
+        => step is not null && _nesting is not null && (!Admits(step) || ReadAndPassed(step) is not null);
 
     private StatementNode? NestingOf(Instruction instruction)
     {

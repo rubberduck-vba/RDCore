@@ -76,7 +76,8 @@ internal sealed partial class ProcedureAnalysis
 
         if (argument is not { Passing: ArgumentPassing.Reference, Value: BoundVariable { IsAutoInstantiated: false } variable }
             || variable.Variable is not ITypedSymbol { ResolvedType: { } declared }
-            || !RuntimeExpressionEvaluator.IsOfDeclaredType(argument.Parameter, declared))
+            || !RuntimeExpressionEvaluator.IsOfDeclaredType(argument.Parameter, declared)
+            || _withoutGivenFields && !(variable.Slot is { } local && ReferenceEquals(local.Layout, _layout)))
         {
             return null;
         }

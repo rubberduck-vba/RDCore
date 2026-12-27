@@ -508,12 +508,32 @@ public sealed class CompiledArgumentCellTests
             "    Renew = 2",
             "End Function"), "| 7 2 |", calls: 2);
 
-    // with a String too, which compiled code gives by reference in no statement that calls inside an expression: the interpreter makes the call of Show,
-    // and Go is compiled around it.
+    // beside a field read left of a call inside an expression: the interpreter makes the call of Show, and Go is compiled around it.
+    [TestMethod]
+    public async Task AnArrayOfTheModule_GivenBesideAFieldReadBeforeACall_LeavesTheProcedureCompiled()
+        => AssertIsCompiled("Go", await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Private Dyn() As Long",
+            "Private Count As Long",
+            "Public Sub Main()",
+            "    ReDim Dyn(1 To 2)",
+            "    Count = 3",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Show Dyn, Count + Renew()",
+            "End Sub",
+            "Private Sub Show(A() As Long, ByVal N As Long)",
+            "    Debug.Print UBound(A) & \" \" & N",
+            "End Sub",
+            "Private Function Renew() As Long",
+            "    ReDim Dyn(1 To 7)",
+            "    Renew = 2",
+            "End Function"), null, "| 7 5 |"));
+
+    // so it does for an array and a String.
     [TestMethod]
     public async Task AnArrayAndAStringOfTheModule_ChangedByALaterArgument_AreGivenAsItLeftThem()
-    {
-        var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+        => AssertIsCompiled("Go", await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
             "Private Dyn() As Long",
             "Private S As String",
             "Public Sub Main()",
@@ -531,9 +551,11 @@ public sealed class CompiledArgumentCellTests
             "    ReDim Dyn(1 To 7)",
             "    S = \"new\"",
             "    Renew = 2",
-            "End Function"), null, "| 7 new 2 |");
+            "End Function"), null, "| 7 new 2 |"));
 
-        Assert.IsTrue(compiled.TryGetValue("Go", out var result), "Go was not called");
+    private static void AssertIsCompiled(string procedure, IReadOnlyDictionary<string, CompilationResult> compiled)
+    {
+        Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
         Assert.IsNotNull(result.Body, string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
 

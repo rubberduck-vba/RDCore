@@ -1038,7 +1038,10 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             var ofWith = EmitReceiver(call.WithAt, held, call.Receiver);
             _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.CanCallMemberOfWith) : nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(call.Receiver is { } receiver ? ReceiverFailure(receiver, failure) : failure));
+
+            // a member of a library that a cell only VBA code reads would be given (CompiledActivation.IsGiven): the interpreter makes this call alone.
+            var declined = _analysis.Callees[call.Callee].GivesCellsOnlyVbaReads ? RecoverAt(call.Offset) : failure;
+            _il.Emit(OpCodes.Brfalse, Fail(call.Receiver is { } receiver ? ReceiverFailure(receiver, declined) : declined));
         }
 
         // a statement whose call returns what the session holds as its temporaries is begun before the call, and ended once the call returned and what it

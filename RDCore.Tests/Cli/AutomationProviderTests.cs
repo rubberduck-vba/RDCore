@@ -490,6 +490,35 @@ public sealed class AutomationProviderTests
             "h.Go b",
             "End Sub");
 
+    // the interpreter makes the call of the server alone, and the loop after it is compiled code's.
+    [TestMethod]
+    public async Task ACallThatGivesAServerAModuleVariable_LeavesTheRestOfTheProcedureCompiled()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        await InspectAsync([], StandardModule("Program",
+            "Private mReply As String",
+            "Public Sub Main()",
+            "Go New Lab.Beaker",
+            "End Sub",
+            "Private Sub Go(ByVal b As Lab.Beaker)",
+            "Dim i As Long, total As Long",
+            "b.Answer mReply",
+            "For i = 1 To 10",
+            "total = total + i",
+            "Next",
+            "Debug.Print mReply; total",
+            "End Sub"), (provider, _, _) =>
+        {
+            var body = CompiledDirectCallTests.BodyOf(provider, "Go");
+            if (!CompiledExecution.HandsOverAtRandom)
+            {
+                Assert.AreEqual((1L, 0L), (body.Recoveries, body.WalkBacks), "Go's recoveries and walk-backs");
+            }
+
+            return Task.CompletedTask;
+        }, libraries: new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer()), engine: VBExecutionEngine.Compiled);
+    }
+
     private static async Task AssertServerIsGivenTheVariable(VBExecutionEngine engine, IReadOnlyList<(string Name, string Source)> classes, params string[] module)
     {
         if (engine is VBExecutionEngine.Compiled)
