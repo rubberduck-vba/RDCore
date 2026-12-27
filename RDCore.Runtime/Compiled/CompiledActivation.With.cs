@@ -120,21 +120,57 @@ public sealed partial class CompiledActivation
     /// the activation returns (<c>CallStackFrame.LocksArray</c>), which only a frame does: an activation without one is given it now.
     /// </summary>
     /// <param name="opener">The offset of the <c>With</c> statement.</param>
-    /// <param name="element">The cell of the element, found at the subscripts the statement evaluated (<see cref="ArrayOperations.ElementCell"/>).</param>
-    /// <param name="holder">What holds the array: the cell of the array variable.</param>
+    /// <param name="record">The element, found at the subscripts the statement evaluated (<see cref="ElementRecord"/>).</param>
+    /// <param name="array">The array the element is in.</param>
     /// <returns>
-    /// <see langword="false"/> when the interpreter runs the statement: under a debugger or an analysis, or when the element or the array is not known.
+    /// <see langword="false"/> when the interpreter runs the statement: under a debugger or an analysis, or when the element holds no record.
     /// </returns>
-    public bool TryWithElement(int opener, object? element, object? holder)
+    public bool TryWithElement(int opener, object? record, object array)
     {
-        if (FailsAccessAtRandom() || _executor.Observation is not null || _halt.Gate is not null
-            || RecordOperations.RecordIn(element) is not VBUserDefinedTypeValue record || ArrayOperations.KnownArray(holder) is not { } array)
+        if (!DefersRecordBlock(record))
         {
             return false;
         }
 
-        ProcedureExecutor.OpenBlock(_session, Frame, opener, record, array, [array]);
+        OpenElementBlock(opener, record, array);
         return true;
+    }
+
+    /// <summary>
+    /// The record of an element of an array of records, which a <c>With</c> block of it holds: the element itself, whose fields are written in place.
+    /// </summary>
+    /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    /// <returns><see langword="null"/> when the element holds no record.</returns>
+    public static VBUserDefinedTypeValue? ElementRecord(object array, int index)
+        => RecordOperations.RecordIn(((VBArrayValue)array).CellAt(index)) as VBUserDefinedTypeValue;
+
+    /// <summary>
+    /// Whether the <c>With</c> statement of a block of an element of an array of records leaves the block unopened, as <see cref="DefersRecordBlock"/>
+    /// says of a variable's. The array is then locked by nothing, so the block is opened (<see cref="OpenElementBlock"/>) before anything that can run the
+    /// program's code, and not only before the interpreter is given the activation. One the frame holds already, left by a jump with no
+    /// <c>End With</c>, is opened again now: it holds the element it was left on, and its lock.
+    /// </summary>
+    /// <param name="opener">The offset of the <c>With</c> statement.</param>
+    /// <param name="record">The element's record.</param>
+    /// <returns><see langword="false"/> when <see cref="TryWithElement"/> opens it now.</returns>
+    public bool DefersElementBlock(int opener, object? record)
+        => DefersRecordBlock(record) && (_frame is not { } frame || !frame.TryGetBlockState(opener, out _));
+
+    /// <summary>
+    /// Opens the block of <paramref name="record"/>, an element of <paramref name="array"/>, at <paramref name="opener"/>, as the interpreter opens it: the
+    /// frame, which the activation is given now if it has none, holds the record and locks the array (MS-VBAL §5.4.2.21).
+    /// </summary>
+    /// <param name="opener">The offset of the <c>With</c> statement.</param>
+    /// <param name="record">The record the block is of; nothing is opened when it is none.</param>
+    /// <param name="array">The array the record is an element of, as the <c>With</c> found it.</param>
+    public void OpenElementBlock(int opener, object? record, object array)
+    {
+        if (record is VBUserDefinedTypeValue target)
+        {
+            var locked = (VBArrayValue)array;
+            ProcedureExecutor.OpenBlock(_session, Frame, opener, target, locked, [locked]);
+        }
     }
 
     /// <summary>

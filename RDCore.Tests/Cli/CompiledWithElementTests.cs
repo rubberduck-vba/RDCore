@@ -1,4 +1,7 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Execution.Frames;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 
 namespace RDCore.Tests.Cli;
@@ -286,4 +289,213 @@ public sealed class CompiledWithElementTests
             "    Say MR(1).X",
             "    Debug.Print Acc",
             "End Sub");
+
+    // the classes whose code runs in a block of the tests below: Ending's Class_Terminate and Grow and Starting's Class_Initialize try to resize MR (TryGrow
+    // prints the error); Source raises an event in a block of its own array, which its handler in Sink has it resize.
+    private static readonly (string Name, string Source)[] Growers =
+    [
+        ("Ending", ModuleWorkspace.ClassModule("Ending", "Private Sub Class_Terminate()", "    TryGrow", "End Sub", "Public Sub Grow()", "    TryGrow", "End Sub")),
+        ("Starting", ModuleWorkspace.ClassModule("Starting", "Private Sub Class_Initialize()", "    TryGrow", "End Sub")),
+        ("Source", ModuleWorkspace.ClassModule("Source", "Private Type TI", "    X As Long", "End Type",
+            "Public Event Grown()", "Private Items() As TI", "Public Sub Fire()",
+            "    ReDim Items(1)", "    Dim I As Long", "    I = 1", "    With Items(I)", "        .X = 5", "        RaiseEvent Grown", "        .X = .X + 1",
+            "    End With", "    RaiseEvent Grown", "    Note Items(1).X", "End Sub",
+            "Public Sub Grow()", "    On Error Resume Next", "    ReDim Preserve Items(3)", "    Note Err.Number", "End Sub")),
+        ("Sink", ModuleWorkspace.ClassModule("Sink", "Public WithEvents Of1 As Source", "Private Sub Of1_Grown()", "    Of1.Grow", "End Sub")),
+    ];
+
+    private static string[] Calling(string before, string statement, string called = "Block") => [
+        "Public Sub Main()",
+        "    ReDim MR(1)",
+        "    " + called,
+        "    TryGrow",
+        "    Say MR(1).X",
+        "    Debug.Print Acc",
+        "End Sub",
+        "Private Sub Block()",
+        "    Dim I As Long, N As Long",
+        "    I = 1",
+        .. before.Split(";;").Select(line => "    " + line.Trim()),
+        "    With MR(I)",
+        "        .X = 5",
+        .. statement.Split(";;").Select(line => "        " + line.Trim()),
+        "        .X = .X + 1",
+        "    End With",
+        "    TryGrow",
+        "End Sub",
+        "Public Sub Note(ByVal V As Long)", "    Say V", "End Sub",
+        "Public Sub TryGrow()", "    On Error Resume Next", "    ReDim Preserve MR(UBound(MR) + 1)", "    Say Err.Number", "End Sub",
+        "Private Sub Twice()", "    TryGrow", "End Sub",
+        "Private Function Grew() As Long", "    TryGrow", "    Grew = 1", "End Function"];
+
+    // MS-VBAL §5.4.2.21: whatever runs the program's code inside the block finds the array locked, and the block's fields are the element's after it; once
+    // the block ended, the array is resized. Compiled code runs each of these statements itself, or leaves it to the interpreter.
+    [TestMethod]
+    [DataRow("", "TryGrow", DisplayName = "a call")]
+    [DataRow("", "Twice", DisplayName = "a call two deep")]
+    [DataRow("", "N = Grew() + 1", DisplayName = "a function in an expression")]
+    [DataRow("", "Dim S As Starting ;; Set S = New Starting", DisplayName = "a Class_Initialize")]
+    [DataRow("Dim R As TP, Q As TP ;; Set R.O = New Ending", "R = Q", DisplayName = "a Class_Terminate, a record let over its object")]
+    [DataRow("Dim V As Variant, C As New Collection ;; C.Add \"s\" ;; Set V = New Ending", "V = C.Item(1)", DisplayName = "a Class_Terminate, a Variant let what a Collection holds")]
+    [DataRow("Dim H As Ending ;; Set H = New Ending", "Set H = Nothing", DisplayName = "a Class_Terminate, the last reference Set to Nothing")]
+    public async Task WhateverRunsTheProgramsCodeInTheBlock_FindsTheArrayLocked(string before, string statement)
+        => Assert.IsNotNull((await AssertAlikeAsync(Program(Calling(before, statement)), Growers, "10|0|0|6|"))["Block"].Body, "Block is compiled");
+
+    // CallByName is the interpreter's: the object's own Class_Terminate runs after the block's procedure let go of the array.
+    [TestMethod]
+    public async Task AMemberCalledByItsNameInTheBlock_FindsTheArrayLocked()
+        => Assert.IsNotNull((await AssertAlikeAsync(Program(Calling("Dim H As Ending ;; Set H = New Ending", "CallByName H, \"Grow\", 1")), Growers,
+            "10|0|0|0|6|"))["Block"].Body, "Block is compiled");
+
+    // an event raised in the block: its handler, in another class, resizes the array the source holds.
+    [TestMethod]
+    public async Task AnEventRaisedInTheBlock_FindsTheArrayLocked()
+        => Assert.IsNotNull((await AssertAlikeAsync(Program([
+            "Public Sub Main()",
+            "    Dim K As New Sink",
+            "    Set K.Of1 = New Source",
+            "    K.Of1.Fire",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Public Sub TryGrow()", "End Sub",
+            "Public Sub Note(ByVal V As Long)", "    Say V", "End Sub"]), Growers, "10|0|6|"))["Fire"].Body, "Fire is compiled");
+
+    // a block left with no End With keeps the array locked until its procedure returned: for what the procedure runs after it, and for the Class_Terminate of
+    // what the procedure lets go of as it returns.
+    [TestMethod]
+    [DataRow("Dim H As Ending ;; Set H = New Ending ;; With MR(I) ;; .X = 5 ;; If I = 1 Then Exit Sub ;; End With", "10|0|5|", DisplayName = "left by Exit Sub, an object let go of")]
+    [DataRow("Dim V As Variant ;; Set V = New Ending ;; With MR(I) ;; .X = 5 ;; If I = 1 Then Exit Sub ;; End With", "10|0|5|",
+        DisplayName = "left by Exit Sub, an object of a Variant let go of")]
+    [DataRow("For N = 1 To 2 ;; With MR(I) ;; .X = 5 ;; Exit For ;; End With ;; Next ;; TryGrow", "10|0|5|", DisplayName = "left by Exit For, then a call")]
+    [DataRow("Dim V As Variant, C As New Collection ;; C.Add New Ending ;; C.Add New Ending ;; For Each V In C ;; C.Remove 1 ;; For N = 1 To 2 ;; With MR(I) ;; .X = 5"
+        + " ;; Exit For ;; End With ;; Next ;; N = 0 ;; Next ;; Say \"next\"", "10|10|next|0|5|",
+        DisplayName = "left by Exit For, then a For Each's Next that lets go of an object")]
+    public async Task ABlockLeftWithNoEndWith_LocksTheArrayUntilItsProcedureReturns(string body, string expected)
+        => Assert.IsNotNull((await AssertAlikeAsync(Program([
+            .. Calling("", "", called: "Leaving"),
+            "Public Sub Leaving()",
+            "    Dim I As Long, N As Long",
+            "    I = 1",
+            .. body.Split(";;").Select(line => "    " + line.Trim()),
+            "End Sub"]), Growers, expected))["Leaving"].Body, "Leaving is compiled");
+
+    // compiled code leaves the block unopened until a statement of it is the interpreter's (Array), which reads the element the With found, whatever the
+    // block did to the subscript: also the outer of two blocks of one array.
+    [TestMethod]
+    public async Task ABlockAStatementTheInterpreterRunsReads_IsTheElementsItsWithFound()
+        => await AssertCompiledAsync("7|5|", "Main",
+            "Public Sub Main()",
+            "    Dim I As Long",
+            "    ReDim MR(2)",
+            "    I = 1",
+            "    With MR(I)",
+            "        .X = 5",
+            "        I = 2",
+            "        With MR(I)",
+            "            .X = 7",
+            "            I = 0",
+            "            Say Array(.X)(0)",
+            "        End With",
+            "        Say Array(.X)(0)",
+            "    End With",
+            "    Debug.Print Acc",
+            "End Sub");
+
+    // a block opened by a statement of the interpreter's and left by GoTo is entered again on another element: that element is the one the next such statement
+    // reads, and the array is let go of at the End With, also of a pass in which no such statement ran.
+    [TestMethod]
+    public async Task ABlockLeftOpenByAJump_EnteredAgain_NamesTheNewElement_AndLetsGoOfTheArrayAtItsEndWith()
+        => await AssertCompiledAsync("10|20|0|5|", "Main",
+            "Public Sub Main()",
+            "    ReDim MR(3)",
+            "    Again",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Again()",
+            "    Dim I As Long",
+            "    I = 1",
+            "Back:",
+            "    With MR(I)",
+            "        .X = 10 * I",
+            "        If I < 3 Then",
+            "            Say Array(.X)(0)",
+            "            I = I + 1",
+            "            GoTo Back",
+            "        End If",
+            "    End With",
+            "    Resize",
+            "    Say UBound(MR)",
+            "End Sub",
+            "Private Sub Resize()",
+            "    On Error Resume Next",
+            "    ReDim MR(5)",
+            "    Say Err.Number",
+            "End Sub");
+
+    // an extension's procedure called in the block, which can call the program back, finds the block open on the stack, whichever engine runs it.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Compiled)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    public async Task AnExtensionsProcedureCalledInTheBlock_FindsTheBlockOpen(VBExecutionEngine engine)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var probe = new ProbeLibrary();
+        var open = new List<int>();
+        using var running = CompiledExecution.Running(engine);
+        await ModuleWorkspace.InspectAsync([], Program(
+            "Public Sub Main()",
+            "    Dim I As Long",
+            "    I = 1",
+            "    Probe.CallBack",
+            "    With M(I)",
+            "        .X = 5",
+            "        Probe.CallBack",
+            "    End With",
+            "    Probe.CallBack",
+            "End Sub"), async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            probe.CalledBack = () => open.Add(provider.Session.CallStack.Frames.OfType<CallStackFrame>().Sum(frame
+                => Enumerable.Range(0, 20).Count(offset => frame.TryGetBlockState(offset, out _))));
+            Assert.AreEqual(ExecutionOutcome.Completed, (await runAgain()).Outcome);
+        }, libraries: probe.Libraries, engine: engine);
+        CollectionAssert.AreEqual(new[] { 0, 1, 0 }, open);
+    }
+
+    // a block nothing looks at is not opened, and its activation is given no frame: 10,000 of them allocate no more than a few do.
+    [TestMethod]
+    public async Task ABlockNothingLooksAt_AllocatesNothing()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var marks = new List<long>(4);
+        var probe = new ProbeLibrary { CalledBack = () => marks.Add(GC.GetAllocatedBytesForCurrentThread()) };
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([], Program(
+            "Public Sub Main()",
+            "    ReDim MR(1 To 3)",
+            "    Passes",
+            "    Passes",
+            "End Sub",
+            "Private Sub Passes()",
+            "    Dim I As Long, K As Long",
+            "    Probe.CallBack",
+            "    For K = 1 To 10000",
+            "        I = K Mod 3 + 1",
+            "        With MR(I)",
+            "            .X = .X + 1",
+            "        End With",
+            "    Next",
+            "    Probe.CallBack",
+            "End Sub"), (_, _, _) => Task.CompletedTask, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+
+        Assert.HasCount(4, marks, "Passes ran to its end, twice");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsLessThan(4_000L, marks[3] - marks[2], "the bytes the second Passes allocated");
+        }
+    }
 }

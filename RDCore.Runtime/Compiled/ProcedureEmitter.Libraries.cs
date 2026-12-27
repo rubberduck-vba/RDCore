@@ -108,6 +108,13 @@ internal sealed partial class ProcedureEmitter
         }
 
         var (payloads, values) = EmitLibraryArguments(node.Library, node.Arguments, failure);
+
+        // the Let the call does (CallLibraryMemberForLet) can let go of the last reference to an object the Variant held.
+        if (assigned is not null)
+        {
+            EmitOpenElementBlocks(offset);
+        }
+
         LoadLibraryArguments(offset, node.Library, payloads, values, receiver);
         _il.Emit(OpCodes.Ldloca, result);
         if (assigned is not { } done)
@@ -248,6 +255,12 @@ internal sealed partial class ProcedureEmitter
     // given what a Variant variable holds; CallLibraryMember, the object it is called on too.
     private void LoadLibraryArguments(int offset, int library, LocalBuilder[] payloads, LocalBuilder?[] values, LocalBuilder? receiver = null)
     {
+        // an extension's procedure can call the program back. A function of the standard library compiled code calls runs none of its code.
+        if (_analysis.Libraries[library].IsExtension)
+        {
+            EmitOpenElementBlocks(offset);
+        }
+
         var none = payloads.Length < 3 ? _il.DeclareLocal(typeof(VariantPayload)) : null;
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
