@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Automation;
 using RDCore.External.Protocol;
+using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model;
