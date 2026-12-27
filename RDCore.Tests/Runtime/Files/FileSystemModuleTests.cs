@@ -98,10 +98,16 @@ public sealed class FileSystemModuleTests
         Assert.AreEqual(3, fileSystem.Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Length);
     }
 
-    // recorded in Excel (KD4, KD5): nor to a FileSystemObject.
+    // recorded in Excel (KD4, KD5, KD6; a drive alone is not): nor to a FileSystemObject.
     [TestMethod]
     [DataRow("...")]
     [DataRow("....")]
+    [DataRow(".")]
+    [DataRow("..")]
+    [DataRow("sub/.")]
+    [DataRow("sub/..")]
+    [DataRow(">sub/.")]
+    [DataRow("C:")]
     [DataRow(" ")]
     [DataRow(". ")]
     [DataRow("... ")]
