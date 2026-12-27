@@ -17,13 +17,13 @@ internal static class FileMask
         return name => FileSystemName.MatchesWin32Expression(expression, name, ignoreCase: true);
     }
 
-    // the mask of a path's last part, given the name a path function made of it. One that ends in a dot is taken from the text. With no wildcard it is the entry
-    // of exactly that name (Linux and macOS keep one). Else the dots at its end are dropped, but that a * left there stops at the last dot, unless the mask is *.*:
-    // *. and a*. are the names with no extension. As Windows answers for itself.
+    // the mask of a path's last part, given the name a path function made of it. One that ends in a dot is taken from the text. With no wildcard it is the
+    // entry of exactly that name (Linux and macOS keep one). Else the dots at its end are dropped, but that a * left there stops at the last dot, unless the
+    // mask is *.*: *. and a*. are the names with no extension. As Windows answers for itself.
     public static string Read(IFileSystem files, string? directory, string path, string name)
     {
-        var written = LastPart(path);
-        if (!written.EndsWith('.') || !written.AsSpan().ContainsAnyExcept('.'))
+        var written = LastPart(files.Path, path);
+        if (!written.EndsWith('.') || NamesNothing(files.Path, path))
         {
             return name;
         }
@@ -37,15 +37,20 @@ internal static class FileMask
         return trimmed.EndsWith('*') && trimmed != "*.*" ? trimmed + "." : trimmed;
     }
 
+    // a name without the dots at its end, as Windows' path functions leave it; dots alone are kept, being no mask otherwise.
+    public static string WithoutDotAtEnd(string name) => name.AsSpan().ContainsAnyExcept('.') ? name.TrimEnd('.') : name;
+
     // whether a directory has an entry of exactly this name, whatever its case.
     public static bool Exists(IFileSystem files, string? directory, string name)
         => directory is not null && files.Directory.Exists(directory)
-            && files.Directory.EnumerateFileSystemEntries(directory).Any(entry => string.Equals(files.Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase));
+            && files.Directory.EnumerateFileSystemEntries(directory)
+                .Any(entry => string.Equals(files.Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase));
 
-    // what follows the last separator, or a drive's colon.
-    public static string LastPart(string path) => path[Math.Max(path is [_, ':', ..] ? 2 : 0, path.LastIndexOfAny(Separators) + 1)..];
+    // what follows the last separator, or a drive's colon where paths have drives: elsewhere a colon is part of a name.
+    public static string LastPart(IPath paths, string path)
+        => path[Math.Max(path is [_, ':', ..] && paths.VolumeSeparatorChar == ':' ? 2 : 0, path.LastIndexOfAny(Separators) + 1)..];
 
     // whether a path's last part is empty, or of dots and spaces alone: it names no file to delete (recorded in Excel). Asked of the text as written, for
     // Windows' path functions take such a part away, leaving the folder before it.
-    public static bool NamesNothing(string path) => !LastPart(path).AsSpan().ContainsAnyExcept('.', ' ');
+    public static bool NamesNothing(IPath paths, string path) => !LastPart(paths, path).AsSpan().ContainsAnyExcept('.', ' ');
 }

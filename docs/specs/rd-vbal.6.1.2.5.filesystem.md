@@ -62,8 +62,12 @@ file statement or a `FileSystem` member raise error `76` (RD-VBA addition). A fu
 |`*.txt.`, `*a.`|`*.txt`, `*a`: a pattern with a wildcard loses the dots at its end, so `*..` is `*.`, the names with no extension|
 |`...`|nothing|
 
-**RD-VBA differs from MS-VBA:** a file has no 8.3 short name, so `*.htm` does not match `long.html`, nor `*.xls` `book.xlsx`, which **MS-VBA** on Windows finds by
-their short names.
+`Kill` matches the same way, except that it first drops a dot at the end of a pattern: `Kill "*."` deletes every file, and `Kill "a*."` every file that starts
+with `a` (recorded in Excel). `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFolder`, `MoveFile` and `MoveFolder` of a `FileSystemObject` match as
+`Dir` does. So `Kill "report.*"` deletes `report` as well as `report.txt`, and `Kill "*.xls?"` deletes the `.xls` files with the `.xlsx` ones.
+
+**RD-VBA differs from MS-VBA:** a file has no 8.3 short name, so `*.htm` does not match `long.html`, nor `*.xls` `book.xlsx`, which **MS-VBA**
+on Windows finds by their short names, in `Dir`, `Kill` and `DeleteFile` alike.
 
 ## 6.1.2.5.1 Public Functions
 

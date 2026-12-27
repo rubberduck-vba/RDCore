@@ -142,7 +142,7 @@ internal sealed partial class SessionFileChannels
         }
 
         // the mask is the one written, whatever resolving the path made of it. Three dots or more are a name no file has (recorded in Excel).
-        var last = FileMask.LastPart(written);
+        var last = FileMask.LastPart(fileSystem.Path, written);
         var matches = FileMask.Of(last.Length > 2 && !last.AsSpan().ContainsAnyExcept('.') ? last : FileMask.Read(fileSystem, directory, written, mask));
         var found = Entries(directory, matches, attributes).ToList();
         if (found.Count == 0)
@@ -216,10 +216,6 @@ internal sealed partial class SessionFileChannels
         found.AddRange(entries);
         return found;
     }
-
-    // Kill's mask, matched as it is written: * is any run of characters and ? any one, whatever their case; *.* is anything.
-    private static bool Matches(string name, string mask)
-        => mask is "*" or "*.*" || System.IO.Enumeration.FileSystemName.MatchesWin32Expression(mask, name, ignoreCase: true);
 
     // the directory a pattern is in, and the mask of the names in it: a pattern ending in a separator is everything in the directory, and no pattern at all
     // is everything in the current one (D04, D07).
@@ -342,7 +338,7 @@ internal sealed partial class SessionFileChannels
     public RDCoreDiagnosticCode? TryDelete(string pattern)
     {
         // a path that names nothing is refused before it is resolved: resolved, it is the folder before it, which to Kill is every file in it.
-        if (FileMask.NamesNothing(pattern))
+        if (FileMask.NamesNothing(fileSystem.Path, pattern))
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
@@ -358,7 +354,10 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
-        var files = Entries(directory, entry => Matches(entry, mask), VBFileAttribute.VBNormal).Select(match => fileSystem.Path.Combine(directory, match)).ToList();
+        // unlike Dir, Kill drops the dot at the end before matching, on every platform (recorded in Excel): *. is *. A name a file has exactly is that file.
+        var exact = mask.EndsWith('.') && !HasWildcard(mask) && FileMask.Exists(fileSystem, directory, mask);
+        var matches = FileMask.Of(exact ? mask : FileMask.WithoutDotAtEnd(mask));
+        var files = Entries(directory, matches, VBFileAttribute.VBNormal).Select(match => fileSystem.Path.Combine(directory, match)).ToList();
         if (files.Count == 0)
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();
