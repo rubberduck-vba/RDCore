@@ -52,6 +52,21 @@ public sealed class WorkspaceCompositionCacheTests
         Assert.IsNotNull(again.Resolver.ResolveValue("RunMain", ScopeKind.Global, Root).Symbol, "and the new one is composed of what was parsed");
     }
 
+    // MS-VBAL §3.4: the branch that is live is another one once the arguments of the project change, with no edit of the text.
+    [TestMethod]
+    public void AModuleWhoseOtherBranchIsDead_IsComposedAgain_WithTheValuesOfTheLiveOne()
+    {
+        const string text = "#If C Then\r\nConst K = 11\r\n#Else\r\nConst K = 7\r\n#End If\r\nPublic S As String * K\r\n";
+        var cache = new WorkspaceCompositionCache();
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Main.bas"), text);
+        string LengthWithout(string dead) => cache.GetOrCompose(Root, [(new UriBuilder(Root) { Fragment = "Main" }.Uri, ModuleType.StdModule,
+                parse.WithExcludedDirectives(TestDeadBranches.HoldingLine(parse, text, dead)))], Fallback, true)
+            .Resolver.ResolveValue("S", ScopeKind.Global, Root).Symbol is BoundTypedSymbol { ResolvedType: RDCore.SDK.Model.Types.VBFixedStringType type } ? $"{type.Length}" : "none";
+
+        Assert.AreEqual("7", LengthWithout("K = 11"));
+        Assert.AreEqual("11", LengthWithout("K = 7"));
+    }
+
     [TestMethod]
     public void OtherLibrariesOrAnotherResolver_AreAnotherComposition()
     {

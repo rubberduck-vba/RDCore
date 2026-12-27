@@ -24,7 +24,7 @@ namespace RDCore.Tests.Cli;
 [TestCategory("RD-VBAL §2.2.3.2 RDCoreReference")]
 public sealed class ReferencedProjectRunTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-refrun-ws");
+    internal static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-refrun-ws");
 
     private static readonly string Greetings = ModuleWorkspace.StandardModule("Greetings", "Option Explicit",
         "Public Function Greeting(ByVal Name As String) As String", "    Greeting = \"ahoy \" & Name", "End Function");

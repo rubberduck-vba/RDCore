@@ -190,6 +190,100 @@ public sealed class SyntaxTreeSymbolProviderTests
         Assert.IsEmpty(bar.Definitions);
     }
 
+    // the symbols of a module whose dead branches are known: each is the one that has a line given.
+    private static List<Symbol> ProvideLive(string source, params string[] dead)
+    {
+        var text = source.ReplaceLineEndings("\r\n");
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), text);
+        var marked = parse.WithExcludedDirectives([.. dead.SelectMany(line => RDCore.Tests.Symbols.TestDeadBranches.HoldingLine(parse, text, line))]);
+        return [.. new SyntaxTreeSymbolProvider(WorkspaceRoot, ModuleUri, ModuleType.StdModule, marked, new IntrinsicSymbolResolver()).ProvideSymbols()];
+    }
+
+    private const string ThreeBranches = """
+        #If A Then
+        Dim Foo As Long
+        #ElseIf B Then
+        Dim Foo As Double
+        #Else
+        Dim Foo As String
+        #End If
+        """;
+
+    // MS-VBAL 3.4: the symbol is what the live branch declares, and the others are its alternatives, in source order.
+    [TestMethod]
+    [DataRow(0, "Long", "Double|String")]
+    [DataRow(1, "Double", "Long|String")]
+    [DataRow(2, "String", "Long|Double")]
+    public void ANameDeclaredInEachBranch_IsTheLiveOne_WhenTheDeadBranchesAreKnown(int live, string type, string others)
+    {
+        string[] lines = ["Foo As Long", "Foo As Double", "Foo As String"];
+
+        var foo = Single<VBModuleFieldVariableMemberSymbol>(ProvideLive(ThreeBranches, [.. lines.Where((_, index) => index != live)]));
+
+        Assert.AreEqual(type, foo.ResolvedType.Name);
+        CollectionAssert.AreEqual(others.Split('|'), foo.Alternatives.OfType<VBModuleFieldVariableMemberSymbol>().Select(other => other.ResolvedType.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, foo.Definitions.Select(site => site.Range.Start.Line).ToArray());
+        CollectionAssert.AreEqual(Enumerable.Range(0, 3).Select(index => index == live ? DefinitionState.Live : DefinitionState.Dead).ToArray(),
+            foo.Definitions.Select(site => site.State).ToArray());
+        Assert.AreEqual(foo.Range, foo.Definitions[live].Range);
+    }
+
+    [TestMethod]
+    public void ANameDeclaredInDeadBranchesOnly_IsTheFirst_AndEverySiteIsDead()
+    {
+        var foo = Single<VBModuleFieldVariableMemberSymbol>(ProvideLive(ThreeBranches, "Foo As Long", "Foo As Double", "Foo As String"));
+
+        Assert.AreEqual("Long", foo.ResolvedType.Name);
+        Assert.HasCount(2, foo.Alternatives);
+        Assert.IsTrue(foo.Definitions.All(site => site.State == DefinitionState.Dead));
+    }
+
+    // the dead one of two blocks is no second declaration.
+    [TestMethod]
+    [DataRow("Foo As Long", "Double")]
+    [DataRow("Foo As Double", "Long")]
+    public void ANameDeclaredInTwoBlocks_OneOfThemDead_IsTheLiveOne(string dead, string type)
+    {
+        const string source = """
+            #If A Then
+            Dim Foo As Long
+            #End If
+            #If B Then
+            Dim Foo As Double
+            #End If
+            """;
+
+        Assert.AreEqual(type, Single<VBModuleFieldVariableMemberSymbol>(ProvideLive(source, dead)).ResolvedType.Name);
+    }
+
+    // MS-VBAL 5.2.3.4: a dead branch moves no live count, and counts on from the live member before it, each dead branch again.
+    [TestMethod]
+    public void AMemberOfAnEnum_CountsFromTheLiveMemberBeforeItsBranch()
+    {
+        const string source = """
+            Enum E
+                A1 = 5
+            #If A Then
+                B1
+                B2 = 100
+                B3
+            #ElseIf B Then
+                C1
+            #Else
+                D1
+            #End If
+                E1
+            End Enum
+            """;
+
+        var symbols = ProvideLive(source, "B1", "C1");
+
+        CollectionAssert.AreEqual(new[] { "A1+0", "B1+1", "B2+0", "B3+1", "C1+1", "D1+1", "E1+2" },
+            symbols.OfType<VBEnumConstMemberSymbol>().Select(member => $"{member.Name}+{member.DeclaredValue!.Offset}").ToArray());
+        CollectionAssert.AreEqual(new[] { "A1", "D1", "E1", "B1", "B2", "B3", "C1" },
+            ((VBEnumType)Single<VBEnumMemberSymbol>(symbols).ResolvedType).Members.Select(member => member.Name).ToArray(), "the live members first");
+    }
+
     [TestMethod]
     public void ANameDeclaredTwice_WithNoConditionalCompilation_IsTwoDeclarations_NotOneWithTwoDefinitions()
     {

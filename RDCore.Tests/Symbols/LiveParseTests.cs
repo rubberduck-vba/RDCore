@@ -35,12 +35,20 @@ public sealed class LiveParseTests
         return (chosen, first, reparsed);
     }
 
+    // the first parse as it is, with the dead branch it is read with.
+    private static void AssertFirstStands(ModuleParseResult first, ModuleParseResult chosen, string text, string deadText)
+    {
+        Assert.AreSame(first.SyntaxTree, chosen.SyntaxTree);
+        Assert.IsNull(chosen.First);
+        CollectionAssert.AreEqual(TestDeadBranches.HoldingLine(first, text, deadText).ToArray(), chosen.DeadBranches.ToArray());
+    }
+
     [TestMethod]
     public async Task AModuleWithNoSplitBlock_IsNotParsedAgain()
     {
         var (chosen, first, reparsed) = await ChooseAsync(Plain, "x = 1");
 
-        Assert.AreSame(first, chosen);
+        AssertFirstStands(first, chosen, Plain, "x = 1");
         Assert.IsEmpty(reparsed);
     }
 
@@ -102,7 +110,8 @@ public sealed class LiveParseTests
         Assert.HasCount(1, reparsed);
         Assert.IsFalse(first.IsSuccess, "the text as written has the block closed in no branch");
         Assert.IsTrue(chosen.IsSuccess, string.Join("; ", chosen.SyntaxErrors.Select(error => error.Description)));
-        Assert.AreSame(first, chosen.First);
+        Assert.AreSame(first.SyntaxTree, chosen.First!.SyntaxTree);
+        CollectionAssert.AreEqual(TestDeadBranches.HoldingLine(first, Split, "If a Then").ToArray(), chosen.DeadBranches.ToArray());
         CollectionAssert.AreEqual(first.PrecompilerTrivia.ToArray(), chosen.PrecompilerTrivia.ToArray(), "the directives are the first parse's");
         Assert.IsNotNull(chosen.SyntaxTree!.Descendants().OfType<IfBlockStatementNode>().SingleOrDefault(), "the live If is the block");
     }
@@ -175,7 +184,7 @@ public sealed class LiveParseTests
 
         var chosen = await LiveParse.OfAsync(first, Split, dead, (_, _) => Task.FromResult(new ModuleParseResult()));
 
-        Assert.AreSame(first, chosen);
+        AssertFirstStands(first, chosen, Split, "If a Then");
     }
 
     [TestMethod]
@@ -186,7 +195,7 @@ public sealed class LiveParseTests
 
         var (chosen, first, reparsed) = await ChooseAsync(text, "x = 1");
 
-        Assert.AreSame(first, chosen);
+        AssertFirstStands(first, chosen, text, "x = 1");
         Assert.IsEmpty(reparsed);
     }
 }

@@ -310,4 +310,23 @@ public sealed class ParsingClientServiceLiveLinesTests
         Assert.AreEqual(chosen.SyntaxErrors.Length, cached.SyntaxErrors.Length);
         Assert.IsNotNull(cached.First);
     }
+
+    // the arguments of the project changed: another branch is dead, and no block is split. The parse kept is another one, or whoever composes the workspace
+    // from it keeps the values of the branch that was live.
+    [TestMethod]
+    public async Task ARechoice_ThatMakesAnotherBranchDead_KeepsAnotherParse_ThoughNoBlockIsSplit()
+    {
+        const string text = "#If C Then\r\nConst K = 11\r\n#Else\r\nConst K = 7\r\n#End If\r\n";
+        var line = "K = 11";
+        var rig = new Rig(text, parse => Dead(parse, line, text));
+        var before = await rig.Sut.ParseDocumentAsync(rig.Uri, CancellationToken.None);
+
+        line = "K = 7";
+        await rig.Sut.RechooseAsync(CancellationToken.None);
+
+        Assert.IsTrue(rig.Sut.TryGetCached(rig.Uri, out var after));
+        Assert.AreNotSame(before, after);
+        Assert.AreEqual(1, before.DeadBranches.Single().Range.Start.Line);
+        Assert.AreEqual(3, after.DeadBranches.Single().Range.Start.Line);
+    }
 }
