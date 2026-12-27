@@ -388,8 +388,9 @@ internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNo
 
 // the argument of a String parameter (CompiledCallee.Parameters, null): the text of an expression of Strings, given to a parameter passed by value, or to
 // one passed by reference that is given no variable, of which the callee makes a cell of its own (MS-VBAL §5.3.1.11). Only an argument of a call; its
-// Kind is not read.
-internal sealed record class TextArgumentNode(TextNode Value) : PayloadNode(default(ScalarKind));
+// Kind is not read. Inside an instruction that calls inside an expression, Syntax names the argument in its statement: the interpreter handed the instruction
+// after a call is given the text, which the call may have changed where it was read. It is -1 otherwise.
+internal sealed record class TextArgumentNode(TextNode Value, int Syntax = -1) : PayloadNode(default(ScalarKind));
 
 // the argument of a String parameter passed by reference that is a String variable of the activation (MS-VBAL §5.3.1.11), which the parameter is a second
 // name for: the variable's cell, for a call made directly (CompiledActivation.TakeTextReference), or its address, as the interpreter gives it. Only an
@@ -619,15 +620,16 @@ internal sealed record class LibraryCallNode(int Library, IReadOnlyList<VariantN
 internal sealed record class IntrinsicNode(MethodInfo Method, IReadOnlyList<PayloadNode> Arguments, ScalarKind Kind) : PayloadNode(Kind);
 
 // a call of a function of the standard library that returns a Variant and keeps nothing from call to call (IIf), made as a LibraryCallNode is, each of its
-// arguments evaluated first, and what it returns the Variant's payload, of its own subtype. The interpreter makes it again when it is handed the
-// instruction, given what compiled code read and called for its arguments.
-internal sealed record class LibraryVariantNode(int Library, IReadOnlyList<VariantNode> Arguments) : VariantNode;
+// arguments evaluated first, and what it returns the Variant's payload, of its own subtype. Inside an instruction that calls inside an expression, Syntax
+// names the call in its statement: after a call of the instruction, the interpreter is given what it returned, since what it read (the clock) is not what it
+// was. It is -1 in any other instruction, where the interpreter makes it again when it is handed the instruction.
+internal sealed record class LibraryVariantNode(int Library, IReadOnlyList<VariantNode> Arguments, int Syntax) : VariantNode;
 
 // a call of a pure member of a class of the standard library (Collection.Item, Collection.Count) on the object an object variable holds (Receiver), an
 // object field of a record holds (ReceiverField), or the With block opened at WithAt holds: the object read first, then the arguments evaluated as a
-// LibraryVariantNode's are, then the call made (CompiledActivation.CallLibraryMember). What it returns is the Variant's payload, of its own subtype. The
-// interpreter makes it again when it is handed the instruction.
-internal sealed record class LibraryMemberNode(int Library, int? Receiver, IReadOnlyList<VariantNode> Arguments) : VariantNode
+// LibraryVariantNode's are, then the call made (CompiledActivation.CallLibraryMember). What it returns is the Variant's payload, of its own subtype, and is
+// given to the interpreter as a LibraryVariantNode's is (Syntax): a call made after it may change the object it read.
+internal sealed record class LibraryMemberNode(int Library, int? Receiver, IReadOnlyList<VariantNode> Arguments, int Syntax) : VariantNode
 {
     public int? WithAt { get; init; }
 

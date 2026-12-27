@@ -66,7 +66,7 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Empty, a String) gives
-    // the interpreter the call, as an error does. The call is not known: the interpreter makes it again, given what was known of its arguments.
+    // the interpreter the call, as an error does, given what was known of its arguments. What it returned is known from there (KeepLibraryResult).
     private void EmitLibraryVariantCall(LibraryVariantNode node, LocalBuilder result, Label failure)
     {
         var offset = _knowingAt;
@@ -75,6 +75,19 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloca, result);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryVariant))!);
         _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+        KeepLibraryResult(node.Syntax, node.Library, result);
+    }
+
+    // what a function or a member of the standard library returned into result, known by where it is in its statement: a call the instruction makes after
+    // may change what it read (a Collection, the clock), and the interpreter handed the instruction after that call does not read it again. One that returns
+    // a scalar type is known as a payload of that type, not as a Variant, so what the interpreter computes of it overflows as that type does.
+    private void KeepLibraryResult(int syntax, int library, LocalBuilder result)
+    {
+        if (syntax >= 0)
+        {
+            var typed = ScalarKinds.Of(ProcedureAnalysis.ReturnedType(_analysis.Libraries[library].Function)) is not null;
+            _known.Add(new KnownLocal(syntax, default, result, Typed: typed));
+        }
     }
 
     // the object a member of a class of the standard library is called on, read before the arguments are evaluated, as the interpreter reads it
@@ -104,6 +117,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloca, result);
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryMemberByKey))!);
             _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+            KeepLibraryResult(node.Syntax, node.Library, result);
             return;
         }
 
@@ -121,6 +135,7 @@ internal sealed partial class ProcedureEmitter
         {
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryMember))!);
             _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+            KeepLibraryResult(node.Syntax, node.Library, result);
             return;
         }
 

@@ -107,15 +107,20 @@ internal sealed partial class ProcedureAnalysis
     private VariantNode? LibraryVariantOf(BoundNode call, VBTypeMemberSymbol function, ImmutableArray<BoundArgument>? bound)
     {
         var parameters = MemberParameters.Of(function);
-        if (bound is not { } arguments || LibraryArgumentsOf(parameters, arguments) is not { } values)
+        var syntax = KnownAt(call);
+        if (bound is not { } arguments || _nesting is not null && syntax < 0 || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             Unsupported(call);
             return null;
         }
 
         Libraries.Add(new CompiledLibraryCall(function, parameters, call.Expression.SourceLocation));
-        return new LibraryVariantNode(Libraries.Count - 1, values);
+        return new LibraryVariantNode(Libraries.Count - 1, values, syntax);
     }
+
+    // where node is in the statement of an instruction that calls inside an expression, for the interpreter to be given what it evaluated to
+    // (KnownOperands.IndexOf); -1 in any other instruction.
+    private int KnownAt(BoundNode node) => _nesting is null ? -1 : KnownOperands.IndexOf(_nesting, node.Expression);
 
     // the arguments of a call of a function of the standard library as the interpreter gives them (InvokeProcedureFrom), each passed by value: evaluated on
     // payloads and held in a Variant of its own subtype, or let-coerced to the type of a parameter of a scalar type (MS-VBAL §5.3.1.11). An argument left
@@ -234,7 +239,7 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? LibraryCallOf(BoundNode node, VBTypeMemberSymbol function, ImmutableArray<BoundArgument>? bound, VBType? resultType)
     {
         var parameters = MemberParameters.Of(function);
-        var syntax = _nesting is null ? -1 : KnownOperands.IndexOf(_nesting, node.Expression);
+        var syntax = KnownAt(node);
         var extension = SessionExtensionLibraries.ProvidesProcedure(_session, function);
         var keeps = extension || IsRnd(function);
         if (bound is not { } arguments || ScalarKinds.Of(resultType ?? ReturnedType(function)) is not { } kind || _nesting is not null && syntax < 0 || keeps && syntax < 0

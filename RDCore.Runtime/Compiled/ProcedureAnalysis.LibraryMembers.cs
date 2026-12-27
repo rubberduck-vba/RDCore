@@ -21,7 +21,8 @@ namespace RDCore.Runtime.Compiled;
 internal sealed partial class ProcedureAnalysis
 {
     // the members of the standard library's classes compiled code calls on an object, each pure: what it returns is computed from the object and the
-    // arguments, and the call changes nothing, so the interpreter makes it again when it is handed the instruction. Count and Item of a Collection
+    // arguments, and the call changes nothing, so compiled code may give the interpreter the instruction before any other call of it and have the member
+    // called again. After another call, the object may have changed, and the interpreter is given what the member returned. Count and Item of a Collection
     // (MS-VBAL §6.1.3.1.1.1, §6.1.3.1.1.2).
     private static readonly ImmutableHashSet<string> CompiledLibraryMembers = ImmutableHashSet.Create(StringComparer.Ordinal,
         Target<IStdCollectionClass>(nameof(IStdCollectionClass.Count), 0),
@@ -107,13 +108,14 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var parameters = MemberParameters.Of(member).RemoveAt(0);
-        if (LibraryArgumentsOf(parameters, arguments) is not { } values)
+        var syntax = KnownAt(node);
+        if (_nesting is not null && syntax < 0 || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             Unsupported(node);
             return null;
         }
 
         Libraries.Add(new CompiledLibraryCall(member, parameters, node.Expression.SourceLocation) { OnAnObject = true });
-        return new LibraryMemberNode(Libraries.Count - 1, receiver, values) { WithAt = with, ReceiverField = held };
+        return new LibraryMemberNode(Libraries.Count - 1, receiver, values, syntax) { WithAt = with, ReceiverField = held };
     }
 }

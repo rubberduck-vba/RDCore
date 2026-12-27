@@ -2154,7 +2154,13 @@ internal sealed partial class ProcedureEmitter
             case TemporaryNode temporary:
                 return EmitPayload(temporary.Value, failure);
             case TextArgumentNode text:
-                return new Operand(EmitTextInto(text.Value, failure), 0, 0);
+                var evaluated = EmitTextInto(text.Value, failure);
+                if (text.Syntax >= 0)
+                {
+                    _known.Add(new KnownLocal(text.Syntax, default, evaluated, IsText: true));
+                }
+
+                return new Operand(evaluated, 0, 0);
             case TextReferenceNode reference:
                 EmitWriteAppended(reference.Slot);
                 _il.Emit(OpCodes.Ldloc, _texts[reference.Slot]);
@@ -2632,7 +2638,7 @@ internal sealed partial class ProcedureEmitter
     // the subtype of what a Variant expression evaluates to, as it is speculated (VariantSpeculation): none, of one that makes a call, which is made once
     // where the slow way of a speculated operation would evaluate its operands again.
     private ScalarKind? SpeculatedKindOf(VariantNode node)
-        => ProcedureAnalysis.MakesACall(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
+        => ProcedureAnalysis.MakesACall(node) || ProcedureAnalysis.KeepsALibraryResult(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
 
     // a Variant expression evaluated in the subtypes it is speculated to be of, into a local of its kind: each Variant read guarded on the subtype it is
     // speculated to hold, each operation the one planned for the subtypes of its operands - both converted to the subtype it is done in

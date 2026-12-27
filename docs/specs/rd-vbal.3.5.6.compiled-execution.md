@@ -597,8 +597,8 @@ interpreter's, below), and the function is given that value as the interpreter g
 `IIf` is given both its parts, evaluated, the true part first, whichever it returns (**MS-VBAL §6.1.2.8.1.11**): `IIf(C, F(1), F(2))` calls both. It
 returns a `Variant`, and an operation of it is the `Variant`'s: `IIf(C, 32767, 1) + 1` is the `Long` 32768, not an overflow. When it returns a
 `String` or anything else that is not a number, a `Boolean` or a `Date`, the interpreter runs the statement on its own. `IIf` keeps nothing from call
-to call, so when compiled code hands its statement to the interpreter, the interpreter calls it again, given its parts as compiled code evaluated
-them: a call in a part is not made twice.
+to call. When compiled code hands its statement to the interpreter after a call, the interpreter is given what `IIf` returned, and a call in a part is
+not made twice.
 
 `IsEmpty`, `IsNull` and `VarType` of a `Variant` parameter or variable of the procedure, or of an element of one of its arrays of `Variant`s, are read in
 the `Variant` (**MS-VBAL §6.1.2.7.1.4**, **§6.1.2.7.1.7**, **§6.1.2.7.1.13**) when it holds a number, a `Boolean`, a `Date`, `Empty`, `Null`, a
@@ -618,8 +618,11 @@ given the arguments of an index expression (`C(1)`, MS-VBAL §5.6.13). It reads 
 position and error 5 for a key, and `Nothing` is error 91, each raised where the interpreter raises it. The `Let` of a `Variant` whose whole value is
 an `Item` (`V = C(N)`) assigns an array, a `String`, `Empty` or `Null` as the interpreter assigns the value of a statement's expression (MS-VBAL
 §5.4.3.8). Any other `Item` that returns anything but a value of a scalar type, and an object in that `Let`, is the interpreter's, which assigns it
-as the statement says (MS-VBAL §5.4.3.8, §5.4.3.9), and so is an index expression with a named or an omitted argument. Neither member changes the
-collection, so when compiled code hands the statement to the interpreter, the interpreter calls it again.
+as the statement says (MS-VBAL §5.4.3.8, §5.4.3.9), and so is an index expression with a named or an omitted argument.
+
+What a function or a member of the standard library returned before a call, such as `C.Count`, `C(1)` or `Now` left of one, is what the statement goes
+on with: when compiled code hands the statement to the interpreter after that call, it gives the interpreter the value, which is not read again from a
+collection the call may have changed, nor from the clock.
 
 ### Procedures of an extension's library
 

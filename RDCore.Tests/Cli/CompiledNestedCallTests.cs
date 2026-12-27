@@ -933,4 +933,84 @@ public sealed class CompiledNestedCallTests
     [TestMethod]
     public async Task ACallInsideAnExpression_EditedAroundWhileItWaits_GoesOnInTheEditedBody()
         => StringAssert.Contains(await AssertWaitedAlikeAsync(Summing(), Summing(after: "a = a * 3")), "| 73 |");
+
+    // what a function or a member of the standard library gave left of a call that changes what it read (a Collection, the clock), when the interpreter is
+    // handed the instruction after that call: AddTo returns a String in a Variant, which compiled code does not go on with. A Count read before the call
+    // is a Long's: its product with a Long overflows (MS-VBAL §5.6.9.3), where one of a Variant would not.
+    [TestMethod]
+    [DataRow("x = Sum2(C.Count, AddTo(C))", "\"5\"", "| 2005 |", DisplayName = "a count given to a call")]
+    [DataRow("x = C.Count * 1000 + AddTo(C)", "\"5\"", "| 2005 |", DisplayName = "a count as an operand")]
+    [DataRow("x = Sum2(C(1), AddTo(C))", "\"5\"", "| 10005 |", DisplayName = "an item given to a call")]
+    [DataRow("If C.Count < AddTo(C) Then x = 1 Else x = 2", "\"3\"", "| 1 |", DisplayName = "a count compared in a condition")]
+    [DataRow("For i = C.Count To AddTo(C) : x = x + 1 : Next", "\"3\"", "| 2 |", DisplayName = "a count a For starts at")]
+    [DataRow("x = Round(C(1)) * 1000 + AddTo(C)", "\"5\"", "| 10005 |", DisplayName = "a function of an item")]
+    [DataRow("x = Sum2(Time * 24, Move(C))", "\"5\"", "| 1005 |", DisplayName = "the time of day")]
+    [DataRow("x = C.Count * Same(AddTo(C))", "\"1500000000\"", "| 6 1 |", DisplayName = "a count whose product overflows")]
+    public async Task WhatTheLibraryGaveBeforeACall_IsWhatTheStatementGoesOnWith(string statement, string returned, string printed)
+    {
+        var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim C As Collection, x As Long, i As Long",
+            "    Set C = New Collection",
+            "    C.Add 10",
+            "    C.Add 20",
+            "    Time = #1:00:00 AM#",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    If Err.Number = 0 Then Outer = x Else Outer = Err.Number & \" \" & Calls",
+            "End Function",
+            "Private Function AddTo(ByVal C As Collection) As Variant",
+            "    Calls = Calls + 1",
+            "    C.Add 9, , 1",
+            $"    AddTo = {returned}",
+            "End Function",
+            "Private Function Move(ByVal C As Collection) As Variant",
+            "    Time = #2:00:00 PM#",
+            "    Move = AddTo(C)",
+            "End Function",
+            "Private Function Same(ByVal n As Long) As Long",
+            "    Same = n",
+            "End Function",
+            "Private Function Sum2(ByVal a As Long, ByVal b As Long) As Long",
+            "    Sum2 = a * 1000 + b",
+            "End Function"), expected: printed);
+
+        var body = compiled["Outer"].Body;
+        Assert.IsNotNull(body, string.Join("; ", compiled["Outer"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsGreaterThan(0L, body.DirectCalls + body.IndirectCalls, "Outer made its call in compiled code");
+        }
+    }
+
+    // the same, of a call that waits while the procedure is edited after the instruction: compiled code hands the activation to the interpreter once it
+    // returns.
+    [TestMethod]
+    [DataRow("s = TypeName(C(1)) & Inner(C)", "| Integer5! |", DisplayName = "the type of an item")]
+    [DataRow("s = C.Count * 1000 + Inner(C)", "| 2005! |", DisplayName = "a count")]
+    public async Task WhatTheLibraryGaveBeforeACallThatWaits_IsWhatTheStatementGoesOnWith(string statement, string printed)
+        => StringAssert.Contains(await AssertWaitedAlikeAsync(Waiting(statement, "s"), Waiting(statement, "s & \"!\"")), printed);
+
+    private static string Waiting(string statement, string returned) => Program(
+        "Public Sub Main()",
+        "    Stop",
+        "    Debug.Print Outer()",
+        "End Sub",
+        "Private Function Outer() As String",
+        "    Dim C As Collection, s As String",
+        "    Set C = New Collection",
+        "    C.Add 10",
+        "    C.Add 20",
+        $"    {statement}",
+        $"    Outer = {returned}",
+        "End Function",
+        "Private Function Inner(ByVal C As Collection) As Long",
+        "    C.Add \"a\", , 1",
+        "    Stop",
+        "    Inner = 5",
+        "End Function");
 }

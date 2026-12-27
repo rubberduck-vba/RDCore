@@ -131,6 +131,11 @@ internal sealed partial class ProcedureAnalysis
     // (a LibraryCallNode with a syntax), which a second evaluation would make again.
     internal static bool MakesACall(object node) => Within(node).Any(part => IsACallOfTheWorkspace(part) || part is LibraryCallNode { Syntax: >= 0 });
 
+    // whether evaluating a node gives a result of a function or a member of the standard library the interpreter is to be given (KeepLibraryResult): such a
+    // node is emitted once, so that none is given from a path that was left before the library was called.
+    internal static bool KeepsALibraryResult(object node)
+        => Within(node).Any(static part => part is LibraryVariantNode { Syntax: >= 0 } or LibraryMemberNode { Syntax: >= 0 });
+
     // whether evaluating a node reads the text of a Variant, which compiled code declines when the Variant holds what it writes no text of.
     internal static bool ReadsTheTextOfAVariant(object node) => Within(node).Any(static part => part is VariantSlotTextNode or VariantElementTextNode);
 
