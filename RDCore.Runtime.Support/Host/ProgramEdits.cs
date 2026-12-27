@@ -199,7 +199,7 @@ internal sealed class ProgramEdits
             // a Declare of what the settings do not trust or the policy refuses, which an edit added or made callable (a procedure added to a module that
             // held one no code could call): the handles of its library would cross between the two processes, as at the start of a run
             // (ProgramExecution.StartAsync). The chain was empty when the session was decided, so each declaration added or edited since is listed. The
-            // host keeps a declaration taken out of a module defined again, so taking it back out does not clear it before the program is run again.
+            // host keeps a declaration taken out of a module until the program is over, so taking it back out does not clear it before the program is run again.
             if (SessionTrustedLibraries.ChainOf(session, image.Keys) is [var untrusted, ..])
             {
                 var reason = string.Format(Resources.Host_Edit_DeclaresUntrusted, untrusted);
@@ -449,7 +449,7 @@ internal sealed class ProgramEdits
         }
 
         // removed: its storage goes, and code that still names it does not compile. A procedure the program is in can't go, nor a field of a class whose objects
-        // the program may hold. The host keeps a declaration that is removed from a module defined again, so a removal is seen here only where the snapshot
+        // the program may hold. The host keeps a declaration that is removed until the program is over, so a removal is seen here only where the snapshot
         // reads it as gone: a field of a class removed that way stays a field of the class, and code that names it runs.
         if (after is null)
         {

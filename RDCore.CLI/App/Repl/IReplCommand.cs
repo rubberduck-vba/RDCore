@@ -233,8 +233,8 @@ public interface IReplPlatformClient
     Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, CancellationToken token);
 
     /// <summary>
-    /// Asks the language server to take a module out of the runtime session: what it declared and what it held. Defining a module again never
-    /// does: the variables a program made outlive it.
+    /// Asks the language server to take a module out of the runtime session: what it declared and what it held. Defining the shell's program
+    /// again does not take out what it no longer declares: the variables a program made outlive it.
     /// </summary>
     /// <param name="moduleName">The module's programmatic name.</param>
     /// <param name="token">A token that cancels the request.</param>

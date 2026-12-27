@@ -54,7 +54,7 @@ internal sealed class SymbolTable
     /// <c>Set</c> accessors are three declarations that legitimately share one URI.
     /// </para>
     /// </remarks>
-    private readonly record struct SymbolIdentity(SemanticId Id, Type Declaration)
+    internal readonly record struct SymbolIdentity(SemanticId Id, Type Declaration)
     {
         public static SymbolIdentity Of(Symbol symbol) => new(symbol.SemanticId, symbol.GetType());
     }

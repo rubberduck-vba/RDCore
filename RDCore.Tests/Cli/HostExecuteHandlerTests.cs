@@ -103,6 +103,9 @@ public sealed class HostExecuteHandlerTests
                 Symbols = SymbolDescriptorProjector.Project(symbols, moduleUri),
                 Directives = parse.SyntaxTree.GetModuleDirectives(),
                 Replace = true,
+
+                // a module whose undeclared names are the module's is the shell's own, and is sent as that.
+                SessionModule = implicitScope is ImplicitDeclarationScope.Module,
             }, CancellationToken.None);
         Assert.IsGreaterThan(0, defined.Defined + defined.Replaced, "no symbols were defined in the session");
 

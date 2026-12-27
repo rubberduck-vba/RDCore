@@ -1,4 +1,5 @@
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
@@ -9,9 +10,10 @@ namespace RDCore.Runtime.Execution;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Defining a module again replaces what it declares and never removes what it no longer does, so a name a module used to declare stays
-/// defined, allocated and visible: a program's variables outlive the program. A client that means the module to go - a shell that clears the program
-/// (<c>NEW</c>, <c>LOAD</c>, and <c>RUN</c>, which in BASIC clears the variables) - asks for this.
+/// A module defined again declares what its text now says: what it no longer declares is taken out the same way, and the rest is as it was. The module of a
+/// shell's program is the exception, as a program's variables outlive the program: a shell that clears it (<c>NEW</c>, <c>LOAD</c>, and <c>RUN</c>, which in
+/// BASIC clears the variables) asks for the module to be unloaded. While a program is in progress, a name that a new definition leaves out stays until the
+/// program is over.
 /// </para>
 /// <para>
 /// The module's own symbol stays. It is declared by the project, not by the code, and is what the module is defined under again.
@@ -28,8 +30,43 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
     /// <returns>The number of symbols that were undefined.</returns>
     public int Unload(Uri moduleUri)
     {
-        var declared = session.Symbols.DeclaredIn(moduleUri);
+        var undefined = Undefine(session.Symbols.DeclaredIn(moduleUri), null);
+        image.Unload(moduleUri);
+        image.Semantics.Remove(moduleUri);
+        return undefined;
+    }
 
+    /// <summary>
+    /// Undefines what the earlier definitions of the module declared and its newest one does not, and keeps what is defined for the next.
+    /// </summary>
+    /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol.</param>
+    /// <param name="declared">What the newest definition declares: its types alone, when it is of those alone.</param>
+    /// <param name="typesOnly">Whether the definition is of the module's types alone, and says nothing of its other declarations.</param>
+    /// <param name="undefines">Whether what is gone is undefined: when it is not, it is left to the next definition.</param>
+    /// <returns>Whether anything the newest definition does not declare is still defined.</returns>
+    internal bool UndefineGone(Uri moduleUri, IReadOnlyDictionary<SymbolTable.SymbolIdentity, Symbol> declared, bool typesOnly, bool undefines)
+    {
+        var others = image.DefinedIn(moduleUri).Where(symbol => !declared.ContainsKey(SymbolTable.SymbolIdentity.Of(symbol))).ToList();
+        var gone = undefines ? others.Where(symbol => !typesOnly || IsOfAType(symbol)).ToList() : [];
+
+        // kept before anything is undefined: were that to fail, the next definition finds all of it again.
+        image.Define(moduleUri, [.. declared.Values, .. others]);
+        if (gone.Count > 0)
+        {
+            _ = Undefine(gone, declared);
+            others = [.. others.Except(gone, ReferenceEqualityComparer.Instance).Cast<Symbol>()];
+            image.Define(moduleUri, [.. declared.Values, .. others]);
+        }
+
+        return others.Count > 0;
+    }
+
+    private static bool IsOfAType(Symbol symbol)
+        => symbol is VBUserDefinedTypeMemberSymbol or VBUserDefinedTypeFieldSymbol or VBEnumMemberSymbol or VBEnumConstMemberSymbol;
+
+    // current: what the module declares now; none when it is unloaded.
+    private int Undefine(IReadOnlyList<Symbol> declared, IReadOnlyDictionary<SymbolTable.SymbolIdentity, Symbol>? current)
+    {
         // an object a variable holds is let go of while everything is still defined: the Terminate that runs when it was the last reference
         // is the code of a class, which may well name a variable of the module that is going.
         foreach (var symbol in declared)
@@ -37,18 +74,23 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
             ReleaseObjectHeldBy(symbol);
         }
 
+        var symbols = session.Symbols as SessionSymbols;
         var undefined = 0;
         foreach (var symbol in declared)
         {
+            // a Static is not a symbol of the session: its storage goes with its procedure, unless the procedure is one of another kind now, and declares it.
+            if (symbol is VBTypeMemberSymbol procedure)
+            {
+                symbols?.RetireStatics(procedure, current?.Values.OfType<VBTypeMemberSymbol>().FirstOrDefault(member => member.SemanticId == symbol.SemanticId));
+            }
+
             if (session.Symbols.TryUndefine(symbol, symbol.ScopeKind))
             {
                 undefined++;
             }
         }
 
-        (session.Symbols as SessionSymbols)?.ForgetSizes(declared);
-        image.Unload(moduleUri);
-        image.Semantics.Remove(moduleUri);
+        symbols?.ForgetSizes(declared);
         return undefined;
     }
 

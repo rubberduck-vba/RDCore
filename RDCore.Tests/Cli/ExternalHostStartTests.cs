@@ -308,7 +308,7 @@ public sealed class ExternalHostStartTests
         CollectionAssert.AreEqual(new[] { "prepare" }, workspace.External.Asked.ToArray(), "it declares a function called there");
     }
 
-    // a name an earlier definition of a module declared stays defined in the session, and is not a declaration of the program: edited out before a run asks.
+    // a name only an earlier definition of a module declared is not a declaration of the program: edited out before a run asks.
     [TestMethod]
     [DataRow(false, 1, DisplayName = "a Declare")]
     [DataRow(true, 0, DisplayName = "a Declare that was edited out")]

@@ -72,7 +72,7 @@ internal sealed class DefineSymbolsHandler(
         // a project that is analyzed and not run: no program runs in its session, and what is defined in it is defined at once.
         if (request.WorkspaceRoot is { } root && analyses.TryGet(root, out var analysis))
         {
-            return Task.FromResult(Define(new Target(analysis.Session, analysis.Image), request));
+            return Task.FromResult(Define(new Target(analysis.Session, analysis.Image) { IsAnalyzed = true }, request));
         }
 
         if (!sessionProvider.IsComposed)
@@ -150,7 +150,11 @@ internal sealed class DefineSymbolsHandler(
     }
 
     // the session a module is defined in, and its code.
-    private sealed record class Target(IRuntimeSession Session, ProgramImage Image);
+    private sealed record class Target(IRuntimeSession Session, ProgramImage Image)
+    {
+        // whether the session is a project's that is analyzed and not run.
+        public bool IsAnalyzed { get; init; }
+    }
 
     private DefineSymbolsResult Define(Target target, DefineSymbolsParams request)
     {
@@ -178,7 +182,12 @@ internal sealed class DefineSymbolsHandler(
             // is why the types are a request of their own: a request that binds declares its own types first, which the declare phase already did for a
             // workspace (first definition wins, and they are skipped), and which a module defined on its own needs.
             var types = request with { Symbols = [.. request.Symbols.Where(IsTypeDeclaration)] };
-            var declaredTypes = DefineSymbols(session, types, [], replace: request.Replace, isDead);
+            var module = request.ModuleUri ?? (session.Symbols.TryGetModule(request.ModuleName, out var named) ? named.Uri : null);
+            var declared = new Dictionary<SymbolTable.SymbolIdentity, Symbol>();
+            var declaredTypes = DefineSymbols(session, types, [], replace: request.Replace, isDead, declared);
+
+            // a type the module no longer declares is gone before a declaration that names it is bound.
+            UndefineGone(target, request, module, declared, typesOnly: true);
 
             // a shell's program is sent with no types phase: the types its request defines are declared by it.
             if (request.DeclareTypesOnly || declaredTypes.Defined > 0)
@@ -193,7 +202,6 @@ internal sealed class DefineSymbolsHandler(
             else
             {
                 // then they are bound: a field of a type of another module, or of a type its own module declares after it, names a type that exists now.
-                var declared = new HashSet<string>(StringComparer.Ordinal);
                 var boundTypes = DefineSymbols(session, types, unresolvedTypeNames, replace: true, isDead, declared);
 
                 // and so are the types of every other module, those listed after this one among them, before a variable or a procedure is given one of them.
@@ -204,11 +212,13 @@ internal sealed class DefineSymbolsHandler(
                 (defined, replaced, merged, skipped) = (declaredTypes.Defined + bound.Defined, boundTypes.Replaced + bound.Replaced,
                     declaredTypes.Merged + bound.Merged, bound.Skipped);
 
-                // what the module declares as its code reads: a name only an earlier definition declared stays defined, and is not a declaration of its code.
-                if ((request.ModuleUri ?? (session.Symbols.TryGetModule(request.ModuleName, out var named) ? named.Uri : null)) is { } declaringModule)
+                // what the module declares as its code reads; what it no longer does is gone before its class is composed of its members.
+                if (module is not null)
                 {
-                    target.Image.Declare(declaringModule, declared);
+                    target.Image.Declare(module, declared.Values.Select(symbol => symbol.Uri.ToString()));
                 }
+
+                UndefineGone(target, request, module, declared, typesOnly: false);
 
                 // a class module's symbol is composed from a project without being read; what makes it the class its members declare, and the one that
                 // implements the interfaces its directives name, is this, once its members are bound. A module that is not a class has nothing to compose.
@@ -243,6 +253,27 @@ internal sealed class DefineSymbolsHandler(
             MergedDefinitions = merged,
             DeadBranches = deadBranches,
         };
+    }
+
+    // a module defined again declares what the request says and nothing else: what an earlier definition declared, and this one does not, goes out of the
+    // session. Two requests leave it: one that does not replace the module, and one of the client's own module in the session that runs, whose variables
+    // outlive a line typed at a shell's prompt until the shell discards the module. While a program is in progress it stays until the program is over
+    // (HeldDefinitions.NamesHeld).
+    private static void UndefineGone(
+        Target target, DefineSymbolsParams request, Uri? module, Dictionary<SymbolTable.SymbolIdentity, Symbol> declared, bool typesOnly)
+    {
+        if (module is null)
+        {
+            return;
+        }
+
+        var replaces = request.Replace && (target.IsAnalyzed || !request.SessionModule);
+        var inProgress = target.Session.Symbols.HoldsStoredValues;
+        var remains = new ModuleUnloader(target.Session, target.Image).UndefineGone(module, declared, typesOnly, undefines: replaces && !inProgress);
+        if (inProgress && !typesOnly)
+        {
+            HeldDefinitions.NamesHeld(target.Session, module, replaces && remains);
+        }
     }
 
     // the fields of every module's types, each name resolved as seen from the module that declares the type. A name that does not resolve is reported by the
@@ -321,7 +352,7 @@ internal sealed class DefineSymbolsHandler(
     // distinct.
     private static (int Defined, int Replaced, int Merged, List<string> Skipped) DefineSymbols(
         IRuntimeSession session, DefineSymbolsParams request, HashSet<string> unresolvedTypeNames, bool replace, Func<SourceLocation, bool>? isDead,
-        HashSet<string>? declarations = null)
+        Dictionary<SymbolTable.SymbolIdentity, Symbol> declarations)
     {
         var (defined, replaced, merged, skipped) = (0, 0, 0, new List<string>());
 
@@ -369,7 +400,7 @@ internal sealed class DefineSymbolsHandler(
                 continue;
             }
 
-            declarations?.Add(uri);
+            declarations[SymbolTable.SymbolIdentity.Of(symbol)] = symbol;
 
             if (session.Symbols.TryDefine(symbol, symbol.ScopeKind))
             {
@@ -471,12 +502,13 @@ internal sealed class DefineSymbolsHandler(
         var (defined, replaced, merged, skipped) = (0, 0, 0, new List<string>());
         DefineSymbolsParams[] phases = request.DeclareTypesOnly ? [types] : [types, rest];
 
+        var declarations = new Dictionary<SymbolTable.SymbolIdentity, Symbol>();
+
         // MS-VBAL §3.4.1: of a name declared in several #If branches, the one the module's own project makes live is defined.
         // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives
         // are read; what that defines is not defined again by the first phase. Told by identity, as two Uris that
         // differ in their fragment only are equal: a type of the module would be taken for the module, and left out.
         var definedEarly = new HashSet<SemanticId>();
-        var declarations = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
         {
             if (session.Symbols.TryDefine(name, name.ScopeKind))
@@ -521,7 +553,11 @@ internal sealed class DefineSymbolsHandler(
             var bindsTypes = !request.DeclareTypesOnly && ReferenceEquals(phase, types);
             foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module, .. members], request.LibraryPriority))
             {
-                declarations.Add(name.Uri.ToString());
+                if (name is not (VBProjectSymbol or VBModuleSymbol or VBPredeclaredInstanceSymbol))
+                {
+                    declarations[SymbolTable.SymbolIdentity.Of(name)] = name;
+                }
+
                 if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.SemanticId))
                 {
                     continue;
@@ -544,12 +580,14 @@ internal sealed class DefineSymbolsHandler(
                     skipped.Add(name.Name);
                 }
             }
+
+            UndefineGone(target, request, module.Uri, declarations, typesOnly: ReferenceEquals(phase, types));
         }
 
         // what the module declares as its code reads, recorded as a module of the session's own project is (Define).
         if (!request.DeclareTypesOnly)
         {
-            target.Image.Declare(module.Uri, declarations);
+            target.Image.Declare(module.Uri, declarations.Values.Select(symbol => symbol.Uri.ToString()));
         }
 
         // MS-VBAL §5.2.4.2: a class is composed from what is defined under it once its members are bound, as one of the session's own project is, so that

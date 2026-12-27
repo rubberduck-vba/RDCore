@@ -60,8 +60,8 @@ public sealed class HostSemanticsTests
         Assert.AreEqual("Program", payload.Modules.Single().Module.Fragment.TrimStart('#'));
     }
 
-    // a module is defined again as the language server defines a file that changed on disk. The session keeps every name the module no longer declares
-    // (ModuleUnloader), and the model of the module is of its code as it now reads.
+    // a module is defined again as the language server defines a file that changed on disk. Neither the session nor the model of the module has a name it no
+    // longer declares.
     [TestMethod]
     [DataRow("Private Sub Unused()|End Sub", DisplayName = "a procedure")]
     [DataRow("Private Const Unused As Long = 1", DisplayName = "a constant")]
@@ -69,19 +69,19 @@ public sealed class HostSemanticsTests
     public async Task ADeclarationTheModuleNoLongerHas_IsNotInItsModel_OnceItIsDefinedAgain(string declaration)
     {
         string[] main = ["Public Sub Main()", "End Sub"];
-        string[] before = [], after = [], kept = [];
+        string[] before = [], after = [], members = [];
         await ModuleWorkspace.WithHostAsync([], Program([.. declaration.Split('|'), .. main]), async provider =>
         {
             before = await DeclaredAsync(provider);
             _ = await ModuleWorkspace.ReloadAsync(provider, ("Program", ModuleType.StdModule, Program(main)));
             after = await DeclaredAsync(provider);
-            kept = provider.Session.Symbols.TryGetModule("Program", out var module)
+            members = provider.Session.Symbols.TryGetModule("Program", out var module)
                 ? [.. provider.Session.Symbols.MembersOf(module.Uri).Select(member => member.Name)]
                 : [];
         });
 
         CollectionAssert.Contains(before, "Unused", "the module declared it");
-        CollectionAssert.Contains(kept, "Unused", "the session keeps a name the module no longer declares");
+        CollectionAssert.DoesNotContain(members, "Unused", "the session has a name the module no longer declares");
         CollectionAssert.DoesNotContain(after, "Unused");
         CollectionAssert.Contains(after, "Main");
     }

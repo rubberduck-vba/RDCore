@@ -11,7 +11,7 @@ namespace RDCore.CLI.Host.Handlers;
 /// the semantic model that were made of it), or out of the analysis session of the project the request's root names.
 /// </summary>
 /// <remarks>
-/// A module that is defined again keeps every name it no longer declares, with the storage it was given and the value it holds. This is what a
+/// The module of a shell's program, defined again, keeps every name it no longer declares, with its storage and the value it holds. This is what a
 /// client that clears a program asks for, so that the next definition starts from nothing.
 /// </remarks>
 internal sealed class HostDiscardHandler(
