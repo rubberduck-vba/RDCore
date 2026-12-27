@@ -37,4 +37,18 @@ public sealed class CopyAndMoveFolderNamesNothingTests
 
         CollectionAssert.AreEqual(before, fileSystem.AllPaths.Order().ToArray());
     }
+
+    // a root has no row, so it goes on as any source does: here to the file that is at the destination, which ends both before anything is copied or moved.
+    [TestMethod]
+    public void CopyFolderAndMoveFolder_OfARoot_AreNotRefusedByItsName()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: new MockFileSystem().Path.GetFullPath(Root));
+        fileSystem.AddFile($"{Root}/a.txt", new MockFileData("a"));
+        var (session, _) = RuntimeSourceHarness.Run(fileSystem, [], new RuntimeOutputBuffer(), standardLibrary: true, []);
+        var scripting = ScriptingFileSystem.Of(session)!;
+        var root = fileSystem.Path.GetPathRoot(fileSystem.Path.GetFullPath(Root))!;
+
+        Assert.AreEqual(VBRuntimeErrorId.FileAlreadyExists, scripting.CopyFolder(root, "a.txt", overwrite: true));
+        Assert.AreEqual(VBRuntimeErrorId.FileAlreadyExists, scripting.MoveFolder(root, "a.txt", out _));
+    }
 }
