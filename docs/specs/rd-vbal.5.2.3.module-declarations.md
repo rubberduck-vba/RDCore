@@ -193,9 +193,10 @@ A constant expression names only the constants and `Enum` members declared above
 |The value of a module's `Const` or of an `Enum` member, a bound of a module's array or of a `Type`'s field, the length of a `String * K` at module level|Itself, or a `Const` or `Enum` member further down in the module, by its name or through its `Enum` (`E.B1`)|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|
 |The value of a procedure's `Const`, a bound of a procedure's array|A `Const` further down in the procedure, under `Option Explicit`|[VBC09302](../diagnostics/vbc09302.md) _Variable not defined_|
 |The same|The same, without `Option Explicit`|`VBC09350` _Constant expression required_|
-|The value of an `Enum` member|A function of its module|`VBC09350` _Constant expression required_|
+|The value of an `Enum` member|A function or a variable of the project, in any module, a `Declare` function included|`VBC09350` _Constant expression required_|
+|The length of a `String * K` of a procedure|A `Const` further down in the procedure|As a bound of a procedure's array, above|
 
-**RD-VBA differs from MS-VBA:** for an `Enum` member that calls a function of its module, MS-VBA reports _Circular dependencies between modules_; RD-VBA reports `VBC09350`.
+**RD-VBA differs from MS-VBA:** for an `Enum` member that calls a function of its own module, MS-VBA reports _Circular dependencies between modules_; RD-VBA reports `VBC09350`.
 
 An `Enum` member's value is reduced when the module is compiled, as a `Const`'s is: `A = vbCrLf` is [VBC09310](../diagnostics/vbc09310.md) _Type mismatch_.
 

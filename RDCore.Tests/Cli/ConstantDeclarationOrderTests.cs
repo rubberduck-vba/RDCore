@@ -46,6 +46,12 @@ public sealed class ConstantDeclarationOrderTests
     [DataRow("Enum E1 ;; A1 = F1() ;; End Enum ;; Function F1() As Long ;; End Function", Required + "|F1|A1 = F1()", DisplayName = "EN3")]
     [DataRow("#If False Then ;; Private Const K = 1 ;; #End If ;; Private Const A = K ;; Private Const K = 3", Required + "|K|Private Const A = K", DisplayName = "declared above in a dead branch only")]
     [DataRow("Enum E ;; A = vbCrLf ;; End Enum", nameof(VBCompileErrorId.TypeMismatch) + "|vbCrLf|A = vbCrLf", DisplayName = "DF1e")]
+    [DataRow("Private Enum E ;; A1 = 1 \\ 0 ;; End Enum", nameof(VBCompileErrorId.DivisionByZero) + "|1 \\ 0|A1 = 1 \\ 0", DisplayName = "EO1")]
+    [DataRow("Private Enum E ;; A1 = 3000000000# ;; End Enum", nameof(VBCompileErrorId.Overflow) + "|3000000000#|A1 = 3000000000#", DisplayName = "EO2")]
+    [DataRow("Private Declare PtrSafe Function GetTickCount Lib \"kernel32\" () As Long ;; Private Enum E ;; A1 = GetTickCount() ;; End Enum",
+        Required + "|GetTickCount|A1 = GetTickCount()", DisplayName = "EO3")]
+    [DataRow("Private Enum E ;; A1 = Len(K) ;; End Enum ;; Private Const K = \"abc\"", Required + "|K|A1 = Len(K)", DisplayName = "EO5")]
+    [DataRow("Private V9 As Long ;; Private Enum E ;; A1 = V9 ;; End Enum", Required + "|V9|A1 = V9", DisplayName = "EO7")]
     public async Task AModuleDeclaration_ThatNamesWhatIsNotAboveIt_IsRefusedAtTheName(string declarations, string expected)
         => Assert.AreEqual(expected, string.Join("\n", await ErrorsAsync(Program(declarations + " ;; " + EntryPoint("")))));
 
@@ -53,8 +59,20 @@ public sealed class ConstantDeclarationOrderTests
     [DataRow("Option Explicit", "Const A = B + 1 ;; Const B = 5", nameof(VBCompileErrorId.VariableNotDefined) + "|B|Const A = B + 1", DisplayName = "PC6b")]
     [DataRow("DefVar A-Z", "Const A = B + 1 ;; Const B = 5", Required + "|B|Const A = B + 1", DisplayName = "EM7")]
     [DataRow("Option Explicit", "Dim M(1 To K) As Long ;; Const K = 3", nameof(VBCompileErrorId.VariableNotDefined) + "|K|Dim M(1 To K) As Long", DisplayName = "EM8")]
+    [DataRow("DefVar A-Z", "Dim M(1 To K) As Long ;; Const K = 3", Required + "|K|Dim M(1 To K) As Long", DisplayName = "EO4")]
+    [DataRow("Option Explicit", "Dim S As String * K ;; Const K = 3", nameof(VBCompileErrorId.VariableNotDefined) + "|As String * K|Dim S As String * K", DisplayName = "EO9")]
+    [DataRow("DefVar A-Z", "Dim S As String * K ;; Const K = 3", Required + "|As String * K|Dim S As String * K", DisplayName = "EO9 without Option Explicit")]
     public async Task AProcedureDeclaration_ThatNamesALaterConst_IsRefusedAtTheName(string header, string body, string expected)
         => Assert.AreEqual(expected, string.Join("\n", await ErrorsAsync(Program(EntryPoint(body), header))));
+
+    [TestMethod]
+    public async Task AnEnumMember_ThatCallsAFunctionOfAnotherModule_IsRefused() // EO6
+    {
+        var other = ModuleWorkspace.StandardModule("Other", "Public Function F9() As Long", "End Function");
+        var program = Program("Private Enum E ;; A1 = F9() ;; End Enum ;; " + EntryPoint(""));
+
+        Assert.StartsWith("Constant expression required", Assert.ContainsSingle(await ModuleWorkspace.LoadErrorsAsync([], [("Other", other)], program)));
+    }
 
     [TestMethod]
     public async Task AnEnumMember_OfAClass_ThatNamesALaterOne_IsRefused()

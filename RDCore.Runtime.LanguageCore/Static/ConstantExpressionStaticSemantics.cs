@@ -117,7 +117,8 @@ public static class ConstantExpressionStaticSemantics
 
     // a constant expression of a module's declaration - a Const's value, an Enum member's, an array's bound - names only the constants and Enum members
     // declared above it, or in another module: "Constant expression required", at the name (MS-VBA, observed in Excel). An Enum member's can't call a
-    // function of its module either; MS-VBA calls that a circular dependency, which RD-VBA reports with this error.
+    // function of the project nor name a variable of it either; MS-VBA calls a function of the member's own module a circular dependency, which RD-VBA
+    // reports with this error. What a library declares is read from no document, and is not looked at.
     private static VBCompileErrorInfo? MisplacedNameError(ISymbolResolver resolver, Symbol declaring, ExpressionNode value)
     {
         foreach (var (named, at) in NamesOf(resolver, declaring.ParentUri, value))
@@ -125,7 +126,8 @@ public static class ConstantExpressionStaticSemantics
             var misplaced = named switch
             {
                 VBConstantMemberSymbol or VBEnumConstMemberSymbol => !IsDeclaredAbove(named, declaring),
-                VBFunctionMemberSymbol { DocumentUri: { } document } => declaring is VBEnumConstMemberSymbol enumMember && enumMember.DocumentUri == document,
+                VBFunctionMemberSymbol { DocumentUri: not null } or VBModuleFieldVariableMemberSymbol { DocumentUri: not null }
+                    or VBInstanceFieldVariableMemberSymbol { DocumentUri: not null } => declaring is VBEnumConstMemberSymbol,
                 _ => false,
             };
             if (misplaced && WrittenNameOf(resolver, declaring.ParentUri, at) is { } location)
@@ -144,17 +146,35 @@ public static class ConstantExpressionStaticSemantics
     {
         foreach (var (named, at) in NamesOf(resolver, declaring.ParentUri, value))
         {
-            if (named is VBLocalConstantSymbol && at is SimpleNameExpressionNode && named.Uri.AbsoluteUri != declaring.Uri.AbsoluteUri
-                && !IsDeclaredAbove(named, declaring)
-                && resolver.ResolveValueWithout(named, declaring.ParentUri).Symbol is not (VBConstantMemberSymbol or VBEnumConstMemberSymbol))
+            if (at is SimpleNameExpressionNode && named.Uri.AbsoluteUri != declaring.Uri.AbsoluteUri && declaring is WorkspaceSymbol written
+                && IsLaterLocal(resolver, named, declaring.ParentUri, written.DocumentUri, written.PrimarySelectionRange))
             {
-                return VBCompileErrorInfo.For(isExplicit ? VBCompileErrorId.VariableNotDefined : VBCompileErrorId.ConstantExpressionRequired,
-                    at.SourceLocation, named.Name);
+                return VBCompileErrorInfo.For(LaterLocalId(isExplicit), at.SourceLocation, named.Name);
             }
         }
 
         return null;
     }
+
+    /// <summary>
+    /// Whether <paramref name="named"/>, written at <paramref name="place"/> of a procedure, is a <c>Const</c> of the procedure declared further down
+    /// that the name would not mean a constant without (RD-VBAL §5.2.3.2).
+    /// </summary>
+    /// <param name="resolver">The resolver.</param>
+    /// <param name="named">What the name resolves to.</param>
+    /// <param name="scope">The procedure.</param>
+    /// <param name="document">The document the name is written in.</param>
+    /// <param name="place">Where it is written, or where the declaration that holds it is named.</param>
+    public static bool IsLaterLocal(ISymbolResolver resolver, Symbol named, Uri scope, Uri? document, SourceRange place)
+        => named is VBLocalConstantSymbol && !IsDeclaredAbove(named, document, place)
+            && resolver.ResolveValueWithout(named, scope).Symbol is not (VBConstantMemberSymbol or VBEnumConstMemberSymbol);
+
+    /// <summary>
+    /// The error of a name that <see cref="IsLaterLocal"/> says is a later <c>Const</c> (MS-VBA, observed in Excel).
+    /// </summary>
+    /// <param name="isExplicit">Whether the module has <c>Option Explicit</c>.</param>
+    public static VBCompileErrorId LaterLocalId(bool isExplicit)
+        => isExplicit ? VBCompileErrorId.VariableNotDefined : VBCompileErrorId.ConstantExpressionRequired;
 
     // where an offending name is written: the name itself, or `.B1` of `E.B1`. What a module qualifies (`Module1.K`) is not measured, and is not reported.
     private static SourceLocation? WrittenNameOf(ISymbolResolver resolver, Uri scope, ExpressionNode name) => name switch

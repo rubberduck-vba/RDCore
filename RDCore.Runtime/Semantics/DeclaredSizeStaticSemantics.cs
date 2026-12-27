@@ -134,6 +134,12 @@ public static class DeclaredSizeStaticSemantics
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
         }
 
+        // of a procedure, a length that names a Const of the procedure declared further down is refused as a bound that does is (EO9).
+        if (!ofTheModule && ConstantExpressionStaticSemantics.IsLaterLocal(session.Symbols.Resolver, named, scope, location.Uri, location.Range))
+        {
+            return VBCompileErrorInfo.For(ConstantExpressionStaticSemantics.LaterLocalId(isExplicit), location, length);
+        }
+
         // the constant's own error - a value that does not fold - is the constant's to report, where it is declared.
         return bounds.TryEvaluate(session, new RuntimeEvaluationContext(scope), name, out var characters, out var failure)
             ? InvalidLength(characters, length, location)
