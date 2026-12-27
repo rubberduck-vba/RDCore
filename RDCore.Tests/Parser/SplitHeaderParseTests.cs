@@ -51,6 +51,15 @@ public sealed class SplitHeaderParseTests
         Assert.ContainsSingle(procedure.Children.OfType<SDK.Model.AST.Statements.AssignmentStatementNode>(), "one body, read once");
     }
 
+    [TestMethod]
+    public void AHeaderNamedWithAnAccent_InEachBranch_IsOneProcedure()
+    {
+        var procedure = Procedure(Parse("#If VBA7 Then", "Public Sub État(ByVal a As LongPtr)", "#Else", "Public Sub État(ByVal a As Long)", "#End If",
+            "    Debug.Print a", "End Sub"), "État");
+
+        Assert.ContainsSingle(procedure.HeaderAlternatives);
+    }
+
     // the procedure has one End Function, its own: an alternative is a header, with no End of its own (MemberDeclarationNode.HeaderAlternatives).
     [TestMethod]
     public void AnAlternative_HasNoEndOfItsOwn()
