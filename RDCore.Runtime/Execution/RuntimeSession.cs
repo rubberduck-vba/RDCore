@@ -964,8 +964,12 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         }
 
         // the storage the definition allocated (a module field, a Static local) is freed here,
-        // since nothing can reach it by name any more.
-        SessionBindings.TryDeallocate(symbol);
+        // since nothing can reach it by name any more. A declaration that is given none may have a namesake that is.
+        if (symbol.Kind is SymbolKindExt.Field or SymbolKindExt.Variable)
+        {
+            SessionBindings.TryDeallocate(symbol);
+        }
+
         return true;
     }
 
@@ -1094,9 +1098,10 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     // the Statics of a procedure whose storage its edited definition no longer declares as it is - one given another type, or removed - let go of what they
     // hold, as a variable a definition replaces does, and the procedure's next call gives one it declares storage of the type it is declared as. While a
     // program is in progress, that is held until the program is over (ApplyHeldDefinitions), and the Static declared as it was again takes it back.
-    private void RetireStatics(VBTypeMemberSymbol procedure, VBTypeMemberSymbol edited)
+    // edited is null for a procedure that is removed.
+    internal void RetireStatics(VBTypeMemberSymbol procedure, VBTypeMemberSymbol? edited)
     {
-        var declared = StaticsOf(edited).ToDictionary(local => local.SemanticId);
+        var declared = (edited is null ? [] : StaticsOf(edited)).ToDictionary(local => local.SemanticId);
         foreach (var current in StaticsOf(procedure))
         {
             // a Static held as it was is what its storage was given as, whatever the procedure was defined as since.

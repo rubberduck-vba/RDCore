@@ -406,6 +406,24 @@ public sealed class DefineSymbolsHandlerTests
         CollectionAssert.AreEqual(new[] { composed }, ClassesHeldBy(provider, composed).ToArray(), ReferenceComparer.Instance);
     }
 
+    // a module of a referenced project is what its last definition says, and a module of the session's own that has the name is as it was.
+    [TestMethod]
+    public async Task ADeclarationAModuleOfAReferencedProjectNoLongerHas_IsGone_AndNoOtherModulesIs()
+    {
+        var (provider, handler) = WithOwnModules(OwnMod1);
+        _ = await handler.Handle(Request(Procedure("Gone")), CancellationToken.None);
+        DefineSymbolsParams Lib(params SymbolDescriptor[] symbols) => NavalLibRequest("Mod1", ModuleType.StdModule, new ModuleDirectives(), symbols) with { Replace = true };
+        string[] Names(Uri module) => [.. provider.Session.Symbols.MembersOf(module).Select(member => member.Name)];
+        var library = SymbolUri.Member(NavalLibRoot, "Mod1");
+        _ = await handler.Handle(Lib(Procedure("Gone"), Procedure("Kept")), CancellationToken.None);
+        CollectionAssert.AreEquivalent(new[] { "Gone", "Kept" }, Names(library), "premise: it declares both");
+
+        _ = await handler.Handle(Lib(Procedure("Kept")), CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Kept" }, Names(library));
+        CollectionAssert.Contains(Names(SymbolUri.Module(WorkspaceRoot, "Mod1")), "Gone");
+    }
+
     // an interface is held by the class that implements it, as it was composed: as many versions of it after ten definitions as after five.
     [TestMethod]
     public async Task AClassWithAnInterfaceDefinedAgain_KeepsNoMoreVersionsOfItAsItIsDefinedAgain()

@@ -37,6 +37,9 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     // the identities of what each module declared when it was last defined, by the module's.
     private volatile ImmutableDictionary<string, ImmutableHashSet<string>> _declared = ImmutableDictionary<string, ImmutableHashSet<string>>.Empty;
 
+    // the symbols the definitions of each module defined that the session still has, by the module's: what its next definition is told apart from.
+    private ImmutableDictionary<string, ImmutableArray<Symbol>> _defined = ImmutableDictionary<string, ImmutableArray<Symbol>>.Empty;
+
     /// <summary>
     /// What the semantic analysis pass found out about the code of the session: the model of each module, as of the last time it was loaded.
     /// </summary>
@@ -125,6 +128,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
         lock (_loading)
         {
             _declared = _declared.Remove(moduleUri.AbsoluteUri);
+            _defined = _defined.Remove(moduleUri.AbsoluteUri);
             if (!_modules.TryGetValue(moduleUri.AbsoluteUri, out var previous))
             {
                 return false;
@@ -140,8 +144,8 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     /// Records what a module declares as its code now reads: the declarations its definition defined.
     /// </summary>
     /// <remarks>
-    /// Defining a module again leaves defined every name an earlier definition of it declared (<see cref="ModuleUnloader"/>), and a program's variables
-    /// outlive the program by them; what the code of the module declares is this.
+    /// The session may have more: a name an earlier definition declared stays defined in the module of a shell's program, and in any module until the program in
+    /// progress is over (<see cref="ModuleUnloader"/>). What the code of the module declares is this.
     /// </remarks>
     /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol.</param>
     /// <param name="declarations">The <see cref="Symbol.Uri"/> of each declaration the definition defined.</param>
@@ -150,6 +154,23 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
         lock (_loading)
         {
             _declared = _declared.SetItem(moduleUri.AbsoluteUri, [.. declarations]);
+        }
+    }
+
+    // the symbols the definitions of a module defined that the session still has; none for a module that was not defined.
+    internal ImmutableArray<Symbol> DefinedIn(Uri moduleUri)
+    {
+        lock (_loading)
+        {
+            return _defined.TryGetValue(moduleUri.AbsoluteUri, out var defined) ? defined : [];
+        }
+    }
+
+    internal void Define(Uri moduleUri, ImmutableArray<Symbol> defined)
+    {
+        lock (_loading)
+        {
+            _defined = _defined.SetItem(moduleUri.AbsoluteUri, defined);
         }
     }
 
