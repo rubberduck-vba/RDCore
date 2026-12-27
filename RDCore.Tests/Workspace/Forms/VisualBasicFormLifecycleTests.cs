@@ -477,6 +477,15 @@ public sealed class VisualBasicFormLifecycleTests
     public async Task UnloadingEveryForm_TheIdiomsProgramsUse(string[] body, string[] printed)
         => CollectionAssert.AreEqual(printed, await RunAsync(["Load Form2", "Load Form3", .. body]));
 
+    // a loop over Forms a GoTo leaves holds no form: an unloaded one ends with its last variable, and coming back the loop goes on.
+    [TestMethod]
+    [DataRow(new[] { "Dim f As Object, g As Form2", "Set g = New Form2", "Load g", "Set g = Nothing", "For Each f In Forms", "GoTo Found", "Next", "Found:", "Unload f", "Set f = Nothing", "Debug.Print \"after\"" },
+        new[] { "Initialize", "Load", "QueryUnload 1", "Unload", "Terminate", "after" }, DisplayName = "the form ends before the next statement")]
+    [DataRow(new[] { "Dim f As Object, n As Integer", "Load Form2", "Load Form3", "For Each f In Forms", "n = n + 1", "If n = 1 Then GoTo Away", "Back:", "Debug.Print f.Name", "Next", "Unload Form2", "Unload Form3", "Exit Sub", "Away:", "GoTo Back" },
+        new[] { "Initialize", "Load", "Form2", "Form3", "QueryUnload 1", "Unload" }, DisplayName = "the loop goes on")]
+    public async Task ALoopOverTheForms_LeftByGoTo(string[] body, string[] printed)
+        => CollectionAssert.AreEqual(printed, await RunAsync(body));
+
     [TestMethod]
     public async Task AnErrorInInitialize_IsTheCallers()
     {
