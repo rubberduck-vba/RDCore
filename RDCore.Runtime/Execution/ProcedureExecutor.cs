@@ -641,11 +641,6 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     {
                         return unhandledBranch;
                     }
-
-                    if (branchOutcome is null && instruction.Matching is { } select)
-                    {
-                        EndSelector(session, activation, list, select);
-                    }
                     break;
 
                 case InstructionKind.LoopBack:
@@ -674,12 +669,6 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     if (selectOutcome is { } stopSelect && InterceptError(session, activation, list, instruction.Offset, stopSelect) is { } unhandledSelect)
                     {
                         return unhandledSelect;
-                    }
-
-                    // with only a Case Else, or no Case at all, there is no comparison to hold it for.
-                    if (selectOutcome is null)
-                    {
-                        EndSelector(session, activation, list, instruction.Offset);
                     }
                     break;
 
@@ -1036,7 +1025,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return null;
         }
 
-        var selectorResult = cases.EvaluateSelector(session, selectCase.ControlExpression, context, out var selected);
+        var selectorResult = cases.EvaluateSelector(session, selectCase.ControlExpression, context);
         if (!selectorResult.IsSuccess)
         {
             return selectorResult.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(selectorResult.ErrorInfo!);
@@ -1044,31 +1033,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         activation.SetBlockState(instruction.Offset, selectorResult.Result!);
 
-        // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and it is not let go of before the Case
-        // headers, which are statements of their own, have compared its value. What a variable gives is a view of it: the object is held, and not what a Case
-        // value may set the variable to.
-        if (selected is not null)
-        {
-            HoldForBlock(session, activation, instruction, DataValues.Copy(selected));
-        }
-
         activation.Pc = instruction.Offset + 1;
         return null;
-    }
-
-    // the object a Select Case holds while its Case headers compare its value is let go of when no comparison is left to make: a Case matched, or the last one
-    // did not.
-    private static void EndSelector(IRuntimeSession session, CallStackFrame activation, InstructionList list, int opener)
-    {
-        if (list.Items.ElementAtOrDefault(activation.Pc) is { Kind: InstructionKind.ConditionalBranch, Matching: { } select } && select == opener)
-        {
-            return;
-        }
-
-        if (activation.TakeBlockHolder(opener) is { } held)
-        {
-            ObjectReferences.Release(session, held);
-        }
     }
 
     // Returns null when the branch was taken and the loop should keep running; returns a non-null

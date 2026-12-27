@@ -53,22 +53,15 @@ public sealed class CaseMatchEvaluator(
     /// <c>Variant</c> that holds one, the selector is its value: the default member is read here, once, and its error is the <c>Select</c>'s. An analysis
     /// is given the object, whose conversion each comparison states.
     /// </remarks>
-    /// <param name="session">The session the selector is evaluated in.</param>
-    /// <param name="controlExpression">The <c>select-expression</c>.</param>
-    /// <param name="context">The scope it is evaluated in.</param>
-    /// <param name="selected">The object the selector's value was read from, which the block holds; <see langword="null"/> when there is none.</param>
-    public RuntimeSemanticsEvaluationResult EvaluateSelector(
-        IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context, out VBTypedValue? selected)
+    public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
     {
-        selected = null;
         var selector = expressionEvaluator.Evaluate(session, controlExpression, context);
         if (selector is not { IsSuccess: true, Result: { } value })
         {
             return selector;
         }
 
-        // a value read from a variable is a view of its cell, which a Case can write. An object is not copied: a copy of the reference does not hold the
-        // object, which its default member may release.
+        // a value read from a variable is a view of its cell, which a Case can write. An object is not copied: its value is read right here.
         var isObject = HeldValueOf(value) is VBObjectValue;
         if (!isObject)
         {
@@ -90,8 +83,6 @@ public sealed class CaseMatchEvaluator(
         {
             return selector with { Result = value };
         }
-
-        selected = value;
 
         // the selector is the value of the object: a Variant when it is a Variant's, and otherwise of the type its default member is declared to return, as
         // a variable of that type is. With h of a class whose default member is the String "20", Case 1 To 9 matches h, and does not match an Object that

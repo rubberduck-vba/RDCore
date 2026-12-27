@@ -47,8 +47,8 @@ it is the `Select`'s: the error the member raises, 91 for `Nothing`, 438 for an 
 argument. Under `On Error Resume Next`, execution goes on after `End Select`. A `Case` that sets the object variable to another object, or changes what the
 default member would return, does not change the selector. MS-VBA does the same (observed in Excel).
 
-An object nothing else holds is held until a `Case` matches or none is left to compare: with `Select Case Make()`, where the function `Make` returns a
-new object, its `Class_Terminate` does not run before the first `Case`.
+The `Select` doesn't hold the object: with `Select Case Make()`, where the function `Make` returns a new object, its `Class_Terminate` runs after the
+value is read, before the first `Case` (observed in Excel).
 
 ### Case Header
 

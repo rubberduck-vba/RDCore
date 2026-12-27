@@ -30,7 +30,8 @@ public sealed class SelectCaseObjectSelectorTests
         var program = StandardModule("Program",
         [
             "Private b As Box",
-            "Private Function Make(ByVal held As Variant) As Box", "    Set Make = New Box", "    Make.Held = held", "End Function",
+            "Private Function Make(ByVal held As Variant) As Box", "    Set Make = New Box",
+            "    If IsObject(held) Then Set Make.Held = held Else Make.Held = held", "End Function",
             "Private Function Change() As Long", "    b.Held = 9", "    Set b = Make(9)", "    Change = 99", "End Function",
             "Private Function Release(ByRef o As Box) As Long", "    Set o = Nothing", "    Debug.Print \"released\"", "    Release = 99", "End Function",
             "Private Function Say(ByVal line As String) As Long", "    Debug.Print line", "    Say = 99", "End Function",
@@ -119,7 +120,8 @@ public sealed class SelectCaseObjectSelectorTests
             "    Case 1: Debug.Print \"old\"",
             "    Case 9: Debug.Print \"new\"",
             "    End Select",
-            "    Set o = Nothing");
+            "    Set o = Nothing",
+            "    Set b = Nothing");
 
     [TestMethod]
     public async Task ADefaultMemberThatReturnsAnObject_IsReadThroughIt_OnceEach()
@@ -142,18 +144,53 @@ public sealed class SelectCaseObjectSelectorTests
             "    Case Else: Debug.Print \"else\"",
             "    End Select");
 
-    // the object is let go of when a Case matches, not at the read of its value.
+    // observed in Excel: the object a function returned ends right after the read, before the first Case, and a variable's when the variable lets go of it.
     [TestMethod]
-    public async Task AnObjectOnlyTheSelectCaseHolds_IsHeldUntilACaseMatches()
-        => await AssertBothAsync("case/terminated/matched",
-            "    Select Case Make(5)",
-            "    Case Say(\"case\"): Debug.Print \"first\"",
-            "    Case 5: Debug.Print \"matched\"",
-            "    End Select");
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheObject_IsNotHeldByTheSelectCase(VBExecutionEngine engine)
+    {
+        CompiledExecutionTests.RequirePayloads();
+
+        var thing = ClassModule("Thing", "Public N As Long",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Told = Told & \"read \"", "    Value = N", "End Property",
+            "Private Sub Class_Terminate()", "    Told = Told & \"END \"", "End Sub");
+        var program = StandardModule("Program",
+            "Public Told As String",
+            "Private Function Make() As Thing", "    Set Make = New Thing", "    Make.N = 2", "End Function",
+            "Private Function Say(ByVal s As String, ByVal n As Long) As Long", "    Told = Told & s & \" \": Say = n", "End Function",
+            "Public Sub Main()",
+            "    Dim o As Object",
+            "    Select Case Make()",
+            "        Case Say(\"c5\", 5): Told = Told & \"five \"",
+            "        Case Say(\"c2\", 2): Told = Told & \"body \": Told = Told & \"body2 \"",
+            "        Case Else: Told = Told & \"else \"",
+            "    End Select",
+            "    Debug.Print Told & \"after\": Told = \"\"",
+            "    Select Case Make()",
+            "        Case Say(\"c5\", 5): Told = Told & \"five \"",
+            "    End Select",
+            "    Debug.Print Told & \"after\": Told = \"\"",
+            "    Select Case Make()",
+            "        Case Else: Told = Told & \"else \"",
+            "    End Select",
+            "    Debug.Print Told & \"after\": Told = \"\"",
+            "    Set o = Make()",
+            "    Select Case o",
+            "        Case Say(\"c5\", 5): Told = Told & \"five \"",
+            "        Case Say(\"c1\", 1), Say(\"c2\", 2): Set o = Nothing: Told = Told & \"body \"",
+            "    End Select",
+            "    Debug.Print Told & \"after\"",
+            "End Sub");
+
+        CollectionAssert.AreEqual(
+            new[] { "read END c5 c2 body body2 after", "read END c5 after", "read END else after", "read c5 c1 c2 END body after" },
+            await RunAsync([("Thing", thing)], program, engine));
+    }
 
     [TestMethod]
-    public async Task AnObjectACaseLetsGoOf_IsHeldUntilACaseMatches()
-        => await AssertBothAsync("released/terminated/matched",
+    public async Task AnObjectACaseLetsGoOf_EndsThere()
+        => await AssertBothAsync("terminated/released/matched",
             "    Dim o As Box",
             "    Set o = Make(5)",
             "    Select Case o",
