@@ -266,9 +266,10 @@ public sealed class PortedHandlersTests
     }
 
     // the mouse is pressed at 200 pixels of the form's window, or at 28 of the list, which is 8 from the form's left, and released 8 pixels further right: 150 and
-    // 15 points, and 6 more. A click of the form is its own; the key goes to the list, which the user clicks first: the list has the focus by itself only once
-    // the window is activated.
+    // 15 points, and 6 more. A click of the form is its own; the key goes to the list, which the user clicks first. The keyboard's focus is the UI thread's, which
+    // every RDForms window of the process shares: another test's form shown between the click and the key would take the key. The test runs alone.
     [TestMethod]
+    [DoNotParallelize]
     [DataRow("UserForm", 200, new[] { "down 150", "move 156", "up 156", "click", "key 46", "closed" }, DisplayName = "the form")]
     [DataRow("List1", 28, new[] { "down 15", "move 21", "up 21", "key 46", "closed" }, DisplayName = "a control")]
     public async Task WhatTheUserDoes_RunsTheHandlers_AfterThePort(string source, int pressed, string[] expected)
