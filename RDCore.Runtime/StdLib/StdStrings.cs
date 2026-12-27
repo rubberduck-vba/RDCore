@@ -28,7 +28,7 @@ namespace RDCore.Runtime.StdLib;
 /// <para>
 /// 👉 The session is what these members read of the world: the regional settings of its environment, which a number or a
 /// date is written in when a <c>Variant</c> argument is read as a <c>String</c> (as Let-coercion writes it,
-/// <strong>MS-VBAL §5.5.1.2.4</strong>) and which <c>LCase</c>, <c>UCase</c> and <c>StrConv</c> case by; the environment's
+/// <strong>MS-VBAL §5.5.1.2.4</strong>) and which <c>LCase</c> and <c>UCase</c> case by; the environment's
 /// ANSI code page, which is what the implementation-defined character codes of <c>Asc</c>, <c>Chr</c> and <c>String</c> are,
 /// and what <c>StrConv</c> converts to and from unless its <c>LocaleID</c> names a locale with one of its own; and the
 /// comparison an explicit <c>Compare</c> names.
@@ -2151,8 +2151,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// <remarks>
     /// "Returns a String converted as specified", Conversion being "the sum of values specifying the type of conversion to
     /// perform", of which "most can be combined [...] except when they are mutually exclusive". <c>vbUpperCase</c> and
-    /// <c>vbLowerCase</c> case as <see cref="UCase"/> and <see cref="LCase"/> do, by the regional settings of LocaleID, or of the
-    /// environment when it is left out or 0. <c>vbProperCase</c> "converts the first letter of every word in string to
+    /// <c>vbLowerCase</c> case each character the same way in every locale (below). <c>vbProperCase</c> "converts the first letter of every word in string to
     /// uppercase", a word beginning where the String does and after each of "the valid word separators for proper casing":
     /// <c>Chr$(0)</c>, <c>Chr$(9)</c> to <c>Chr$(13)</c> and <c>Chr$(32)</c>. <c>vbUnicode</c> reads the String's bytes, a
     /// trailing one included, as text in an ANSI code page, and <c>vbFromUnicode</c> writes its characters as that code page's
