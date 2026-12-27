@@ -138,6 +138,27 @@ internal sealed class ServerObjects(IRuntimeSession session, IAutomationServer s
         _ = session.Objects.TryRemoveObject(identity);
     }
 
+    /// <summary>
+    /// Lets go of the objects an event passed that the session does not hold: a server raises every event of an object that is listened to, and hands over the
+    /// objects of one that no procedure handles too.
+    /// </summary>
+    /// <param name="passed">The handles of the objects the event passed.</param>
+    public void DiscardUnheld(IReadOnlyList<object> passed)
+    {
+        foreach (var handle in passed)
+        {
+            if (session.ExternalObjects.TryFind(server, handle, out _))
+            {
+                continue;
+            }
+
+            using (session.Turn.Yield())
+            {
+                server.Release(handle);
+            }
+        }
+    }
+
     // The class an object is an instance of: the one its member declares to return, as the project has it now.
     private VBClassModuleSymbol ClassOf(object value, VBClassType declared, IRuntimeSymbolResolver resolver)
     {

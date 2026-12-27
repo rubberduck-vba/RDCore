@@ -357,8 +357,7 @@ internal static class EncapsulateField
         }
         var type = ((ITypedSymbol)field).ResolvedType!;
         var isRecord = type is VBUserDefinedType or VBExternalUserDefinedType;
-        // the edit is of the part of the module the field is declared in: a reference in another part of a module of parts (RD-VBAL §5.1) is left as it is,
-        // to go through the properties, as one outside the module is.
+        // the edit is of the module the field is declared in: a reference outside it is left as it is, to go through the properties.
         var outside = mine.Where(occurrence => occurrence.Key != source.Key && occurrence.Kind is not OccurrenceKind.Declaration).ToList();
         SymbolReference? ReferenceOf(NameOccurrence occurrence) => references.GetValueOrDefault((occurrence.Key, occurrence.Range.Start));
 
@@ -371,11 +370,10 @@ internal static class EncapsulateField
             return (null, new(isRecord ? EncapsulationRefusalKind.WritesThroughACopy : EncapsulationRefusalKind.WrittenOutside, Module: assigned.Module, Range: assigned.Range));
         }
 
-        // MS-VBAL §5.3.1.1: a Private property is reached from its own module only, every part of it (RD-VBAL §5.1). The references are the project's: a
+        // MS-VBAL §5.3.1.1: a Private property is reached from its own module only. The references are the project's: a
         // Friend one reaches them all.
         var writeAccess = WriteAccessOf(field, options);
         if (outside
-                .Where(occurrence => occurrence.Module.AbsoluteUri != module.AbsoluteUri)
                 .Select(occurrence => (Occurrence: (NameOccurrence?)occurrence, Writes: ReferenceOf(occurrence)?.Use is ReferenceUse.Let or ReferenceUse.Set))
                 .FirstOrDefault(each => each.Writes ? assignable && writeAccess is AccessModifier.Private : options.ReadAccess is AccessModifier.Private)
             is { Occurrence: { } unreached, Writes: var writes })
@@ -761,11 +759,13 @@ internal static class EncapsulateField
         return null;
     }
 
-    // whether a name is written in the module, or refers from it to anything: a declaration of it would be a duplicate, or change what it refers to.
+    // whether a name is written in the module, or refers from it to anything: a declaration of it would be a duplicate, or change what it refers to. What an As
+    // clause names is a type whatever the module declares, and the module's own name is no name of its scope.
     private static bool IsTaken(RenameContext context, RenameModule source, string name)
     {
         var found = NameOccurrences.Find(context, name, [source]);
-        return found.Occurrences.Count > 0 || found.Unknown.Count > 0;
+        return found.Unknown.Count > 0
+            || found.Occurrences.Any(occurrence => occurrence.Node is not AsTypeExpressionNode && occurrence.Kind is not OccurrenceKind.ModuleName);
     }
 
     // the type as the field's declaration writes it, qualified or not: the member and the properties are written in the same module, where that name means

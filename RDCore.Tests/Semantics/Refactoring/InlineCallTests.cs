@@ -82,6 +82,20 @@ public class InlineCallTests
         StringAssert.Contains(module, "a = a + 10");
     }
 
+    // MS-VBAL §2.2: a LongLong variable is of the declared type of a 64-bit LongPtr parameter, which stands for it.
+    [TestMethod]
+    [DataRow("LongLong", "LongPtr")]
+    [DataRow("LongPtr", "LongLong")]
+    public void AByRefParameter_GivenAVariableOfTheOtherNameOfItsType_IsTheVariable(string variable, string parameter)
+    {
+        var (_, after, refusal) = Inlined(
+            $"Dim a As {variable}\r\na = n\r\nAddTen a\r\nDebug.Print a",
+            $"Private Sub AddTen(ByRef v As {parameter})\r\n    v = v + 10\r\nEnd Sub",
+            "AddTen a");
+        Assert.IsNull(refusal, $"refused: {refusal}");
+        StringAssert.Contains(after!, "a = a + 10");
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task ALocal_WhoseNameTheCallerHas_IsRenamed()
@@ -103,6 +117,29 @@ public class InlineCallTests
             "Accumulate i");
         Assert.AreEqual(before, after, module);
         StringAssert.Contains(module, "total = 0");
+    }
+
+    [TestMethod]
+    public async Task AParameterOnlyACaseClauseReads_IsGivenItsArgument()
+    {
+        var (before, after, module) = await BeforeAndAfterAsync(
+            "Dim a As Long\r\na = n\r\nGrade a",
+            "Private Sub Grade(ByVal x As Long)\r\n    Select Case 3\r\n    Case x\r\n        Debug.Print \"three\"\r\n    End Select\r\nEnd Sub",
+            "Grade a");
+        Assert.AreEqual(before, after, module);
+        StringAssert.Contains(before, "three");
+    }
+
+    [TestMethod]
+    public async Task ALocalACaseClauseReadsBeforeItIsWritten_IsResetAtEachCall()
+    {
+        var (before, after, module) = await BeforeAndAfterAsync(
+            "Dim i As Long\r\nFor i = 1 To n\r\n    Once i\r\nNext",
+            "Private Sub Once(ByVal x As Long)\r\n    Dim seen As Long\r\n    Select Case 0\r\n    Case seen\r\n        Debug.Print x\r\n" +
+                "    End Select\r\n    seen = 1\r\nEnd Sub",
+            "Once i");
+        Assert.AreEqual(before, after, module);
+        StringAssert.Contains(before, "1 | 2 | 3");
     }
 
     [TestMethod]
@@ -696,27 +733,6 @@ public class InlineCallTests
         var (_, _, refusal) = Inlined("Listed", string.Empty, "Listed\r\n", moduleLevel: "Option Base 1", modules: [Helpers(Listed)]);
         Assert.AreEqual(InlineRefusalKind.UnsupportedParameter, refusal?.Kind);
         Assert.AreEqual("items", refusal?.Detail);
-    }
-
-    // a Partial part of the caller's module, in another file.
-    private static (string Name, string Source) PartOfMain(string options)
-        => ("Extra", $"Attribute VB_Name = \"Extra\"\r\nPartial Module Main\r\n{options}\r\nEnd Module\r\n");
-
-    // RD-VBAL §5.1: the caller's module is under the Option Base that any of its parts states.
-    [TestMethod]
-    public void AnEmptyParamArray_InACallerUnderOptionBase1ThatAnotherPartStates_IsRefused()
-    {
-        var (_, _, refusal) = Inlined("Listed", string.Empty, "Listed\r\n", modules: [Helpers(Listed), PartOfMain("Option Base 1")]);
-        Assert.AreEqual(InlineRefusalKind.UnsupportedParameter, refusal?.Kind);
-        Assert.AreEqual("items", refusal?.Detail);
-    }
-
-    [TestMethod]
-    public void AnEmptyParamArray_InACallerWhosePartsStateNoOptionBase_IsInlined()
-    {
-        var (_, after, refusal) = Inlined("Listed", string.Empty, "Listed\r\n", modules: [Helpers(Listed), PartOfMain(string.Empty)]);
-        Assert.IsNull(refusal, $"refused: {refusal}");
-        StringAssert.Contains(after, "items = Array()");
     }
 
     [TestMethod]

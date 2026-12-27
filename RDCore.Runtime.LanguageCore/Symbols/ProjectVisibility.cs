@@ -48,6 +48,27 @@ public sealed class ProjectVisibility : IProjectVisibility
         return originProject is not null && !ofTypeLibrary ? members.Where(member => Instance.IsVisibleFrom(member, module, originProject)) : members;
     }
 
+    // RD-VBAL §5.3.1.1: the members of the name that a late-bound access, or CallByName, reaches from code of the project at the root, the ones it sees first.
+    // MS-VBA decides by the name: where the code sees a Public accessor of a property, it reaches every accessor of it, a Private or a Friend one included
+    // (observed in Excel from the class's project, and for a Let from one that references it). A type library's class shows its whole interface, and code of no known
+    // project reaches all of it.
+    public static IReadOnlyList<VBTypeMemberSymbol> MembersReachedLate(VBClassModuleSymbol classModule, string? name, Uri? originProject)
+    {
+        ArgumentNullException.ThrowIfNull(classModule);
+
+        bool IsNamed(VBTypeMemberSymbol member) => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase);
+        VBTypeMemberSymbol[] seen = [.. MembersSeenFrom(classModule.DefaultInterfaceMembers, classModule, originProject).Where(IsNamed)];
+
+        // a Friend accessor is seen from its own project, and brings no Private one with it.
+        return originProject is not null && !SymbolProperties.IsOfALibraryProject(classModule)
+            && seen.Any(member => IsAccessor(member) && member.AccessModifier is not AccessModifier.Friend)
+                ? [.. seen, .. classModule.Members
+                    .Where(member => IsNamed(member) && IsAccessor(member) && !Instance.IsVisibleFrom(member, classModule, originProject))]
+                : seen;
+    }
+
+    public static bool IsAccessor(VBTypeMemberSymbol member) => member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol;
+
     public bool IsProjectVisible(Symbol member, VBModuleSymbol module)
     {
         ArgumentNullException.ThrowIfNull(member);

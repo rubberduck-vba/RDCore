@@ -60,17 +60,7 @@ public sealed class ForLoopEvaluator(
     /// <returns>What <paramref name="failed"/> made of the error a subscript raised, or what <paramref name="step"/> returned.</returns>
     public T AtPlace<T>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode counter, int uses, Func<T> step,
         Func<RuntimeExecutionOutcome, T> failed)
-    {
-        var lists = assignments.IndexListsOf(session, context, counter, out _);
-        if (lists.IsEmpty)
-        {
-            return step();
-        }
-
-        return assignments.EvaluateIndexLists(session, context, lists, uses, out var evaluated) is { } failure
-            ? failed(failure)
-            : expressionEvaluator.WithEvaluatedSubscripts(evaluated, step);
-    }
+        => assignments.AtPlace(session, context, counter, uses, step, failed);
 
     /// <summary>
     /// What an outcome that is not <see cref="RuntimeExecutionOutcome.Next"/> is, as the result of an evaluation.
@@ -209,10 +199,6 @@ public sealed class ForLoopEvaluator(
                 return counterType;
             case VBEnumType:
                 return VBLongType.TypeInfo;
-            case VBLongPtrType_x64:
-                return VBLongLongType.TypeInfo;
-            case VBLongPtrType_x86:
-                return VBLongType.TypeInfo;
         }
 
         (int Rank, VBType Type)? widest = null;
@@ -237,7 +223,7 @@ public sealed class ForLoopEvaluator(
 
     // the rank of a type among the types of a For's start, end and step, and the type a loop of it counts in, which compiled code ranks a Variant counter's
     // subtypes by too (VariantSpeculation.CountingKindOf).
-    internal static (int Rank, VBType Type)? RankOf(VBType type) => IntrinsicVBTypes.AliasedTypeOf(type) switch
+    internal static (int Rank, VBType Type)? RankOf(VBType type) => type switch
     {
         VBEmptyType => null,
         VBByteType => (1, VBByteType.TypeInfo),

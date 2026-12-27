@@ -54,7 +54,10 @@ internal static partial class DirectiveStructureScanner
     /// </summary>
     /// <param name="content">The module's source, its line endings <c>\n</c>.</param>
     /// <param name="directives">Where each directive's logical line is in <paramref name="content"/>, in source order.</param>
-    public static IReadOnlyList<Finding> Scan(string content, IEnumerable<(int Index, int Length)> directives)
+    /// <param name="ruleDepthCeiling">
+    /// How many rules the parse of a directive's line may be inside at once: the module parser's own (<see cref="StackDepthGuardListener"/>).
+    /// </param>
+    public static IReadOnlyList<Finding> Scan(string content, IEnumerable<(int Index, int Length)> directives, int ruleDepthCeiling)
     {
         var lineStarts = LineStarts(content);
         var findings = new List<Finding>();
@@ -72,7 +75,7 @@ internal static partial class DirectiveStructureScanner
             }
 
             var kind = KindOf(keyword.Groups["keyword"].Value);
-            if (Check(text, kind) is { } error)
+            if (Check(text, kind, ruleDepthCeiling) is { } error)
             {
                 // a directive that is not well formed is no directive: what it would open, continue or end is not opened, continued or ended.
                 findings.Add(new Finding(RangeOf(lineStarts, index + error.Start, index + error.End), VBCompileErrorId.SyntaxError, error.Verbose));
@@ -123,12 +126,14 @@ internal static partial class DirectiveStructureScanner
             : Kind.If;
 
     // what is wrong with the directive's line, read by the grammar's rule for it, alone and to its end; null when nothing is.
-    private static LineError? Check(string text, Kind kind)
+    private static LineError? Check(string text, Kind kind, int ruleDepthCeiling)
     {
         var tokens = new CommonTokenStream(new VBALexer(new AntlrInputStream(text + "\n")));
         var parser = new VBAConditionalCompilationParser(tokens) { ErrorHandler = new BailErrorStrategy() };
         parser.RemoveErrorListeners();
         parser.Interpreter.PredictionMode = PredictionMode.Ll;
+        // a line the directive pass read as text is parsed here by its rule, which recurses for each level of its condition.
+        parser.AddParseListener(new StackDepthGuardListener(ruleDepthCeiling));
         IToken offending;
         try
         {

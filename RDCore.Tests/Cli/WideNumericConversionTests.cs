@@ -36,7 +36,7 @@ public sealed class WideNumericConversionTests
             "L = 3000000001.5#",
             "Debug.Print L"));
 
-    // MS-VBAL 5.6.9.8.3: an integral value Or Null is the integral value.
+    // RD-VBAL 5.6.9.8.3: an integral value other than 0, Or Null, is that value.
     [TestMethod]
     public async Task TheLargestLongLong_OrNull_IsTheLongLong()
         => CollectionAssert.AreEqual(new[] { "9223372036854775807" }, await Run(

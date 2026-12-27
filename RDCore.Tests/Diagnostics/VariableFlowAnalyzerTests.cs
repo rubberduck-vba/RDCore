@@ -70,6 +70,22 @@ public sealed class VariableFlowAnalyzerTests
     }
 
     [TestMethod]
+    public async Task AReadInACaseClause_ReadsTheInitialValue()
+    {
+        var findings = await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim limit As Long",
+            "    Select Case Len(\"abc\")",
+            "    Case limit",
+            "        Debug.Print 1",
+            "    End Select",
+            "End Sub");
+
+        Assert.AreEqual("5:9", At(findings));
+    }
+
+    [TestMethod]
     public async Task AReadThatAnAssignmentReachesOnSomePath_IsNotReported()
         => Assert.IsEmpty(await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
             "Option Explicit",
@@ -199,6 +215,24 @@ public sealed class VariableFlowAnalyzerTests
             "    Next",
             "    Debug.Print sum",
             "End Sub"));
+
+    // the assignment of spare, which nothing reads, is the only one reported.
+    [TestMethod]
+    [DataRow("Case limit", DisplayName = "a value")]
+    [DataRow("Case Is > limit", DisplayName = "a comparison")]
+    [DataRow("Case limit To 100", DisplayName = "a range")]
+    public async Task AValueReadByACaseClause_IsUsed(string clause)
+        => Assert.AreEqual("5:4", At(await ProgramAsync(new AssignmentNotUsedAnalyzer(),
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim limit As Long, spare As Long",
+            "    limit = 5",
+            "    spare = 5",
+            "    Select Case Len(\"abc\")",
+            $"    {clause}",
+            "        Debug.Print 1",
+            "    End Select",
+            "End Sub")));
 
     [TestMethod]
     public async Task SettingAnObjectToNothing_ReleasesIt()
@@ -338,6 +372,35 @@ public sealed class VariableFlowAnalyzerTests
         Assert.AreEqual(ModuleWorkspace.StandardModule("Program", Lines("ByVal count As Long")), WithEdits(program, fix));
         Assert.IsEmpty(await ProgramAsync(new ParameterCanBeByValAnalyzer(), Lines("ByVal count As Long")), "the parameter is passed by value");
     }
+
+    #endregion
+
+    #region RDC01021 a fixed-length String a Declare fills (RD-VBAL §5.2.3.5)
+
+    private static readonly string[] Declares =
+    [
+        "Option Explicit",
+        "Private Declare PtrSafe Function GetText Lib \"lib\" (ByVal Buffer As String, ByVal Size As Long) As Long",
+        "Private Declare PtrSafe Sub CopyText Lib \"lib\" (Target As Any, ByVal Source As String, ByVal Size As Long)",
+        "Public Sub Main()",
+    ];
+
+    // the read before the call finds nothing assigned; the call, and the read after it, are not reported.
+    [TestMethod]
+    [DataRow("    Debug.Print GetText(buffer, 260)", DisplayName = "in an expression")]
+    [DataRow("    GetText (buffer), 260", DisplayName = "in parentheses")]
+    [DataRow("    CopyText ByVal buffer, \"duck\", 5", DisplayName = "written ByVal for As Any")]
+    public async Task AFixedLengthStringADeclareFills_IsReadUnassigned_OnlyBeforeTheCall(string call)
+        => Assert.AreEqual("6:16", At(await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
+            [.. Declares, "    Dim buffer As String * 260", "    Debug.Print buffer", call, "    Debug.Print buffer", "End Sub"])));
+
+    // a String of variable length that nothing assigned has no room for the text: each read finds nothing assigned, the call's own too.
+    [TestMethod]
+    [DataRow("    GetText buffer, 260", DisplayName = "to a ByVal String")]
+    [DataRow("    CopyText ByVal buffer, \"duck\", 5", DisplayName = "written ByVal for As Any")]
+    public async Task AVariableLengthStringGivenToADeclare_IsReadUnassigned_AtTheCallAndAfterIt(string call)
+        => Assert.HasCount(2, await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
+            [.. Declares, "    Dim buffer As String", call, "    Debug.Print buffer", "End Sub"]));
 
     #endregion
 }

@@ -25,10 +25,10 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var made = CallFor(node, -1, CallUse.Object, defaultMembers: false);
-        return made is null ? null : new ObjectCallNode(made.Callee, made.Arguments, made.Receiver, syntax)
+        return made is null ? null : Called(node, new ObjectCallNode(made.Callee, made.Arguments, made.Receiver, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,
-        };
+        });
     }
 
     /// <summary>

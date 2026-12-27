@@ -14,21 +14,17 @@ using System.Collections.Immutable;
 
 namespace RDCore.Symbols;
 
-// a module of a project that has a parse, addressed under the project's root (ParsedModules.Of gives a document's). A module of parts has the directives
-// they state (ModuleAssembly); any other has its tree's (Directives is null).
+// a module of a project that has a parse, addressed under the project's root (ParsedModules.Of gives a document's). A module ModuleAssembly made has
+// the directives it states; any other has its tree's (Directives is null).
 public sealed record class ParsedModule(Uri Uri, string Name, ModuleType Kind, ModuleParseResult Parse, ModuleDirectives? Directives = null)
 {
-    // the file the module is written in, its plain part's for a module of parts; none for a module the client supplied itself.
+    // the file the module is written in; none for a module the client supplied itself.
     public Uri? Document { get; init; }
 
-    // every file a part of the module is written in, Document first; none for a module the client supplied itself.
-    public ImmutableArray<Uri> Documents { get; init; } = [];
-
-    // where in its file a block's module is, from its header to its end; none for the file's own module, or one of several parts.
+    // where in its file a block's module is, from its header to its end; none for the file's own module.
     public SourceRange? Range { get; init; }
 
-    // the modules the parts of a project make, addressed under its root, and those that its parts make invalid (ModuleAssembly.Of), in the order of each
-    // module's first part.
+    // the modules of a project, addressed under its root, and those that are invalid (ModuleAssembly.Of), in the order of each name's first declaration.
     public static (IReadOnlyList<ParsedModule> Modules, IReadOnlyList<RefusedModule> Refused) Assemble(Uri root, IEnumerable<ModulePart> parts)
     {
         var (modules, refused) = ModuleAssembly.Of(parts);
@@ -37,16 +33,14 @@ public sealed record class ParsedModule(Uri Uri, string Name, ModuleType Kind, M
 
     private static ParsedModule Of(Uri root, AssembledModule module)
     {
-        ImmutableArray<Uri> files = [.. module.Parts.Select(part => part.Parse.SyntaxTree!.SourceLocation.Uri).Distinct()];
         return new ParsedModule(SymbolUri.Module(root, module.Name), module.Name, module.Kind, module.Parse, module.Directives)
         {
-            Document = files.FirstOrDefault(),
-            Documents = files,
-            Range = module.Parts is [{ Block: { } block }] ? block.Range : null,
+            Document = module.Part.Parse.SyntaxTree!.SourceLocation.Uri,
+            Range = module.Part.Block?.Range,
         };
     }
 
-    // the directives of each module of parts, by its name (WorkspaceSymbolResolver.Compose).
+    // the directives of each module ModuleAssembly made, by its name (WorkspaceSymbolResolver.Compose).
     public static IReadOnlyDictionary<string, ModuleDirectives> DirectivesOf(IEnumerable<ParsedModule> modules)
         => modules.Where(module => module.Directives is not null)
             .ToDictionary(module => module.Name, module => module.Directives!.Value, StringComparer.OrdinalIgnoreCase);
@@ -74,10 +68,12 @@ public sealed record class SessionDefinition(
     SessionDefinitionPhase Phase, Uri SessionRoot, ParsedModule Module, ISymbolResolver Resolver, ImplicitDeclarationScope Scope, bool Replace,
     ReferencedProjectModules? Referenced = null)
 {
-    // the request; null for a module that declares no type, which has nothing to declare in the first phase. A module of a referenced project that is not a
-    // standard module is a type itself, which the first phase declares: the session's own project's are composed before any module is defined, and a
-    // referenced project's are not. Declared in the first phase, it is a type before any declaration that names it is bound, whatever the order of the
-    // modules. The code goes as the JSON of its parse (json; PlatformJson.Serialize when it is not given).
+    // the request; null for a module defined for the first time that declares no type, which has nothing to declare in the first phase. A module of a
+    // referenced project that is not a standard module is a type itself, which the first phase declares: the session's own project's are composed before any
+    // module is defined, and a referenced project's are not. Declared in the first phase, it is a type before any declaration that names it is bound,
+    // whatever the order of the modules. A module defined again (Replace) is always sent in the first phase, for its kind: an edit may have made it a class,
+    // or a class no more, and that too is so before any declaration is bound. The code goes as the JSON of its parse (json; PlatformJson.Serialize when it is
+    // not given).
     public DefineSymbolsParams? ToRequest(Func<ModuleParseResult, string>? json = null)
     {
         var tree = Module.Parse.SyntaxTree;
@@ -103,7 +99,7 @@ public sealed record class SessionDefinition(
         var declareTypesOnly = Phase is SessionDefinitionPhase.DeclareTypes;
         var isAType = Referenced is not null && Module.Kind is not ModuleType.StdModule;
         var declaresAType = descriptors.Any(descriptor => descriptor.Kind is SymbolDescriptorKind.UserDefinedType or SymbolDescriptorKind.Enum);
-        if (declareTypesOnly && !isAType && !declaresAType)
+        if (declareTypesOnly && !Replace && !isAType && !declaresAType)
         {
             return null;
         }

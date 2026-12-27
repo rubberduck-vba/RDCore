@@ -1,8 +1,12 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer;
+using RDCore.LanguageServer.Completion;
 using RDCore.LanguageServer.Parsing;
+using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Workspace;
 using RDCore.LanguageServer.Workspace;
@@ -19,6 +23,8 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.SDK.Platform.Components;
+using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Symbols;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -40,7 +46,7 @@ public sealed class SymbolSyncServiceTests
     }
 
     // a project that references no library but the standard library.
-    private sealed class NoLibraries : IReferencedLibraryService
+    internal sealed class NoLibraries : IReferencedLibraryService
     {
         public RDCore.SDK.Runtime.Libraries.ReferencedLibraries Libraries => RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None;
 
@@ -212,10 +218,19 @@ public sealed class SymbolSyncServiceTests
     {
         var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"), providesCapability: false);
 
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.IsTrue(await sut.SyncWorkspaceAsync(CancellationToken.None), "there is nothing to do again");
 
         await host.DidNotReceive().SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
             Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task ASyncThatFailsAsAWhole_DidNotRunToItsEnd()
+    {
+        var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"));
+        host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException(new InvalidOperationException("no host")));
+
+        Assert.IsFalse(await sut.SyncWorkspaceAsync(CancellationToken.None));
     }
 
     [TestMethod]
@@ -334,7 +349,7 @@ public sealed class SymbolSyncServiceTests
         var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
             NoOtherProjects(), Composer(documents, parsing));
 
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.IsTrue(await sut.SyncWorkspaceAsync(CancellationToken.None), "one module's own failure does not stop the sync");
 
         Assert.AreEqual("the host refused it", sut.Unsynced.Single(module => module.Key == "Mod2").Value);
         Assert.IsFalse(sut.Unsynced.ContainsKey("Mod1"));
@@ -377,7 +392,7 @@ public sealed class SymbolSyncServiceTests
         using var stopped = new CancellationTokenSource();
         await stopped.CancelAsync();
         host.WaitForReadyAsync(stopped.Token).Returns(Task.FromCanceled(stopped.Token));
-        await sut.SyncWorkspaceAsync(stopped.Token, replace: true);
+        Assert.IsFalse(await sut.SyncWorkspaceAsync(stopped.Token, replace: true));
 
         Assert.AreEqual("the host refused it", sut.Unsynced.Single().Value);
         Assert.AreEqual("Mod2", sut.Unsynced.Single().Key);
@@ -431,7 +446,14 @@ public sealed class SymbolSyncServiceTests
         public readonly List<string> Sent = [];
         public readonly IRDCoreClientApp Host = Substitute.For<IRDCoreClientApp>();
         public readonly SymbolSyncService Sut;
+        public readonly WorkspaceCompositionCache Compositions = new();
+        public readonly RenameService Rename;
+        public readonly CompletionService Completion;
         public readonly Uri Mod1 = Address("Mod1");
+        // the symbols of the libraries the project references, none: a composition reads them as it is made.
+        private readonly WatchedSymbols _librarySymbols = new();
+        // the fragments parsed last, the last first, as many as the parsing client keeps (ParsingClientService): a text among them is given its parse again.
+        private readonly List<(string Source, ModuleParseResult Parse)> _fragments = [];
         private readonly Dictionary<string, ModuleParseResult> _parses = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<WorkspaceDocument> _documents = [];
 
@@ -459,6 +481,8 @@ public sealed class SymbolSyncServiceTests
             Add("Mod2");
             var documents = Substitute.For<IWorkspaceDocumentService>();
             documents.GetAllDocuments().Returns(_ => [.. _documents]);
+            documents.GetOpenLoneDocuments().Returns([]);
+            documents.WorkspaceRoot.Returns(Root);
             documents.TryGetDocument(Mod1, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = _documents[0]; return true; });
 
             var parsing = Substitute.For<IParsingClientService>();
@@ -466,9 +490,84 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[1] = parse; return found; });
             parsing.TryGetCached(Arg.Any<Uri>(), Arg.Any<int>(), out Arg.Any<ModuleParseResult>())
                 .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[2] = parse; return found; });
+            parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(call => Task.FromResult(_parses[NameOf((Uri)call[0])]));
 
+            parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(call => Task.FromResult(Fragment((Uri)call[0], (string)call[1])));
+
+            // the sync, the rename and the completion share the cache, as the server's services do.
+            var libraries = Substitute.For<IReferencedLibraryService>();
+            libraries.Libraries.Returns(RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None);
+            libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(_librarySymbols);
+            var composer = OneProject.Composer(documents, parsing, libraries, Options(), NoOtherProjects());
             Sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
-                NoOtherProjects(), Composer(documents, parsing));
+                NoOtherProjects(), composer, compositions: Compositions);
+            Rename = new RenameService(documents, parsing, composer, new NoLibraries(), Options(), NullLogger<RenameService>.Instance, NoOtherProjects(),
+                Compositions);
+            Completion = new CompletionService(documents, parsing, composer, new NoLibraries(), new InMemoryLibrarySource(), new ClientVerbRegistry(), Options(),
+                NullLogger<CompletionService>.Instance, OneProject.Registry(), Compositions);
+        }
+
+        private ModuleParseResult Fragment(Uri address, string source)
+        {
+            var index = _fragments.FindIndex(fragment => fragment.Source == source);
+            var parse = index < 0 ? new ModuleParser().Parse(address, source) : _fragments[index].Parse;
+            if (index >= 0)
+            {
+                _fragments.RemoveAt(index);
+            }
+
+            _fragments.Insert(0, (source, parse));
+            if (_fragments.Count > 4)
+            {
+                _fragments.RemoveAt(4);
+            }
+
+            return parse;
+        }
+
+        // Mod1 as it reads after a number of edits, each of which added a procedure: its text, and a parse of it that is not one it had.
+        public void Edit(int edits)
+        {
+            var text = "Public Sub Mod1Go()\r\n    Mod\r\nEnd Sub\r\n" + string.Concat(Enumerable.Range(1, edits).Select(n => $"Public Sub Added{n}()\r\nEnd Sub\r\n"));
+            _documents[0] = new WorkspaceDocument("src/Mod1.bas", Root, text);
+            _parses["Mod1"] = new ModuleParser().Parse(Mod1, text);
+        }
+
+        // runs once, in the middle of the next composition that is made: it has missed the cache, and is not stored yet.
+        public void WhileComposing(Action meanwhile) => _librarySymbols.Meanwhile = meanwhile;
+
+        // Mod1 with a block that a #If splits, which the program reads by its live lines and the editor as written (MS-VBAL §3.4).
+        public void SplitABlock()
+        {
+            const string Split = "Public Sub Mod1Go()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n    If a = 2 Then\r\n"
+                + "#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
+            var parser = new ModuleParser();
+            var first = parser.Parse(Mod1, Split);
+            var dead = TestDeadBranches.HoldingLine(first, Split, "If a = 1 Then");
+            var chosen = LiveParse.Of(first, Split, [.. dead], text => parser.Parse(Mod1, text));
+            Assert.IsNotNull(chosen.First, "the module is read from its live lines");
+            _documents[0] = new WorkspaceDocument("src/Mod1.bas", Root, Split);
+            _parses["Mod1"] = chosen;
+        }
+
+        private sealed class WatchedSymbols : IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol>
+        {
+            public Action? Meanwhile;
+
+            public int Count => 0;
+
+            public RDCore.SDK.Model.Symbols.Abstract.Symbol this[int index] => throw new ArgumentOutOfRangeException(nameof(index));
+
+            public IEnumerator<RDCore.SDK.Model.Symbols.Abstract.Symbol> GetEnumerator()
+            {
+                var meanwhile = Meanwhile;
+                Meanwhile = null;
+                meanwhile?.Invoke();
+                return Enumerable.Empty<RDCore.SDK.Model.Symbols.Abstract.Symbol>().GetEnumerator();
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private static Uri Address(string name) => new(Path.Combine(Root, "src", $"{name}.bas"));
@@ -544,6 +643,185 @@ public sealed class SymbolSyncServiceTests
     }
 
     [TestMethod]
+    public async Task WhatTheSyncComposed_AnswersTheRenameThatFollowsIt_UntilADocumentChanges()
+    {
+        var workspace = new GivenWorkspace();
+
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.AreEqual(1, workspace.Compositions.Composed, "the sync of the workspace composes through the cache");
+        Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
+        Assert.AreEqual(1, workspace.Compositions.Composed, "the rename is given the composition the sync made");
+
+        workspace.Parse("Mod1");
+        await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+        Assert.AreEqual(2, workspace.Compositions.Composed, "the changed document has another parse, and its sync composes the workspace again");
+        Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
+        Assert.AreEqual(2, workspace.Compositions.Composed, "the rename is given the composition the document's sync made");
+    }
+
+    // five edits and then five undos, each synced: an undo is another parse, as any edit is.
+    private static readonly int[] EditsThenUndos = [1, 2, 3, 4, 5, 4, 3, 2, 1, 0];
+
+    [TestMethod]
+    public async Task AfterEachSync_OfEditsAndUndos_OneCompositionIsHeld_AndItAnswersTheRename()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+
+        foreach (var edits in EditsThenUndos)
+        {
+            workspace.Edit(edits);
+            await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+            Assert.AreEqual(1, workspace.Compositions.Held, $"at {edits} edit(s)");
+        }
+
+        Assert.AreEqual(11, workspace.Compositions.Composed, "the workspace was composed at each sync");
+        Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
+        Assert.AreEqual(11, workspace.Compositions.Composed, "the rename is given the composition the last sync made");
+    }
+
+    [TestMethod]
+    public async Task ACompletionAfterEachSync_OfEditsAndUndos_ComposesNoMoreOften_ThanWhenSyncsHeldTheirCompositions()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        var composed = 0;
+
+        async Task CompleteAsync()
+        {
+            var before = workspace.Compositions.Composed;
+            var list = await workspace.Completion.CompleteDocumentAsync(workspace.Mod1, new Position(1, 7), CancellationToken.None);
+            composed += workspace.Compositions.Composed - before;
+            Assert.IsTrue(list.Items.Any(item => item.Label == "Mod2Go"), "the list is of the composed workspace");
+        }
+
+        await CompleteAsync();
+        foreach (var edits in EditsThenUndos)
+        {
+            workspace.Edit(edits);
+            await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+            await CompleteAsync();
+        }
+
+        // of 11 lists, two are of an undone state whose composition is still held, and are not composed again. With each sync's composition held too, only one.
+        Assert.AreEqual(9, composed);
+    }
+
+    // a client can ask for hints before the sync of an edit, which waits for the typing to pause.
+    [TestMethod]
+    public async Task HintsAskedForAfterEachEdit_BeforeItIsSynced_LeaveOneCompositionHeld()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        var handler = new InlayHintHandler(workspace.Rename, Options());
+        var request = new InlayHintParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(workspace.Mod1)),
+            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 40, 0),
+        };
+        var edits = 0;
+
+        for (var pause = 0; pause < 4; pause++)
+        {
+            for (var key = 0; key < 3; key++)
+            {
+                workspace.Edit(++edits);
+                await handler.Handle(request, CancellationToken.None);
+                Assert.AreEqual(1, workspace.Compositions.Held, $"after edit {edits}");
+            }
+
+            await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+            await handler.Handle(request, CancellationToken.None);
+            Assert.AreEqual(1, workspace.Compositions.Held, $"after the sync of edit {edits}");
+        }
+
+        Assert.AreEqual(13, workspace.Compositions.Composed, "once as the workspace was loaded, and once for each edit");
+    }
+
+    // the outer of the two composes; the other runs whole in the middle of that, and so stores first.
+    [TestMethod]
+    [DataRow(true, DisplayName = "the sync stores first")]
+    [DataRow(false, DisplayName = "the request stores first")]
+    public async Task ARequestAndASync_ThatBothCompose_LeaveOneCompositionHeld(bool syncStoresFirst)
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Edit(1);
+        Task Request() => workspace.Rename.ComposeAsync(CancellationToken.None);
+        Task Sync() => workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+        var (outer, inner) = syncStoresFirst ? ((Func<Task>)Request, (Func<Task>)Sync) : (Sync, Request);
+#pragma warning disable VSTHRD002
+        workspace.WhileComposing(() => inner().GetAwaiter().GetResult());
+#pragma warning restore VSTHRD002
+
+        await outer();
+
+        Assert.AreEqual(3, workspace.Compositions.Composed, "both composed the edited workspace");
+        Assert.AreEqual(1, workspace.Compositions.Held);
+    }
+
+    [TestMethod]
+    public async Task ARequestForAnOlderText_StoredAfterANewerSync_LeavesTheNextAnswerRight()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Edit(1);
+#pragma warning disable VSTHRD002
+        workspace.WhileComposing(() =>
+        {
+            workspace.Edit(2);
+            workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None).GetAwaiter().GetResult();
+        });
+#pragma warning restore VSTHRD002
+
+        await workspace.Rename.ComposeAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, workspace.Compositions.Held);
+        var next = await workspace.Rename.ComposeAsync(CancellationToken.None);
+        // the name of the procedure the second edit added.
+        Assert.IsNotNull(next!.Prepare(workspace.Mod1, new Position(5, 12)).Value);
+        Assert.AreEqual(4, workspace.Compositions.Composed, "load, the older text, the newer text, and the newer text again");
+
+        workspace.Edit(3);
+        await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+        Assert.AreEqual(1, workspace.Compositions.Held);
+    }
+
+    [TestMethod]
+    public async Task WithABlockSplit_TheSyncAndARequest_DoNotTakeEachOthersPlace()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.SplitABlock();
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+
+        for (var turn = 0; turn < 3; turn++)
+        {
+            await workspace.Rename.ComposeAsync(CancellationToken.None);
+            await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None, replace: true);
+        }
+
+        Assert.AreEqual(2, workspace.Compositions.Composed, "one as the program reads the module, one as it is written");
+        Assert.AreEqual(2, workspace.Compositions.Held);
+    }
+
+    [TestMethod]
+    public async Task AClientsOwnModule_LeavesNoCompositionInTheCache()
+    {
+        var workspace = new GivenWorkspace();
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        var program = new ModuleParser().Parse(new Uri(Path.Combine(Root, "src", "Program.bas")), "Public Sub Main()\r\nEnd Sub");
+
+        await workspace.Sut.SyncModuleAsync("Program", program, CancellationToken.None);
+
+        Assert.AreEqual(1, workspace.Compositions.Composed, "the workspace's composition, and none of the client's module");
+    }
+
+    [TestMethod]
     public async Task ADocumentThatChanged_IsDefinedAgainAndItsCodeLoadedAgain_AndNoOtherModuleIs()
     {
         var (sut, requests) = TwoModuleWorkspace(changedParseIsCurrent: true);
@@ -554,8 +832,8 @@ public sealed class SymbolSyncServiceTests
     }
 
     // a workspace of Backup.bas, whose text is given, and Other.bas: what each is parsed to now is the text the test last gave it, and what the server has of
-    // it at the moment (a document being parsed again has nothing). What the host is sent is recorded: each definition (C for a code load) and each discard.
-    // The workspace allows blocks in a module file.
+    // it at the moment (a document being parsed again has nothing). What the host is sent is recorded: each definition (C for a code load) and each discard;
+    // a request that declares types alone does not define its module, and is left out. The workspace allows blocks in a module file.
     private sealed class BlocksWorkspace
     {
         public readonly Dictionary<string, string?> Texts = new(StringComparer.OrdinalIgnoreCase)
@@ -578,7 +856,11 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call =>
                 {
                     var request = call.Arg<DefineSymbolsParams>();
-                    Sent.Add(request.CodeOnly ? $"C {request.ModuleName}" : request.ModuleName);
+                    if (!request.DeclareTypesOnly)
+                    {
+                        Sent.Add(request.CodeOnly ? $"C {request.ModuleName}" : request.ModuleName);
+                    }
+
                     return Task.FromResult(new DefineSymbolsResult { Defined = 1 });
                 });
             host.SendRequestAsync<HostDiscardParams, DiscardResult>(Arg.Any<HostDiscardParams>(), Arg.Any<CancellationToken>())
@@ -946,6 +1228,48 @@ public sealed class SymbolSyncServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    // ---- a module is of the kind its text says ----
+
+    private const string ClassHeader = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\n";
+
+    [TestMethod]
+    [DataRow(ClassHeader, ModuleType.ClassModule, DisplayName = "a class header")]
+    [DataRow("", ModuleType.StdModule, DisplayName = "no header")]
+    public async Task AModuleTheClientSupplies_IsSentAsWhatItsTextSaysItIs(string header, ModuleType kind)
+    {
+        var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"));
+        var supplied = new ModuleParser().Parse(
+            new Uri(Path.Combine(Root, "Supplied.bas")), header + "Attribute VB_Name = \"Supplied\"\r\nPublic Sub Go()\r\nEnd Sub\r\n");
+
+        await sut.SyncModuleAsync("Supplied", supplied, CancellationToken.None);
+        await sut.LoadModuleCodeAsync("Supplied", supplied, CancellationToken.None);
+
+        foreach (var codeOnly in new[] { false, true })
+        {
+            await host.Received().SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
+                Arg.Is<DefineSymbolsParams>(p => p.ModuleName == "Supplied" && p.CodeOnly == codeOnly && p.ModuleType == kind), Arg.Any<CancellationToken>());
+        }
+    }
+
+    // a declaration is bound to a class the module it names has just become: what every module is, is sent before any of them is bound, whether or not it
+    // declares a type.
+    [TestMethod]
+    public void AWorkspaceDefinedAgain_SaysTheKindOfEveryModule_BeforeAnyIsBound()
+    {
+        var root = new Uri("file:///c:/ws/");
+        ParsedModule[] modules =
+        [
+            new(SDK.Model.Symbols.SymbolUri.Module(root, "Program"), "Program", ModuleType.StdModule, Parse("Public Sub Main()\r\nEnd Sub\r\n")),
+            new(SDK.Model.Symbols.SymbolUri.Module(root, "Foo"), "Foo", ModuleType.ClassModule, Parse(ClassHeader + "Public Sub Go()\r\nEnd Sub\r\n")),
+        ];
+
+        var requests = SessionDefinitions.Of(root, modules, new IntrinsicSymbolResolver(), ImplicitDeclarationScope.Procedure, replace: true)
+            .Select(definition => definition.ToRequest()).OfType<DefineSymbolsParams>()
+            .TakeWhile(request => request.DeclareTypesOnly).Select(request => (request.ModuleName, request.ModuleType)).ToArray();
+
+        CollectionAssert.AreEqual(new[] { ("Program", ModuleType.StdModule), ("Foo", ModuleType.ClassModule) }, requests);
+    }
+
     // ---- a shell's program is a module of the project ----
 
     [TestMethod]
@@ -1129,39 +1453,6 @@ public sealed class SymbolSyncServiceTests
         var refused = Assert.ContainsSingle(sut.Unsynced);
         Assert.AreEqual(secondName, refused.Key, ignoreCase: true);
         Assert.StartsWith(VBCompileErrorInfo.GetErrorString(VBCompileErrorId.NameConflictsWithModuleProjectOrLibrary), refused.Value);
-    }
-
-    // RD-VBAL §5.1: a Partial block of a module's name is a part of that module: the host is sent one module with every part's declarations, and a run is
-    // not refused.
-    [TestMethod]
-    public async Task APartialBlockOfAModulesName_IsAPartOfIt_AndTheHostIsSentOneModuleWithBothParts()
-    {
-        var requests = new List<DefineSymbolsParams>();
-        var (sut, _) = WorkspaceOf(requests,
-            ("A", Named("Helpers")), ("B", "Attribute VB_Name = \"B\"\r\nPartial Module Helpers\r\nPublic Sub More()\r\nEnd Sub\r\nEnd Module\r\n"));
-
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
-
-        Assert.IsEmpty(sut.Unsynced);
-        var helpers = requests.Where(request => request.ModuleName == "Helpers").ToArray();
-        Assert.IsNotEmpty(helpers);
-        Assert.IsTrue(helpers.Any(request => request.Symbols.Any(symbol => symbol.Name == "Work") && request.Symbols.Any(symbol => symbol.Name == "More")),
-            string.Join(" | ", helpers.Select(request => string.Join(", ", request.Symbols.Select(symbol => symbol.Name)))));
-    }
-
-    // a module its parts make invalid is none of the host's either, and a run says why: a Partial Class block of a standard module's name (VBC09388).
-    [TestMethod]
-    public async Task APartOfAnotherKind_RefusesTheModule_AndARunOfTheProgramSaysWhy()
-    {
-        var (sut, sent) = WorkspaceOf(
-            ("A", Named("Helpers")), ("B", "Attribute VB_Name = \"B\"\r\nPartial Class Helpers\r\nPublic Sub More()\r\nEnd Sub\r\nEnd Class\r\n"));
-
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
-
-        Assert.DoesNotContain("Helpers", sent);
-        var refused = Assert.ContainsSingle(sut.Unsynced);
-        Assert.AreEqual("Helpers", refused.Key);
-        Assert.StartsWith(VBCompileErrorInfo.GetErrorString(VBCompileErrorId.ModulePartOfAnotherKind), refused.Value);
     }
 
     // a block's module is a module of the project as a file's is: of two blocks of one name, neither is the host's, and a run is refused, though no file's

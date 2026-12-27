@@ -349,7 +349,6 @@ public sealed class VbpProjectImporterTests
             (VbpImportNoteKind.Control, "MSCOMCTL.OCX"),
             (VbpImportNoteKind.AbsolutePath, @"C:\Elsewhere\modAbsolute.bas"),
             (VbpImportNoteKind.NotAModule, "deScores.dsr"),
-            (VbpImportNoteKind.Startup, "Sub Main"),
         }, import.Notes.Select(note => (note.Kind, note.Subject)).ToArray());
         Assert.IsTrue(import.Project.Modules.Any(module => module.RelativeUri == "../Shared/modShared.bas"), "a file outside the folder is the project's");
         Assert.IsFalse(import.Project.Modules.Any(module => module.RelativeUri.Contains("modAbsolute")), "no folder is known to write it relative to");

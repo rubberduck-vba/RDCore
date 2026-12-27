@@ -181,11 +181,15 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
             // MS-VBAL 5.6.6: a pair of parentheses around an expression is an operator - the precedence one around an operand of an operator, the
             // let-coercion one anywhere else (RD-VBAL §5.6.6) - and either evaluates to the simple data value of what it encloses: an object's default
             // member, read once (`(o) Is Nothing` tests what it returns, `Set x = (o)` is set to it; MS-VBA, Excel-verified), and a value's conversion.
+            // A Variant's object that a call is given as it is, is not read: the call does not evaluate the operator (EvaluateArgument).
             // "the declared type of a parenthesized expression is that of the enclosed expression": a Variant's value is still a Variant's, which `(v + 1)`
             // compared with a String is (MS-VBA, observed in Excel).
             OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp => operand switch
             {
                 VBObjectValue enclosed => Execution.ObjectDefaultMember.EnclosedValueOf(session, enclosed),
+                // an object a Variant holds is read the same way (MS-VBA, observed in Excel); one an analysis assumes is not one to call.
+                VBVariantValue { IsIndeterminate: false, Unwrapped: VBObjectValue held }
+                    => AsVariant(Execution.ObjectDefaultMember.EnclosedValueOf(session, held)),
                 VBVariantValue => AsVariant(_letCoerce.Evaluate(session, new(), expression, operand)),
                 _ => _letCoerce.Evaluate(session, new(), expression, operand),
             },
@@ -201,24 +205,20 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         public static readonly TContext Context = new();
     }
 
-    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.ValueOf); the error of the
-    // first that has none, raised at the operation unless its default member raised it somewhere of its own.
-    private static RuntimeSemanticsEvaluationResult? SimpleDataValues(IRuntimeSession session, ExpressionNode expression, VBTypedValue[] operands)
+    // replaces each operand that is an object with its simple data value (SimpleDataValueOf); the error of the first that has none.
+    private static RuntimeSemanticsEvaluationResult? SimpleDataValues(
+        IRuntimeSession session, string token, ConversionSite site, ExpressionNode expression, VBTypedValue[] operands)
     {
         for (var index = 0; index < operands.Length; index++)
         {
-            // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
-            if (operands[index] is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operands[index].IsIndeterminate)
+            if (SimpleDataValueOf(session, token, site, expression, operands[index]) is not { } read)
             {
                 continue;
             }
 
-            var read = ObjectDefaultMember.ValueOf(session, operands[index]);
             if (!read.IsSuccess)
             {
-                return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
-                    ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
-                    : read;
+                return read;
             }
 
             operands[index] = read.Result!;
@@ -226,6 +226,34 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
 
         return null;
     }
+
+    // the simple data value of an operand that is an object, or a Variant that holds one (ObjectDefaultMember.SimpleDataValueOf), and null for any other. The
+    // error of one that has none is raised at the operation, unless its default member raised it somewhere of its own. An object that a default member
+    // returned and that has no value is error 13 when the operand is a Variant, and in a Select Case. When the operand is declared as a class or Object, the
+    // operator decides: a comparison, Like and & raise that object's own error, and an arithmetic operator, a logical one and a sign raise 438 (observed in
+    // Excel with a Collection, whose own error is 450; MS-VBAL 5.6.2.3 allows only 9 and 13).
+    internal static RuntimeSemanticsEvaluationResult? SimpleDataValueOf(
+        IRuntimeSession session, string token, ConversionSite site, ExpressionNode expression, VBTypedValue operand)
+    {
+        // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
+        if (operand is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operand.IsIndeterminate)
+        {
+            return null;
+        }
+
+        VBRuntimeErrorId? returnedWithoutValue =
+            site is ConversionSite.CaseTest || operand is not (VBObjectValue or VBVariantValue { ReferencedType: VBObjectType })
+            ? VBRuntimeErrorId.TypeMismatch
+            : IsComparisonOrConcatenation(token) ? null : VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod;
+        var read = ObjectDefaultMember.SimpleDataValueOf(session, operand, returnedWithoutValue, out _);
+        return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
+            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
+            : read;
+    }
+
+    private static bool IsComparisonOrConcatenation(string token) => token is Tokens.CompareEqualOp or Tokens.CompareNotEqualOp
+        or Tokens.CompareLessThanOp or Tokens.CompareLessThanOrEqualOp or Tokens.CompareGreaterThanOp or Tokens.CompareGreaterThanOrEqualOp
+        or Tokens.CompareLikeOp or Tokens.ConcatOp;
 
     // an operand that is an object is converted to its simple data value, a value its default member gives that the code does not name: an implicit
     // conversion of an object operand, as a Let-coercion of an object is (ConversionSemanticFlags.ObjectOperand). One that has no value is the conversion
@@ -266,8 +294,15 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
                 continue;
             }
 
+            // the type the default member is declared as, where the value is of it: a value does not say that it was declared As LongPtr (MS-VBAL §2.2).
+            var valueType = isRead ? read[index].TypeInfo : VBVariantType.TypeInfo;
+            if (isRead && ValueTypeOf(session, operand) is { IsLongPtr: true } declared && declared.Equals(valueType))
+            {
+                valueType = declared;
+            }
+
             observation.OnConversion(new ConversionFact(expression.Identity, expression.SourceLocation, site, operandIndex, operand.TypeInfo,
-                isRead ? read[index].TypeInfo : VBVariantType.TypeInfo, flags, IsValueKnown: true, isRead ? null : StatedErrors.Of(unreadable?.ErrorInfo)));
+                valueType, flags, IsValueKnown: true, isRead ? null : StatedErrors.Of(unreadable?.ErrorInfo)));
             if (!isRead)
             {
                 return;
@@ -286,7 +321,8 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
 
         var type = member.ResolvedType;
         for (var depth = 0; depth < ObjectDefaultMember.DeepestDefaultMember
-            && type is VBClassType { Symbol: VBClassModuleSymbol next } && ObjectDefaultMember.TryFind(next, out var returned); depth++)
+            && type is VBClassType declared && CurrentTypes.Of(session.Symbols.Resolver, declared).Symbol is var next
+            && ObjectDefaultMember.TryFind(next, out var returned); depth++)
         {
             type = returned.ResolvedType;
         }
@@ -306,20 +342,20 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         where TContext : SemanticContext<TFlags>, new()
         where TFlags : struct, Enum
     {
-        // a Variant operand is one before its simple data value is read: the operation is declared Variant whatever the object's default member returns.
-        var isDeclaredVariant = IsDeclaredVariantBy(token) && operands.Any(operand => operand is VBVariantValue);
-
         // MS-VBAL 5.6.9.2: a simple data operator - every operator but Is, which compares references - "first evaluates its operands as simple data
         // values": an object is what its default member returns (MS-VBAL 5.6.2.2), before the operation is planned on what its operands are. An operand
         // that has no value is the operation's error, which is stated as the operation's like any other.
         // the operands of Is are compared as they are: none is converted, so none is stated as an object operand.
         var isSimpleData = token != Tokens.CompareIsOp;
         var written = IsObserved && isSimpleData ? (VBTypedValue[])operands.Clone() : null;
-        var unreadable = isSimpleData ? SimpleDataValues(session, expression, operands) : null;
+        var unreadable = isSimpleData ? SimpleDataValues(session, token, site, expression, operands) : null;
         if (written is not null && _observation is { } reading)
         {
             ObserveObjectOperands(session, reading, expression, site, written, operands, unreadable);
         }
+
+        // the operands say it once they are read: the value of an object is a Variant's, or of the type its default member is declared to return.
+        var isDeclaredVariant = IsDeclaredVariantBy(token) && operands.Any(operand => operand is VBVariantValue);
 
         // an operation nothing observes is evaluated by its plan when it can be, and by the pipeline otherwise. An observed operation
         // always goes through the pipeline, which is what describes the conversions of its operands.

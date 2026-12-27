@@ -85,9 +85,21 @@ internal static class ExpressionFactDescriber
         // an object that is indexed is a call of its default member, and an object of no particular class has one that is found out when it runs.
         if (facts.TryGet(index.Callee.Identity, out var callee) && callee.DeclaredType is { } calleeType)
         {
-            if (calleeType is VBClassType declaredClass && CurrentTypes.Of(context.Resolver, declaredClass) is { DefaultMember: { } defaultMember })
+            if (calleeType is VBClassType declaredClass && CurrentTypes.Of(context.Resolver, declaredClass) is { } classType)
             {
-                return Fact(defaultMember, ValueExpressionSemanticFlags.DefaultMember | ValueExpressionSemanticFlags.ProcedureCall);
+                if (classType.DefaultMember is { } defaultMember)
+                {
+                    return Fact(defaultMember, ValueExpressionSemanticFlags.DefaultMember | ValueExpressionSemanticFlags.ProcedureCall);
+                }
+
+                // a default property that has no Property Get is called by the Let that assigns it, and by nothing else.
+                if (ReferenceEquals(context.LetTarget, index) && MemberFacts.DefaultLetOf(context, classType) is { } defaultLet)
+                {
+                    return Fact(defaultLet, ValueExpressionSemanticFlags.DefaultMember | ValueExpressionSemanticFlags.ProcedureCall) with
+                    {
+                        Accessors = PropertyAccessors.Let,
+                    };
+                }
             }
 
             if (calleeType is VBVariantType or VBObjectType)
@@ -169,8 +181,9 @@ internal static class ExpressionFactDescriber
     }
 
     // MS-VBAL §4.1: what a library the project references declares (the standard library, a type library, another project) is not a module of the project.
-    // A form's control is declared by the form's designer, not by its code.
+    // A form's control is declared by the form's designer, not by its code. An addition is a member RD-VBA adds to a library's class, or to a form of it.
     internal static ValueExpressionSemanticFlags BindingFlagsOf(Symbol? binding)
         => (binding?.GetProperty(SymbolProperties.Library) is not null ? ValueExpressionSemanticFlags.BoundToLibrary : 0)
-            | (binding is not null && binding.GetProperty(SymbolProperties.DesignerControl) ? ValueExpressionSemanticFlags.BoundToDesignerControl : 0);
+            | (binding is not null && binding.GetProperty(SymbolProperties.DesignerControl) ? ValueExpressionSemanticFlags.BoundToDesignerControl : 0)
+            | (binding is not null && binding.GetProperty(SymbolProperties.LibraryAddition) ? ValueExpressionSemanticFlags.BoundToLibraryAddition : 0);
 }

@@ -132,7 +132,7 @@ public sealed class ProjectFileDiagnosticsTests
         Directory.CreateDirectory(root);
         try
         {
-            File.WriteAllText(Path.Combine(root, ProjectFile.FileName), "{\r\n  \"Name\": \"VBAProject\",\r\n  \"Modules\": []\r\n}\r\n");
+            File.WriteAllText(Path.Combine(root, ProjectFile.FileName), "{\r\n  \"ProjectInfo\": {\r\n    \"Name\": \"VBAProject\",\r\n    \"Modules\": []\r\n  }\r\n}\r\n");
             var project = new WorkspaceProject(root, new ProjectFile(root, new RDCoreProject { Name = "VBAProject" }));
             var disabled = Substitute.For<IDisabledDiagnostics>();
             disabled.Codes.Returns(new HashSet<RDCoreDiagnosticCode> { ProjectFileDiagnostics.CircularProjectReference });
@@ -148,7 +148,7 @@ public sealed class ProjectFileDiagnosticsTests
             Assert.AreEqual("RDC01024", report.Diagnostics.Single().Code?.String);
             Assert.IsNotNull(sent);
             Assert.AreEqual("VBAProject", sent.Project.Name);
-            Assert.AreEqual(new SourceRange(new SourcePosition(1, 11), new SourcePosition(1, 21)), sent.NameRange);
+            Assert.AreEqual(new SourceRange(new SourcePosition(2, 13), new SourcePosition(2, 23)), sent.NameRange);
             CollectionAssert.AreEqual(new[] { ProjectFileDiagnostics.CircularProjectReference }, sent.DisabledCodes.ToArray());
         }
         finally

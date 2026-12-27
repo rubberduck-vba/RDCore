@@ -306,6 +306,12 @@ internal sealed class ProgramEdits
             edits.Add(new ProgramEdit(added, ProgramEditKind.Restart, Resources.Host_Edit_ModuleAdded));
         }
 
+        // a module that became a class module, or stopped being one, is in the program as it was, and is what it is now once the program is over.
+        foreach (var module in HeldDefinitions.KindsHeld(session))
+        {
+            edits.Add(new ProgramEdit(module, ProgramEditKind.Restart, Resources.Host_Edit_ModuleKind));
+        }
+
         // in the order they are in the code, whatever order the declarations were found in.
         return [.. edits.OrderBy(edit => edit.Module?.AbsoluteUri, StringComparer.Ordinal).ThenBy(edit => edit.Range?.Start.Line ?? -1)
             .ThenBy(edit => edit.Name, StringComparer.Ordinal)];

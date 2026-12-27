@@ -27,6 +27,12 @@ internal interface IWorkspaceService
     IReadOnlyList<TextDocumentIdentifier> OtherFilesOfTheProjects();
 
     /// <summary>
+    /// Refuses the files the projects list, as their files are now, that lead to another machine (<see cref="IWorkspaceProjects.Refused"/>), and forgets the refusal
+    /// of those no project lists any more.
+    /// </summary>
+    void RefuseWhatLeavesTheMachine();
+
+    /// <summary>
     /// Loads the workspace a client opened with several folders: the project of the first, which is the one the server runs, and the project of each of the
     /// others that is a project folder (<see cref="RDCore.SDK.Workspace.WorkspaceFolderRoles"/>). A file a project lists that no folder holds is refused
     /// (<see cref="IWorkspaceProjects.Refused"/>).
@@ -235,7 +241,10 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         catch (InvalidDataException exception) when (ask is not null)
         {
             var path = ioPath.Combine(workspaceRoot, ProjectFile.FileName);
-            var backup = ProjectFileRegeneration.BackupPathOf(path, ioFile.Exists);
+
+            // a name that a link to another machine has is taken, and the link is not followed.
+            var backup = ProjectFileRegeneration.BackupPathOf(path, name =>
+                ProjectFilePaths.LeavesTheMachine(ioPath.FileSystem, workspaceRoot, ioPath.GetFileName(name)) || ioFile.Exists(name));
             if (!await ProjectFileRegeneration.AskAsync(path, backup, exception, TextOf(path), ask, token))
             {
                 logger.LogWarning("⚠️ The project file can't be read, and was not regenerated: the workspace will not be loaded.");
@@ -327,7 +336,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     private static LogMessageParams NoteOf(MessageType type, string format, string? version)
         => new() { Type = type, Message = string.Format(System.Globalization.CultureInfo.CurrentCulture, format, version, ProjectFile.SchemaVersion) };
 
-    private bool HoldsAProject(string folder) => ioFile.Exists(ioPath.Combine(folder, ProjectFile.FileName));
+    private bool HoldsAProject(string folder) => projectFileLoader.TryLocate(folder, out _);
 
     // the other folders of the workspace that are project folders, in the order the client gave them: whether a folder is one depends on what the projects before it list.
     // a folder that has its project already keeps it; one that was a folder of the workspace before (known) was said to be no project then.
@@ -371,24 +380,30 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     }
 
     // each project's files: a path that climbs out of its folder (..\Shared\Util.bas) or is absolute is one only if a folder of the workspace holds it, and is refused
-    // otherwise. A project imported from a .vbp lists any path, as VB6 does.
-    private (List<Listed> Files, List<(string Project, string RelativeUri)> Refused) Listing()
+    // otherwise. A project imported from a .vbp lists any path, as VB6 does. One that leads to another machine is refused in every project, before it is resolved.
+    private (List<Listed> Files, List<RefusedFile> Refused) Listing()
     {
         var listed = new List<Listed>();
-        var refused = new List<(string Project, string RelativeUri)>();
+        var refused = new List<RefusedFile>();
         foreach (var project in _projects.Projects)
         {
             var info = project.Project.ProjectInfo;
             foreach (var (file, isOther) in info.Modules.Select(module => ((RDCoreFile)module, false))
                 .Concat(info.OtherFiles.Select(other => (other, !info.Modules.Any(module => string.Equals(module.RelativeUri, other.RelativeUri, WorkspacePaths.Comparison))))))
             {
+                if (ProjectFilePaths.LeavesTheMachine(ioPath.FileSystem, project.Root, file.RelativeUri))
+                {
+                    refused.Add(new RefusedFile(project.Root, file.RelativeUri, LeavesTheMachine: true));
+                    continue;
+                }
+
                 var path = ioPath.Combine(project.Root, file.RelativeUri);
                 if (ioPath.IsPathRooted(file.RelativeUri) || WorkspacePaths.Climbs(file.RelativeUri))
                 {
                     path = ioPath.GetFullPath(path);
                     if (!info.IsImported &&!_projects.Folders.Contains(path))
                     {
-                        refused.Add((project.Root, file.RelativeUri));
+                        refused.Add(new RefusedFile(project.Root, file.RelativeUri));
                         continue;
                     }
                 }
@@ -400,11 +415,35 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         return (listed, refused);
     }
 
-    private void Refuse(string project, string relativeUri)
+    private void Refuse(RefusedFile file)
     {
-        _projects.Refuse(project, relativeUri);
-        logger.LogWarning("⚠️ '{file}' is listed by project '{project}' and no folder of the workspace holds it: it is refused.", relativeUri, project);
+        _projects.Refuse(file);
+        if (file.LeavesTheMachine)
+        {
+            logger.LogWarning("⚠️ '{file}' is listed by project '{project}' and leads to another machine: it is refused.", file.RelativeUri, file.Project);
+        }
+        else
+        {
+            logger.LogWarning("⚠️ '{file}' is listed by project '{project}' and no folder of the workspace holds it: it is refused.", file.RelativeUri, file.Project);
+        }
     }
+
+    // a file that was refused and that a folder holds now is no longer refused, nor one no project lists any more; one that is refused now and was not is.
+    private void MakeRefused(IReadOnlyList<RefusedFile> now, Func<RefusedFile, bool> isRefusedAnew)
+    {
+        foreach (var file in _projects.Refused.Except(now))
+        {
+            _projects.Admit(file);
+            logger.LogInformation("📁 '{file}' is listed by project '{project}', and is no longer refused.", file.RelativeUri, file.Project);
+        }
+
+        foreach (var file in now.Except(_projects.Refused).Where(isRefusedAnew).ToList())
+        {
+            Refuse(file);
+        }
+    }
+
+    public void RefuseWhatLeavesTheMachine() => MakeRefused(Listing().Refused, file => file.LeavesTheMachine);
 
     public IReadOnlyList<TextDocumentIdentifier> OtherFilesOfTheProjects() => OtherFilesOf(Listing().Files);
 
@@ -429,9 +468,9 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     private async Task LoadWorkspaceFilesAsync()
     {
         var (listed, refused) = Listing();
-        foreach (var (project, relativeUri) in refused)
+        foreach (var file in refused)
         {
-            Refuse(project, relativeUri);
+            Refuse(file);
         }
 
         var files = listed.Select(entry => entry.Id).Distinct().ToList();
@@ -507,19 +546,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         var gained = after.Files.Where(entry => !had.Contains(entry)).Distinct(ListedComparer.Instance).ToList();
         var lost = before.Files.Where(entry => !has.Contains(entry)).Distinct(ListedComparer.Instance).ToList();
 
-        // a file that was refused and that a folder holds now is no longer refused, nor one of a project that is gone; one that no folder holds now is.
-        foreach (var (project, relativeUri) in _projects.Refused.Where(refused => !after.Refused.Contains(refused)))
-        {
-            _projects.Admit(project, relativeUri);
-            logger.LogInformation("📁 '{file}' is listed by project '{project}', and is no longer refused.", relativeUri, project);
-        }
-
-        var stillRefused = _projects.Refused;
-        foreach (var (project, relativeUri) in after.Refused.Where(refused => !stillRefused.Contains(refused)))
-        {
-            Refuse(project, relativeUri);
-        }
-
+        MakeRefused(after.Refused, _ => true);
         SayWhatTheProjectsList(after.Files);
         foreach (var root in dropped)
         {

@@ -15,9 +15,9 @@ public sealed class ModuleBlocksTests
     private static readonly Uri Program = new("untitled:Program.rdc");
 
     // the text once the edits of a line break are made, as a client makes them: those at the same position in the order they are given.
-    private static async Task<string> AfterLineBreakAsync(string text, int line)
+    private static async Task<string> AfterLineBreakAsync(string text, int line, CodeFormattingOptions? options = null)
     {
-        var edits = await ModuleBlocks.OnLineBreakAsync(new ModuleParser().Parse(Module, text), text, line, CodeFormattingOptions.Default,
+        var edits = await ModuleBlocks.OnLineBreakAsync(new ModuleParser().Parse(Module, text), text, line, options ?? CodeFormattingOptions.Default,
             (closed, _) => Task.FromResult(new ModuleParser().Parse(Module, closed)));
         var starts = LineStarts(text);
         foreach (var edit in edits.Reverse())
@@ -29,6 +29,10 @@ public sealed class ModuleBlocksTests
 
         return text;
     }
+
+    // the text once Enter is typed at the |, and the edits it brings are made.
+    private static Task<string> AfterEnterAsync(string typed, CodeFormattingOptions? options = null)
+        => AfterLineBreakAsync(typed.Replace("|", "\r\n"), typed[..typed.IndexOf('|')].Count(character => character == '\n') + 1, options);
 
     private static int[] LineStarts(string text)
     {
@@ -60,6 +64,28 @@ public sealed class ModuleBlocksTests
     [DataRow("Option Explicit\r\nPrivate Type TPoint\r\n", 2, "Option Explicit\r\nPrivate Type TPoint\r\n    \r\nEnd Type", DisplayName = "a Type")]
     public async Task ALineBreakAfterAProcedureWithNoCloser_ClosesIt_OnTheLastLineOfTheModule(string text, int line, string expected)
         => Assert.AreEqual(expected, await AfterLineBreakAsync(text, line));
+
+    [TestMethod]
+    [DataRow("    x = \"abc|", "    x = \"abc\"\r\n    ", DisplayName = "an open string gets its closing quote")]
+    [DataRow("    Select Case \"abc|", "    Select Case \"abc\"\r\n    \r\n    End Select", DisplayName = "and the block of its line is closed")]
+    [DataRow("    x = \"abc|def\"", "    x = \"abc\" & _\r\n        \"def\"", DisplayName = "a closed string is split in two, the second under the first")]
+    [DataRow("    If x = \"a|b\" Then y = 1", "    If x = \"a\" & _\r\n       \"b\" Then y = 1", DisplayName = "in a condition, the rest of the line after it")]
+    [DataRow("10  x = \"a|b\"", "10  x = \"a\" & _\r\n        \"b\"", DisplayName = "on a numbered line")]
+    [DataRow("    x = \"a\"|\"b\"", "    x = \"a\"\"\" & _\r\n        \"b\"", DisplayName = "between the two quotes of a doubled one, after both")]
+    public async Task ALineBreakInAString_ClosesOrSplitsIt(string typed, string expected)
+        => Assert.AreEqual($"Sub A()\r\n{expected}\r\nEnd Sub", await AfterEnterAsync($"Sub A()\r\n{typed}\r\nEnd Sub"));
+
+    [TestMethod]
+    [DataRow("#If VBA7 Then\r\nSub A()\r\n#Else\r\nSub A(x)\r\n#End If\r\n    y = \"a|b\"\r\nEnd Sub", "    y = \"a|b\"", "    y = \"a\" & _\r\n        \"b\"", DisplayName = "in a procedure whose header is")]
+    [DataRow("Sub A()\r\n#If VBA7 Then\r\n        y = \"a|b\"\r\n#End If\r\nEnd Sub", "        y = \"a|b\"", "        y = \"a\" & _\r\n            \"b\"", DisplayName = "in a branch")]
+    public async Task ALineBreakInAString_InAModuleSplitByAnIf_IndentsItAsItsBranchIs(string typed, string line, string expected)
+        => Assert.AreEqual(typed.Replace(line, expected), await AfterEnterAsync(typed));
+
+    [TestMethod]
+    [DataRow("Sub A()|", "Sub A()\r\n    ", DisplayName = "a procedure at the end of the module")]
+    [DataRow("Sub A()\r\n    If x Then|\r\nEnd Sub", "Sub A()\r\n    If x Then\r\n        \r\nEnd Sub", DisplayName = "a block in a procedure")]
+    public async Task WithCompleteBlocksOff_ALineBreakAfterAnOpener_IndentsItsBody_AndWritesNoCloser(string typed, string expected)
+        => Assert.AreEqual(expected, await AfterEnterAsync(typed, CodeFormattingOptions.Default with { CompleteBlocks = false }));
 
     [TestMethod]
     public async Task ABlockInABlock_IsClosedAtItsOwnLevel()

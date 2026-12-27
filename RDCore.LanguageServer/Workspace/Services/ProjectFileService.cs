@@ -115,6 +115,7 @@ internal class ProjectFileService(ILogger<ProjectFileService> logger,
             logger.LogTrace("Saving project file: {path}", path);
         }
 
+        ProjectFilePaths.ThrowIfRefused(ioPath.FileSystem, Project.Uri, ProjectFile.FileName);
         if (_projectFile.IsDirty || !ioFile.Exists(path))
         {
             // a project file is stamped with the version of the format it is written in.

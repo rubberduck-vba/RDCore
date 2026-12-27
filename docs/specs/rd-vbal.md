@@ -76,15 +76,15 @@ This specification follows the technical prose style of its inspirational Open S
   - 4.1 [VBIDE Synchronization](rd-vbal.4.1.vbide-synchronization.md)
 - 5.0 [Semantics](rd-vbal.5.0.semantics.md)
   - 5.1 [Module Body Structure](rd-vbal.5.1.module-body-structure.md)
-  - 5.2 [Module Declaration Section Structure](rd-vbal.5.2.module-declaration-section-structure.md) (*reserved*)
+  - 5.2 [Module Declaration Section Structure](rd-vbal.5.2.module-declaration-section-structure.md)
     - 5.2.1 [Option Directives](rd-vbal.5.2.1.option-directives.md)
     - 5.2.2 [Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md)
     - 5.2.3 [Module Declarations](rd-vbal.5.2.3.module-declarations.md)
     - 5.2.4 [Class Module Declarations](rd-vbal.5.2.4.class-module-declarations.md)
-  - 5.3 [Module Code Section Structure](rd-vbal.5.3.module-code-section-structure.md) (*reserved*)
-    - 5.3.1 [Procedure Declarations](rd-vbal.5.3.1.procedure-declarations.md) (*reserved*)
+  - 5.3 [Module Code Section Structure](rd-vbal.5.3.module-code-section-structure.md)
+    - 5.3.1 [Procedure Declarations](rd-vbal.5.3.1.procedure-declarations.md)
   - 5.4 [Procedure Bodies and Statements](rd-vbal.5.4.procedure-bodies-and-statements.md)
-    - 5.4.1 [Statement Blocks](rd-vbal.5.4.1.statement-blocks.md) (*reserved*)
+    - 5.4.1 [Statement Blocks](rd-vbal.5.4.1.statement-blocks.md)
     - 5.4.2 [Control Statements](rd-vbal.5.4.2.control-statements.md)
     - 5.4.3 [Data Manipulation Statements](rd-vbal.5.4.3.data-manipulation-statements.md)
     - 5.4.4 [Error Handling Statements](rd-vbal.5.4.4.error-handling-statements.md)
@@ -118,6 +118,7 @@ This specification follows the technical prose style of its inspirational Open S
   - 6.2 [VBScript Regular Expressions](rd-vbal.6.2.vbscript-regexp.md)
   - 6.3 [Visual Basic 6.0 App Object](rd-vbal.6.3.vb-app-object.md)
   - 6.4 [OLE Automation Library](rd-vbal.6.4.ole-automation-library.md)
+  - 6.5 [Visual Basic 6.0 Screen Object](rd-vbal.6.5.vb-screen-object.md)
 
 ---
 ## Conventions
@@ -126,8 +127,8 @@ This specification follows the technical prose style of its inspirational Open S
 
 |Sections|Numbering|
 |---|---|
-|Chapters 1–4; the overview sections 5.0 and 6.0; sections 6.2 to 6.4|RD-VBAL's own numbering.|
-|Chapters 5 and 6, except 5.0, 6.0 and 6.2 to 6.4|Mirrors MS-VBAL: RD-VBAL §N is about MS-VBAL §N.|
+|Chapters 1–4; the overview sections 5.0 and 6.0; sections 6.2 to 6.5|RD-VBAL's own numbering.|
+|Chapters 5 and 6, except 5.0, 6.0 and 6.2 to 6.5|Mirrors MS-VBAL: RD-VBAL §N is about MS-VBAL §N.|
 |An RD-VBA addition that is a variant of an MS-VBAL member|A child number of that member. `GetAllJsonSettings` is [§6.1.2.8.1.7.1](rd-vbal.6.1.2.8.interaction.md), a variant of `GetAllSettings` (§6.1.2.8.1.7).|
 |An RD-VBA addition with no MS-VBAL counterpart|The next number after the last MS-VBAL sibling. Several such additions are numbered in alphabetical order. `Erl` is [§6.1.2.7.1.14](rd-vbal.6.1.2.7.information.md) and the `Err` function is §6.1.2.7.1.15 (Information module); `ErrObject.StackTrace` is [§6.1.3.2.2.7](rd-vbal.6.1.3.2.err-class.md) (Err class properties).|
 |A section number without a prefix|An RD-VBAL section. An MS-VBAL section is always written with the `MS-VBAL` prefix, as in **MS-VBAL §5.4.2.3**.|

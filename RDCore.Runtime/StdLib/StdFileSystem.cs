@@ -246,6 +246,13 @@ public sealed class StdFileSystem(IRuntimeSession session) : IStdFileSystemModul
         => Done(session.Files.TryCreateDirectory(path.Value ?? string.Empty), $"MkDir {path.Value}");
 
     /// <inheritdoc/>
+    public RuntimeSemanticsEvaluationResult Reset()
+    {
+        session.Files.CloseAll();
+        return RuntimeSemanticsEvaluationResult.Success(VBEmptyValue.Empty);
+    }
+
+    /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult RmDir(VBStringValue path)
         => Done(session.Files.TryRemoveDirectory(path.Value ?? string.Empty), $"RmDir {path.Value}");
 

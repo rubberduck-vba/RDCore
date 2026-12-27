@@ -383,4 +383,36 @@ public sealed class StackTraceLocationTests
                 $"{engine}: {string.Join(" / ", result.Output.Select(line => line.Replace("\r\n", " + ")))}");
         }
     }
+
+    // an object only the statement held is let go of once the statement is over: the activation is located at the instruction it goes on at, which is the
+    // next statement, the End If a condition that is not met goes to, or the procedure's end.
+    [TestMethod]
+    public async Task AStatementThatLetsGoOfAnObjectWhoseTerminateRaises_IsOver_AndTheActivationIsLocatedAfterIt()
+    {
+        var program = CompiledDirectCallTests.Program(
+            "Public Sub Main()",
+            "    Drops",
+            "End Sub",
+            "Private Sub Drops()",
+            "    Dim n As Long",
+            "    n = Taken(New Raising)",
+            "    n = n + 1",
+            "    If Taken(New Raising) = 0 Then",
+            "        n = n + 1",
+            "    End If",
+            "    n = Taken(New Raising)",
+            "End Sub",
+            "Private Function Taken(ByVal o As Raising) As Long",
+            "    Taken = 1",
+            "End Function");
+
+        foreach (var (engine, result) in await RunAsync(program, Raising, "Drops", "Taken"))
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, $"{engine}: {result.ErrorMessage}");
+            CollectionAssert.AreEqual(
+                new[] { "  at Drops (7:5)", "  at Drops (10:1)", "  at Drops (12:1)" },
+                string.Join("\r\n", result.Output).Split("\r\n").Where(line => line.StartsWith("  at Drops", StringComparison.Ordinal)).ToArray(),
+                $"{engine}: {string.Join(" / ", result.Output.Select(line => line.Replace("\r\n", " + ")))}");
+        }
+    }
 }

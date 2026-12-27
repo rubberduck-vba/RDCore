@@ -74,9 +74,17 @@ La commande exécute trois sections dans MS-VBA, dans un Excel masqué, et dans 
 impaires, RD-VBA en premier dans les rondes paires. RD-VBA réchauffe chaque cas du corpus comme le fait `rdc bench`; MS-VBA l'exécute d'abord deux
 fois sans chronomètre, puisqu'il compile une procédure une seule fois, au premier appel. La commande garde l'exécution la plus rapide de chaque cas de
 chaque côté, sur l'ensemble des rondes, et écrit les chiffres dans `msvba.json`. Rien n'est écrit à moins que chaque cas ait un chiffre des deux
-côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichier conserve celle qu'il a. Les cas Declare s'exécutent avec `kernel32` de
-confiance dans la politique d'exécution de la plateforme ([Appels Declare](declare-calls.fr.md#de-confiance-dans-le-processus)); la commande ne
-l'établit pas.
+côtés.
+
+La section Declare est sautée, avec un avertissement, et le fichier conserve les chiffres qu'il a pour elle, dans deux cas : Excel est en 32 bits, ou la
+politique d'exécution de la plateforme ne permet pas à RD-VBA d'appeler `kernel32` dans son processus, parce que la bibliothèque n'est pas de confiance
+ou qu'une règle refuse l'appel. La commande n'établit pas la politique : [Appels Declare](declare-calls.fr.md#de-confiance-dans-le-processus) donne les
+paramètres.
+
+Avec ses deux chiffres, `msvba` et `rdvba`, la commande écrit pour chaque cas l'écart entre les rondes de chaque côté, `msvbaSpread` et `rdvbaSpread` :
+l'exécution la plus rapide de la ronde la plus lente divisée par celle de la ronde la plus rapide, à deux décimales. Un écart de 1 veut dire que les
+rondes ont donné le même temps, ou qu'il n'y en avait qu'une. Après avoir écrit le fichier, la commande liste les cas dont l'écart dépasse 1,15 d'un
+côté ou de l'autre.
 
 | Option | Ce qu'elle fait |
 |---|---|

@@ -44,7 +44,7 @@ public sealed record class BinaryAdditionOperatorRuntimeSemantics(
                     expression);
 
             case VBDateType dateEffectiveType:
-                return EvaluateBinaryExpressionResult(dateEffectiveType,
+                return EvaluateBinaryExpressionResult(frame, dateEffectiveType,
                     (VBNumericTypedValue)frame[InputIndex.BinaryLeftOperand],
                     (VBNumericTypedValue)frame[InputIndex.BinaryRightOperand],
                     expression);

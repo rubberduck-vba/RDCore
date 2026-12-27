@@ -35,6 +35,8 @@
     <InternalsVisibleTo Include="RDCore.External.Windows" />
     <!-- and so do RDForms' windows, which a process starts once. -->
     <InternalsVisibleTo Include="RDCore.External.Forms" />
+    <!-- the session's turn is waited for on that thread too: ServedThread. -->
+    <InternalsVisibleTo Include="RDCore.Runtime" />
   </ItemGroup>
 
 </Project>

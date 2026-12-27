@@ -118,6 +118,8 @@ public sealed class ProcedureNotUsedAnalyzerTests
         DisplayName = "a Private Sub of a module that calls CallByName with a name no string gives")]
     [DataRow("Worker", "Public Sub Refresh()|End Sub", "Dim o As Object: Set o = w: o.Refresh", DisplayName = "a Public Sub called late")]
     [DataRow("Worker", "Public Property Get Value() As Long|Attribute Value.VB_UserMemId = 0|End Property", "", DisplayName = "the default member")]
+    [DataRow("Worker", "Private Sub Reset()|End Sub|Public Sub Arm()|Reset|End Sub", "w.Arm",
+        DisplayName = "a Private Sub Reset that a bare Reset calls")]
     [DataRow("Worker", "Private Sub Class_Initialize()|End Sub", "", DisplayName = "Class_Initialize")]
     [DataRow("Worker", "Private WithEvents mButton As Button|Private Sub mButton_Click()|End Sub", "", DisplayName = "the handler of an event")]
     [DataRow("Worker", "Implements IShape|Private Sub IShape_Draw()|End Sub", "", DisplayName = "the implementation of an interface member")]

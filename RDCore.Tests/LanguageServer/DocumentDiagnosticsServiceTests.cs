@@ -284,7 +284,8 @@ public sealed class DocumentDiagnosticsServiceTests
         _parsing.ParseWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>()).Returns(parsed.Task);
         var sut = Sut();
 
-        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected: null, CancellationToken.None);
+        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected: null,
+            Substitute.For<IDocumentDiagnosticsService>(), projectFiles: null, CancellationToken.None);
         var first = await sut.GetAsync(uri, previousResultId: null, CancellationToken.None);
         var whileLoading = await sut.GetAsync(uri, first.ResultId, CancellationToken.None);
 
@@ -301,7 +302,8 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.IsFalse(loaded.Unchanged, "what was found before the workspace was loaded is not what is found now");
     }
 
-    // what the client's modules wait for is let go once the workspace is synced, and when its sync fails too: nothing waits for a bring-up that is over.
+    // what the client's modules wait for is let go once the workspace is synced, and when its sync fails too: nothing waits for a bring-up that is over. What
+    // is found of the projects is told after it, and no document is asked about.
     [TestMethod]
     [DataRow(false, DisplayName = "the workspace is synced")]
     [DataRow(true, DisplayName = "its sync fails")]
@@ -313,10 +315,14 @@ public sealed class DocumentDiagnosticsServiceTests
         _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(_ =>
         {
             order.Add("synced");
-            return fails ? Task.FromException(new InvalidOperationException("no host")) : Task.CompletedTask;
+            return fails ? Task.FromException<bool>(new InvalidOperationException("no host")) : Task.FromResult(true);
         });
 
-        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected, CancellationToken.None);
+        var diagnostics = Substitute.For<IDocumentDiagnosticsService>();
+        diagnostics.When(service => service.TellProjectFindingsAsync(Arg.Any<CancellationToken>())).Do(_ => order.Add("projects told"));
+
+        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected,
+            diagnostics, projectFiles: null, CancellationToken.None);
         if (fails)
         {
             _ = await Assert.ThrowsAsync<InvalidOperationException>(() => loading);
@@ -326,7 +332,8 @@ public sealed class DocumentDiagnosticsServiceTests
             await loading;
         }
 
-        CollectionAssert.AreEqual(new[] { "synced", "let go" }, order);
+        CollectionAssert.AreEqual(fails ? new[] { "synced", "let go" } : ["synced", "let go", "projects told"], order);
+        await diagnostics.DidNotReceiveWithAnyArgs().GetAsync(default!, default, default);
     }
 
     // an edit the program that waits does not have is a finding of the module it is in, where the edited declaration is now - an edit of the module as a whole on
@@ -1405,49 +1412,5 @@ public sealed class DocumentDiagnosticsServiceTests
 
         var told = Assert.ContainsSingle(result.Diagnostics.Where(diagnostic => diagnostic.Code?.String == "RDC20001"));
         Assert.AreEqual(new Range(new Position(2, 0), new Position(2, 13)), told.Range);
-    }
-
-    // a module file, and a document whose Partial block is a part of the file's module.
-    private static (WorkspaceDocument Plain, WorkspaceDocument Block) PartsOfHelpers(string kind)
-        => (StandardModule("A", "Helpers"),
-            new WorkspaceDocument(
-                "src/B.bas", Root, $"Attribute VB_Name = \"B\"\r\nPartial {kind} Helpers\r\nPublic Sub More()\r\nEnd Sub\r\nEnd {kind}\r\n"));
-
-    // RD-VBAL §5.1: a Partial block of a module's name is a part of that module, and no second module of that name: neither document is in conflict, and
-    // what the host has of the module is asked for.
-    [TestMethod]
-    public async Task APartialBlockOfAModulesName_IsInNoConflict_AndTheHostIsAskedOfTheModule()
-    {
-        var (plain, block) = PartsOfHelpers("Module");
-        ModulesAre(plain, block);
-        var host = HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([])));
-        ProvidersAre(Provider("RDCore.Diagnostics", 1));
-
-        Assert.IsEmpty(ConflictsIn(await Sut().GetAsync(plain.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None)));
-        Assert.IsEmpty(ConflictsIn(await Sut().GetAsync(block.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None)));
-        await host.Received().SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(
-            Arg.Is<HostSemanticsParams>(request => request.ModuleName == "Helpers"), Arg.Any<CancellationToken>());
-    }
-
-    // RD-VBAL §5.1: a part of another kind than the module's is VBC09388, at the kind its header writes, in the part's own document; the module is refused,
-    // so what the host has of it is not asked for.
-    [TestMethod]
-    public async Task APartOfAnotherKind_IsAnErrorAtItsHeader_AndTheHostIsNotAskedOfTheModule()
-    {
-        var (plain, block) = PartsOfHelpers("Class");
-        ModulesAre(plain, block);
-        var host = HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([])));
-        ProvidersAre(Provider("RDCore.Diagnostics", 1));
-        var code = VBCompileErrorId.ModulePartOfAnotherKind.ToCode().ToString();
-
-        var inPlain = await Sut().GetAsync(plain.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
-        var inBlock = await Sut().GetAsync(block.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
-
-        Assert.IsFalse(inPlain.Diagnostics.Any(diagnostic => diagnostic.Code?.String == code));
-        var error = Assert.ContainsSingle(inBlock.Diagnostics.Where(diagnostic => diagnostic.Code?.String == code));
-        Assert.AreEqual(DiagnosticSeverity.Error, error.Severity);
-        Assert.AreEqual((1, 8), (error.Range.Start.Line, error.Range.Start.Character), "the header's Class");
-        await host.DidNotReceive().SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(
-            Arg.Is<HostSemanticsParams>(request => request.ModuleName == "Helpers"), Arg.Any<CancellationToken>());
     }
 }

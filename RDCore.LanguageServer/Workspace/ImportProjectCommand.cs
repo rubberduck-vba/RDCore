@@ -57,6 +57,21 @@ internal sealed class ImportProjectCommand(
         var (uri, text, overwrite) = Read(arguments?.FirstOrDefault());
         var vbp = await ProjectFileOfAsync(uri, context, token);
 
+        // the project file the import would write, and the .vbp when it is read, are not opened when they lead to another machine.
+        var folder = fileSystem.Path.GetDirectoryName(vbp)!;
+        try
+        {
+            ProjectFilePaths.ThrowIfRefused(fileSystem, folder, ProjectFile.FileName);
+            if (text is null)
+            {
+                ProjectFilePaths.ThrowIfRefused(fileSystem, folder, fileSystem.Path.GetFileName(vbp));
+            }
+        }
+        catch (ProjectFileRefusedException exception)
+        {
+            throw Refused(exception.Message, exception);
+        }
+
         if (text is null)
         {
             if (!fileSystem.File.Exists(vbp))
@@ -75,7 +90,6 @@ internal sealed class ImportProjectCommand(
             }
         }
 
-        var folder = fileSystem.Path.GetDirectoryName(vbp)!;
         var import = VbpProjectImporter.Import(text, fileSystem.Path.GetFileName(vbp), libraries, fileSystem.Path.GetFullPath(folder));
         var rdproj = fileSystem.Path.Combine(folder, ProjectFile.FileName);
 
@@ -156,7 +170,7 @@ internal sealed class ImportProjectCommand(
             throw new ServerCommandRefusedException(VbpImportText.NoProject(string.Empty));
         }
 
-        if (!fileSystem.Directory.Exists(path))
+        if (IsProjectElsewhere(path) || !fileSystem.Directory.Exists(path))
         {
             return path;
         }
@@ -178,6 +192,12 @@ internal sealed class ImportProjectCommand(
             ? projects[index]
             : throw new ServerCommandRefusedException(VbpImportText.Cancelled(path));
     }
+
+    // whether a path names a .vbp that leads to another machine. Whether it is there, or is a folder, is not asked: that asks the machine. Another path is a
+    // folder, opened wherever it is: whoever names it chose it.
+    private bool IsProjectElsewhere(string path)
+        => string.Equals(fileSystem.Path.GetExtension(path), VbpExtension, StringComparison.OrdinalIgnoreCase)
+            && ProjectFilePaths.LeavesTheMachine(fileSystem, fileSystem.Path.GetDirectoryName(path) ?? path, fileSystem.Path.GetFileName(path));
 
     // a refusal the client shows its user on one line, and the whole of what caused it in the server's log.
     private ServerCommandRefusedException Refused(string message, Exception cause)

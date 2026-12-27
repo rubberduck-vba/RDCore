@@ -9,7 +9,6 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Extensions;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
-using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
@@ -188,8 +187,8 @@ public sealed class RunSessions(
     /// <param name="id">The run session's identifier.</param>
     /// <returns>Whether the session was open.</returns>
     /// <remarks>
-    /// What a <c>Terminate</c> prints is logged: the close protocol has no place for it. A session closed while a program runs in it runs no
-    /// <c>Terminate</c>, as a reset during a run runs none, and is let go of all the same.
+    /// The close protocol has no place for what a <c>Terminate</c> prints: only how many lines there were is logged. A session closed while a program runs
+    /// in it runs no <c>Terminate</c>, as a reset during a run runs none, and is let go of all the same.
     /// </remarks>
     public async Task<bool> CloseAsync(string id)
     {
@@ -306,8 +305,9 @@ public sealed class RunSessions(
 
         public EnvironmentSessionProvider Provider { get; } = provider;
 
-        // a procedure of a standard module, run unattended with the arguments Let-coerced to its parameters (MS-VBAL §5.5.1.2). An error nothing handles
-        // ends only the procedure, and the session is kept: the runner is its caller. An End, or a cancellation of the request, resets the session.
+        // a procedure of a standard module, run unattended with the arguments coerced to its parameters as a call's are (MS-VBAL §5.3.1.11: an object is
+        // Set-coerced). An error nothing handles ends only the procedure, and the session is kept: the runner is its caller. An End, or a cancellation of the
+        // request, resets the session.
         public async Task<HostRunSessionExecuteResult> ExecuteAsync(
             HostRunSessionExecuteParams request, IErrorDetailsRecorder errorDetails, CancellationToken token)
         {
@@ -371,8 +371,8 @@ public sealed class RunSessions(
             return Answer(result, reports, reset: result.Outcome is ExecutionOutcome.Halted);
         }
 
-        // the arguments in the order of the parameters, each Let-coerced to its parameter's declared type; an omitted Optional parameter is given what an
-        // omitted argument is, and a ParamArray none.
+        // the arguments in the order of the parameters, each coerced to its parameter's declared type (MS-VBAL §5.3.1.11): Set-coerced to a class or Object,
+        // and to a Variant when it is an object, else Let-coerced. An omitted Optional parameter is given what an omitted argument is, and a ParamArray none.
         private static (IRuntimeValue[]? Bound, IVBRaisableError? Refusal) Bind(
             IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure, IReadOnlyList<RunValue> arguments)
         {
@@ -401,7 +401,7 @@ public sealed class RunSessions(
                             Verbose(Resources.Host_ArgumentNotAValue_Verbose, parameter.Name, arguments[index].TypeName)));
                     }
 
-                    var coerced = ValueLetCoercion.Coerce(pipeline.LetCoercion, session, value, parameter.ResolvedType, at);
+                    var coerced = pipeline.Expressions.CoerceGiven(session, value, parameter.ResolvedType, at);
                     if (coerced is not { IsSuccess: true, Result: { } result })
                     {
                         return (null, coerced.ErrorInfo ?? Refused(VBRuntimeErrorId.TypeMismatch,

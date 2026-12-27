@@ -70,13 +70,33 @@ public static class ObjectClassInference
     {
         foreach (var assignment in module.Descendants().OfType<AssignmentStatementNode>())
         {
-            if (assignment is { Kind: AssignmentKind.Set, Target: SimpleNameExpressionNode target }
-                && string.Equals(target.IdentifierName, name.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                && Binds(context, tree, moduleUri, target, variable))
+            if (assignment.Kind == AssignmentKind.Set && Writes(context, tree, moduleUri, assignment.Target, name, variable))
             {
-                yield return (assignment, ScopeOf(tree, moduleUri, target));
+                yield return (assignment, ScopeOf(tree, moduleUri, assignment.Target));
             }
         }
+    }
+
+    // MS-VBAL §5.6.10, §5.6.12: whether an expression written in the module is the variable, by its name alone or through the name of its module.
+    internal static bool Writes(
+        StaticEvaluationContext context, ScopeTree tree, Uri moduleUri, ExpressionNode written, SimpleNameExpressionNode name, SemanticId variable)
+    {
+        // the name is compared first: what an expression binds to is asked only of one that may be the variable.
+        var named = written as SimpleNameExpressionNode ?? (written as MemberAccessExpressionNode)?.Member;
+        if (named is null || !string.Equals(named.IdentifierName, name.IdentifierName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (written is SimpleNameExpressionNode simple)
+        {
+            return Binds(context, tree, moduleUri, simple, variable);
+        }
+
+        var facts = new ExpressionFactCollector();
+        ExpressionStaticSemanticsEvaluator.Evaluate(
+            context with { Scope = ScopeOf(tree, moduleUri, written), EnclosingWithTargetType = null, Facts = facts, Bindings = null }, written);
+        return facts.TryGet(written.Identity, out var fact) && fact.Binding == variable;
     }
 
     // whether a name written in the module is the variable: a name is resolved in the scope it is written in, and a local of another procedure of the same name

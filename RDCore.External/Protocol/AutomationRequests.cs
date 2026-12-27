@@ -20,6 +20,11 @@ namespace RDCore.External.Protocol;
 /// </remarks>
 public static class ExternalProtocol
 {
+    /// <summary>
+    /// What the name of every method about the objects of automation servers starts with.
+    /// </summary>
+    internal const string AutomationArea = "rdcore/external/automation/";
+
     /// <summary><c>rdcore/external/automation/status</c>: whether the external host has automation servers to reach at all.</summary>
     public const string AutomationStatus = "rdcore/external/automation/status";
 
@@ -28,6 +33,11 @@ public static class ExternalProtocol
 
     /// <summary><c>rdcore/external/automation/obtain</c>: gets an object by name, as <c>CreateObject</c> and <c>GetObject</c> do.</summary>
     public const string AutomationObtain = "rdcore/external/automation/obtain";
+
+    /// <summary>
+    /// <c>rdcore/external/automation/registeredNames</c>: every name registered for the class that a name is.
+    /// </summary>
+    public const string AutomationRegisteredNames = "rdcore/external/automation/registeredNames";
 
     /// <summary><c>rdcore/external/automation/invoke</c>: calls a member of an object by its name.</summary>
     public const string AutomationInvoke = "rdcore/external/automation/invoke";
@@ -112,6 +122,11 @@ public static class ExternalProtocol
     public const string FormApplicationName = "rdcore/external/forms/applicationName";
 
     /// <summary>
+    /// <c>rdcore/external/forms/screen</c>: the size of the primary screen (<see cref="Forms.IFormHost.GetScreenSize"/>).
+    /// </summary>
+    public const string FormScreen = "rdcore/external/forms/screen";
+
+    /// <summary>
     /// <c>rdcore/external/forms/messageBox</c>: shows a <c>MsgBox</c> beside the forms (<see cref="Interaction.IUserInteraction.ShowMessage"/>), answered once
     /// it is closed.
     /// </summary>
@@ -192,7 +207,8 @@ public sealed record class ExternalDoneResult : ExternalResult;
 public abstract record class AutomationRequest
 {
     /// <summary>
-    /// The event whose handlers make the request, as the external host numbered it when it raised it; <c>0</c> when no handler makes it.
+    /// The event the request is made for, as the external host numbered it when it raised it; <c>0</c> for none. Its handlers make requests for it, and so does code
+    /// evaluated where a handler of a synchronous event is stopped.
     /// </summary>
     /// <remarks>
     /// A handler runs while the server that raised the event waits for it, on the thread it raised the event on, and a call the handler makes is answered on that
@@ -253,6 +269,28 @@ public sealed record class AutomationObjectResult : ExternalResult
 {
     /// <summary>The handle of the new object.</summary>
     public long Handle { get; init; }
+}
+
+/// <summary>
+/// Request for <see cref="ExternalProtocol.AutomationRegisteredNames"/>: <see cref="IAutomationServer.RegisteredNamesOf"/>.
+/// </summary>
+public sealed record class AutomationRegisteredNamesParams : AutomationRequest
+{
+    /// <summary>
+    /// The programmatic identifier of the class, or its class identifier in braces.
+    /// </summary>
+    public string Name { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Response for <see cref="ExternalProtocol.AutomationRegisteredNames"/>.
+/// </summary>
+public sealed record class AutomationRegisteredNamesResult : ExternalResult
+{
+    /// <summary>
+    /// The programmatic identifiers of the class; <see langword="null"/> when no class has the name.
+    /// </summary>
+    public string[]? Names { get; init; }
 }
 
 /// <summary>Request for <see cref="ExternalProtocol.AutomationInvoke"/>.</summary>

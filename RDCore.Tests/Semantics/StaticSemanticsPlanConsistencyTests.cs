@@ -49,7 +49,7 @@ public sealed class StaticSemanticsPlanConsistencyTests : LetCoercionRuntimeSema
     // the declared types whose value type is the declared type: no Variant, no object, whose values decide.
     private static VBType[] DeclaredTypes() =>
     [
-        VBByteType.TypeInfo, VBBooleanType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBLongPtrType_x64.TypeInfo,
+        VBByteType.TypeInfo, VBBooleanType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBLongLongType.LongPtr,
         VBSingleType.TypeInfo, VBDoubleType.TypeInfo, VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo, VBDateType.TypeInfo,
         VBStringType.TypeInfo, new VBFixedStringType(3),
         VBErrorType.TypeInfo, VBNullType.TypeInfo, VBEmptyType.TypeInfo,
@@ -75,7 +75,7 @@ public sealed class StaticSemanticsPlanConsistencyTests : LetCoercionRuntimeSema
     // - MS-VBAL 5.5.1.1 lists no Byte() source as invalid but for a fixed-size array or a resizable array of another element type, and 5.5.1.2.6 let-coerces a
     //   Byte() to nothing but a Byte() and a String.
     private static bool IsSpecifiedToFailWheneverItRuns(VBType left, string? token, VBType right) => token is null
-        ? left is VBResizableByteArrayType && right is INumericType or VBBooleanType or VBDateType or VBEnumType or VBLongPtrType_x64
+        ? left is VBResizableByteArrayType && right is INumericType or VBBooleanType or VBDateType or VBEnumType
         : token is Tokens.CompareEqualOp or Tokens.CompareNotEqualOp or Tokens.CompareLessThanOp or Tokens.CompareLessThanOrEqualOp
             or Tokens.CompareGreaterThanOp or Tokens.CompareGreaterThanOrEqualOp
             && (left is VBErrorType) != (right is VBErrorType);

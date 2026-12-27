@@ -12,6 +12,12 @@ public abstract class VBABaseLexer : Lexer
         return _input.La(i);
     }
 
+    protected bool IsNameCharacterNext()
+    {
+        var next = _input.La(1);
+        return next >= 0 && (next == '_' || char.IsLetterOrDigit((char)next));
+    }
+
     protected bool IsChar(int actual, char expected)
     {
         return (char)actual == expected;

@@ -52,7 +52,7 @@ public sealed class ModulePlatforms
         return platforms;
     }
 
-    // a module of several files may have a branch of each at the same range: a branch contains what is written in its own file only.
+    // a branch contains what is written in its own file only.
     private static bool Contains(SourceLocation branch, SourceLocation location)
         => branch.Uri == location.Uri
             && location.Range.Start.CompareTo(branch.Range.Start) >= 0 && location.Range.Start.CompareTo(branch.Range.End) <= 0;

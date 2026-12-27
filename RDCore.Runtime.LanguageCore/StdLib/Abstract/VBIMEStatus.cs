@@ -15,6 +15,7 @@ public enum VBIMEStatus
     VBIMEOff = 2,
     VBIMEModeOff = VBIMEOff,
     VBIMEDisable = 3,
+    VBIMEModeDisable = VBIMEDisable,
     VBIMEHiragana = 4,
     VBIMEModeHiragana = VBIMEHiragana,
     VBIMEKatakanaDbl = 5,

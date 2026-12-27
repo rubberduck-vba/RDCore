@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 
 namespace RDCore.Runtime.Execution;
 
@@ -463,6 +464,31 @@ internal static class ObjectReferences
     /// </summary>
     public static void Release(IRuntimeSession session, IBindingHandle holder, Held kept = default)
         => Release(session, HeldIn(session, holder), kept);
+
+    /// <summary>
+    /// Frees the location at <paramref name="address"/> an argument passed by reference that is not a variable was given (<strong>MS-VBAL §5.4.2.20</strong>),
+    /// and lets go of what was written there: the location held it as a variable does.
+    /// </summary>
+    /// <param name="session">The session whose objects they are.</param>
+    /// <param name="address">The address of the location.</param>
+    /// <param name="given">
+    /// What the location held to start with, which something else holds too: an object in an array among it is left for that holder to let go of.
+    /// </param>
+    public static void FreeLocation(IRuntimeSession session, MemoryAddress address, Held given = default)
+    {
+        if (session.Storage.TryRead(address, out var location))
+        {
+            foreach (var (cell, instance) in HeldIn(session, location))
+            {
+                if ((ReferenceEquals(cell, location) || !given.Contains(instance)) && session.Objects.IsHeldBy(instance, cell))
+                {
+                    session.ReleaseReference(instance, cell);
+                }
+            }
+        }
+
+        session.Storage.TryDeallocate(address);
+    }
 
     // the cell a write lands in: a ByRef parameter's binding is the address of the variable it was given, which holds what is written through it. A record's
     // field given by reference (RecordFieldBinding) is no cell that holds: a write through it is counted in the field it writes, by the binding itself, and

@@ -277,7 +277,7 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
     // a call of the member, by its name: inlined, or why it is not.
     private sealed record class Site(string Id, Uri Module, Uri Document, SourceRange Name, InlinedCall? Inlined, InlineRefusal? Refusal)
     {
-        // the part of its module the call is in (RenameModule.Key).
+        // the module the call is in (RenameModule.Key).
         public string Key => RenameModule.KeyOf(Module, Document);
     }
 
@@ -413,7 +413,7 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
     private static InlineRemoval RemovalOf(Target target, IEnumerable<Site> inlined)
         => InlineRemoval.Of(target.Part.Context, target.Analysis, target.Callee, target.Declaration, [.. inlined.Select(site => (site.Key, site.Name))]);
 
-    // the analysis of each part of a module of a workspace, from its text as it is (by RenameModule.Key): each is analyzed once, when it is first asked for.
+    // the analysis of each module of a workspace, from its text as it is (by RenameModule.Key): each is analyzed once, when it is first asked for.
     private static Func<RenameModule, ExtractionModuleAnalysis?> AnalysesOf(
         RenameContext context, IReadOnlyDictionary<string, (string Text, ModuleParseResult Parse)> texts)
     {

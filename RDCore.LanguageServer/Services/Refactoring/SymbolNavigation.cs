@@ -13,10 +13,10 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 
 public sealed record class SymbolSite(Uri Module, SourceRange Range, SourceRange SelectionRange)
 {
-    // the document of the part of the module the ranges are in (RD-VBAL §5.1, RenameModule.Document); null where it is not known.
+    // the document of the module the ranges are in (RenameModule.Document); null where it is not known.
     public Uri? Document { get; init; }
 
-    // what names the part it is in (RenameModule.Key).
+    // what names the module it is in (RenameModule.Key).
     public string Key => RenameModule.KeyOf(Module, Document ?? Module);
 }
 
@@ -40,7 +40,7 @@ public sealed record class SymbolNavigationTarget(SourceRange Origin, Symbol Sym
 
 // a name is bound the way a rename binds it, so a navigation finds what a rename renames.
 // an #If branch whose state is not known counts as compiled; a late-bound member refers to no known symbol, and leads nowhere.
-// the document of each method names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address.
+// the document of each method names the module the position is in; null for the first module at the address.
 public static class SymbolNavigation
 {
     public static SymbolNavigationTarget? DefinitionsAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
@@ -96,17 +96,16 @@ public static class SymbolNavigation
             return null;
         }
 
-        // the part the position is in, whose document the origin is a position of.
+        // the module the position is in, whose document the origin is a position of.
         var here = context.Modules.FirstOrDefault(candidate => candidate.Is(module, document));
 
         var (origin, symbol) = named;
         var together = RenameBinding.DefinedTogether(context, symbol).ToList();
         var symbols = together.Select(defined => defined.SemanticId).ToHashSet();
-        var isType = symbol is VBModuleSymbol or VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
         var found = NameOccurrences.Find(context, symbol.Name, context.Modules);
         var occurrences = found.Occurrences;
 
-        // how each part's names are used, found once per part.
+        // how each module's names are used, found once per module.
         var assigned = new Dictionary<string, IReadOnlyDictionary<SourcePosition, NameAccess>>(StringComparer.Ordinal);
         NameAccess AccessOf(Uri at, Uri? written, SourcePosition start)
         {
@@ -137,22 +136,20 @@ public static class SymbolNavigation
         var sites = new List<SymbolSite>();
         foreach (var occurrence in occurrences)
         {
-            var declaration = occurrence.Kind is OccurrenceKind.Declaration || (byAccess && occurrence.Kind is OccurrenceKind.Attribute);
+            var declaration = occurrence.Kind is OccurrenceKind.Declaration or OccurrenceKind.ModuleName
+                || (byAccess && occurrence.Kind is OccurrenceKind.Attribute);
             if (declaration && !includeDeclaration)
             {
                 continue;
             }
 
-            // a name that means no value where it is written is the type it names: a class that is created with New.
-            var refers = occurrence.Binding is { } binding
-                ? symbols.Contains(binding)
-                : isType && occurrence.Scope is { } scope && RenameBinding.IsTheType(context, symbol, scope.Uri);
+            var refers = occurrence.Meaning is { } meaning && symbols.Contains(meaning);
             if (refers && byAccess)
             {
                 refers = occurrence.Kind switch
                 {
                     OccurrenceKind.Declaration => called is null || occurrence.Binding == accessor,
-                    OccurrenceKind.Attribute => true,
+                    OccurrenceKind.Attribute or OccurrenceKind.ModuleName or OccurrenceKind.Type => true,
                     // the result a Function or a Property Get assigns or reads is the procedure's own name, listed as its calls are; a property's is a read,
                     // so a use of its Property Get.
                     _ => AccessOf(occurrence.Module, occurrence.Document, occurrence.Range.Start) is var access
@@ -164,21 +161,6 @@ public static class SymbolNavigation
             if (refers)
             {
                 sites.Add(new SymbolSite(occurrence.Module, occurrence.Range, occurrence.Range) { Document = occurrence.Document });
-            }
-        }
-
-        if (isType)
-        {
-            foreach (var source in context.Modules.Where(candidate => candidate.Source.Contains(symbol.Name, StringComparison.OrdinalIgnoreCase)))
-            {
-                foreach (var (name, range) in NameOccurrences.TypeNamesIn(source))
-                {
-                    if (string.Equals(name, symbol.Name, StringComparison.OrdinalIgnoreCase)
-                        && RenameBinding.IsTheType(context, symbol, NameOccurrences.ScopeOf(context, source, range.Start).Uri))
-                    {
-                        sites.Add(new SymbolSite(source.Module, range, range) { Document = source.Document });
-                    }
-                }
             }
         }
 
@@ -331,11 +313,11 @@ public static class SymbolNavigation
         return [.. (compiled.Count > 0 ? compiled : sites).Select(site => site.Site)];
     }
 
-    // every site of a symbol, compiled or not, in the order written; a module's is its document.
+    // every site of a symbol, compiled or not, in the order written; a module's is its document, and a default instance is written nowhere.
     private static IReadOnlyList<(SymbolSite Site, DefinitionState State)> Sites(Symbol symbol)
     {
         var declaring = NameOccurrences.ModuleOf(symbol.Uri);
-        if (symbol is not WorkspaceSymbol declared)
+        if (symbol is not WorkspaceSymbol declared || symbol is VBPredeclaredInstanceSymbol)
         {
             return symbol is VBModuleSymbol ? [(new SymbolSite(declaring, default, default), DefinitionState.Live)] : [];
         }

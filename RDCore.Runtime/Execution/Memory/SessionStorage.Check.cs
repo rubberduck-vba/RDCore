@@ -29,7 +29,8 @@ internal sealed partial class SessionStorage
             return;
         }
 
-        foreach (var start in _images.Keys)
+        // rendering a block may add another (KeepImageOf).
+        foreach (var start in _images.Keys.ToList())
         {
             if (_refusedByNative.Contains(start) || !allocator.TryFindBlock(start, out var found) || found.Address != start
                 || !TryFindImage(start, out var image, out _, out _))

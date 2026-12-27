@@ -40,6 +40,19 @@ internal static class LateBinding
     /// <summary>The name a late-bound object's enumeration member is called by: <c>DISPID_NEWENUM</c>.</summary>
     public const string EnumerationMemberName = "[DISPID=-4]";
 
+    // how a name says that it is a dispatch identifier, which a server takes for the member of that number.
+    private const string IdentifierPrefix = "[DISPID=";
+
+    /// <summary>
+    /// Whether <paramref name="name"/> can be a member's name, so that the policy, the interceptors and the providers all read the same member. It is not
+    /// empty, and has no <c>.</c> (it separates the parts of a member's key, <see cref="LibrarySymbolReader.TryParseExternalTarget"/>) and no null character
+    /// (a server ends a name there). A dispatch identifier is refused, other than <see cref="DefaultMemberName"/> and <see cref="EnumerationMemberName"/>.
+    /// </summary>
+    /// <param name="name">The name a call reaches a member by.</param>
+    public static bool IsAMembersName(string name)
+        => name.Length > 0 && name.AsSpan().IndexOfAny('.', '\0') < 0
+            && (name is DefaultMemberName or EnumerationMemberName || !name.StartsWith(IdentifierPrefix, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// How many classes, and how many members, are kept once made: the names a program gives at run time (<c>CallByName</c>, the classes its servers answer
     /// with) are the program's input, and a process that runs for weeks must not grow with them. Past it, a class or a member is made for each call.
@@ -91,7 +104,10 @@ internal static class LateBinding
     /// <param name="name">The member's name, or <see cref="DefaultMemberName"/>, <see cref="EnumerationMemberName"/>.</param>
     /// <param name="invocation">How it is reached.</param>
     public static VBTypeMemberSymbol MemberOf(VBClassModuleSymbol classModule, string name, AutomationInvocation invocation)
-        => Kept(Members, (LibraryOf(classModule), classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []));
+        // a name no member can have is not kept: members are kept without regard to case, and the platform's own two identifiers are matched exactly.
+        => IsAMembersName(name)
+            ? Kept(Members, (LibraryOf(classModule), classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []))
+            : Make(classModule, name, invocation, []);
 
     private static readonly ConcurrentDictionary<(string Library, string Class, string Member, AutomationInvocation Invocation, string Names), VBTypeMemberSymbol> Named = new();
 
@@ -130,18 +146,20 @@ internal static class LateBinding
     /// <param name="names">The names the call's arguments are given, in the order they are written.</param>
     public static VBTypeMemberSymbol WithArgumentNames(VBTypeMemberSymbol member, IReadOnlyList<string> names)
     {
-        // `Library.Class.Member/kind` (Make): the library of the class, or LateBound.
-        if (!LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target))
-        {
-            throw new InvalidOperationException("A late-bound member's external target is not a library member's key.");
-        }
-
         var invocation = member switch
         {
             VBPropertyLetMemberSymbol => AutomationInvocation.Let,
             VBPropertySetMemberSymbol => AutomationInvocation.Set,
             _ => AutomationInvocation.Get,
         };
+
+        // `Library.Class.Member/kind` (Make): the library of the class, or LateBound. The key of a name no member can have may not read back, and its call is
+        // refused by the name, whatever its class: its member is not kept (MemberOf).
+        if (!IsAMembersName(member.Name)
+            || !LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target))
+        {
+            return Make(ObjectClass, member.Name, invocation, names);
+        }
 
         var progId = member.GetProperty(SymbolProperties.ProgId);
         return Kept(Named, (target.Library, target.Owner, member.Name.ToUpperInvariant(), invocation, string.Join(",", names).ToUpperInvariant()),

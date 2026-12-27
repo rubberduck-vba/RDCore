@@ -66,6 +66,8 @@ public sealed class ExtensionEntryPointRoleTests
     [DataRow("'@testmethod", DisplayName = "its name, in another case")]
     [DataRow("'@Test", DisplayName = "an alias")]
     [DataRow("'@TestMethod|'@Description \"Adds two numbers\"", DisplayName = "above another annotation")]
+    [DataRow("'@TestMethod checks the total", DisplayName = "words after it, which leave it without effect")]
+    [DataRow("'@TestMethod ' slow", DisplayName = "an apostrophe after it, which leaves it without effect")]
     public async Task AMemberAnnotatedAsAnExtensionsEntryPoint_IsOne(string annotations)
     {
         var semantics = await SemanticsOfAsync("Tests",

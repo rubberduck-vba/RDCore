@@ -1,12 +1,14 @@
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Formatting;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
@@ -114,8 +116,31 @@ public sealed class DocumentFormattingHandlerTests
         CollectionAssert.AreEqual(new[] { "2:0-0 '        '", "3:0-0 '    End If\r\n'" }, Edited(edits));
     }
 
+    // the client indents the new line before it asks: the spaces before the position are its own, and not of the string.
     [TestMethod]
-    public async Task ACharacterThatIsNoLineBreak_IsGivenNoEdit()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ALineBreakInAString_SplitsIt_AtThePositionOfTheRequest_WhenTheSettingIsOn(bool formatOnType)
+    {
+        var document = new WorkspaceDocument("Module1.bas", Root, "Sub A()\r\n    x = \"abc\r\n    def\"\r\nEnd Sub");
+        Holds(document);
+        _options.Formatting.FormatOnType = formatOnType;
+        _parsing.ParseFragmentAsync(document.Id.Uri.ToUri(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>()));
+
+        var edits = await new DocumentOnTypeFormattingHandler(Service(), Selector, new IncomingDocumentChanges()).Handle(new DocumentOnTypeFormattingParams
+        {
+            TextDocument = new TextDocumentIdentifier(document.Id.Uri),
+            Position = new Position(2, 4),
+            Character = "\n",
+        }, CancellationToken.None);
+
+        string[] expected = formatOnType ? ["1:12-12 '\" & _'", "2:0-4 '        \"'"] : [];
+        CollectionAssert.AreEqual(expected, Edited(edits));
+    }
+
+    [TestMethod]
+    public async Task ACharacterTheServerDoesNotClaim_IsGivenNoEdit()
     {
         var document = new WorkspaceDocument("Module1.bas", Root, "Sub A()\r\n    If x Then\r\n\r\nEnd Sub");
         Holds(document);
@@ -130,6 +155,40 @@ public sealed class DocumentFormattingHandlerTests
         Assert.IsEmpty(Edited(edits));
     }
 
+    // an editor that takes the backslash for an escape writes a second quote, where it goes over the closing one elsewhere.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AQuoteTypedAfterABackslash_TakesTheClosingOne_WhenTheSettingIsOn(bool formatOnType)
+    {
+        var document = new WorkspaceDocument("Module1.bas", Root, "Sub A()\r\n    x = \"C:\\\"\"\r\nEnd Sub");
+        Holds(document);
+        _options.Formatting.FormatOnType = formatOnType;
+
+        var edits = await new DocumentOnTypeFormattingHandler(Service(), Selector, new IncomingDocumentChanges()).Handle(new DocumentOnTypeFormattingParams
+        {
+            TextDocument = new TextDocumentIdentifier(document.Id.Uri),
+            Position = new Position(1, 13),
+            Character = "\"",
+        }, CancellationToken.None);
+
+        string[] expected = formatOnType ? ["1:13-14 ''"] : [];
+        CollectionAssert.AreEqual(expected, Edited(edits));
+        await _parsing.DidNotReceiveWithAnyArgs().ParseDocumentAsync(default!, default);
+    }
+
+    [TestMethod]
+    public void TheServer_ClaimsTheLineBreakAndTheQuote()
+    {
+        IRegistration<DocumentOnTypeFormattingRegistrationOptions, DocumentOnTypeFormattingCapability> handler
+            = new DocumentOnTypeFormattingHandler(Service(), Selector, new IncomingDocumentChanges());
+
+        var registered = handler.GetRegistrationOptions(new DocumentOnTypeFormattingCapability(), new ClientCapabilities());
+
+        Assert.AreEqual("\n", registered.FirstTriggerCharacter);
+        CollectionAssert.AreEqual(new[] { "\"" }, registered.MoreTriggerCharacter?.ToArray());
+    }
+
     // the shell closes the blocks of a program as it is typed, one numbered line at a time.
     [TestMethod]
     public async Task ALineBreakInAProgram_IsGivenNoEdit()
@@ -137,6 +196,6 @@ public sealed class DocumentFormattingHandlerTests
         var document = new WorkspaceDocument("Program1.rdc", Root, "10 If x Then\r\n");
         Holds(document);
 
-        Assert.IsEmpty(await Service().OnLineBreakAsync(document.Id.Uri.ToUri(), 1, CancellationToken.None));
+        Assert.IsEmpty(await Service().OnLineBreakAsync(document.Id.Uri.ToUri(), new SourcePosition(1, 0), CancellationToken.None));
     }
 }

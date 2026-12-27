@@ -23,7 +23,7 @@ public interface IStdInteractionModule
     /// <remarks>
     /// Invokes a <em>method</em> or <em>property</em> by name against the specified <see cref="VBObjectValue"/>.
     /// </remarks>
-    /// <param name="object">The object exposing the member to be invoked.</param>
+    /// <param name="objectValue">The object exposing the member to be invoked.</param>
     /// <param name="procName">The name of the member to be invoked (<see cref="StdLibProcedureNameAttribute"/>).</param>
     /// <param name="callType">The type of member invocation.</param>
     /// <param name="args">
@@ -32,7 +32,7 @@ public interface IStdInteractionModule
     /// </param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(
-        VBObjectValue @object,
+        VBObjectValue objectValue,
         [StdLibProcedureName] VBStringValue procName,
         VBCallType callType,
         [StdLibParamArrayOfVariables] params VBVariantValue[] args);

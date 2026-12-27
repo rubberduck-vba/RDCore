@@ -1,7 +1,6 @@
 using RDCore.SDK;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -12,6 +11,7 @@ using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Runtime.Semantics.SetCoercion;
 
@@ -23,12 +23,8 @@ namespace RDCore.Runtime.Semantics.SetCoercion;
 /// (confirmed: <c>NewExpressionRuntimeSemantics</c> is the only production site constructing one, and
 /// it never sets anything but that) — a live object's <em>actual</em> class is only known by looking up
 /// its <see cref="IObjectInstance.ClassModule"/> through <see cref="IRuntimeSession.TryGetInstance"/>.
-/// The same-or-implements-class compatibility check (MS-VBAL 5.5.2.2.1) walks
-/// <see cref="VBClassType.Supertypes"/> from there — today that is only ever the default
-/// <c>[VBObjectType.TypeInfo]</c> (nothing in the codebase yet populates it from a class's real
-/// <c>Implements</c> clauses), so this check currently only ever succeeds for an exact same-class
-/// match; it becomes meaningful the moment something populates <c>Supertypes</c>, with no changes
-/// needed here.
+/// Whether the object is of the destination's class (MS-VBAL 5.5.2.2.1) is what <c>TypeOf ... Is</c> answers
+/// (<see cref="RuntimeExpressionEvaluator.IsInstanceOf"/>).
 /// </remarks>
 public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder ErrorDetails) : ISetCoercionRuntimeSemantics
 {
@@ -77,7 +73,10 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
         return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(DataValues.Copy(sourceObject)) : sourceObject);
     }
 
-    public bool SetCoerces(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType)
+    public bool SetCoerces(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType) => IsObjectOf(session, source, destinationType);
+
+    // SetCoerces, for what has only the session to ask (CallByName).
+    internal static bool IsObjectOf(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType)
     {
         // MS-VBAL §5.5.2.2.1: Nothing is an object of any class, and any object is an Object, or what a Variant holds.
         if (source.Equals(VBObjectValue.Nothing.Value) || destinationType is VBObjectType or VBVariantType)
@@ -90,44 +89,7 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
             return false;
         }
 
-        // an object whose class is a module of the program, and the destination, is one, with nothing to ask a server.
-        var isLive = session.Symbols.TryGetInstance(source, out var instance);
-        if (isLive && ReferenceEquals(instance!.ClassModule, destinationClass.Symbol) && Execution.ClassTraits.Of(instance).IsVbaCode)
-        {
-            return true;
-        }
-
-        // an object of a server is what it answers to (QueryInterface): a form's control is a MSForms.Control, the extender it is wrapped in.
-        return Execution.External.Automation.ServerObjects.IsInstanceOf(session, source, destinationClass.Symbol)
-            ?? (isLive
-                && IsCompatibleClass(VBClassType.FromClassModule(Execution.External.Automation.ServerObjects.ClassOf(session, source, instance!.ClassModule)),
-                    destinationClass));
-    }
-
-    // a library project's IUnknown is the root interface: an object of any class is one, as it is an Object. A class named IUnknown in a referenced source
-    // project is a class like any other.
-    private static bool IsRootInterface(VBClassType type)
-        => type.Symbol.Name.Equals("IUnknown", StringComparison.OrdinalIgnoreCase)
-            && SymbolProperties.IsOfALibraryProject(type.Symbol) && !string.IsNullOrEmpty(type.Symbol.GetProperty(SymbolProperties.Library));
-
-    // whether the class is the destination, or implements it, itself or through an interface that does. The walk ends even when the Implements go round: the
-    // type of a class module holds each interface once (VBClassType.FromClassModule).
-    private static bool IsCompatibleClass(VBClassType source, VBClassType destination)
-    {
-        if (string.Equals(source.Symbol.Uri.AbsoluteUri, destination.Symbol.Uri.AbsoluteUri, StringComparison.Ordinal) || IsRootInterface(destination))
-        {
-            return true;
-        }
-
-        foreach (var supertype in source.Supertypes)
-        {
-            if (supertype is VBClassType implemented && IsCompatibleClass(implemented, destination))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return RuntimeExpressionEvaluator.IsInstanceOf(session, source, destinationClass.Symbol) is { } isOf && (isOf || SetCoercionFacts.IsRootInterface(destinationClass.Symbol));
     }
 
     private VBRuntimeErrorInfo OnSetCoercionTypeMismatch(ExpressionNode expression) =>

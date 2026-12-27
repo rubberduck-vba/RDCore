@@ -57,8 +57,8 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
     /// and hang off the global scope rather than off a module.
     /// </param>
     /// <param name="is64Bit">
-    /// The pointer width of the environment these symbols are for: <c>LongPtr</c> is a different type
-    /// in each, so <c>Conversion.CLngPtr</c>'s return type depends on it.
+    /// The pointer width of the environment these symbols are for: <c>LongPtr</c> is an alias of <c>LongLong</c>
+    /// in a 64-bit environment and of <c>Long</c> in a 32-bit one (<strong>MS-VBAL §2.2</strong>), so <c>Conversion.CLngPtr</c>'s return type depends on it.
     /// </param>
     public StdLibSymbolProvider(Uri workspaceRoot, bool is64Bit)
     {

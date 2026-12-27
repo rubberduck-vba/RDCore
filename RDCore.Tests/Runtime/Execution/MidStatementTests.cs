@@ -213,7 +213,7 @@ public sealed class MidStatementTests
     }
 
     // the bytes the thread that runs a body has allocated, read at each Debug.Print line it ends.
-    private sealed class AllocationMarks : IRuntimeOutput
+    internal sealed class AllocationMarks : IRuntimeOutput
     {
         public List<long> Allocated { get; } = new(2);
 

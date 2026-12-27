@@ -41,8 +41,21 @@ rather than an `IndexExpressionNode`. The qualified form reaches the listener as
 typed, or a member called that, is an ordinary name; arguments that are named or omitted leave the call an index expression for the rules about calls to say what is wrong with it.
 
 - **Static semantics.** The expression is a `Variant`; each element is an expression like any other, and can be wrong in its own right.
-- **Runtime semantics.** Each element is evaluated and held as a `Variant` (`RuntimeExpressionEvaluator.EvaluateArray`); an object in one is referenced by its cell, as it is by any variable. The lower bound is
+- **Runtime semantics.** Each element is evaluated and held as a `Variant` (`RuntimeExpressionEvaluator.EvaluateBoundArray`); an object in one is referenced by its cell, as it is by any variable. The lower bound is
   the executing frame's `Option Base`, like the `ReDim` statement's omitted lower bound ([**RD-VBAL §5.4.3.3**](rd-vbal.5.4.3.3.redim-statement.md)).
+- **When a variable is read.** It matters when a later argument calls a procedure that changes it: in `Array(s, Change(s))`, the element holds what `Change` left in `s`. As in **MS-VBA** (recorded in Excel):
+
+  |The argument|Is read|
+  |---|---|
+  |A variable, a parameter, an element of an array or a field of a record that is not itself an array|Once every argument is evaluated. An element's subscripts are evaluated where they are written.|
+  |A whole array written as its name alone|Once every argument is evaluated.|
+  |A variable declared as a class, a fixed-length `String`|Where it is written. A variable declared `As Object` or `Variant` is read as any other, whatever it holds.|
+  |A public variable of an object named through it (`b.X`, `.X`, `Me.X`)|Where it is written. Named by itself in its own class, `X` is a variable.|
+  |An expression, a variable in parentheses|Where it is written.|
+
+  The array holds copies, so a later change of the variable does not change the element.
+
+  The element for a variable declared as a class, or for a fixed-length `String`, holds what the variable held where it was written. For what that variable holds afterwards, see [**RD-VBAL §5.3.1.5**](rd-vbal.5.3.1.5.parameter-lists.md#a-variable-a-later-argument-changes).
 
 ## VarPtr
 
@@ -50,7 +63,7 @@ typed, or a member called that, is an ordinary name; arguments that are named or
 (`StdLibAsAnyAttribute`). It takes a variable of any type and gives its address in
 the session's memory, which is where a `PEEK` or a `POKE` reads and writes it ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md#memory-model),
 which has what is at every address in one place).
-The address space begins above the first 64 KiB, so that no address is `0` or a small number.
+The address space begins at `0x0A353A40`, so that no address is `0` or a small number.
 
 As in **MS-VBA** (recorded in Excel):
 
@@ -99,10 +112,10 @@ The address of the elements is the block they are laid out in ([VarPtr](#varptr)
 it is passed an element to. A dynamic array's descriptor is the same for as long as it holds an array - a `ReDim` moves the elements, not the descriptor - and
 is freed when it holds none, after an `Erase`; a `Variant`'s is the array's, and another array assigned to it has another.
 
-A `POKE` into a lower bound moves the elements to other subscripts, where they are; into a count, makes the array shorter. A count that makes it longer than
-it is would be memory it is not, and is refused, as is a `POKE` into anything else of the descriptor. A `POKE` into the pointer a dynamic array is makes it
-the array of the descriptor it points at, which the two then hold - an element written through either is the other's - and `0` makes it an array of no
-dimensions; the descriptor it pointed at is not freed.
+A `POKE` into a lower bound moves the elements to other subscripts, where they are; into a count, makes the array shorter, or longer again, up to the number of
+elements it was made with. A higher count would be memory it is not, and is refused, as is a `POKE` into anything else of the descriptor. A `POKE` into the
+pointer a dynamic array is makes it the array of the descriptor it points at, which the two then hold - an element written through either is the other's - and
+`0` makes it an array of no dimensions; the descriptor it pointed at is not freed.
 
 ### Variant
 

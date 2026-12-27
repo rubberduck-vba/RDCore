@@ -359,7 +359,7 @@
   <data name="Interaction_CallByName" xml:space="preserve">
     <value>Appelle un membre d'un objet par son nom.</value>
   </data>
-  <data name="Interaction_CallByName_Object" xml:space="preserve">
+  <data name="Interaction_CallByName_ObjectValue" xml:space="preserve">
     <value>L'objet.</value>
   </data>
   <data name="Interaction_CallByName_ProcName" xml:space="preserve">
@@ -706,6 +706,9 @@
   </data>
   <data name="Math_Randomize" xml:space="preserve">
     <value>Initialise le générateur de nombres aléatoires.</value>
+  </data>
+  <data name="FileSystem_Reset" xml:space="preserve">
+    <value>Ferme tous les fichiers ouverts.</value>
   </data>
   <data name="Information_Err" xml:space="preserve">
     <value>L'objet de la dernière erreur d'exécution.</value>

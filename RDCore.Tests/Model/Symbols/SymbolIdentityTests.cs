@@ -227,6 +227,7 @@ public sealed class SymbolIdentityTests
                 WorkspaceRoot = workspaceRoot,
                 ModuleUri = moduleUri,
                 ModuleName = name,
+                ModuleType = ModuleType.ClassModule,
                 Symbols = SymbolDescriptorProjector.Project(symbols, moduleUri),
                 Replace = true,
             }), CancellationToken.None);

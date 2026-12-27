@@ -30,6 +30,10 @@ public static class FormClasses
         }
     }
 
+    // the members of those classes. A library's class lists its events among its Members, and an event is no member that code calls or declares over.
+    public static IEnumerable<VBTypeMemberSymbol> MembersOf(FormDescriptor designer, ISymbolResolver resolver, Uri handle, Uri workspaceRoot)
+        => Of(designer, resolver, handle, workspaceRoot).SelectMany(form => form.Members).Where(member => member is not VBEventMemberSymbol);
+
     public static VBClassModuleSymbol? ExtenderOf(FormDescriptor designer, ISymbolResolver resolver, Uri handle)
         => designer.Kind == FormDesignerKind.MSForms ? FormControlExtender.Of(resolver, handle) : null;
 }

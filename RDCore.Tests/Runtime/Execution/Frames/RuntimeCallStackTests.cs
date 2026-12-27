@@ -354,4 +354,46 @@ public sealed class RuntimeCallStackTests
         Assert.AreEqual(0, sut.Depth);
         Assert.IsEmpty(sut.Frames);
     }
+
+    // what a raised event says of itself on the stack makes no object, one event in another's handler included. The first makes the room it is kept in.
+    [TestMethod]
+    public void AnEventThatBeginsAndEnds_AllocatesNothing()
+    {
+        var sut = new RuntimeCallStack();
+        Raise();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            Raise();
+        }
+
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.IsNull(sut.EventFloor);
+
+        void Raise()
+        {
+            using (RuntimeCallStack.Begins(sut, StackFloorKind.Event))
+            using (RuntimeCallStack.Begins(sut, StackFloorKind.ServerEvent))
+            {
+            }
+        }
+    }
+
+    // two threads' events can be over in another order than they began in: the one that ends is the last that began at its own depth.
+    [TestMethod]
+    public void AnEventThatEndsBeforeOneThatBeganAfterIt_LeavesTheOther()
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var first = RuntimeCallStack.Begins(sut, StackFloorKind.Event);
+        sut.TryPush(Frame(storage));
+        var second = RuntimeCallStack.Begins(sut, StackFloorKind.Event);
+
+        first.Dispose();
+        Assert.AreEqual(1, sut.EventFloor);
+
+        second.Dispose();
+        Assert.IsNull(sut.EventFloor);
+    }
 }

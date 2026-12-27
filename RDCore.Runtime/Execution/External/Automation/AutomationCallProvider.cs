@@ -86,6 +86,9 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         }
     }
 
+    // the class of the object a call asks for by name, as this machine's servers resolve it.
+    internal RequestedClass ClassOf(ExternalCallRequest request) => RequestedClass.Of(request, server);
+
     // CreateObject and GetObject: the object, an instance of the class of a referenced library that declares it, or a late-bound one (LateBinding).
     private RuntimeSemanticsEvaluationResult Obtain(ExternalObjectRequest request, IRuntimeSymbolResolver resolver)
     {
@@ -229,11 +232,11 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         // argument's position among the values, the cell of the variable, and what it held.
         public List<(VBType Declared, int Position, IBindingHandle Variable, object? Sent)> Variables { get; } = [];
 
-        // an argument the server is given, and whether by reference: only a variable can be written to, and one of a type the server cannot write a result
-        // of back to (an object, an array) is not told.
+        // an argument the server is given, and whether by reference: only a variable can be written to, and one that holds Nothing or an array is not told.
+        // A Variant that is Empty is: a server that gives back more than one value fills the variables it is given (StdRegProv's EnumKey).
         public void Add(object? converted, VBType declared, IBindingHandle? variable)
         {
-            var writable = variable is not null && converted is not (Array or null) and not Type and not System.Runtime.InteropServices.DispatchWrapper;
+            var writable = variable is not null && converted is not (Array or System.Runtime.InteropServices.DispatchWrapper);
             if (writable)
             {
                 Variables.Add((declared, Values.Count, variable!, converted));
@@ -287,10 +290,14 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
             // MS-VBAL §5.3.1.11: a variable passed to a Variant parameter is the variable, of the type it is declared - which is what the server is given, by reference.
             var declared = referenced ?? parameter.ResolvedType;
 
+            var named = parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef ? addressed : null;
+
             var typed = TypedAs(declared, argument);
-            // an object of the session is given as MS-VBA gives one: the server holds a stand-in for it (SessionObjectHost).
-            var converted = AutomationMarshaller.ToAutomation(typed, _objects.ToServer, omitEmpty: parameter.IsOptional && parameter.ResolvedType is VBVariantType);
-            passed.Add(converted, declared, parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef ? addressed : null);
+            // an object of the session is given as MS-VBA gives one: the server holds a stand-in for it (SessionObjectHost). A variable given by reference is never
+            // an argument left out because it is Empty: the server is given the variable, which it can write to. One that holds a Missing argument is still left out.
+            var converted = AutomationMarshaller.ToAutomation(
+                typed, _objects.ToServer, omitEmpty: named is null && parameter.IsOptional && parameter.ResolvedType is VBVariantType);
+            passed.Add(converted, declared, named);
         }
 
         return passed;
@@ -317,7 +324,11 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
             try
             {
                 var written = AutomationMarshaller.FromAutomation(now, variableType, (value, declared) => Wrap(value, declared, resolver));
+
+                // the variable holds the object the server left in it, and lets go of the one it held, as an assignment makes it.
+                var before = ObjectReferences.HeldIn(session, variable);
                 variable.SetValue(resolver, written.RuntimeValue);
+                ObjectReferences.Rebind(session, variable, before);
             }
             catch (AutomationException)
             {

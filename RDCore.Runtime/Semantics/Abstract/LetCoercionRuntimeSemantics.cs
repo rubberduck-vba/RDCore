@@ -118,6 +118,11 @@ public abstract record class LetCoercionRuntimeSemantics<TStrategy> : ILetCoerci
         VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionTypeMismatch_Verbose, expression, [frame]));
 
+    // the result of copying an array there is no memory for.
+    protected LetCoercionResult OnLetCoercionOutOfMemory(ExpressionNode expression, LetCoercionStackFrame frame) =>
+        LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, expression.SourceLocation,
+            _errorDetails.Record(Exceptions.VBRuntimeError_OutOfMemory_ArrayElements_Verbose, expression, [frame])), frame);
+
     /// <summary>
     /// The frame with a <c>Variant</c> source replaced by the value it holds, at any depth of nesting.
     /// </summary>

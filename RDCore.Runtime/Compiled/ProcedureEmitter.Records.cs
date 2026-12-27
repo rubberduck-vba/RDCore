@@ -1,12 +1,16 @@
+using System.Reflection;
 using System.Reflection.Emit;
+using RDCore.SDK.Model.Values.Intrinsic;
 
 namespace RDCore.Runtime.Compiled;
 
 /// <remarks>
 /// A record parameter or variable is a local holding its holder, the cell its frame holds it in, found as the activation begins and again
-/// wherever the activation goes on after the interpreter ran an instruction, as an object's cell is. Each access of a field finds the record the holder holds
-/// then, and the field in it (<see cref="RecordOperations"/>): nothing is held of the record itself, so nothing is written into the frame or read back of it.
-/// A record that is a field of Me or of a module is held by the field's own cell, which is found and found again as any field's is.
+/// wherever the activation goes on after the interpreter ran an instruction, as an object's cell is. A field is read and written in the record the holder holds
+/// (<see cref="RecordOperations"/>). The first access of a scalar field keeps that record, and later accesses of scalar fields use it without reading the
+/// holder; an access of any other field finds the record in the holder each time. What is kept is the record itself, so nothing is written into the frame or
+/// read back of it. A record that is a field of Me or of a module is held by the field's own cell, which is found and found again as any field's is; its record
+/// is not kept. The holder of a <c>With</c> block of an element is the element's record itself.
 /// </remarks>
 internal sealed partial class ProcedureEmitter
 {
@@ -14,6 +18,12 @@ internal sealed partial class ProcedureEmitter
 
     // the record slots, each by the local its holder is held in.
     private readonly Dictionary<int, LocalBuilder> _records = [];
+
+    // the record each variable or parameter holds, null until a scalar field is found in it. It is never found again: a variable holds one record for as long
+    // as an activation that names it runs, and whatever assigns the variable writes in that record (SymbolAddressTable.TryLetRecordInPlace). Anything that
+    // stored another record in its cell instead would not be seen here. A record field's is not kept: its holder may be bytes, whose cell is made when
+    // something asks for it (RecordBytes).
+    private readonly Dictionary<int, LocalBuilder> _keptRecords = [];
 
     // a record field's holder is its cell, which the field's own (EmitFieldCell) finds and finds again.
     private void DeclareRecords()
@@ -25,7 +35,12 @@ internal sealed partial class ProcedureEmitter
 
         foreach (var holder in _analysis.BlockHolders)
         {
-            _records[holder] = _il.DeclareLocal(typeof(object));
+            _records[holder] = _il.DeclareLocal(typeof(VBUserDefinedTypeValue));
+        }
+
+        foreach (var slot in _analysis.RecordSlots.Where(slot => !_analysis.FieldSlots.Contains(slot)))
+        {
+            _keptRecords[slot] = _il.DeclareLocal(typeof(VBUserDefinedTypeValue));
         }
     }
 
@@ -33,7 +48,7 @@ internal sealed partial class ProcedureEmitter
     private void EmitRecordHolders(Label? unread)
     {
         EmitSlotCells(_records.Where(record => record.Key >= 0 && !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
-        EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread);
+        EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread, typeof(VBUserDefinedTypeValue));
     }
 
     // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when the frame holds it in no cell compiled code
@@ -62,43 +77,71 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the record its holder holds, onto the stack, then the place of the field the path names in it, folded as the procedure is compiled: a field of a
-    // scalar type, of a record in a record too, is read and written in the holder's record, with no view made of the records between.
-    private void LoadPlaceOf(FieldPath field, LocalBuilder holder)
+    // scalar type, of a record in a record too, is read and written in the holder's record, with no view made of the records between. A block's holder is
+    // the record itself. A variable's record is the one compiled code keeps, found in the holder when none is kept yet. A record field's is found in its
+    // holder at each access, as the record or its bytes (PlacesIn). The type the record is loaded as is returned: each operation of a scalar field has an
+    // overload for it (FieldOperation).
+    private Type LoadPlaceOf(FieldPath field, LocalBuilder holder)
     {
-        _il.Emit(OpCodes.Ldloc, holder);
-        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.PlacesIn))!);
+        var record = typeof(VBUserDefinedTypeValue);
+        if (_keptRecords.TryGetValue(field.Holder, out var kept))
+        {
+            var found = _il.DefineLabel();
+            _il.Emit(OpCodes.Ldloc, kept);
+            _il.Emit(OpCodes.Brtrue, found);
+            _il.Emit(OpCodes.Ldloc, holder);
+            _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+            _il.Emit(OpCodes.Isinst, record);
+            _il.Emit(OpCodes.Stloc, kept);
+            _il.MarkLabel(found);
+            _il.Emit(OpCodes.Ldloc, kept);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldloc, holder);
+            if (holder.LocalType != record)
+            {
+                _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.PlacesIn))!);
+                record = typeof(object);
+            }
+        }
+
         _il.Emit(OpCodes.Ldc_I4, field.Place);
+        return record;
     }
+
+    // the operation of RecordOperations of a scalar field of a record loaded as the type given (LoadPlaceOf), and of a payload of the type given.
+    private static MethodInfo FieldOperation(string name, Type record, Type payload)
+        => Records.GetMethod(name, [record, typeof(int), typeof(ScalarKind), payload])!;
 
     // what a scalar field of a path is read and written in, onto the stack, then the field's place: for a field of an element of an array, the array and the
     // element's flat index, found as ArrayOperations.HeldElement finds them, with no cell made of the element (RecordOperations.ReadElementIntegral and the
-    // others); for any other field, the record its holder holds (LoadPlaceOf). Whether the field is of an element is returned.
-    private bool LoadScalarFieldOf(FieldPath field, Label failure)
+    // others); for any other field, the record its holder holds (LoadPlaceOf). The type the record is loaded as is returned; none for a field of an element.
+    private Type? LoadScalarFieldOf(FieldPath field, Label failure)
     {
         if (field.Subscripts is not { } subscripts)
         {
-            LoadPlaceOf(field, HolderOf(field, failure));
-            return false;
+            return LoadPlaceOf(field, HolderOf(field, failure));
         }
 
         var array = EmitElementOf(field.Holder, subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: true, out var index);
         _il.Emit(OpCodes.Ldloc, array);
         _il.Emit(OpCodes.Ldloc, index!);
         _il.Emit(OpCodes.Ldc_I4, field.Place);
-        return true;
+        return null;
     }
 
     // a field of a scalar type, read into a local of its kind; one that holds no payload of it goes to failure.
     private Operand EmitField(FieldNode field, Label failure)
     {
         var read = _il.DeclareLocal(ClrTypeOf(field.Kind));
-        var element = LoadScalarFieldOf(field.Field, failure);
+        var record = LoadScalarFieldOf(field.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
         _il.Emit(OpCodes.Ldloca, read);
         var integral = ScalarKinds.IsIntegral(field.Kind);
-        _il.Emit(OpCodes.Call, Records.GetMethod(element
-            ? integral ? nameof(RecordOperations.ReadElementIntegral) : nameof(RecordOperations.ReadElementFloating)
-            : integral ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
+        _il.Emit(OpCodes.Call, record is null
+            ? Records.GetMethod(integral ? nameof(RecordOperations.ReadElementIntegral) : nameof(RecordOperations.ReadElementFloating))!
+            : FieldOperation(integral ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating), record, read.LocalType.MakeByRefType()));
         _il.Emit(OpCodes.Brfalse, Fail(failure));
         return new Operand(read, 0, 0);
     }
@@ -109,13 +152,13 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = FailureAt(let.Offset);
         var value = EmitPayload(let.Value, failure);
-        var element = LoadScalarFieldOf(let.Field, failure);
+        var record = LoadScalarFieldOf(let.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)let.Value.Kind);
         Load(value, let.Value.Kind);
         var integral = ScalarKinds.IsIntegral(let.Value.Kind);
-        _il.Emit(OpCodes.Call, Records.GetMethod(element
-            ? integral ? nameof(RecordOperations.WriteElementIntegral) : nameof(RecordOperations.WriteElementFloating)
-            : integral ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating))!);
+        _il.Emit(OpCodes.Call, record is null
+            ? Records.GetMethod(integral ? nameof(RecordOperations.WriteElementIntegral) : nameof(RecordOperations.WriteElementFloating))!
+            : FieldOperation(integral ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating), record, ClrTypeOf(let.Value.Kind)));
         _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 

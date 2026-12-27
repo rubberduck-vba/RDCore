@@ -282,6 +282,24 @@ public sealed class ExpressionStaticSemanticsEvaluatorTests
         Assert.AreEqual(VBUnknownType.TypeInfo, result.Result);
     }
 
+    // MS-VBAL §2.2: declared LongPtr, which is a LongLong or a Long by the environment.
+    [TestMethod]
+    [DataRow(true, typeof(VBLongLongType), DisplayName = "64-bit")]
+    [DataRow(false, typeof(VBLongType), DisplayName = "32-bit")]
+    public void AddressOfAProcedure_IsALongPtr(bool is64Bit, Type integer)
+    {
+        var module = Module("Caller");
+        var foo = new VBProcedureMemberSymbol(Root, module.Uri, "Foo", ScopeKind.Module, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R,
+            AccessModifier.Public);
+        var context = ContextAt(module.Uri, module with { Members = [foo] }, foo) with { Environment = new StaticEnvironment(is64Bit) };
+
+        var result = ExpressionStaticSemanticsEvaluator.Evaluate(context, AddressOfOf(NameOf("Foo")));
+
+        Assert.IsTrue(result.IsSuccess, result.ErrorInfo?.Description);
+        Assert.IsTrue(result.Result!.IsLongPtr);
+        Assert.IsInstanceOfType(result.Result, integer);
+    }
+
     [TestMethod]
     public void TypeOfIs_ClassOperand_ResolvesToBoolean_ThroughRealSymbols()
     {

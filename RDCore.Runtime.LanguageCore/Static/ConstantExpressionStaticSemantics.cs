@@ -165,17 +165,17 @@ public static class ConstantExpressionStaticSemantics
             }
         }
 
-        // RD-VBA holds each element in a cell of its own, and an array of more than VBArrayValue.MaximumLength of them is out of memory, as a ReDim of one is
-        // when it runs (RD-VBAL §5.4.3.3): MS-VBA (64-bit) allocates `Dim b(100000000) As Byte` (observed in Excel). Bounds written as literals
-        // are known here; a dimension with no lower bound starts at the module's Option Base, as the array the runtime makes of it does.
+        // an array declared with more elements than one of its type holds is out of memory, as a ReDim of one is when it runs (RD-VBAL §5.4.3.3). Bounds
+        // written as literals are known here; a dimension with no lower bound starts at the module's Option Base, as the array the runtime makes of it does.
         var literal = bounds.Select(bound => (Lower: bound.LowerExpression is { } lower ? LiteralValue(lower) : optionBase, Upper: bound.UpperExpression is { } upper ? LiteralValue(upper) : null))
             .ToArray();
+        var most = VBArrayValue.MaximumLengthOf(array);
         if (literal.All(bound => bound is { Lower: >= int.MinValue and <= int.MaxValue, Upper: >= int.MinValue and <= int.MaxValue })
-            && VBArrayValue.LengthOf(literal.Select(bound => ((int)bound.Lower!.Value, (int)bound.Upper!.Value))) > VBArrayValue.MaximumLength
+            && VBArrayValue.LengthOf(literal.Select(bound => ((int)bound.Lower!.Value, (int)bound.Upper!.Value))) > most
             && bounds[^1].UpperExpression is { } last)
         {
             yield return VBCompileErrorInfo.For(VBCompileErrorId.OutOfMemory, last.SourceLocation,
-                string.Format(Exceptions.VBCompileError_OutOfMemory_ArrayElements_Verbose, array.Name, VBArrayValue.MaximumLength));
+                string.Format(Exceptions.VBCompileError_OutOfMemory_ArrayElements_Verbose, array.Name, most));
         }
     }
 

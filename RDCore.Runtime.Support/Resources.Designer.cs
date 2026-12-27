@@ -133,6 +133,24 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The program was stopped, but a call it made did not return within {0} seconds. The program ended without waiting for it..
+        /// </summary>
+        public static string Run_CallNotStopped {
+            get {
+                return ResourceManager.GetString("Run_CallNotStopped", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The program was ended by {0} in the windows of its forms: {1}.
+        /// </summary>
+        public static string Run_WindowsFailed {
+            get {
+                return ResourceManager.GetString("Run_WindowsFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to a program is running.
         /// </summary>
         public static string Host_AProgramIsRunning {
@@ -287,6 +305,11 @@ namespace RDCore.Runtime.Support {
         public static string Host_Edit_ModuleAdded => ResourceManager.GetString("Host_Edit_ModuleAdded", resourceCulture)!;
 
         /// <summary>
+        ///   Looks up a localized string similar to a module that became a class module, or stopped being one, while the program waits; it changes once the program is over; undo the edit to go on.
+        /// </summary>
+        public static string Host_Edit_ModuleKind => ResourceManager.GetString("Host_Edit_ModuleKind", resourceCulture)!;
+
+        /// <summary>
         ///   Looks up a localized string similar to a constant a procedure the program is in already read, given another value, which is not applied to a program that waits yet.
         /// </summary>
         public static string Host_Edit_ValueAnActiveProcedureRead => ResourceManager.GetString("Host_Edit_ValueAnActiveProcedureRead", resourceCulture)!;
@@ -378,15 +401,6 @@ namespace RDCore.Runtime.Support {
         public static string Host_NoSuchLabel {
             get {
                 return ResourceManager.GetString("Host_NoSuchLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to the module {0} is written in several files; set its breakpoints from the file they are in.
-        /// </summary>
-        public static string Host_ModuleInSeveralFiles {
-            get {
-                return ResourceManager.GetString("Host_ModuleInSeveralFiles", resourceCulture);
             }
         }
         

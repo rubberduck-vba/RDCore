@@ -71,9 +71,17 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
     internal static VBTypeMemberSymbol? ValueMemberOf(StaticEvaluationContext context, IVBMemberOwnerType ownerType, string memberName)
         => PropertyBinding.Bind(MembersNamed(context, ownerType, memberName), PropertyUse.Read);
 
-    // the members of the owner's type that a name stands for.
+    // the members of the owner's type that a name stands for. In a With block of the module's base class, where the class has none, it is the member its
+    // name qualifies: a control of the module's designer.
     internal static IEnumerable<VBTypeMemberSymbol> MembersNamed(StaticEvaluationContext context, IVBMemberOwnerType ownerType, string memberName)
-        => CurrentMembersOf(context, ownerType).Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
+    {
+        VBTypeMemberSymbol[] named = [.. CurrentMembersOf(context, ownerType)
+            .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase))];
+        return named.Length == 0 && ownerType is VBClassType classType
+            && context.Resolver.ResolveMember(classType.Symbol, memberName, context.Scope.Uri).Symbol is VBTypeMemberSymbol control
+                ? [control]
+                : named;
+    }
 
     // whether a class can have members its declaration does not, as its declaration is now: one that says it is extensible (SymbolProperties.Extensible),
     // but a document module only while its host's class is not known.

@@ -27,6 +27,7 @@ public sealed class CommandOptionHelpTests
         ["new"] = (typeof(NewWorkspaceOptions), Help<NewWorkspaceOptions>),
         ["import"] = (typeof(ImportProjectOptions), Help<ImportProjectOptions>),
         ["port"] = (typeof(PortCommandOptions), Help<PortCommandOptions>),
+        ["login"] = (typeof(LoginOptions), Help<LoginOptions>),
     };
 
     public static IEnumerable<object[]> Commands => Helped.Keys.Select(command => new object[] { command });

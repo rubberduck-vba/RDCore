@@ -2,6 +2,8 @@ using Antlr4.Runtime;
 using Antlr4.Runtime.Atn;
 using Antlr4.Runtime.Misc;
 using RDCore.SDK.Model.Source;
+using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Errors;
 
 namespace RDCore.Parsing.Syntax;
 
@@ -15,7 +17,7 @@ namespace RDCore.Parsing.Syntax;
 /// the line, its indentation, label or line number, to its last character, its comment and the lines it continues on included. The declarations of the
 /// module and the header of its first procedure it reads token by token, and says what it expected where it found something else: an identifier, a type
 /// name, an expression, the end of the statement, and so on. Where the grammar does not tell which of those it expected, the error is
-/// <c>Syntax error</c> at the token.
+/// <c>Syntax error</c> at the token. A few lines MS-VBA words by what the line is (<c>OfTheLine</c>).
 /// </remarks>
 internal static class VBEWording
 {
@@ -26,21 +28,114 @@ internal static class VBEWording
     /// <param name="offending">The token the parse failed at.</param>
     /// <param name="exception">The exception the parse raised for the error, if it raised one.</param>
     /// <param name="afterAProcedure">Whether the text parsed is of the module after one of its procedures, a part of it parsed on its own.</param>
-    /// <returns>The range MS-VBA marks, and its message.</returns>
-    public static (SourcePosition Start, SourcePosition End, string Message) Of(Parser parser, IToken offending, RecognitionException? exception,
-        bool afterAProcedure)
+    /// <returns>The range MS-VBA marks, its message, and the error's id when MS-VBA's message is not that of a syntax error.</returns>
+    public static (SourcePosition Start, SourcePosition End, string Message, VBCompileErrorId? Id) Of(Parser parser, IToken offending,
+        RecognitionException? exception, bool afterAProcedure)
     {
         var tokens = (ITokenStream)parser.InputStream;
         var context = exception?.Context as ParserRuleContext ?? parser.Context;
+        if (OfTheLine(tokens, context, offending, afterAProcedure) is { } said)
+        {
+            return said;
+        }
+
         if (afterAProcedure || ReadLineByLine(context, offending))
         {
             var (start, end) = LineOf(tokens, offending);
-            return (start, end, Exceptions.VBCompileError_SyntaxError_Verbose);
+            return (start, end, Exceptions.VBCompileError_SyntaxError_Verbose, null);
         }
 
         var at = new SourcePosition(offending.Line - 1, offending.Column);
         var to = EndsAStatement(offending.Type) ? at : EndOf(offending);
-        return (at, to, Expected(parser, tokens, offending, context, exception) ?? Exceptions.VBCompileError_SyntaxError_Verbose);
+        return (at, to, Expected(parser, tokens, offending, context, exception) ?? Exceptions.VBCompileError_SyntaxError_Verbose, null);
+    }
+
+    /// <summary>
+    /// Whether MS-VBA words the line of a token by what the line is, and says nothing else of it: in <c>Dim As Long</c>, <c>As</c> is not the name of a
+    /// variable.
+    /// </summary>
+    public static bool IsWordedByItsLine(ITokenStream tokens, RuleContext context, IToken offending, bool afterAProcedure)
+        => OfTheLine(tokens, context, offending, afterAProcedure) is not null;
+
+    // the lines MS-VBA says more of than a syntax error, or what it expected, by what the whole line is (recorded in Excel); none for any other.
+    private static (SourcePosition Start, SourcePosition End, string Message, VBCompileErrorId? Id)? OfTheLine(ITokenStream tokens, RuleContext? context,
+        IToken offending, bool afterAProcedure)
+    {
+        switch (StatementOf(tokens, offending))
+        {
+            // Dim As Long: MS-VBA marks the line with its end.
+            case [{ Type: VBALexer.DIM }, { Type: VBALexer.AS }, _, ..] when ReadLineByLine(context, offending):
+                var (start, end) = LineOf(tokens, offending);
+                return Told(VBCompileErrorId.StatementInvalidOutsideTypeBlock, start, WithItsLineEnd(tokens, offending, end));
+            // a name alone in a Type, a number alone in an Enum.
+            case [{ Type: VBALexer.IDENTIFIER } name] when IsALineOf<VBAParser.UdtDeclarationContext>(context, name):
+                return Told(VBCompileErrorId.StatementInvalidInsideTypeBlock, new(name.Line - 1, name.Column), EndOf(name));
+            case [{ Type: VBALexer.INTEGERLITERAL } number] when IsALineOf<VBAParser.EnumerationStmtContext>(context, number):
+                return Told(VBCompileErrorId.InvalidInsideEnum, new(number.Line - 1, number.Column), EndOf(number));
+            case [{ Type: VBALexer.OPTION } option] when !afterAProcedure && !ReadLineByLine(context, offending):
+                return (EndOf(option), EndOf(option), Exceptions.VBCompileError_ExpectedBaseOrCompareOrExplicitOrPrivate_Verbose, null);
+            default:
+                return null;
+        }
+
+        static (SourcePosition, SourcePosition, string, VBCompileErrorId?) Told(VBCompileErrorId id, SourcePosition from, SourcePosition to)
+            => (from, to, VBCompileErrorInfo.GetErrorString(id), id);
+    }
+
+    // the significant tokens of the statement the parse failed in, which the offending token may be the end of.
+    private static List<IToken> StatementOf(ITokenStream tokens, IToken offending)
+    {
+        var at = offending.TokenIndex >= 0 ? offending.TokenIndex : tokens.Index;
+        if (EndsAStatement(tokens.Get(at).Type))
+        {
+            at--;
+        }
+
+        // back to the line end or the colon before it, not to a comment's quote: the words of a comment are not a statement.
+        while (at > 0 && tokens.Get(at - 1).Type is not (VBALexer.NEWLINE or VBALexer.COLON))
+        {
+            at--;
+        }
+
+        var statement = new List<IToken>();
+        for (; at >= 0 && at < tokens.Size && !EndsAStatement(tokens.Get(at).Type); at++)
+        {
+            if (tokens.Get(at).Type is not (VBALexer.WS or VBALexer.LINE_CONTINUATION))
+            {
+                statement.Add(tokens.Get(at));
+            }
+        }
+
+        return statement;
+    }
+
+    // whether the token is on a line of the block the rule reads, after the line its declaration begins on.
+    private static bool IsALineOf<TBlock>(RuleContext? context, IToken token)
+        where TBlock : ParserRuleContext
+    {
+        for (; context is not null; context = context.Parent)
+        {
+            if (context is TBlock block)
+            {
+                return token.Line > block.Start.Line;
+            }
+        }
+
+        return false;
+    }
+
+    // the start of the line after the one the token is on; the end given when the text ends with that line.
+    private static SourcePosition WithItsLineEnd(ITokenStream tokens, IToken offending, SourcePosition end)
+    {
+        for (var at = offending.TokenIndex; at >= 0 && at < tokens.Size; at++)
+        {
+            if (tokens.Get(at) is { Type: VBALexer.NEWLINE } lineEnd)
+            {
+                return new SourcePosition(lineEnd.Line, 0);
+            }
+        }
+
+        return end;
     }
 
     /// <summary>

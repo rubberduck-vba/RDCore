@@ -69,7 +69,7 @@ public sealed record class UnaryNegationOperatorRuntimeSemantics(
 
             // per specifications a VBDateValue operand was let-coerced into a VBDoubleValue by this point:
             VBDateType dateEffectiveType when frame[InputIndex.UnaryOperand] is VBNumericTypedValue numericOperand =>
-                EvaluateRuntimeSemantics(dateEffectiveType, numericOperand, expression),
+                EvaluateRuntimeSemantics(frame, dateEffectiveType, numericOperand, expression),
 
             // a Null effective type is Null whatever holds it: a Variant holding Null is no different from Null (MS-VBAL 5.6.9.3.1).
             VBNullType nullEffectiveType => RuntimeSemanticsEvaluationResult.Success(nullEffectiveType.DefaultValue),

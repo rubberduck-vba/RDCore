@@ -103,6 +103,12 @@ public enum IneligibilityKind
     /// An object made with <c>New</c> (MS-VBAL §5.6.10.3): the interpreter makes it, and runs its <c>Class_Initialize</c>. Its detail is the class.
     /// </summary>
     New,
+
+    /// <summary>
+    /// A function that gives its own result variable to a call the interpreter makes, such as <c>VarPtr</c>, in a program whose addresses are the
+    /// process's own (address mode): compiled code holds the result where no address reaches it. Its detail is the function.
+    /// </summary>
+    ResultGivenToCall,
 }
 
 /// <summary>
@@ -317,9 +323,13 @@ internal sealed record class TextResultNode : TextNode;
 internal sealed record class ConcatNode(TextNode Left, TextNode Right) : TextNode;
 
 // a Variant variable of the activation let-coerced to String (MS-VBAL §5.5.1.2.4, §5.5.1.2.11), by its slot: the text of what its cell holds
-// (VariantOperations.ReadText), or of what the frame holds it as when it is in no Variant's cell (VariantOperations.TextOf); the interpreter's when it
+// (CompiledActivation.VariantText), or of what the frame holds it as when it is in no Variant's cell (VariantOperations.TextOf); the interpreter's when it
 // holds what neither writes a text of.
 internal sealed record class VariantSlotTextNode(int Slot) : TextNode;
+
+// an element of an array of Variants, or of the array a Variant holds, let-coerced to String as a Variant variable is (VariantSlotTextNode), read where the
+// array holds it (CompiledActivation.HeldText).
+internal sealed record class VariantElementTextNode(VariantElementNode Element) : TextNode;
 
 // a Byte, an Integer, a Long or a LongLong let-coerced to String (MS-VBAL §5.5.1.2.4): its digits, after a minus sign when it is negative, which no
 // regional setting changes (StringOperations.OfWhole). Printed, the output string of the number Debug.Print writes (MS-VBAL §5.4.5.8): a space on each
@@ -478,7 +488,11 @@ internal sealed record class TextResultLetStep(int Offset, TextNode Value) : Com
 internal sealed record class PrintStep(int Offset, IReadOnlyList<TextNode> Items, bool EndsLine) : CompiledStep(Offset);
 
 // a Let of a variable (Slot), or of the function result variable (Slot is -1).
-internal sealed record class LetStep(int Offset, int Slot, PayloadNode Value) : CompiledStep(Offset);
+internal sealed record class LetStep(int Offset, int Slot, PayloadNode Value) : CompiledStep(Offset)
+{
+    // whether the slot is of a public variable named through Me: a member of an object, which an error in the value leaves as it was (MS-VBAL §5.4.3.8).
+    public bool IsMember { get; init; }
+}
 
 // a ConditionalBranch: true falls through, false goes to Else. Negate for an Until.
 internal sealed record class BranchStep(int Offset, PayloadNode Condition, bool Negate, int Else) : CompiledStep(Offset);
@@ -506,6 +520,7 @@ internal sealed record class ExitStep(int Offset) : CompiledStep(Offset);
 internal sealed record class OnErrorStep(int Offset) : CompiledStep(Offset);
 
 // a GoSub: the offset after it pushed onto the activation's GoSub Resumption List, then a jump to Target (MS-VBAL §5.4.2.14).
+// The interpreter runs one that jumps into a For loop compiled code counts, from outside it (ProcedureEmitter.JumpsIntoAFor).
 internal sealed record class GoSubStep(int Offset, int Target) : CompiledStep(Offset);
 
 // a Return: a jump to the offset popped off the GoSub Resumption List; an empty one is the interpreter's, which raises its error (MS-VBAL §5.4.2.15).
@@ -757,6 +772,12 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public bool HoldsWhatItReturns { get; init; }
 
     /// <summary>
+    /// For each argument whose calls are made ahead of the rest of it (<see cref="LanguageCore.Binding.ArgumentOrder.Hoists"/>), those calls, left to
+    /// right; <see langword="null"/> for any other. Empty when the call has no such argument.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<CallAhead>?> CallsAhead { get; init; } = [];
+
+    /// <summary>
     /// Whether more than one of the call's arguments and its target hold objects that calls inside them returned: what each made is put in the order
     /// MS-VBA lets go of it once they are evaluated (<see cref="CompiledActivation.SettleCall"/>), as the interpreter puts it.
     /// </summary>
@@ -947,16 +968,60 @@ internal sealed record class SessionFieldCells(WeakReference<Execution.Memory.Se
 /// The public variable of an object a member access of an activation found last (<see cref="CompiledActivation"/>), and its cell: the variable the
 /// object's class has for the member, which is the same for as long as no module is defined again (the session's scope tree is the one it was), and the
 /// cell the object holds it in, which it keeps for as long as it lives. The object is known by its identity, which no other object is ever given: the cache
-/// holds no reference to it. The default is of no object.
+/// holds no reference to it. An object of the same layout is of the same class, and has the same variable in the same slot: only its cell is found
+/// (<see cref="Hold"/>). The default is of no object.
 /// </summary>
-/// <param name="Object">The object's identity.</param>
-/// <param name="Scopes">The session's scope tree when the variable was found.</param>
-/// <param name="Field">The variable.</param>
-/// <param name="Held">Its cell.</param>
-/// <param name="Kind">The kind of a payload cell, whose type does not change; <see langword="null"/> for any other cell.</param>
-internal readonly record struct MemberFieldCell(SDK.Model.Values.Runtime.VBRuntimeObjectId Object, SDK.Model.Symbols.ScopeTree Scopes,
-    SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol Field, SDK.Model.Values.Bindings.IBindingHandle Held, ScalarKind? Kind)
+/// <param name="scopes">The session's scope tree when the variable was found.</param>
+/// <param name="field">The variable.</param>
+/// <param name="layout">
+/// The layout that numbers the variable's slot; <see langword="null"/> when none does, and the variable is found again for each object.
+/// </param>
+/// <param name="slot">The number of the slot in the layout.</param>
+internal struct MemberFieldCell(SDK.Model.Symbols.ScopeTree scopes, SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol field,
+    Execution.ObjectLayout? layout, int slot)
 {
+    /// <summary>
+    /// The session's scope tree when the variable was found; <see langword="null"/> of the default.
+    /// </summary>
+    public SDK.Model.Symbols.ScopeTree? Scopes { get; } = scopes;
+
+    /// <summary>
+    /// The variable; <see langword="null"/> of the default.
+    /// </summary>
+    public SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol? Field { get; } = field;
+
+    /// <summary>
+    /// The layout that numbers the variable's slot, if one does.
+    /// </summary>
+    public Execution.ObjectLayout? Layout { get; } = layout;
+
+    /// <summary>
+    /// The number of the variable's slot in <see cref="Layout"/>.
+    /// </summary>
+    public int Slot { get; } = slot;
+
+    /// <summary>
+    /// The identity of the object the cell is of.
+    /// </summary>
+    public SDK.Model.Values.Runtime.VBRuntimeObjectId Object { get; private set; }
+
+    /// <summary>
+    /// The variable's cell in the object.
+    /// </summary>
+    public SDK.Model.Values.Bindings.IBindingHandle? Held { get; private set; }
+
+    /// <summary>
+    /// The kind of a payload cell, whose type does not change; <see langword="null"/> for any other cell.
+    /// </summary>
+    public ScalarKind? Kind { get; private set; }
+
+    /// <summary>
+    /// Keeps the cell an object holds the variable in, in place of the one kept of another object.
+    /// </summary>
+    /// <param name="instance">The object's identity.</param>
+    /// <param name="held">The cell.</param>
+    public void Hold(SDK.Model.Values.Runtime.VBRuntimeObjectId instance, SDK.Model.Values.Bindings.IBindingHandle held)
+        => (Object, Held, Kind) = (instance, held, held is Execution.Frames.ScalarCell cell ? ScalarKinds.Of(cell.Type) : null);
 }
 
 /// <summary>
@@ -987,6 +1052,10 @@ internal enum FieldScope
 internal sealed record class CompiledField(int Slot, SDK.Model.Symbols.Abstract.Symbol Symbol, FieldScope Scope)
 {
 }
+
+// a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead): the node it was translated to, and, of a CallValueNode given to a
+// function or a member of the standard library, the number of that call among the body's and which of its arguments it is; -1 otherwise.
+internal sealed record class CallAhead(object Node, int Library, int At);
 
 /// <summary>
 /// A call compiled code makes of a procedure that is compiled too: the callee's typed entry, which the caller's IL calls with the

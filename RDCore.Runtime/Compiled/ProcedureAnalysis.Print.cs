@@ -55,9 +55,9 @@ internal sealed partial class ProcedureAnalysis
         return new PrintStep(offset, items, EndsLine: print.Items.IsEmpty || print.Items[^1].Separator is null);
     }
 
-    // whether an output item is an expression of Strings Text translates: a String literal, a String variable, the result of the String function whose body
-    // this is, read by its name, a String field of a record, a String element of an array, a member or a call that gives one, or Strings joined; one in
-    // parentheses is the one inside them.
+    // whether an output item, or an operand, is an expression of Strings Text translates: a String literal, a String variable, the result of the String
+    // function whose body this is, read by its name, a String field of a record, a String element of an array, a member or a
+    // call that gives one, or Strings joined; one in parentheses is the one inside them.
     // A number Text writes as its digits, which an output item is not: it is written with a space on each side (NumberTextOf).
     private bool IsStringItem(BoundNode node)
     {

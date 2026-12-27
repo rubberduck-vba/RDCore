@@ -42,7 +42,7 @@ internal sealed partial class ProcedureEmitter
     private LocalBuilder EmitCharactersInto(TextNode node, Label failure)
     {
         var characters = _il.DeclareLocal(typeof(ReadOnlySpan<char>));
-        if (node is IntrinsicTextNode typed && SpanForms.TryGetValue(typed.Method, out var spanForm))
+        if (!_ahead.ContainsKey(node) && node is IntrinsicTextNode typed && SpanForms.TryGetValue(typed.Method, out var spanForm))
         {
             EmitIntrinsicCall(spanForm, typed.Arguments, failure);
         }

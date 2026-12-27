@@ -35,6 +35,7 @@ public sealed class StrPtrTests
     [DataRow("Dim v As Variant ;; v = \"abc\" ;; P (StrPtr(v) <> 0) ;; P (StrPtr(v) = StrPtr(v))", "True|True|", DisplayName = "a Variant holding a String")]
     [DataRow("Dim a(1) As String ;; a(0) = \"x\" ;; P (StrPtr(a(0)) <> 0) ;; P (StrPtr(a(0)) = StrPtr(a(0))) ;; P StrPtr(a(1))", "True|True|0|",
         DisplayName = "an element, and one nothing was assigned to")]
+    [DataRow("Dim v As Variant ;; v = Split(\"a,b\", \",\") ;; P (StrPtr(v(0)) = StrPtr(v(0)))", "True|", DisplayName = "an element of a String array a Variant holds")]
     [DataRow("Dim r As Mixed ;; r.S = \"hey\" ;; P (StrPtr(r.S) <> 0) ;; P (StrPtr(r.S) = StrPtr(r.S))", "True|True|",
         DisplayName = "a field of a record")]
     [DataRow("Dim r As Names, s0 As LongPtr ;; r.N(1) = \"q\" ;; s0 = StrPtr(r.N(1)) ;; P (s0 <> 0) ;; P (StrPtr(r.N(1)) = s0) ;; P StrPtr(r.N(0)) ;; Mid$(r.N(1), 1, 1) = \"z\" ;; P (StrPtr(r.N(1)) = s0)",

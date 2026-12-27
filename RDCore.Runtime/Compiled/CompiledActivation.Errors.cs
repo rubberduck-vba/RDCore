@@ -60,7 +60,10 @@ public sealed partial class CompiledActivation
     /// the error at the instruction (<see cref="Recover"/>).
     /// </summary>
     /// <param name="pc">The offset of the instruction.</param>
-    /// <returns>Whether compiled code goes on at the instruction after the one at <paramref name="pc"/>.</returns>
+    /// <returns>
+    /// Whether the error was given: the program goes on at the instruction after the one at <paramref name="pc"/>, unless what the statement let go of ended it
+    /// (<see cref="WantsInterpreterAfterCall"/>, which compiled code asks next).
+    /// </returns>
     public bool TryResumeNext(int pc)
     {
         if (_failed is not { } failed || WantsInterpreterAfterCall)

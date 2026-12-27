@@ -69,6 +69,12 @@ public sealed class ProgramMachineTests
             "Public Sub Touch()",
             "Trail = Trail & \"S\"",
             "End Sub")),
+        ("Ending", ModuleWorkspace.ClassModule("Ending",
+            "Private Sub Class_Terminate()",
+            "Err.Raise 5",
+            "End Sub",
+            "Public Sub Touch()",
+            "End Sub")),
     ];
 
     private static readonly string Program = string.Join("\r\n",
@@ -96,6 +102,10 @@ public sealed class ProgramMachineTests
         "Public Function Fails() As Long",
         "Fails = 1 / 0",
         "End Function",
+        "Public Sub LocalFails()",
+        "Dim T As New Ending",
+        "T.Touch",
+        "End Sub",
         "Public Sub Ends()",
         "End",
         "End Sub",
@@ -202,18 +212,22 @@ public sealed class ProgramMachineTests
             AssertReturned("\"3 False\"", await Invoke(machine, "Defaulted", """{"n":3,"v":null}"""));
         });
 
-    // the errors a call raises at its arguments, before the procedure runs: it does not run.
+    // the errors a call raises at its arguments, before the procedure runs: it does not run. The result names the parameter that is given nothing, or a value
+    // it does not take, as the procedure declares it, and none for an argument that names no parameter, or one that is named already.
     [TestMethod]
-    [DataRow("""{"A":1,"B":2,"C":3}""", VBRuntimeErrorId.NamedArgumentNotFound, DisplayName = "an argument no parameter has")]
-    [DataRow("""{"A":1}""", VBRuntimeErrorId.ArgumentNotOptional, DisplayName = "a parameter that is not Optional, given nothing")]
-    [DataRow("""{"A":"x","B":2}""", VBRuntimeErrorId.TypeMismatch, DisplayName = "a value of no parameter's type")]
-    [DataRow("""{"A":null,"B":2}""", VBRuntimeErrorId.InvalidUseOfNull, DisplayName = "null for a Long")]
-    [DataRow("""{"A":1,"a":2,"B":3}""", VBRuntimeErrorId.NamedArgumentNotFound, DisplayName = "one parameter named twice")]
-    public Task AnArgumentThatDoesNotBind_IsARunTimeError_RaisedBeforeTheProcedureRuns(string arguments, VBRuntimeErrorId expected)
+    [DataRow("""{"A":1,"B":2,"C":3}""", VBRuntimeErrorId.NamedArgumentNotFound, null, DisplayName = "an argument no parameter has")]
+    [DataRow("""{"A":1}""", VBRuntimeErrorId.ArgumentNotOptional, "B", DisplayName = "a parameter that is not Optional, given nothing")]
+    [DataRow("""{"a":"x","B":2}""", VBRuntimeErrorId.TypeMismatch, "A", DisplayName = "a value of no parameter's type")]
+    [DataRow("""{"A":null,"B":2}""", VBRuntimeErrorId.InvalidUseOfNull, "A", DisplayName = "null for a Long")]
+    [DataRow("""{"A":1,"a":2,"B":3}""", VBRuntimeErrorId.NamedArgumentNotFound, null, DisplayName = "one parameter named twice")]
+    public Task AnArgumentThatDoesNotBind_IsARunTimeError_RaisedBeforeTheProcedureRuns(string arguments, VBRuntimeErrorId expected, string? named)
         => WithMachineAsync(async machine =>
         {
             await Invoke(machine, "Bump");
-            AssertError(expected, await Invoke(machine, "Add", arguments));
+            var refused = await Invoke(machine, "Add", arguments);
+
+            AssertError(expected, refused);
+            Assert.AreEqual(named, refused.RefusedArgument);
 
             // an error at the arguments ends nothing: what the program did is still there.
             AssertReturned("1", await Invoke(machine, "Current"));
@@ -247,7 +261,10 @@ public sealed class ProgramMachineTests
         => WithMachineAsync(async machine =>
         {
             AssertReturned("""{"name":"x","items":[1,2]}""", await Invoke(machine, "Record"));
-            AssertError(VBRuntimeErrorId.TypeMismatch, await Invoke(machine, "Files"));
+            var files = await Invoke(machine, "Files");
+
+            AssertError(VBRuntimeErrorId.TypeMismatch, files);
+            Assert.IsNull(files.RefusedArgument, "the value returned is no argument");
         });
 
     // a procedure the module does not declare as one of its public procedures, or a module the program does not have.
@@ -267,6 +284,7 @@ public sealed class ProgramMachineTests
 
             Assert.AreEqual(ExecutionOutcome.NotFound, result.Outcome, result.ErrorMessage);
             Assert.IsFalse(string.IsNullOrEmpty(result.ErrorMessage), "the result says what is not there");
+            Assert.IsFalse(result.EndedProgram, "nothing ran");
         });
 
     // a member of a class that is not predeclared runs on a new object of the class, made for the invocation: its Class_Initialize runs before the member,
@@ -327,8 +345,10 @@ public sealed class ProgramMachineTests
     public Task AnErrorTheClassInitializeLeavesUnhandled_IsARunTimeError_AndTheMemberDoesNotRun()
         => WithMachineAsync(async machine =>
         {
-            AssertError(VBRuntimeErrorId.InvalidProcedureCallOrArgument, await InvokeIn(machine, "Failing", "Touch"));
+            var failed = await InvokeIn(machine, "Failing", "Touch");
 
+            AssertError(VBRuntimeErrorId.InvalidProcedureCallOrArgument, failed);
+            Assert.IsNull(failed.RefusedArgument, "the error is the object's, and no argument's");
             var trail = await Invoke(machine, "TrailOf");
             Assert.AreEqual(ExecutionOutcome.Completed, trail.Outcome, trail.ErrorMessage);
             var said = trail.Value!.GetValue<string>();
@@ -340,16 +360,18 @@ public sealed class ProgramMachineTests
     // before the object is made; a value that does not convert, or none for a parameter that is not Optional, once it is made, and it is let go of. The
     // member runs in none of them.
     [TestMethod]
-    [DataRow("""{"Me":null,"By":1}""", VBRuntimeErrorId.NamedArgumentNotFound, "", DisplayName = "an argument named Me")]
-    [DataRow("""{"By":1,"Step":2}""", VBRuntimeErrorId.NamedArgumentNotFound, "", DisplayName = "an argument no parameter has")]
-    [DataRow("""{"By":"x"}""", VBRuntimeErrorId.TypeMismatch, "IT", DisplayName = "a value of no parameter's type")]
-    [DataRow("{}", VBRuntimeErrorId.ArgumentNotOptional, "IT", DisplayName = "a parameter that is not Optional, given nothing")]
+    [DataRow("""{"Me":null,"By":1}""", VBRuntimeErrorId.NamedArgumentNotFound, null, "", DisplayName = "an argument named Me")]
+    [DataRow("""{"By":1,"Step":2}""", VBRuntimeErrorId.NamedArgumentNotFound, null, "", DisplayName = "an argument no parameter has")]
+    [DataRow("""{"By":"x"}""", VBRuntimeErrorId.TypeMismatch, "By", "IT", DisplayName = "a value of no parameter's type")]
+    [DataRow("{}", VBRuntimeErrorId.ArgumentNotOptional, "By", "IT", DisplayName = "a parameter that is not Optional, given nothing")]
     public Task AnArgumentOfAMemberOfAClassThatDoesNotBind_IsARunTimeError_AndTheMemberDoesNotRun(
-        string arguments, VBRuntimeErrorId expected, string trail)
+        string arguments, VBRuntimeErrorId expected, string? named, string trail)
         => WithMachineAsync(async machine =>
         {
-            AssertError(expected, await InvokeIn(machine, "Counter", "Advance", arguments));
+            var refused = await InvokeIn(machine, "Counter", "Advance", arguments);
 
+            AssertError(expected, refused);
+            Assert.AreEqual(named, refused.RefusedArgument);
             AssertReturned($"\"{trail}\"", await Invoke(machine, "TrailOf"));
         });
 
@@ -378,7 +400,33 @@ public sealed class ProgramMachineTests
 
             AssertError(VBRuntimeErrorId.DivisionByZero, failed);
             Assert.IsFalse(string.IsNullOrEmpty(failed.ErrorCode), "the error has its diagnostic code");
+            Assert.IsNull(failed.RefusedArgument, "the error is the procedure's, and no argument's");
             Assert.AreEqual(ExecutionOutcome.Halted, ended.Outcome, ended.ErrorMessage);
+        });
+
+    // the result says the invocation ended the program exactly when the program's state is gone: an End, or an error nothing handled in the procedure, one
+    // that a Class_Terminate leaves in it included. An error met before the procedure runs, or once it has, ends nothing: an argument that does not bind, a
+    // Class_Initialize, a value with no JSON. Neither does one that a Class_Terminate leaves as the run lets go of its object.
+    [TestMethod]
+    [DataRow("Program", "Fails", "{}", ExecutionOutcome.RuntimeError, true, DisplayName = "an error in the procedure")]
+    [DataRow("Program", "LocalFails", "{}", ExecutionOutcome.RuntimeError, true, DisplayName = "an error in the Class_Terminate of a local's object")]
+    [DataRow("Program", "Ends", "{}", ExecutionOutcome.Halted, true, DisplayName = "an End")]
+    [DataRow("Program", "Add", """{"A":"","B":2}""", ExecutionOutcome.RuntimeError, false, DisplayName = "a value of no parameter's type")]
+    [DataRow("Program", "Add", """{"A":1}""", ExecutionOutcome.RuntimeError, false, DisplayName = "a parameter that is not Optional, given nothing")]
+    [DataRow("Failing", "Touch", "{}", ExecutionOutcome.RuntimeError, false, DisplayName = "an error in the Class_Initialize of the invocation's object")]
+    [DataRow("Program", "Files", "{}", ExecutionOutcome.RuntimeError, false, DisplayName = "a value with no JSON")]
+    [DataRow("Ending", "Touch", "{}", ExecutionOutcome.Completed, false, DisplayName = "an error in the Class_Terminate of the invocation's object")]
+    public Task AnInvocation_SaysItEndedTheProgram_ExactlyWhenTheProgramsStateIsGone(
+        string module, string procedure, string arguments, ExecutionOutcome outcome, bool ended)
+        => WithMachineAsync(async machine =>
+        {
+            await Invoke(machine, "Bump");
+
+            var result = await InvokeIn(machine, module, procedure, arguments);
+
+            Assert.AreEqual(outcome, result.Outcome, result.ErrorMessage);
+            Assert.AreEqual<bool?>(ended, result.EndedProgram);
+            AssertReturned(ended ? "0" : "1", await Invoke(machine, "Current"));
         });
 
     // the token stops the invocation between two instructions: a loop with no end is interrupted.
@@ -386,9 +434,12 @@ public sealed class ProgramMachineTests
     public Task TheToken_InterruptsTheInvocation()
         => WithMachineAsync(async machine =>
         {
+            await Invoke(machine, "Bump");
             var interrupted = await Invoke(machine, "Forever", token: new CancellationToken(canceled: true));
 
             Assert.AreEqual(ExecutionOutcome.Interrupted, interrupted.Outcome, interrupted.ErrorMessage);
+            Assert.IsFalse(interrupted.EndedProgram, "an interruption ends nothing of the program");
+            AssertReturned("1", await Invoke(machine, "Current"));
         });
 
     // one invocation at a time: another, or a reset, while one runs is refused, and the one that runs is not disturbed.
@@ -405,6 +456,7 @@ public sealed class ProgramMachineTests
             var interrupted = await running.WaitAsync(Patience);
 
             Assert.AreEqual(ExecutionOutcome.Refused, refused.Outcome, refused.ErrorMessage);
+            Assert.IsFalse(refused.EndedProgram, "the program that runs goes on");
             Assert.IsFalse(reset, "a reset while an invocation runs");
             Assert.AreEqual(ExecutionOutcome.Interrupted, interrupted.Outcome, interrupted.ErrorMessage);
         });

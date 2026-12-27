@@ -94,6 +94,13 @@ public sealed class ModuleAnnotationShortFormAnalyzerTests
             Fixed(Source([.. above, "'@IgnoreModule RDC01001", "Class Shape", "End Class"]), "Ignore"));
     }
 
+    // an annotation with text left over after it has no effect: moved above the header or renamed, it would have one.
+    [TestMethod]
+    [DataRow("Class Shape|    '@IgnoreModule RDC01001 for now|End Class", DisplayName = "in the block")]
+    [DataRow("'@IgnoreModule RDC01001 for now|Class Shape|End Class", DisplayName = "above the header")]
+    [DataRow("Class Shape|    '@ModuleDescription(\"Shapes\") ' all of them|End Class", DisplayName = "a description, then an apostrophe")]
+    public void AnAnnotationWithTextAfterIt_IsNotReported(string lines) => Assert.IsEmpty(Run(Source(lines.Split('|'))));
+
     [TestMethod]
     public void NothingIsReported_InAFileWithoutBlocks_OrForTheShortForm()
     {

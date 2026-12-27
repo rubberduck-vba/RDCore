@@ -34,8 +34,9 @@ internal sealed partial class JsonValues
     private static Raised Unwound(IVBRaisableError? error, string verbose)
         => new(error ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.ApplicationDefinedOrObjectDefinedError, default, verbose));
 
-    // a class of a project of the workspace: a library's class, a late-bound object's among them, has members the platform gives it, and no JSON value.
-    private static bool IsWorkspaceClass(VBClassModuleSymbol classModule) => classModule.GetProperty(SymbolProperties.Library) is null;
+    // a class of a project of the workspace, a referenced one's too: a library's class, a late-bound object's among them, has members the platform
+    // gives it, and no JSON value.
+    private static bool IsWorkspaceClass(VBClassModuleSymbol classModule) => !SymbolProperties.IsOfALibraryProject(classModule);
 
     // a variable, whichever symbol declares it, as CallByName finds one: by its kind.
     private static bool IsVariable(VBTypeMemberSymbol member) => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable;
@@ -114,10 +115,11 @@ internal sealed partial class JsonValues
             : null;
     }
 
-    // the keys, checked before any member is given a value, so that a JSON object refused changes nothing. Two keys that name one member, in different
-    // cases, are 457, as a Collection's key given twice is. Where the rules raise, a key that names no member the object can give a value to is the error
-    // CallByName raises for it: 438 for no public member, 450 for a method or a Property Let or Set that takes arguments besides its value, 451 for a
-    // Property Get with no Let or Set. A member no key names is 449, as a required argument no call gives is.
+    // the keys, each once (MembersOf), checked before any member is given a value, so that a JSON object refused changes nothing. Two keys that name one
+    // member, in different cases, are 457, as a Collection's key given twice is. Where the rules raise, a key that names no member the object can give a
+    // value to is the error CallByName raises for it: 438 for no public member, 450 for a method or a Property Let or Set that takes arguments besides its
+    // value, 451 for a Property Get with no Let or Set (a Private or a Friend one, which CallByName runs where the Get is Public, counts as none). A member no
+    // key names is 449, as a required argument no call gives is.
     private void Check(JsonObject record, VBClassModuleSymbol classModule)
     {
         var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -177,6 +179,7 @@ internal sealed partial class JsonValues
     // a JSON object for a class of the workspace: a New object of the class (its Class_Initialize runs), then filled.
     private VBObjectValue Instance(JsonObject record, VBClassModuleSymbol classModule)
     {
+        record = MembersOf(record);
         Check(record, classModule);
         var created = RuntimeExpressionEvaluator.CreateObject(session, classModule);
         if (!created.IsSuccess || created.Result is not VBObjectValue instance || session.Halt.Pending is not null)
@@ -203,6 +206,7 @@ internal sealed partial class JsonValues
             throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), classModule.Name));
         }
 
+        record = MembersOf(record);
         Check(record, classModule);
         Fill(record, classModule, into);
         return into;

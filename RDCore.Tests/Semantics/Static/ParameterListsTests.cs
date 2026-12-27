@@ -34,6 +34,18 @@ public sealed class ParameterListsTests
     public void TwoEnums_AreTheSameType()
         => Assert.IsTrue(ParameterLists.SameType(Enum("Colour"), Enum("Kind")));
 
+    // MS-VBAL §2.2: a LongPtr is the type it is an alias of in the environment, and an Enum is the Long a 32-bit one is.
+    [TestMethod]
+    public void ALongPtr_IsTheTypeItIsAnAliasOf_AndNoOther()
+    {
+        Assert.IsTrue(ParameterLists.SameType(VBLongLongType.LongPtr, VBLongLongType.TypeInfo));
+        Assert.IsTrue(ParameterLists.SameType(VBLongLongType.TypeInfo, VBLongLongType.LongPtr));
+        Assert.IsTrue(ParameterLists.SameType(VBLongType.LongPtr, VBLongType.TypeInfo));
+        Assert.IsTrue(ParameterLists.SameType(Enum("Colour"), VBLongType.LongPtr));
+        Assert.IsFalse(ParameterLists.SameType(VBLongLongType.LongPtr, VBLongType.TypeInfo));
+        Assert.IsFalse(ParameterLists.SameType(Enum("Colour"), VBLongLongType.LongPtr));
+    }
+
     [TestMethod]
     public void AnEnumAndInteger_AreNot()
         => Assert.IsFalse(ParameterLists.SameType(Enum("Colour"), VBIntegerType.TypeInfo));

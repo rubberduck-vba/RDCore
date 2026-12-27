@@ -20,12 +20,26 @@ accesses. See [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resol
 For a predeclared class `Widget`, `Widget.Size` is a member access on a variable of type `Widget`. See
 [**RD-VBAL §3.1.1.6** `VB_PredeclaredId`](rd-vbal.3.1.1.attributes.md#3116-vb_predeclaredid).
 
+In the code of a Visual Basic 6.0 UserControl, `UserControl.BackColor` is the member of the control's
+[base class](rd-vbal.2.3.1.3.name-resolution.md#the-base-class-of-a-usercontrol), whatever the control declares by that name.
+Where the base class has no member of the name, it is a control of the designer, as in Visual Basic 6.0: `UserControl.Text1` is
+the control that `Text1` is. No other member that the module declares is found this way.
+
 ## Runtime Semantics
 
 A member of an object reached through an expression declared `Object` or `Variant` is late-bound, and what it returns is a `Variant`, whatever the
 member declares. An `Integer` property read through a `Variant` is a `Variant` holding the `Integer`: `vo.P * 7000` is a `Variant` product, which widens to
 the `Long` 35000 where an `Integer` product would overflow, as **MS-VBA** has it (recorded in Excel). Early-bound, through a variable declared as the class,
 the same product overflows (error 6). An object, an array and a record a late-bound member returns are what they are.
+
+A `Variant` that a member of a library's object returns has the type the library gave it. A `Decimal` is a `Decimal` even when a `Currency` could hold the
+number, as **MS-VBA** has it (observed in Excel), and a `Currency` is a `Currency`.
+
+An array that a member of a library's object returns has the element type and the bounds the library gave it, as **MS-VBA** has it (observed in Excel). An
+array of bytes, such as the body of an HTTP response, is a `Byte()`: it can be assigned to a `Byte()` variable, and `TypeName` gives `Byte()` for a
+`Variant` that holds it. Assigning a `Long()` to a `Variant()` or a `Double()` variable is a type mismatch (error 13), as it is for any other `Long()`. An
+array the library made of `Variant`s, such as the values of a range of cells, is a `Variant()`, and so is an array of a type the language does not have,
+such as unsigned 32-bit integers.
 
 A UDT field is reachable from source code in both directions, read and write:
 

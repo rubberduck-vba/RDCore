@@ -146,6 +146,24 @@ internal sealed partial class ProcedureEmitter
         EmitAfterNestedCall(offset);
     }
 
+    // where each call made ahead of the rest of its argument left what it returned (EmitCallAhead), by the node it was translated to: an Operand of a payload,
+    // or a local. It is kept while the arguments of the call that made it ahead are evaluated (EmitCallOf), so an instruction emitted again makes it again.
+    private readonly Dictionary<object, object> _ahead = new(ReferenceEqualityComparer.Instance);
+
+    // a call inside an argument, made ahead of the rest of it: the rest, evaluated in its turn, takes what the call returned where the call is written. What the
+    // call read and returned is known from here, and what the rest reads, once it reads it (Fail).
+    private void EmitCallAhead(CallAhead call, Label failure)
+    {
+        _ahead[call.Node] = call.Node switch
+        {
+            CallValueNode value when call.Library >= 0 => EmitValueCall(value, call.Library, call.At, failure),
+            PayloadNode payload => EmitPayload(payload, failure),
+            VariantNode variant => EmitVariant(variant, failure),
+            TextNode text => EmitTextInto(text, failure),
+            _ => EmitObjectCall((ObjectCallNode)call.Node, failure),
+        };
+    }
+
     // after a call inside an expression: the activation handed to the interpreter in the middle of the instruction, what was evaluated of it known, when
     // compiled code cannot go on with it.
     private void EmitAfterNestedCall(int offset)

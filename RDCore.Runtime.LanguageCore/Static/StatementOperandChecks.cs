@@ -125,6 +125,18 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         RequireVariable(expression, role, section);
     }
 
+    // MS-VBAL §5.4.5.10: an input variable is classified as a variable, and an item of an object is none. MS-VBA refuses one of a variable declared
+    // Object or as a class, at the variable's name (observed in Excel), and runs one of a Variant.
+    public void RequireNotAnItemOfAnObject(ExpressionNode expression, string role, string section)
+    {
+        if (expression is IndexExpressionNode { Callee: SimpleNameExpressionNode name } index && !IndexExpressionNode.IsEmptyArgumentList(index.Arguments)
+            && Named(name) is { Kind: SymbolKindExt.Variable or SymbolKindExt.Field } or VBParameterSymbol
+            && TypeOf(name) is VBObjectType or VBClassType)
+        {
+            Report(name, $"an item of the object {name.IdentifierName}", $"{role} must be a variable", section);
+        }
+    }
+
     // what a member access names when it is not a variable to MS-VBA: a member of a class, on an object of the class or in a With block on one, or a member of an
     // object whose class is not known (Object, Variant), which is an unbound member; null for a member of anything else (a module, a user-defined type).
     private string? NotAVariableMember(MemberAccessExpressionNode access)

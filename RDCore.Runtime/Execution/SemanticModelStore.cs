@@ -28,17 +28,26 @@ namespace RDCore.Runtime.Execution;
 public sealed class SemanticModelStore
 {
     private readonly object _storing = new();
-    private volatile ImmutableDictionary<string, Stored> _models = ImmutableDictionary<string, Stored>.Empty;
+    private volatile State _state = new(ImmutableDictionary<string, Stored>.Empty, 0);
     private readonly Dictionary<string, Evaluation> _evaluations = [];
 
     // a module's model, the facts of the expressions of its declarations that the model was made with, the names its excluded #If branches write, the
     // platforms each of its positions is compiled on, the names its code accesses late, the names its procedures not fully analyzed write, what its calls
     // do with the arguments they take by reference, and its members with the declarations their annotations are written above: they are read together,
     // from one snapshot.
-    private sealed record Stored(
+    internal sealed record Stored(
         ModuleSemanticModel Model, ModuleDeclarationFacts? Declarations, IReadOnlySet<string>? ExcludedBranchNames, ModulePlatforms? Platforms,
         LateBoundNames? LateBound, IReadOnlySet<string>? UnanalyzedNames, ByRefArguments? ByRefArguments,
         AnnotatedMembers? Annotated);
+
+    // the models as they are at one moment, by the address of their module, and how many times one was stored or removed until then. The facts that come of
+    // evaluating a module's code are added to its model without a count: AcrossProject reads none of them.
+    internal sealed record State(ImmutableDictionary<string, Stored> Models, int Stores);
+
+    /// <summary>
+    /// The models as they are now, for a caller that reads them more than once.
+    /// </summary>
+    internal State Current => _state;
 
     private sealed record Evaluation(CancellationTokenSource Cancellation, Task Completion);
 
@@ -109,8 +118,8 @@ public sealed class SemanticModelStore
         lock (_storing)
         {
             var key = model.Module.AbsoluteUri;
-            _models = _models.SetItem(key,
-                new Stored(model, declarations, excludedBranchNames, platforms, lateBound, unanalyzedNames, byRefArguments, annotated));
+            var stored = new Stored(model, declarations, excludedBranchNames, platforms, lateBound, unanalyzedNames, byRefArguments, annotated);
+            _state = new State(_state.Models.SetItem(key, stored), _state.Stores + 1);
             Stop(key);
 
             if (evaluate is not null)
@@ -142,21 +151,25 @@ public sealed class SemanticModelStore
 
         lock (_storing)
         {
-            if (!_models.TryGetValue(key, out var current) || !ReferenceEquals(current.Model, model) || token.IsCancellationRequested)
+            var state = _state;
+            if (!state.Models.TryGetValue(key, out var current) || !ReferenceEquals(current.Model, model) || token.IsCancellationRequested)
             {
                 return;
             }
 
             // the first of the declarations that repeat one another is the one whose code the session has.
             var attached = new HashSet<SemanticId>();
-            _models = _models.SetItem(key, current with
+            _state = state with
             {
-                Model = model with
+                Models = state.Models.SetItem(key, current with
                 {
-                    Procedures = [.. model.Procedures.Select(procedure =>
-                        facts.TryGetValue(procedure.Procedure, out var found) && attached.Add(procedure.Procedure) ? procedure with { Runtime = found } : procedure)],
-                },
-            });
+                    Model = model with
+                    {
+                        Procedures = [.. model.Procedures.Select(procedure =>
+                            facts.TryGetValue(procedure.Procedure, out var found) && attached.Add(procedure.Procedure) ? procedure with { Runtime = found } : procedure)],
+                    },
+                }),
+            };
             _evaluations.Remove(key);
         }
     }
@@ -195,8 +208,8 @@ public sealed class SemanticModelStore
         lock (_storing)
         {
             Stop(module.AbsoluteUri);
-            var found = _models.ContainsKey(module.AbsoluteUri);
-            _models = _models.Remove(module.AbsoluteUri);
+            var found = _state.Models.ContainsKey(module.AbsoluteUri);
+            _state = new State(_state.Models.Remove(module.AbsoluteUri), _state.Stores + 1);
             return found;
         }
     }
@@ -216,7 +229,7 @@ public sealed class SemanticModelStore
     /// </remarks>
     public ModuleSemanticModel WithNativeCalls(ModuleSemanticModel model)
     {
-        var models = _models;
+        var models = _state.Models;
         if (!models.TryGetValue(model.Module.AbsoluteUri, out var stored) || stored.Platforms is not { } platforms)
         {
             return model;
@@ -260,7 +273,7 @@ public sealed class SemanticModelStore
     /// <param name="model">The model.</param>
     public bool TryGet(Uri module, out ModuleSemanticModel model)
     {
-        var found = _models.TryGetValue(module.AbsoluteUri, out var stored);
+        var found = _state.Models.TryGetValue(module.AbsoluteUri, out var stored);
         model = stored?.Model!;
         return found;
     }
@@ -268,12 +281,13 @@ public sealed class SemanticModelStore
     /// <summary>
     /// The model of every module whose code has been analyzed.
     /// </summary>
-    public IReadOnlyCollection<ModuleSemanticModel> All => _models.Values.Select(stored => stored.Model).ToList();
+    public IReadOnlyCollection<ModuleSemanticModel> All => _state.Models.Values.Select(stored => stored.Model).ToList();
 
     /// <summary>
     /// The model of every module whose code has been analyzed, with the references to a declaration that only the modules of a project can refer to
     /// counted over all of them.
     /// </summary>
+    /// <param name="state">The models, as they were at one moment (<see cref="Current"/>).</param>
     /// <param name="project">The modules of the project.</param>
     /// <param name="entryPoint">The procedure a run of the project starts with, whose declaration is said to be its entry point; none when omitted.</param>
     /// <param name="isLibrary">
@@ -287,11 +301,11 @@ public sealed class SemanticModelStore
     /// <remarks>
     /// The models and the facts of the expressions in their declarations are read from one snapshot. See <see cref="DeclarationUsage.AcrossProject"/>.
     /// </remarks>
-    public IReadOnlyCollection<ModuleSemanticModel> AcrossProject(
-        IEnumerable<VBModuleSymbol> project, SemanticId? entryPoint = null, bool isLibrary = false,
+    internal static IReadOnlyCollection<ModuleSemanticModel> AcrossProject(
+        State state, IEnumerable<VBModuleSymbol> project, SemanticId? entryPoint = null, bool isLibrary = false,
         Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>>? membersOf = null, AnnotationCatalogue? annotations = null)
     {
-        var snapshot = _models.Values.ToList();
+        var snapshot = state.Models.Values.ToList();
         var called = annotations is null
             ? null
             : snapshot.Where(stored => stored.Annotated is not null).SelectMany(stored => stored.Annotated!.EntryPoints(annotations)).ToHashSet();

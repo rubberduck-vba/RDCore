@@ -24,7 +24,7 @@ internal static class MaterializedTypes
             return null;
         }
 
-        return Declarable(context, VariantSubtypes.Of(assigned.Subtypes.Concat(candidates ?? []), isComplete: true).Resolve());
+        return Declarable(context, VariantSubtypes.Of(assigned.Subtypes.Concat(candidates ?? []), isComplete: true, semantics.Is64Bit).Resolve());
     }
 
     // a code action spawns no new diagnostic: an As Integer is RDC00201's, when it is enabled, and Long would change the arithmetic the code does.

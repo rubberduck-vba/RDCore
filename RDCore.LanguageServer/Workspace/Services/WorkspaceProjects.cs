@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using RDCore.LanguageServer.Services.Workspace;
 using RDCore.SDK.Workspace;
 
@@ -24,14 +25,32 @@ internal sealed class WorkspaceProject(string root, ProjectFile project)
 
     /// <summary>
     /// The absolute paths of the files the project lists - its modules and its other files - which are the files of the project, wherever they are: a path that
-    /// climbs out of the project's folder (<c>..\Shared\Util.bas</c>) is the file it names. Worked out once for the project file the project has.
+    /// climbs out of the project's folder (<c>..\Shared\Util.bas</c>) is the file it names, and one that leads to another machine is none
+    /// (<see cref="ProjectFilePaths"/>). Worked out once for the project file the project has.
     /// </summary>
-    public IReadOnlySet<string> ListedFiles
-        => _listedFiles ??= new HashSet<string>(
-            project.ProjectInfo.Modules.Select(module => module.RelativeUri).Concat(project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri))
-                .Select(relative => Path.GetFullPath(Path.Combine(root, relative))),
-            WorkspacePaths.Comparer);
+    /// <param name="fileSystem">The file system the project is on.</param>
+    public IReadOnlySet<string> ListedFiles(IFileSystem fileSystem)
+    {
+        if (_listedFiles is null)
+        {
+            var info = ProjectFilePaths.WithoutRefused(fileSystem, root, project.ProjectInfo);
+            _listedFiles = new HashSet<string>(
+                info.Modules.Concat(info.OtherFiles).Select(file => Path.GetFullPath(Path.Combine(root, file.RelativeUri))), WorkspacePaths.Comparer);
+        }
+
+        return _listedFiles;
+    }
 }
+
+/// <summary>
+/// A file a project lists that the project does not have.
+/// </summary>
+/// <param name="Project">The root of the project that lists it.</param>
+/// <param name="RelativeUri">The path as the project lists it.</param>
+/// <param name="LeavesTheMachine">
+/// Whether it is refused because it leads to another machine (<see cref="ProjectFilePaths.LeavesTheMachine"/>), and not because no workspace folder holds it.
+/// </param>
+internal readonly record struct RefusedFile(string Project, string RelativeUri, bool LeavesTheMachine = false);
 
 /// <summary>
 /// The projects of the workspace (<strong>RD-VBAL §2.2.3</strong>): one for each folder the client gave that is a project's, and the bounds of the workspace.
@@ -112,30 +131,27 @@ internal interface IWorkspaceProjects
     IReadOnlyList<(string Root, WorkspaceFolderRole Role)> Roles();
 
     /// <summary>
-    /// Takes note of a file a project lists that is outside every workspace folder, which the project does not have: it is refused, and said to the client.
+    /// Takes note of a file a project lists that is outside every workspace folder, or that leads to another machine, which the project does not have: it is
+    /// refused, and said to the client.
     /// </summary>
-    /// <param name="project">The root of the project that lists it.</param>
-    /// <param name="relativeUri">The path as the project lists it.</param>
-    void Refuse(string project, string relativeUri);
+    void Refuse(RefusedFile file);
 
     /// <summary>
-    /// Forgets a file that was refused (<see cref="Refuse"/>): a folder of the workspace holds it now, or the project that lists it is gone.
+    /// Forgets a file that was refused (<see cref="Refuse"/>): a folder of the workspace holds it now, or no project lists it any more.
     /// </summary>
-    /// <param name="project">The root of the project that lists it.</param>
-    /// <param name="relativeUri">The path as the project lists it.</param>
-    void Admit(string project, string relativeUri);
+    void Admit(RefusedFile file);
 
     /// <summary>
-    /// The files that were refused, as <c>(project, path)</c>.
+    /// The files that were refused.
     /// </summary>
-    IReadOnlyList<(string Project, string RelativeUri)> Refused { get; }
+    IReadOnlyList<RefusedFile> Refused { get; }
 }
 
-internal sealed class WorkspaceProjects(IProjectFileService primary) : IWorkspaceProjects
+internal sealed class WorkspaceProjects(IProjectFileService primary, IFileSystem fileSystem) : IWorkspaceProjects
 {
     private readonly object _sync = new();
     private readonly List<WorkspaceProject> _secondary = [];
-    private readonly List<(string Project, string RelativeUri)> _refused = [];
+    private readonly List<RefusedFile> _refused = [];
     private volatile WorkspaceFolders _folders = new([]);
     private volatile string _primaryRoot = string.Empty;
     private WorkspaceProject? _primaryProject;
@@ -165,7 +181,7 @@ internal sealed class WorkspaceProjects(IProjectFileService primary) : IWorkspac
         }
     }
 
-    public IReadOnlyList<(string Project, string RelativeUri)> Refused
+    public IReadOnlyList<RefusedFile> Refused
     {
         get
         {
@@ -243,28 +259,28 @@ internal sealed class WorkspaceProjects(IProjectFileService primary) : IWorkspac
     public IReadOnlyList<WorkspaceProject> Listing(string path)
     {
         var full = Path.GetFullPath(path);
-        return [.. Projects.Where(project => project.ListedFiles.Contains(full))];
+        return [.. Projects.Where(project => project.ListedFiles(fileSystem).Contains(full))];
     }
 
     public IReadOnlyList<(string Root, WorkspaceFolderRole Role)> Roles()
     {
         var projects = Projects.ToDictionary(project => WorkspacePaths.Normalized(project.Root), project => project, WorkspacePaths.Comparer);
-        return new WorkspaceFolderRoles(_folders, _withProject).Roles(root => projects.TryGetValue(root, out var project) ? project.ListedFiles : []);
+        return new WorkspaceFolderRoles(_folders, _withProject).Roles(root => projects.TryGetValue(root, out var project) ? project.ListedFiles(fileSystem) : []);
     }
 
-    public void Refuse(string project, string relativeUri)
+    public void Refuse(RefusedFile file)
     {
         lock (_sync)
         {
-            _refused.Add((project, relativeUri));
+            _refused.Add(file);
         }
     }
 
-    public void Admit(string project, string relativeUri)
+    public void Admit(RefusedFile file)
     {
         lock (_sync)
         {
-            _refused.RemoveAll(refused => WorkspacePaths.Same(refused.Project, project) && string.Equals(refused.RelativeUri, relativeUri, WorkspacePaths.Comparison));
+            _refused.RemoveAll(refused => WorkspacePaths.Same(refused.Project, file.Project) && string.Equals(refused.RelativeUri, file.RelativeUri, WorkspacePaths.Comparison));
         }
     }
 }

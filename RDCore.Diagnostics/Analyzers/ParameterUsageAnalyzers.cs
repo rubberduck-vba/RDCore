@@ -143,7 +143,7 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
         var assignments = body.OfType<AssignmentStatementNode>().Where(assignment => assignment.Target is SimpleNameExpressionNode target && targets.Contains(target.Identity)).ToArray();
 
         var local = LocalName(parameter.Name, body, semantics);
-        if (TypeOf(parameter, hasDefType) is not { } type || CopyOf(type, local, parameter.Name, assignments) is not { } copy)
+        if (TypeOf(parameter, hasDefType, semantics.Is64Bit ?? true) is not { } type || CopyOf(type, local, parameter.Name, assignments) is not { } copy)
         {
             return null;
         }
@@ -162,7 +162,7 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
     private enum Copy { Value, Object, Either, AsAssigned }
 
     // the type the parameter is declared with, as it is written, and how a copy of it is made.
-    private static (string Name, Copy Copy)? TypeOf(ParameterDeclarationNode parameter, bool hasDefType)
+    private static (string Name, Copy Copy)? TypeOf(ParameterDeclarationNode parameter, bool hasDefType, bool is64Bit)
     {
         var asType = parameter.Children.IsDefault ? null : parameter.Children.OfType<AsTypeExpressionNode>().FirstOrDefault();
         if (parameter.IsArray || parameter.IsParamArray || asType is { IsArrayDef: true })
@@ -186,7 +186,7 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
         }
 
         // a class, or an Enum: what the procedure assigns to the parameter says which.
-        return IntrinsicVBTypes.TryResolve(asType.TypeName, out var intrinsic)
+        return IntrinsicVBTypes.TryResolve(asType.TypeName, is64Bit, out var intrinsic)
             ? (asType.TypeName, intrinsic switch { VBVariantType => Copy.Either, VBObjectType => Copy.Object, _ => Copy.Value })
             : (asType.TypeName, Copy.AsAssigned);
     }
@@ -216,7 +216,8 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
     // "local" and the name, or with 2, 3... after it when that names something the module declares or the procedure refers to.
     private static string LocalName(string parameter, SyntaxNode[] body, ModuleSemanticsDto semantics)
     {
-        var taken = semantics.Declarations.Select(declaration => declaration.Name)
+        // the name of a record's field stays free for the module to declare.
+        var taken = semantics.Declarations.Where(declaration => declaration.Kind is not DeclarationKind.TypeMember).Select(declaration => declaration.Name)
             .Concat(body.OfType<SimpleNameExpressionNode>().Select(name => name.IdentifierName))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var name = $"local{char.ToUpperInvariant(parameter[0])}{parameter[1..]}";

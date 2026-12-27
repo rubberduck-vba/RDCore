@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using RDCore.LanguageServer.Services.Workspace;
 using RDCore.LanguageServer.Server.Handlers.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Workspace;
@@ -201,6 +202,128 @@ public sealed class WorkspaceFileOperationServiceTests
         await _sut.DeletedAsync([UriOf(ProjectFile.FileName)], CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { "A.bas", "src/B.cls", "src/Sheet1.doccls" }, Modules);
+    }
+
+    [TestMethod]
+    public void TheFileOperationsTheServerAsksToBeTold_IncludeTheCompanionFilesOfForms()
+    {
+        var globs = WorkspaceFileOperationFilters.All.Select(filter => filter.Pattern!.Glob).ToArray();
+
+        CollectionAssert.Contains(globs, "**/*.frx");
+        CollectionAssert.Contains(globs, "**/*.xaml");
+    }
+
+    [TestMethod]
+    public async Task ACompanionFileRenamedWithItsForm_IsListedUnderItsNewName_AndACreatedOneIsNotListed()
+    {
+        _project = _project with { ProjectInfo = _project.ProjectInfo with { OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }] } };
+        _files.AddFile(Path.Combine(Root, "Form3.frx"), new MockFileData([1]));
+
+        await _sut.RenamedAsync([(UriOf("Form1.frm"), UriOf("Form2.frm")), (UriOf("Form1.frx"), UriOf("Form2.frx"))], CancellationToken.None);
+        await _sut.CreatedAsync([UriOf("Form3.frx")], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Form2.frx" }, _project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("Form1.frx", "Kept.txt,sub/Gone.txt;empty,sub", DisplayName = "a .frx it lists: the entry is removed")]
+    [DataRow("sub", "Form1.frx,Kept.txt;empty", DisplayName = "a folder, with what it holds")]
+    [DataRow("empty", "Form1.frx,Kept.txt,sub/Gone.txt;sub", DisplayName = "a folder that holds nothing it lists")]
+    [DataRow("Other.frx", null, DisplayName = "a .frx it does not list: nothing is written")]
+    [DataRow(".|Form1.frx", null, DisplayName = "the project's own folder, with a file it lists: nothing is written")]
+    public async Task AFileDeleted_IsNoLongerListedByAnotherProject(string deleted, string? written)
+    {
+        var second = Path.Combine(Path.GetTempPath(), "rdcore-fileops-second");
+        var projects = Substitute.For<IWorkspaceProjects>();
+        projects.Folders.Returns(new WorkspaceFolders([Root, second]));
+        projects.Projects.Returns([
+            new WorkspaceProject(Root, _project),
+            new WorkspaceProject(second, new ProjectFile(second, new RDCoreProject
+            {
+                Name = "Second",
+                OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }, new RDCoreFile { RelativeUri = "Kept.txt" }, new RDCoreFile { RelativeUri = "sub/Gone.txt" }],
+                Folders = ["empty", "sub"],
+            })),
+        ]);
+        var writer = Substitute.For<IProjectFileWriter>();
+        var saved = new List<ProjectFile>();
+        writer.SaveAsync(Arg.Do<ProjectFile>(saved.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        var sut = new WorkspaceFileOperationService(_reload, Substitute.For<IProjectFileService>(), _files.Path, _files.File, _files.Directory,
+            () => SupportedLanguages.RDVBA, projects, writer, Substitute.For<IWorkspaceDocumentService>(),
+            Substitute.For<RDCore.LanguageServer.Workspace.States.IDocumentStateProvider>(), NullLogger<WorkspaceFileOperationService>.Instance);
+
+        await sut.DeletedAsync([.. deleted.Split('|').Select(path => new Uri(Path.GetFullPath(Path.Combine(second, path))))], CancellationToken.None);
+
+        Assert.AreEqual(written, saved.Count == 0
+            ? null
+            : $"{string.Join(",", saved.Single().ProjectInfo.OtherFiles.Select(file => file.RelativeUri))};{string.Join(",", saved.Single().ProjectInfo.Folders)}");
+    }
+
+    private void ListForm(string form, params string[] otherFiles) => _project = _project with
+    {
+        ProjectInfo = _project.ProjectInfo with
+        {
+            Modules = [.. _project.ProjectInfo.Modules, Module(form)], OtherFiles = [.. otherFiles.Select(file => new RDCoreFile { RelativeUri = file })],
+        },
+    };
+
+    private string[] OtherFiles => [.. _project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri)];
+
+    // as the rename of a UserForm's control replaces its .frx.
+    [TestMethod]
+    [DataRow("Form1.frx", DisplayName = "the project lists the .frx")]
+    [DataRow("", DisplayName = "it does not")]
+    public async Task ACompanionFileSetAside_AndTheOneInItsPlace_LeaveItsEntryAsItWas(string listed)
+    {
+        ListForm("Form1.frm", listed.Split(',', StringSplitOptions.RemoveEmptyEntries));
+
+        await _sut.RenamedAsync([(UriOf("Form1.frx"), UriOf($"Form1.frx.{new string('a', 32)}.bak"))], CancellationToken.None);
+        await _sut.RenamedAsync([(UriOf($"Form1.frx.{new string('b', 32)}.new"), UriOf("Form1.frx"))], CancellationToken.None);
+
+        Assert.AreEqual(listed, string.Join(",", OtherFiles));
+    }
+
+    // what a client says of a port to RDForms, then of its undo: the project file is the one before.
+    [TestMethod]
+    [DataRow("Art.txt,Board.frx,README.md", DisplayName = "the project lists the .frx")]
+    [DataRow("Art.txt,README.md", DisplayName = "it does not")]
+    public async Task APortThatIsUndone_LeavesTheProjectFileAsItWas(string otherFiles)
+    {
+        ListForm("Board.frm", otherFiles.Split(','));
+        var before = await ProjectFileTextAsync();
+
+        await _sut.RenamedAsync([(UriOf("Board.frm"), UriOf("Board.rdform"))], CancellationToken.None);
+        await _sut.CreatedAsync([UriOf("Board.xaml")], CancellationToken.None);
+        await _sut.DeletedAsync([UriOf("Board.frx")], CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Art.txt", "README.md" }, OtherFiles, "the port");
+        CollectionAssert.Contains(Modules, "Board.rdform");
+
+        await _sut.CreatedAsync([UriOf("Board.frx")], CancellationToken.None);
+        await _sut.DeletedAsync([UriOf("Board.xaml")], CancellationToken.None);
+        await _sut.RenamedAsync([(UriOf("Board.rdform"), UriOf("Board.frm"))], CancellationToken.None);
+
+        Assert.AreEqual(before, await ProjectFileTextAsync());
+    }
+
+    private async Task<string> ProjectFileTextAsync()
+    {
+        await new ProjectFileWriter(_files).SaveAsync(_project);
+        return _files.File.ReadAllText(Path.Combine(Root, ProjectFile.FileName));
+    }
+
+    // a file the service did not see deleted, as after the server started again.
+    [TestMethod]
+    [DataRow("Board.frm", "Board.frx", true, DisplayName = "the .frx of a form")]
+    [DataRow("Board.rdform", "Board.frx", true, DisplayName = "the .frx of a form whose port is being undone")]
+    [DataRow("Board.bas", "Board.frx", false, DisplayName = "a .frx with the name of a module that is no form")]
+    [DataRow("Board.rdform", "Board.xaml", false, DisplayName = "the .xaml of a port")]
+    public async Task ACreatedCompanionFile_IsListed_WhenItIsTheFrxOfAFormOfTheProject(string module, string created, bool listed)
+    {
+        ListForm(module);
+
+        await _sut.CreatedAsync([UriOf(created)], CancellationToken.None);
+
+        CollectionAssert.AreEqual(listed ? new[] { created } : [], OtherFiles);
     }
 
     [TestMethod]

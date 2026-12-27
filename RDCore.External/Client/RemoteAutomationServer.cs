@@ -21,7 +21,8 @@ namespace RDCore.External.Client;
 /// </para>
 /// <para>
 /// A handler of an event runs while the external host waits for it, and the calls it makes say which event they are made for
-/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread that runs the handler is the one that knows.
+/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread that runs the handler is the one that knows. Code evaluated while the handler waits at a stop makes its
+/// calls for the event too when the event is synchronous: the thread that raised it makes no other call meanwhile.
 /// </para>
 /// <para>
 /// It is the form host of the machine too (<see cref="Forms.IFormHost"/>): a form is an object of the external host's automation servers, whose members are called as
@@ -55,6 +56,18 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
 
     [ThreadStatic]
     private static long _handlingEvent;
+
+    [ThreadStatic]
+    private static bool _isSynchronous;
+
+    // the event of the external host the calling thread makes its calls for, 0 for none, and whether it is synchronous: the thread that raised one makes no other
+    // call until it is handled. It is the event whose handler the thread runs; for code evaluated at a stop, the synchronous event of the stopped handler. A thread
+    // that makes a call for another takes it from that one.
+    internal static (long Number, bool IsSynchronous) HandlingEvent
+    {
+        get => (_handlingEvent, _isSynchronous);
+        set => (_handlingEvent, _isSynchronous) = value;
+    }
 
     /// <summary>
     /// Reaches the machine's automation servers through <paramref name="host"/>, and handles the events they raise.
@@ -120,6 +133,19 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         }
     }
 
+    // what a call or an event left in its arguments crosses to the external host where it is not what the server passed: the server holds that already, and
+    // nothing of it is handed over again.
+    private void RememberLeft(object?[] passed, object?[] left)
+    {
+        for (var index = 0; index < left.Length; index++)
+        {
+            if (!ReferenceEquals(passed[index], left[index]))
+            {
+                Remember(left[index]);
+            }
+        }
+    }
+
     // a call the external host's server made to an object of the session, through its stand-in: answered here as an event is, with the calls the session makes
     // meanwhile made on the external host's waiting thread.
     private SessionInvokeResult OnSessionInvoke(Incarnation incarnation, SessionInvokeParams call)
@@ -129,19 +155,16 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return new SessionInvokeResult { Failure = new ExternalFailure { HResult = unchecked((int)0x800A01A8), Message = "The object of the session is gone." } };
         }
 
-        var outer = _handlingEvent;
-        _handlingEvent = call.Event;
+        var outer = HandlingEvent;
+        HandlingEvent = (call.Event, call.IsSynchronous);
         try
         {
             var arguments = call.Arguments.Select(argument => ExternalValues.FromWire(argument, handle => ObjectOf(incarnation, handle))).ToArray();
+            var passed = (object?[])arguments.Clone();
             var returned = held.Host.Invoke(
                 new SessionObjectCall(call.SessionObject, call.Name, call.DispatchId, call.Invocation, arguments, call.IsSynchronous, Thread.Sleep));
             Remember(returned);
-            foreach (var argument in arguments)
-            {
-                Remember(argument);
-            }
-
+            RememberLeft(passed, arguments);
             return new SessionInvokeResult
             {
                 Returned = ExternalValues.ToWire(returned, value => HandleIn(incarnation, value)),
@@ -154,7 +177,7 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         }
         finally
         {
-            _handlingEvent = outer;
+            HandlingEvent = outer;
         }
     }
 
@@ -175,6 +198,17 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         TellBeforeAWindow(incarnation);
         var created = Send<FormCreateParams, AutomationObjectResult>(incarnation, ExternalProtocol.FormCreate, FormCreateParams.Of(form, _handlingEvent));
         return ObjectOf(incarnation, created.Handle);
+    }
+
+    // the host's windows can be started for it, which takes the program's name then, so it is told as before a window.
+    /// <inheritdoc/>
+    public Forms.ScreenSize GetScreenSize(bool unattended)
+    {
+        var incarnation = Connect();
+        TellBeforeAWindow(incarnation);
+        var answered = Send<FormScreenParams, FormScreenResult>(
+            incarnation, ExternalProtocol.FormScreen, new FormScreenParams { Unattended = unattended, HandlingEvent = _handlingEvent });
+        return new(answered.Width, answered.Height);
     }
 
     // an incarnation not told yet (one the window starts, the session having got it ready in the background too late, or one that is up and was never
@@ -280,7 +314,16 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         }
 
         // an incarnation the telling failed for is not told: the next form tells it again.
-        _ = Send<FormHoldParams, ExternalDoneResult>(incarnation, ExternalProtocol.FormHold, new FormHoldParams { Running = running, HandlingEvent = _handlingEvent });
+        try
+        {
+            _ = Send<FormHoldParams, ExternalDoneResult>(incarnation, ExternalProtocol.FormHold, new FormHoldParams { Running = running, HandlingEvent = _handlingEvent });
+        }
+        catch (AutomationException) when (incarnation.IsLost)
+        {
+            // one that ended meanwhile has no window left to hold the messages of, and what is asked of it next says that it ended.
+            return;
+        }
+
         lock (_holdGate)
         {
             _told = incarnation;
@@ -433,6 +476,11 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     }
 
     /// <inheritdoc/>
+    public IReadOnlyList<string>? RegisteredNamesOf(string name)
+        => Send<AutomationRegisteredNamesParams, AutomationRegisteredNamesResult>(
+            Connect(), ExternalProtocol.AutomationRegisteredNames, new AutomationRegisteredNamesParams { Name = name, HandlingEvent = _handlingEvent }).Names;
+
+    /// <inheritdoc/>
     public object CreateObject(string progId)
     {
         var incarnation = Connect();
@@ -562,7 +610,14 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return;
         }
 
-        _ = Send<AutomationUnadviseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationUnadvise, new AutomationUnadviseParams { Source = remote.Handle, HandlingEvent = _handlingEvent });
+        var request = new AutomationUnadviseParams { Source = remote.Handle, HandlingEvent = _handlingEvent };
+        if (RunCalls.LetsGoWithoutWaiting)
+        {
+            remote.Incarnation.Post(ExternalProtocol.AutomationUnadvise, request);
+            return;
+        }
+
+        _ = Send<AutomationUnadviseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationUnadvise, request);
     }
 
     // an object whose external host stopped is gone already: there is nothing left to let go of.
@@ -582,9 +637,17 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return;
         }
 
+        // a stopped run waits for nothing, and another session's call may be in the way: its objects are let go of in their turn.
+        var request = new AutomationReleaseParams { Handle = remote.Handle, HandlingEvent = _handlingEvent };
+        if (RunCalls.LetsGoWithoutWaiting)
+        {
+            remote.Incarnation.Post(ExternalProtocol.AutomationRelease, request);
+            return;
+        }
+
         try
         {
-            _ = Send<AutomationReleaseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationRelease, new AutomationReleaseParams { Handle = remote.Handle, HandlingEvent = _handlingEvent });
+            _ = Send<AutomationReleaseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationRelease, request);
         }
         catch (AutomationException)
         {
@@ -621,17 +684,14 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return new AutomationEventResult { Arguments = raised.Arguments };
         }
 
-        var outer = _handlingEvent;
-        _handlingEvent = raised.Event;
+        var outer = HandlingEvent;
+        HandlingEvent = (raised.Event, raised.IsSynchronous);
         try
         {
             var arguments = raised.Arguments.Select(argument => ExternalValues.FromWire(argument, handle => ObjectOf(incarnation, handle))).ToArray();
+            var passed = (object?[])arguments.Clone();
             sink.OnEvent(new AutomationEvent(raised.Name, arguments, raised.IsSynchronous, Thread.Sleep) { DispatchId = raised.DispatchId });
-            foreach (var argument in arguments)
-            {
-                Remember(argument);
-            }
-
+            RememberLeft(passed, arguments);
             return new AutomationEventResult { Arguments = [.. arguments.Select(argument => ExternalValues.ToWire(argument, value => HandleIn(incarnation, value)))] };
         }
         catch (AutomationException failure)
@@ -640,7 +700,7 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         }
         finally
         {
-            _handlingEvent = outer;
+            HandlingEvent = outer;
         }
     }
 

@@ -16,8 +16,8 @@ namespace RDCore.LanguageServer.Symbols;
 internal static class ProjectModules
 {
     // every module of a project that has a parse, addressed under the project's root; the primary project's are addressed under the root of the project that
-    // loaded them first, which is the primary project. The parts of one name are one module (ModuleAssembly, RD-VBAL §5.1); a module its parts make
-    // invalid, two plain parts of one name among them, is none of them (Refused).
+    // loaded them first, which is the primary project. A module that is invalid (ModuleAssembly), two modules of one name
+    // among them, is none of them (Refused).
     public static (Uri? WorkspaceRoot, List<ParsedModule> Modules)
         Collect(IWorkspaceDocumentService documents, IParsingClientService parsing, string projectRoot, Uri? workspaceRoot, CancellationToken token)
     {
@@ -32,8 +32,8 @@ internal static class ProjectModules
         return (workspaceRoot, [.. modules]);
     }
 
-    // the errors of each module of a project that its parts make invalid (ModuleAssembly, RD-VBAL §5.1), two modules of one name among them (MS-VBAL §4.2),
-    // by the document each error is in: none of the module's parts is defined in the host.
+    // the errors of each invalid module of a project (ModuleAssembly), two modules of one name among them (MS-VBAL §4.2),
+    // by the document each error is in: none of them is defined in the host.
     public static IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> Refused(
         IWorkspaceDocumentService documents, IParsingClientService parsing, string projectRoot, CancellationToken token)
         => ModuleAssembly.Of(PartsOf(Parsed(documents, parsing, projectRoot, token))).Refused

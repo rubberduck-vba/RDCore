@@ -1,10 +1,12 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// MS-VBAL 5.6.9.3: an arithmetic operation with an operand declared Variant that overflows an Integer or Long effective type is evaluated again, in the
-/// narrowest of Integer, Long and Double that holds its value; without a Variant operand, and in any other effective type, the overflow is error 6.
+/// narrowest of Integer, Long and Double that holds its value; without a Variant operand the overflow is error 6. A Date operation of a Variant that leaves
+/// the range of a Date is a Double.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.6.9.3 Arithmetic Operators")]
@@ -47,6 +49,60 @@ public sealed class VariantArithmeticOverflowTests
             "On Error Resume Next",
             "Debug.Print L + 1",
             "Debug.Print Err.Number"));
+
+    private static Task<string[]> RunMainAsync(VBExecutionEngine engine, params string[] lines)
+        => RunAsync([], $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n", engine);
+
+    // expected values observed in Excel 16.0.20625: the Double, where a Long would hold it too; a Date inside the range stays a Date.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ADateOperation_OfAVariant_ThatLeavesTheRangeOfADate_IsADouble(VBExecutionEngine engine)
+        => CollectionAssert.AreEqual(new[]
+        {
+            "Double 2958466", "Double 2958466", "Double 2958466", "Double 2958466", "Double -2958101", "Double -657435", "Date",
+        }, await RunMainAsync(engine,
+            "Dim D As Date, I As Integer, V As Variant, N As Variant",
+            "D = #12/31/9999#: I = 1: N = 1: V = D",
+            "Show D + N",
+            "Show V + I",
+            "Show I + V",
+            "Show V - -1",
+            "V = #1/1/9999#",
+            "Show -V",
+            "V = #1/1/100#",
+            "Show V - 1",
+            "Debug.Print TypeName(V + 1)",
+            "End Sub",
+            "Private Sub Show(R As Variant)",
+            "Debug.Print TypeName(R) & \" \" & CDbl(R)"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ADateOperation_OfDeclaredTypes_ThatLeavesTheRangeOfADate_IsAnOverflow(VBExecutionEngine engine)
+        => CollectionAssert.AreEqual(new[] { "6", "6", "6", "6", "6" }, await RunMainAsync(engine,
+            "Dim D As Date, E As Date, I As Integer, W As Variant",
+            "D = #12/31/9999#: I = 1",
+            "On Error Resume Next",
+            "W = D + 1: Debug.Print Err.Number: Err.Clear",
+            "W = D + I: Debug.Print Err.Number: Err.Clear",
+            "E = #1/1/9999#: W = -E: Debug.Print Err.Number: Err.Clear",
+            "E = #1/1/100#: W = E - 1: Debug.Print Err.Number: Err.Clear",
+            "W = #12/31/9999# + 1: Debug.Print Err.Number"));
+
+    // the Double the operation yields is out of a Date's range, so the Date it is assigned to keeps its value. The error number is not asserted here.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ADateOperation_OfAVariant_PastTheLastDay_IsNotStoredInADate(VBExecutionEngine engine)
+        => CollectionAssert.AreEqual(new[] { "True", "0" }, await RunMainAsync(engine,
+            "Dim E As Date, V As Variant",
+            "V = #12/31/9999#",
+            "On Error Resume Next",
+            "E = V + 1",
+            "Debug.Print Err.Number <> 0",
+            "Debug.Print CDbl(E)"));
 
     // MS-VBA 64-bit behaviour, observed in Excel: a product with a Variant LongLong operand is the wrapped LongLong when its Double value is within -2^63
     // and 2^63, and that Double otherwise. The expected values are the ones Excel printed for the same lines.

@@ -5,7 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// What MS-VBA rejects at compile time, and what it raises at run time, for the member accesses, indexes, special forms and statement targets the bound
-/// tree evaluates: each case observed in Excel, compiled with Debug > Compile, then run with its errors trapped one statement at a time.
+/// tree evaluates: each case observed in Excel, compiled with Debug > Compile, then run with its errors trapped one statement at a time. A case that was not
+/// observed says so in a comment.
 /// </summary>
 [TestClass]
 public sealed class MsVbaErrorParityTests
@@ -143,6 +144,14 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim i As Long, j As Long ;; For i = 1 To 2 ;; Next j", "Invalid Next control variable reference", DisplayName = "a Next of another variable")]
     [DataRow("Dim i As Long, j As Long ;; For i = 1 To 2 ;; For j = 1 To 2 ;; Next i, j", "Invalid Next control variable reference", DisplayName = "a Next of two loops, in the wrong order")]
     [DataRow("Dim i As Long, x As Variant, c As New Collection ;; For Each x In c ;; Next i", "Invalid Next control variable reference", DisplayName = "a Next of another variable, of a For Each loop")]
+    // observed in Excel: a String, a Long and a Double over a Collection.
+    [DataRow("Dim c As New Collection, s As String ;; For Each s In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a String over a Collection")]
+    [DataRow("Dim c As New Collection, n As Long ;; For Each n In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Long over a Collection")]
+    [DataRow("Dim c As New Collection, d As Double ;; For Each d In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Double over a Collection")]
+    // not observed: a Boolean, a Date or a LongPtr, and any typed control variable over a Variant or an Object.
+    [DataRow("Dim v As Variant, b As Boolean ;; For Each b In v ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Boolean over a Variant")]
+    [DataRow("Dim o As Object, d As Date ;; For Each d In o ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Date over an Object")]
+    [DataRow("Dim c As New Collection, p As LongPtr ;; For Each p In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a LongPtr over a Collection")]
     [DataRow("Dim a(2) As Long, b(2) As Long ;; a = b", "Can't assign to array", DisplayName = "a fixed-size array assigned")]
     [DataRow("Dim x As New Long", "Syntax error", DisplayName = "a variable of a Long declared As New")]
     [DataRow("Dim n As Long ;; ReDim n(5)", "Expected array", DisplayName = "a ReDim of a Long")]
@@ -231,6 +240,14 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim n As Long ;; Globals.TakesDouble CLngLng(n)", DisplayName = "what CLngLng returns, to a ByVal Double")]
     [DataRow("Dim n As Long ;; Globals.TakesPtr CLngLng(n)", DisplayName = "what CLngLng returns, to a ByVal LongPtr")]
     public async Task ALongLongNotNarrowed_IsNoCompileError(string body)
+        => Assert.IsEmpty(await LoadErrorsAsync(Classes, Modules, Program(body)));
+
+    [TestMethod]
+    [DataRow("Dim c As New Collection, v As Variant ;; For Each v In c ;; Next", DisplayName = "a Variant")]
+    [DataRow("Dim c As New Collection, v ;; For Each v In c ;; Next", DisplayName = "a variable with no type")]
+    [DataRow("Dim c As New Collection, o As Object ;; For Each o In c ;; Next", DisplayName = "an Object")]
+    [DataRow("Dim c As New Collection, k As Counter ;; For Each k In c ;; Next", DisplayName = "an object of a class")]
+    public async Task AForEachControlVariable_ThatIsAVariantOrAnObject_IsNoCompileError(string body)
         => Assert.IsEmpty(await LoadErrorsAsync(Classes, Modules, Program(body)));
 
     // what MS-VBA compiles: the address of a procedure of a standard module, given to what can hold a LongPtr. It does not run yet - an address is a value
@@ -356,4 +373,12 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim w As New Wrapper, o As Object ;; Set o = (w) ;; Debug.Print TypeName(o)", "Collection", DisplayName = "a Set of an object in parentheses")]
     public async Task WhatMsVbaRuns_IsRun(string body, string printed)
         => Assert.AreEqual(printed, (await RunAsync(Classes, Modules, Program(body))).Last());
+
+    // MS-VBA: the French text of "Method or data member not found", as VBA's own resources have it, at compile time and at run time.
+    [TestMethod]
+    [DataRow("VBCompileError_MethodOrDataMemberNotFound")]
+    [DataRow("RuntimeError_MethodOrDataMemberNotFound")]
+    public void MethodOrDataMemberNotFound_InFrench_IsVbasOwnText(string entry)
+        => Assert.AreEqual("Membre de méthode ou de données introuvable",
+            RDCore.Runtime.LanguageCore.Exceptions.ResourceManager.GetString(entry, System.Globalization.CultureInfo.GetCultureInfo("fr")));
 }

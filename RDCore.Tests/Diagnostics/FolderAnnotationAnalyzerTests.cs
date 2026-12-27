@@ -101,11 +101,13 @@ public sealed class FolderAnnotationAnalyzerTests
     public void TheFilesFolder_IsNotReported_WrittenAsANameOrWithAnExtraArgument(string annotation)
         => Assert.IsEmpty(Run(Module(annotation), FileIn("Parent")));
 
-    // an argument that is neither a name nor a string, or none, is a mismatch of the SDK's binding: nothing is read of it, and this analyzer reports no folder.
+    // an argument that is neither a name nor a string, none, or text left over is a mismatch of the SDK's binding: nothing is read of it, and this analyzer
+    // reports no folder.
     [TestMethod]
     [DataRow("'@Folder 5", DisplayName = "a number")]
     [DataRow("'@Folder", DisplayName = "no argument")]
-    public void AFolderThatIsNoTextOrIsMissing_IsNotReported(string annotation)
+    [DataRow("'@Folder \"Other\" for now", DisplayName = "text after the argument, which leaves the annotation without effect")]
+    public void AFolderThatIsNotRead_IsNotReported(string annotation)
         => Assert.IsEmpty(Run(Module(annotation), FileIn("Parent", "Child")));
 
     [TestMethod]

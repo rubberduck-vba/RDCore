@@ -106,6 +106,11 @@ internal sealed class CodeActionHandler(
     /// </summary>
     public static readonly CodeActionKind SourceImportProject = new(RefactoringKinds.ImportProject);
 
+    /// <summary>
+    /// The kind of the action that ports a form to RDForms: a source action of a <c>.frm</c> document (<see cref="RefactoringKinds.PortForm"/>).
+    /// </summary>
+    public static readonly CodeActionKind SourcePortForm = new(RefactoringKinds.PortForm);
+
     private readonly CodeActionService _actions = new(rename, documents, fileSystem, extractMethod, moveMember, clientCapabilities, serializer, projectFiles, libraries, encapsulateField, implementInterface,
         closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass, generateFromUse);
 
@@ -131,7 +136,7 @@ internal sealed class CodeActionHandler(
                 CodeActionKind.QuickFix, RefactorRename, RefactorExtractMethod, RefactorConvertGoSub, RefactorRemoveParameter, RefactorReorderParameters,
                 RefactorInlineMember, RefactorMoveMemberUp, RefactorMoveMemberDown,
                 SourceSortMembers, RefactorEncapsulateField, RefactorImplementInterface, RefactorAddFactoryMethod, RefactorMoveCloserToUsage, RefactorDeclareAsClass,
-                RefactorGenerateFromUse, SourceImportProject),
+                RefactorGenerateFromUse, SourceImportProject, SourcePortForm),
             ResolveProvider = true,
         };
     }

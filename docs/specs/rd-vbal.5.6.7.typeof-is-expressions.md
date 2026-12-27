@@ -39,4 +39,7 @@ What MS-VBA refuses there, RD-VBA refuses the same way (recorded in Excel):
 |An object|another class, a user-defined type, an Enum type|`False`|
 |A value that is no object: a `Variant` holding a number, a record|any|`False`|
 
+An object of a form's class is also of its library's form class, so the test answers `True` for it: a VB6 form is a `VB.Form`, a UserForm is an
+`MSForms.UserForm`, and an RDForms form is an `RDForms.Form`.
+
 Error 91 for `Nothing` is MS-VBAL §5.6.7's, and MS-VBA's (recorded in Excel): test `o Is Nothing` first.

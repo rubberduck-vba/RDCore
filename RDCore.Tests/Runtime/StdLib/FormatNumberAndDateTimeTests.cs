@@ -108,7 +108,7 @@ public sealed class FormatNumberAndDateTimeTests
     {
         Assert.AreEqual("92,233,720,368,547,758.07", TextOf(Module(EnUS).FormatNumber(V(new VBDecimalValue(92233720368547758.07m)), L(-1))));
         Assert.AreEqual("1,234.50", TextOf(Module(EnUS).FormatNumber(V("1,234.5"), L(-1))));
-        Assert.AreEqual("0.00", TextOf(Module(EnUS).FormatNumber(VEmpty, L(-1))));
+        Assert.AreEqual(string.Empty, TextOf(Module(EnUS).FormatNumber(VEmpty, L(-1))), "Excel 16.0 build 20625");
         Assert.AreEqual("-1.00", TextOf(Module(EnUS).FormatNumber(V(true), L(-1))));
         Assert.AreEqual("43,831.00", TextOf(Module(EnUS).FormatNumber(D(2020, 1, 1), L(-1))));
     }

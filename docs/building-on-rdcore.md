@@ -137,7 +137,7 @@ Either way, the application configures the _handlers_ that handle the LSP reques
 > rdc.exe describe-ext RDCore.Diagnostics.exe --description "…" --unsafe-dev-mode
 > ```
 >
-> `describe-ext` reflects the extension executable's advertised capabilities (its `[assembly: ProvidesCorePlatformClientCapability<T>]` declarations) into the manifest. `PlatformPublish.ps1` runs it once per extension while assembling the platform.
+> `describe-ext` reflects the extension executable's advertised capabilities (its `[assembly: ProvidesCorePlatformClientCapability<T>]` declarations) into the manifest. `PlatformPublish.ps1` runs it once per extension while assembling the platform. It writes no manifest, and exits 1, for an extension built on an RDCore.SDK version the platform cannot load.
 
 > [!IMPORTANT]
 > **Referenced libraries** (`Excel`, `Word`, `Access`, `ADODB`, `Scripting`, …) are known to a project by their _name_, as if the library were VBA code, and what each declares ships with the platform as a _library description_ in `Symbols/<Name>.json` (format: [LibraryDescription](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Libraries.LibraryDescription.html)). The `VB` library of a VB6 project is described by the RDForms package instead, with what RDForms adds to it. A project is checked against the description, so it can be analyzed on a machine that does not have the library. A library that the platform has no description of is a reference that cannot be resolved, and the types that name it are compile errors. Libraries that depend on one another are rejected, not resolved.

@@ -80,6 +80,7 @@ public sealed record class FixedAssignmentRuntimeSemantics(
         var bound = Expressions.BoundVariableOf(session, assignment.Target, context);
         var symbol = bound?.Variable;
         VBTypedValue current;
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place = null;
         if (symbol is not null || Assignments.TryResolveTarget(session, context, assignment.Target, out symbol))
         {
             var handle = bound is not null ? Expressions.BindingOf(session, bound).Handle : session.Symbols.Resolver.GetValue(symbol!);
@@ -88,8 +89,13 @@ public sealed record class FixedAssignmentRuntimeSemantics(
         else
         {
             // a field of a record, an element of an array, a field of an element: what the target holds is what its expression reads, and a record it reads
-            // is the record itself, which a byte copy fills in place.
-            var read = Expressions.Evaluate(session, assignment.Target, context);
+            // is the record itself, which a byte copy fills in place. It is one place, read here and assigned below: its subscripts are evaluated once.
+            if (Assignments.EvaluatePlace(session, context, assignment.Target, out place) is { } unresolved)
+            {
+                return unresolved;
+            }
+
+            var read = Assignments.EvaluateResolved(session, context, assignment.Target, place);
             if (!read.IsSuccess)
             {
                 return read.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(read.ErrorInfo!);
@@ -146,7 +152,7 @@ public sealed record class FixedAssignmentRuntimeSemantics(
             ? RuntimeExecutionOutcome.Next
             : symbol is not null
                 ? Assignments.Assign(session, context, assignment, symbol, assignment.Target, assignment.Value, result.Result!)
-                : Assignments.Assign(session, context, assignment, assignment.Target, assignment.Value, result.Result!);
+                : Assignments.AssignResolved(session, context, assignment, assignment.Target, place, assignment.Value, result.Result!);
     }
 
     public override ISemanticFlagsAccumulator<FixedAssignmentSemanticFlags> Analyze(

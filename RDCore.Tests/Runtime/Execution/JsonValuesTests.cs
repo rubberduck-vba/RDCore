@@ -129,6 +129,68 @@ public sealed class JsonValuesTests
             Read("""{"a":1,"A":"x","n":null}""", 
                 body: "Debug.Print TypeName(V) & \" \" & V.Count & \" \" & V.CompareMode & \" \" & V(\"a\") & \" \" & V(\"A\") & \" \" & IsNull(V(\"n\"))"));
 
+    // reads json as a Variant holds it, and writes it back.
+    private static string? ReadAndWritten(JsonNode? json)
+    {
+        JsonNode? written = null;
+        RuntimeSourceHarness.Run(fileSystem: null, [], output: null, standardLibrary: true, session =>
+        {
+            var values = new JsonValues(session, session.Symbols.Resolver);
+            var error = values.FromJson(json, VBVariantType.TypeInfo, out var value);
+            Assert.IsNull(error, error?.Verbose);
+            Assert.IsNull(values.ToJson(value!, out written));
+        }, "Debug.Print 1");
+        return written?.ToJsonString();
+    }
+
+    // a. a key given twice has the value it is given last, at the place it is given first, at any depth.
+    [TestMethod]
+    [DataRow("""{"a":1,"b":2,"a":3}""", """{"a":3,"b":2}""", DisplayName = "at the top")]
+    [DataRow("""{"o":{"a":1,"a":2}}""", """{"o":{"a":2}}""", DisplayName = "in an object")]
+    [DataRow("""[{"a":1,"a":null}]""", """[{"a":null}]""", DisplayName = "in an array, null last")]
+    [DataRow("""{"a":1,"a":[{"b":1,"b":{"c":1,"c":"x"}}]}""", """{"a":[{"b":{"c":"x"}}]}""", DisplayName = "in what is given last")]
+    public void AKeyGivenTwice_HasItsLastValue(string json, string expected)
+        => Assert.AreEqual(expected, ReadAndWritten(JsonNode.Parse(json)));
+
+    // a. the same for an object whose members the caller tried to read first.
+    [TestMethod]
+    public void AKeyGivenTwice_InAnObjectReadBefore_HasItsLastValue()
+    {
+        var json = JsonNode.Parse("""{"a":1,"a":2}""")!.AsObject();
+        try
+        {
+            _ = json.Count;
+        }
+        catch (ArgumentException)
+        {
+            // what the caller's read does is not the subject.
+        }
+
+        Assert.AreEqual("""{"a":2}""", ReadAndWritten(json));
+    }
+
+    // a. the same for an object that a caller's own options parsed: deeper than a parser goes by default, or with keys that differ by case as one key.
+    [TestMethod]
+    public void AKeyGivenTwice_InAnObjectParsedDeeperThanTheDefault_HasItsLastValue()
+    {
+        var list = new string('[', 100) + new string(']', 100);
+
+        Assert.AreEqual($$"""{"a":{{list}}}""", ReadAndWritten(JsonNode.Parse($$"""{"a":1,"a":{{list}}}""", documentOptions: new() { MaxDepth = 200 })));
+    }
+
+    [TestMethod]
+    public void AKeyGivenTwice_InDifferentCases_InAnObjectThatIgnoresCase_HasItsLastValue()
+        => Assert.AreEqual("""{"a":2}""", ReadAndWritten(JsonNode.Parse("""{"a":1,"A":2}""", new JsonNodeOptions { PropertyNameCaseInsensitive = true })));
+
+    // half of a surrogate pair is not text: no String holds it from JSON, and it is not a key.
+    [TestMethod]
+    [DataRow("Variant", """ "\ud800" """, DisplayName = "a string")]
+    [DataRow("Date", """ "\ud800" """, DisplayName = "a string, for a Date")]
+    [DataRow("Variant", """{"\ud800":1}""", DisplayName = "a key")]
+    [DataRow("Variant", """{"a":1,"a":"\ud800"}""", DisplayName = "a string, with a key given twice")]
+    public void JsonThatHoldsHalfASurrogatePair_IsATypeMismatch(string type, string json)
+        => AssertError(VBRuntimeErrorId.TypeMismatch, Value(json, _ => type is "Date" ? VBDateType.TypeInfo : VBVariantType.TypeInfo).Error);
+
     // a. what an Object or a Dictionary is declared to hold, and no other class of a library: a class of the workspace is a New object of it
     // (JsonInstancesTests).
     [TestMethod]
@@ -347,8 +409,7 @@ public sealed class JsonValuesTests
     public void AJsonValue_ThatNoLongIs_IsTheErrorOfItsLetCoercion(string json, VBRuntimeErrorId expected)
         => AssertError(expected, Value(json, _ => VBLongType.TypeInfo).Error);
 
-    // MS-VBAL §2.2: a LongPtr is let-coerced as the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is a LongPtr
-    // as wide as it.
+    // MS-VBAL §2.2: a LongPtr is let-coerced as the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is a value of it.
     [TestMethod]
     [DataRow(true, "\"12\"", 12L, DisplayName = "64-bit, text")]
     [DataRow(true, "true", -1L, DisplayName = "64-bit, a Boolean")]
@@ -357,13 +418,11 @@ public sealed class JsonValuesTests
     [DataRow(false, "true", -1L, DisplayName = "32-bit, a Boolean")]
     public void AJsonValue_ForALongPtr_IsLetCoercedAsTheTypeItIsAnAliasOf(bool is64Bit, string json, long expected)
     {
-        VBType declared = is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo;
+        var pointer = Converted(json, IntrinsicVBTypes.LongPtrOf(is64Bit));
 
-        var pointer = (VBLongPtrValue)Converted(json, declared);
-
-        Assert.AreEqual(expected, pointer.Value);
-        Assert.AreEqual(declared, pointer.TypeInfo);
-        Assert.AreEqual(is64Bit ? sizeof(long) : sizeof(int), pointer.Size);
+        VBTypedValue integer = is64Bit ? new VBLongLongValue(expected) : new VBLongValue((int)expected);
+        Assert.AreEqual(integer.GetType(), pointer.GetType());
+        Assert.AreEqual(integer.RuntimeValue.BoxedValue, pointer.RuntimeValue.BoxedValue);
     }
 
     [TestMethod]
@@ -371,29 +430,13 @@ public sealed class JsonValuesTests
     [DataRow(false, "\"abc\"", VBRuntimeErrorId.TypeMismatch, DisplayName = "32-bit, text that is not a number")]
     [DataRow(false, "3000000000", VBRuntimeErrorId.Overflow, DisplayName = "32-bit, past a Long's range")]
     public void AJsonValue_ThatNoLongPtrIs_IsTheErrorOfItsLetCoercion(bool is64Bit, string json, VBRuntimeErrorId expected)
-        => AssertError(expected, Value(json, _ => is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo).Error);
-
-    // MS-VBAL §2.2: a LongPtr is a number, whichever width it is.
-    [TestMethod]
-    [DataRow(true, "3000000000", DisplayName = "64-bit")]
-    [DataRow(false, "-5", DisplayName = "32-bit")]
-    public void ALongPtr_IsItsJsonNumber(bool is64Bit, string expected)
-    {
-        string? written = null;
-        RuntimeSourceHarness.Run(fileSystem: null, [], output: null, standardLibrary: true, session =>
-        {
-            var pointer = is64Bit ? new VBLongPtrValue(3000000000L) : new VBLongPtrValue(-5);
-            var error = new JsonValues(session, session.Symbols.Resolver).ToJson(pointer, out var json);
-            Assert.IsNull(error, error?.Verbose);
-            written = json?.ToJsonString();
-        }, "Debug.Print 1");
-
-        Assert.AreEqual(expected, written);
-    }
+        => AssertError(expected, Value(json, _ => IntrinsicVBTypes.LongPtrOf(is64Bit)).Error);
 
     // the scalars: a Single as its own shortest digits, and a String's quotes escaped.
     [TestMethod]
     [DataRow("V = CByte(7)", "7")]
+    [DataRow("V = -5&", "-5")]
+    [DataRow("V = CLngPtr(\"3000000000\")", "3000000000")]
     [DataRow("V = 1.1!", "1.1")]
     [DataRow("V = 0.1", "0.1")]
     [DataRow("V = True", "true")]

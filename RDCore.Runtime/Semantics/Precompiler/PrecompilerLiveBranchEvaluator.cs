@@ -22,8 +22,7 @@ namespace RDCore.Runtime.Semantics.Precompiler;
 /// What evaluating the conditional compilation of a module found out.
 /// </summary>
 /// <param name="DeadBranches">
-/// The location of every branch that is not live, in no particular order: its file and its range, since a module of several files may have two branches
-/// at the same range.
+/// The location of every branch that is not live, in no particular order: its file and its range.
 /// </param>
 /// <param name="Errors">The compile errors of the directives: a <c>#Const</c> declared twice, a condition that is not a number or a <c>Boolean</c>.</param>
 public readonly record struct PrecompilerEvaluation(ImmutableArray<SourceLocation> DeadBranches, ImmutableArray<VBCompileErrorInfo> Errors);
@@ -363,7 +362,8 @@ public static class PrecompilerLiveBranchEvaluator
                 return true;
             }
 
-            Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, condition.SourceLocation,
+            // a condition that is Null has an error of its own, as in MS-VBA.
+            Errors.Add(VBCompileErrorInfo.For(value is VBNullValue ? VBCompileErrorId.InvalidUseOfNull : VBCompileErrorId.TypeMismatch, condition.SourceLocation,
                 "A conditional-compilation condition is a number or a Boolean."));
             return false;
         }

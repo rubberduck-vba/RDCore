@@ -10,6 +10,7 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 
 namespace RDCore.Diagnostics.Analyzers;
@@ -115,7 +116,8 @@ internal sealed class WriteOnlyPropertyAnalyzer : IModuleAnalyzer
     // "m" and the name of the property, or with 2, 3... after it when that names something the module declares or refers to.
     private static string FieldName(string property, ModuleNode module, ModuleSemanticsDto semantics)
     {
-        var taken = semantics.Declarations.Select(declaration => declaration.Name)
+        // the name of a record's field stays free for the module to declare.
+        var taken = semantics.Declarations.Where(declaration => declaration.Kind is not DeclarationKind.TypeMember).Select(declaration => declaration.Name)
             .Concat(module.Descendants().OfType<SimpleNameExpressionNode>().Select(name => name.IdentifierName))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var name = $"m{property}";

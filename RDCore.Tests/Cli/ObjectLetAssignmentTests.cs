@@ -72,6 +72,13 @@ public sealed class ObjectLetAssignmentTests
     [DataRow("o.PCol = col", "0 got PCol Collection is False", DisplayName = "late-bound, Collection parameter")]
     [DataRow("Set vn = Nothing: h.PObj = vn", "0 got PObj Nothing is False", DisplayName = "Object parameter, a Variant that holds Nothing")]
     [DataRow("vn = 5: h.PObj = vn", "424 got  is False", DisplayName = "Object parameter, a Variant that holds a number")]
+    [DataRow("vn = Null: h.PObj = vn", "424 got  is False", DisplayName = "Object parameter, a Variant that holds Null")]
+    [DataRow("h.PObj = vn", "424 got  is False", DisplayName = "Object parameter, a Variant that holds Empty")]
+    [DataRow("o.PObj = Null", "13 got  is False", DisplayName = "late-bound, Object parameter, Null")]
+    [DataRow("o.PDef = Null", "13 got  is False", DisplayName = "late-bound, class parameter, Null")]
+    [DataRow("o.PObj = Empty", "0 got PObj Nothing is False", DisplayName = "late-bound, Object parameter, Empty")]
+    [DataRow("o.PDef = Empty", "0 got PDef Nothing is False", DisplayName = "late-bound, class parameter, Empty")]
+    [DataRow("o.PDef = vn", "0 got PDef Nothing is False", DisplayName = "late-bound, class parameter, a Variant that holds Empty")]
     [DataRow("h.PCol = d", "13 got  is False", DisplayName = "Collection parameter, an object of another class")]
     [DataRow("o.PCol = d", "13 got  is False", DisplayName = "late-bound, Collection parameter, an object of another class")]
     public async Task ALetOfAnObject_GivesThePropertyLetTheObject(string statement, string expected)
@@ -82,6 +89,46 @@ public sealed class ObjectLetAssignmentTests
             Assert.AreEqual(expected, string.Join(" | ", output), engine.ToString());
         }
     }
+
+    private static readonly (string Name, string Source)[] VariableClasses =
+    [
+        ("Widget", ClassModule("Widget", "Option Explicit", "Public X As Long")),
+        ("Valued", ClassModule("Valued", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"get \"", "    Value = 42", "End Property")),
+        ("Box", ClassModule("Box", "Option Explicit", "Public VO As Object", "Public VW As Widget")),
+    ];
+
+    // h is a Box whose VO holds an object of the class `holds` and whose VW holds a Widget; o is h late-bound, x a local Object that holds a Valued.
+    private static string VariableProgram(string holds, string statement)
+        => "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Trail As String\r\nPublic Sub Main()\r\n" +
+           "    Dim h As New Box, o As Object, x As Object, vd As Variant\r\n" +
+           $"    Set o = h: Set h.VO = New {holds}: Set h.VW = New Widget: Set x = New Valued: Set vd = New Widget\r\n" +
+           "    On Error Resume Next\r\n" +
+           $"    {statement}\r\n" +
+           "    Debug.Print Err.Number & \"|\" & Trail\r\n" +
+           "End Sub\r\n";
+
+    // MS-VBAL §5.4.3.8: a Let to a public variable of an object looks at the value first where the object it holds cannot take it (MS-VBA, observed in Excel).
+    // The row of a number is a control. What a value other than these does is LateBoundAssignmentRowsTests'.
+    [TestMethod]
+    [DataRow("Widget", "h.VO = Nothing", "91|", DisplayName = "holds no default member, Nothing")]
+    [DataRow("Widget", "o.VO = Nothing", "91|", DisplayName = "holds no default member, late-bound Nothing")]
+    [DataRow("Widget", "o.VW = Nothing", "91|", DisplayName = "a variable of a class, late-bound Nothing")]
+    [DataRow("Widget", "h.VO = 5", "438|", DisplayName = "control: holds no default member, a number")]
+    [DataRow("Valued", "h.VO = Nothing", "91|", DisplayName = "holds a read-only default, Nothing")]
+    [DataRow("Valued", "o.VO = Nothing", "91|", DisplayName = "holds a read-only default, late-bound Nothing")]
+    [DataRow("Valued", "h.VO = New Widget", "438|", DisplayName = "holds a read-only default, an object with none")]
+    [DataRow("Valued", "o.VO = New Widget", "438|", DisplayName = "holds a read-only default, late-bound an object with none")]
+    [DataRow("Valued", "h.VO = vd", "438|", DisplayName = "holds a read-only default, a Variant that holds an object with none")]
+    public async Task ALetToAPublicVariableOfAnObject_IsTheErrorOfItsValue_AndRunsNoAccessor(string holds, string statement, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync(VariableClasses, VariableProgram(holds, statement), engine);
+            Assert.AreEqual(expected, string.Join(" | ", output), engine.ToString());
+        }
+    }
+
 
     // a number is no object: the Let-coercion of it to Object is invalid (MS-VBAL §5.5.1.1), as MS-VBA has it.
     [TestMethod]

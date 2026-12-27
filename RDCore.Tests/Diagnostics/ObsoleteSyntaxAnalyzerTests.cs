@@ -155,7 +155,7 @@ public sealed class ObsoleteSyntaxAnalyzerTests
     public async Task ATypeHintOnAReferenceToADeclarationOfAnotherModule_IsObsolete()
     {
         var module = Module("Public Sub Work()\n    gCount% = gCount% + 1\n    Debug.Print Mid$(\"abc\", 1, 1)\nEnd Sub");
-        var payload = await ModuleWorkspace.SemanticsAsync([("Globals", ModuleWorkspace.StandardModule("Globals", "Public gCount%"))], module);
+        var payload = await ModuleWorkspace.SemanticsAsync([], module, modules: [("Globals", ModuleWorkspace.StandardModule("Globals", "Public gCount%"))]);
         var findings = Run(new ObsoleteTypeHintAnalyzer(), module, payload.Modules.Single(semantics => semantics.Module.Fragment.TrimStart('#') == "Program"));
 
         CollectionAssert.AreEqual(new[] { 2, 2 }, Lines(findings), "gCount% written and read; Mid$ is of a library");

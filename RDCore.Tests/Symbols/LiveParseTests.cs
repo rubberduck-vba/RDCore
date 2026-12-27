@@ -111,6 +111,36 @@ public sealed class LiveParseTests
         Assert.IsTrue(chosen.IsSuccess, string.Join("; ", chosen.SyntaxErrors.Select(error => error.Description)));
     }
 
+    [TestMethod]
+    public void OfLiveLines_ReadsAModuleWithADeadBranchAgainOnce_ThoughNoBlockIsSplit()
+    {
+        var first = new ModuleParser().Parse(File, Plain);
+        var reparsed = new List<string>();
+        var live = LiveParse.OfLiveLines(first, Plain, TestDeadBranches.HoldingLine(first, Plain, "x = 1"), blanked =>
+        {
+            reparsed.Add(blanked);
+            return new ModuleParser().Parse(File, blanked);
+        });
+
+        Assert.HasCount(1, reparsed);
+        Assert.AreEqual(Plain.Length, reparsed[0].Length);
+        Assert.AreEqual("Sub M()|End Sub", string.Join("|", reparsed[0].Split("\r\n").Where(line => !string.IsNullOrWhiteSpace(line))));
+        Assert.AreSame(first, live.First);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "no dead branch")]
+    [DataRow(true, DisplayName = "a dead branch of another file")]
+    public void OfLiveLines_OfAFileWithNoDeadBranch_IsTheFirstParse(bool elsewhere)
+    {
+        var first = new ModuleParser().Parse(File, Plain);
+        ImmutableArray<SourceLocation> dead = elsewhere
+            ? [.. TestDeadBranches.HoldingLine(first, Plain, "x = 1").Select(branch => branch with { Uri = new Uri("file:///c:/ws/Other.bas") })]
+            : [];
+
+        Assert.AreSame(first, LiveParse.OfLiveLines(first, Plain, dead, _ => throw new AssertFailedException("parsed again")));
+    }
+
     // a reparse that makes no tree is no parse of the live lines: the first parse stands.
     [TestMethod]
     public async Task AReparseThatMakesNoTree_LeavesTheFirstParse()

@@ -470,6 +470,58 @@ public sealed class UnusedDeclarationAnalyzerTests
             "    Debug.Print given",
             "End Sub"));
 
+    private static readonly string[] BufferProcedures =
+    [
+        "Option Explicit",
+        "Private Declare PtrSafe Function GetText Lib \"lib\" (ByVal Buffer As String, ByVal Size As Long) As Long",
+        "Private Declare PtrSafe Sub CopyText Lib \"lib\" (Target As Any, ByVal Source As String, ByVal Size As Long)",
+        "Private Const SIZE As Long = 1000",
+        "Private Sub Show(ByVal Text As String)",
+        "    Debug.Print Text",
+        "End Sub",
+        "Public Sub Main()",
+    ];
+
+    // a Declare writes in a fixed-length String it takes ByVal, or is given as ByVal for As Any (RD-VBAL §5.2.3.5).
+    [TestMethod]
+    [DataRow("    Dim buffer As String * 1000", "    GetText buffer, 1000", "buffer", DisplayName = "a statement")]
+    [DataRow("    Dim buffer As String * 1000", "    Debug.Print GetText(buffer, 1000)", "buffer", DisplayName = "in an expression")]
+    [DataRow("    Dim buffer As String * 1000", "    GetText (buffer), 1000", "buffer", DisplayName = "in parentheses")]
+    [DataRow("    Dim buffer As String * SIZE", "    GetText buffer, SIZE", "buffer", DisplayName = "a length named by a constant")]
+    [DataRow("    Dim buffer As String * 1000", "    CopyText ByVal buffer, \"duck\", 5", "buffer", DisplayName = "written ByVal for As Any")]
+    [DataRow("    Dim buffer(1) As String * 1000", "    GetText buffer(0), 1000", "buffer(0)", DisplayName = "an element of an array")]
+    public async Task AFixedLengthStringADeclareFills_IsAssigned(string declaration, string call, string read)
+        => Assert.IsEmpty(await ProgramAsync(new VariableNotAssignedAnalyzer(),
+            [.. BufferProcedures, declaration, call, $"    Debug.Print {read}", "End Sub"]));
+
+    // a String of variable length that nothing assigned has no room for the text; a value, or what a procedure of the project takes ByVal, is a copy.
+    [TestMethod]
+    [DataRow("    Dim buffer As String", "    GetText buffer, 1000", DisplayName = "a variable-length String")]
+    [DataRow("    Dim buffer As String", "    CopyText ByVal buffer, \"duck\", 5", DisplayName = "a variable-length String, ByVal for As Any")]
+    [DataRow("    Dim buffer As String * 1000", "    GetText buffer & \"\", 1000", DisplayName = "a value made of it")]
+    [DataRow("    Dim buffer As String * 1000", "    Show buffer", DisplayName = "ByVal of a procedure of the project")]
+    public async Task AStringNoDeclareFills_IsNotAssigned(string declaration, string call)
+    {
+        var finding = Assert.ContainsSingle(await ProgramAsync(new VariableNotAssignedAnalyzer(),
+            [.. BufferProcedures, declaration, call, "    Debug.Print buffer", "End Sub"]));
+
+        Assert.AreEqual(RDCoreDiagnosticId.VariableNotAssigned, finding.Id);
+    }
+
+    // a Public variable is counted over the project: the call is in another module than the variable.
+    [TestMethod]
+    public async Task AFixedLengthStringADeclareFillsInAnotherModule_IsAssigned()
+    {
+        var source = ModuleWorkspace.StandardModule("Program", [.. BufferProcedures, "    GetText Filled, 8", "    Debug.Print Filled, Untouched", "End Sub"]);
+        var buffers = ModuleWorkspace.StandardModule("Buffers", "Option Explicit", "Public Filled As String * 8", "Public Untouched As String * 8");
+        var payload = await ModuleWorkspace.SemanticsAsync([], source, modules: [("Buffers", buffers)]);
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Buffers");
+
+        var findings = Run(new VariableNotAssignedAnalyzer(), buffers, model, new Uri(Path.Combine(ModuleWorkspace.Root, "Buffers.bas")));
+
+        StringAssert.Contains(Assert.ContainsSingle(findings).Message, "'Untouched'");
+    }
+
     // the handlers of an event are not followed: one may assign what RaiseEvent gives it by reference.
     [TestMethod]
     public async Task AVariableRaisedByReferenceToTheHandlersOfAnEvent_IsNotReported()
@@ -604,6 +656,7 @@ public sealed class UnusedDeclarationAnalyzerTests
 
     [TestMethod]
     [DataRow("Dim n As Long", "n = 0", "0", DisplayName = "a Long")]
+    [DataRow("Dim n As LongPtr", "n = 0", "0", DisplayName = "a LongPtr")]
     [DataRow("Dim n As Date", "n = #12:00:00 AM#", "0", DisplayName = "a Date")]
     [DataRow("Dim n As String", "n = vbNullString", "0", DisplayName = "a String, which StrPtr tells from an empty one")]
     [DataRow("Dim n As Boolean", "n = False", "False", DisplayName = "a Boolean")]
@@ -640,6 +693,17 @@ public sealed class UnusedDeclarationAnalyzerTests
 
         Assert.IsNull(Assert.ContainsSingle(await ProgramAsync(new VariableNotAssignedAnalyzer(), lines)).Fixes?.Edits.SingleOrDefault());
     }
+
+    [TestMethod]
+    public async Task NoFixIsOffered_ForAnEnum_WhoseDefaultOnlyItsDeclarationKnows()
+        => Assert.IsNull(Assert.ContainsSingle(await ProgramAsync(new VariableNotAssignedAnalyzer(),
+            "Public Enum Color", "    Red", "End Enum", "Public Sub Main()", "    Dim n As Color", "    Debug.Print n", "End Sub")).Fixes?.Edits.SingleOrDefault());
+
+    [TestMethod]
+    public async Task NoFixIsOffered_ForAnEnumOfAnotherModule()
+        => Assert.IsNull(Assert.ContainsSingle(await ModuleOfAsync(new VariableNotAssignedAnalyzer(), "Program",
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim n As Color", "    Debug.Print n", "End Sub"), [],
+            [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum Color", "    Red", "End Enum"))])).Fixes?.Edits.SingleOrDefault());
 
     [TestMethod]
     public async Task NoFixIsOffered_ForAFieldOfTheModule()
@@ -829,6 +893,25 @@ public sealed class UnusedDeclarationAnalyzerTests
              "Public Sub Bump(ByVal v)", "    Dim localV As Variant", "    If IsObject(v) Then Set localV = v Else localV = v", "    localV = localV + 1", "    Debug.Print localV", "End Sub"],
             "Copy 'v' into a local variable 'localV', and use it in place of the parameter");
 
+    // a For alone says nothing of how to copy the parameter: its type does.
+    [TestMethod]
+    public async Task TheFix_CopiesALongPtrWithALet_WhereOnlyAForAssignsIt()
+    {
+        string[] before = ["Public Sub Work(ByVal n As LongPtr)", "    For n = 1 To 3", "    Next", "End Sub"];
+
+        var fix = Assert.ContainsSingle(await ProgramAsync(new AssignedByValParameterAnalyzer(), before)).Fixes?.Edits.SingleOrDefault();
+
+        Assert.IsNotNull(fix);
+        Assert.AreEqual(
+            ModuleWorkspace.StandardModule("Program", "Public Sub Work(ByVal n As LongPtr)", "    Dim localN As LongPtr", "    localN = n", "    For localN = 1 To 3", "    Next", "End Sub"),
+            WithEdits(ModuleWorkspace.StandardModule("Program", before), fix));
+    }
+
+    [TestMethod]
+    public async Task NoCopyIsOffered_ForAnEnum_WhereOnlyAForAssignsIt()
+        => Assert.IsNull(Assert.ContainsSingle(await ProgramAsync(new AssignedByValParameterAnalyzer(),
+            "Public Enum Color", "    Red", "End Enum", "Public Sub Work(ByVal n As Color)", "    For n = 1 To 3", "    Next", "End Sub")).Fixes?.Edits.SingleOrDefault());
+
     [TestMethod]
     public async Task NoCopyIsOffered_ForAOneLineProcedure()
     {
@@ -886,6 +969,34 @@ public sealed class UnusedDeclarationAnalyzerTests
         CollectionAssert.AreEqual(new[] { 6 }, Lines(findings), "read by the bounds of an array of the module, by the value of another constant");
         StringAssert.Contains(findings[0].Message, "'Limit'");
     }
+
+    // MS-VBAL §5.2.3.1.4: a constant can be the length of a String * n, and nothing else.
+    [TestMethod]
+    public async Task AConstantThatGivesALength_IsUsed_AndTheOthersAreCounted()
+    {
+        var findings = await ProgramAsync(new ConstantNotUsedAnalyzer(),
+            "Option Explicit",
+            "Private Const OfField As Long = 1, OfMember As Long = 2, OfLocal As Long = 3, OfRedim As Long = 4, OfNone As Long = 5",
+            "Private field As String * OfField",
+            "Private Type Entry",
+            "    Label As String * OfMember",
+            "End Type",
+            "Public Sub Main()",
+            "    Const Inner As Long = 6, OfLocal As Long = 7",
+            "    Dim first As String * Inner, second As String * OfLocal, entries As Variant",
+            "    ReDim entries(1) As String * OfRedim",
+            "    Debug.Print first, second, entries(0), field",
+            "End Sub");
+
+        Assert.AreEqual("'OfLocal' 'OfNone'", string.Join(" ", findings.Select(finding => System.Text.RegularExpressions.Regex.Match(finding.Message, "'[^']+'").Value)),
+            "the module's OfLocal, which the procedure's own hides, and the one nothing names");
+        CollectionAssert.AreEqual(new[] { 2, 2 }, Lines(findings));
+    }
+
+    [TestMethod]
+    public async Task AConstantThatGivesALength_InAProcedureWithAnError_IsNotSaidToBeUnused()
+        => Assert.IsEmpty(await ProgramAsync(new ConstantNotUsedAnalyzer(),
+            "Option Explicit", "Private Const Size As Long = 3", "Public Sub Main()", "    Dim buffer As String * Size", "    missing = 1", "End Sub"));
 
     [TestMethod]
     public async Task AConstantNothingRefersTo_HasItsDeclarationRemoved()

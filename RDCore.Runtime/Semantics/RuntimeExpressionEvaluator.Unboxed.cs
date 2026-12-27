@@ -238,11 +238,15 @@ public sealed partial class RuntimeExpressionEvaluator
     // the activation whose function result variable a name in the body of a function is (LetAssignmentEvaluator.Assign has the same test): a function of a
     // scalar type, whose body this is.
     private static CallStackFrame? ResultFrameOf(IRuntimeSession session, Symbol symbol, RuntimeEvaluationContext context)
-        => symbol is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and ITypedSymbol { ResolvedType: var type } && ScalarPayload.IsScalar(type)
-            && (ReferenceEquals(symbol.Uri, context.Scope) || symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri)
+        => symbol is ITypedSymbol { ResolvedType: var type } && ScalarPayload.IsScalar(type) && IsResultVariable(symbol, context)
             && session.CallStack.Current is CallStackFrame frame
                 ? frame
                 : null;
+
+    // whether a name is the function result variable of the function, or of the Property Get, whose body it is in (MS-VBAL §5.3.1).
+    private static bool IsResultVariable(Symbol symbol, RuntimeEvaluationContext context)
+        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol
+            && (ReferenceEquals(symbol.Uri, context.Scope) || symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri);
 
     /// <summary>
     /// Steps a For loop whose counter holds a payload (MS-VBAL §5.4.2.3): the counter is given its value plus the step, and compared with the end - in
@@ -381,7 +385,7 @@ public sealed partial class RuntimeExpressionEvaluator
             // (ExtendedIntermediates); an operand of an operation that is not one is converted to the type the operation coerces it to. One that raises an
             // error declines.
             case BoundBinary or BoundUnary when IsWide(node):
-                return TryEvaluateWide(session, node, out var wide) && TryStored(wide, wide.Type, out payload);
+                return (TryKnownExtended(session, node, out var wide) || TryEvaluateWide(session, node, out wide)) && TryStored(wide, wide.Type, out payload);
             case BoundBinary binary when PlanOf(binary) is { IsDeferred: false } plan && (IsWide(binary.Left) || IsWide(binary.Right)):
                 return TryOperateWithWide(session, binary, plan, out payload);
             case BoundUnary { Plan: not null } unary when PlanOf(unary) is { IsDeferred: false, OperandDestination: { } destination } plan && IsWide(unary.Operand):
@@ -853,9 +857,11 @@ public sealed partial class RuntimeExpressionEvaluator
     /// it as it is, of its own type (§5.5.1.2.12); and a String to a <c>String</c>, as it is.
     /// </summary>
     /// <param name="bound">The argument's node, bound with the call; <see langword="null"/> binds <paramref name="argument"/> here.</param>
+    /// <param name="takenThrough">The expression the object called was reached through, for a member of an object with no bound arguments.</param>
     /// <returns><see langword="false"/> when the argument is not evaluated here, and is to be evaluated the way it always is.</returns>
     internal bool TryEvaluateArgumentUnboxed(
-        IRuntimeSession session, ExpressionNode argument, BoundNode? bound, VBType parameterType, RuntimeEvaluationContext context, out IRuntimeValue value)
+        IRuntimeSession session, ExpressionNode argument, BoundNode? bound, VBType parameterType, RuntimeEvaluationContext context, out IRuntimeValue value,
+        ExpressionNode? takenThrough = null)
     {
         value = null!;
         var isVariant = parameterType is VBVariantType;
@@ -866,6 +872,13 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         var node = bound ?? BoundTreeOf(session, argument, context);
+
+        // what was evaluated ahead of the call, and is known as no payload, is what it was then: a variable in it may have been assigned since.
+        if (KnownOperands.AnyHeld && TryKnownObject(session, node, out _))
+        {
+            return false;
+        }
+
         // a String is evaluated with no effect, so one that is not evaluated here is evaluated as a scalar next, or as it always is.
         if ((isText || isVariant) && TryEvaluateText(session, node, out var text))
         {
@@ -889,6 +902,32 @@ public sealed partial class RuntimeExpressionEvaluator
             return true;
         }
 
+        // a call bound late is given an argument as a Variant holds it: stored in the type of its expression - or what that was stored as ahead of the call -
+        // and converted from that, never from the 80 bits (observed in Excel).
+        if (takenThrough is not null && IsWide(node) && IsTakenLate(session, context, argument, takenThrough))
+        {
+            if (!TryEvaluatePayload(session, node, out var stored) || !TryConvertPayload(stored, parameterType, out var taken))
+            {
+                return false;
+            }
+
+            value = taken.Box();
+            return true;
+        }
+
+        // an extended intermediate evaluated ahead of the call of a procedure bound early (ArgumentCalls.Know) is not evaluated again: its 80 bits are
+        // converted to the type of the parameter.
+        if (TryKnownExtended(session, node, out var known) && ExtendedIntermediates.ConvertsDirectly(parameterType))
+        {
+            if (!TryStored(known, parameterType, out var kept))
+            {
+                return false;
+            }
+
+            value = kept.Box();
+            return true;
+        }
+
         if (!TryEvaluatePayloadAs(session, node, parameterType, out var converted))
         {
             return false;
@@ -897,6 +936,12 @@ public sealed partial class RuntimeExpressionEvaluator
         value = converted.Box();
         return true;
     }
+
+    // whether the call an argument is written in is bound late, asked once for each argument.
+    private readonly ConcurrentDictionary<ExpressionNode, bool> _takenLate = new(ReferenceEqualityComparer.Instance);
+
+    private bool IsTakenLate(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument, ExpressionNode takenThrough)
+        => _takenLate.TryGetValue(argument, out var late) ? late : _takenLate[argument] = IsLateBound(session, context, takenThrough);
 
     /// <summary>
     /// Evaluates a condition on payloads - of <c>If</c>, a loop, <c>Debug.Assert</c> - when it is an expression evaluated on them: its value let-coerced to a

@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution.Debugging;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 
 namespace RDCore.Tests.Runtime.Execution;
@@ -48,6 +49,20 @@ public sealed class DebugValueFormatterTests
     [TestMethod]
     public void ALong_IsShownAsItsDigits()
         => Assert.AreEqual("-7", DebugValueFormatter.Describe(new VBLongValue(-7)).Display);
+
+    // MS-VBAL §2.2: the type of an array declared As LongPtr is shown as its elements' is, by the name of the type it is an alias of.
+    [TestMethod]
+    [DataRow(true, "LongLong", DisplayName = "64-bit")]
+    [DataRow(false, "Long", DisplayName = "32-bit")]
+    public void AnArrayOfLongPtr_IsShownAsAnArrayOfWhatItIsAnAliasOf(bool is64Bit, string expected)
+    {
+        var declared = IntrinsicVBTypes.LongPtrOf(is64Bit);
+        var shown = DebugValueFormatter.Describe(new VBResizableArrayValue([(0, 1)], declared));
+
+        Assert.AreEqual($"{expected}(0 To 1)", shown.Type);
+        Assert.AreEqual($"{expected}()", DebugValueFormatter.Describe(new VBResizableArrayValue([], declared)).Type);
+        Assert.AreEqual(expected, DebugValueFormatter.Describe(shown.Parts![0].Value).Type);
+    }
 
     // a string literal cannot hold a line break: the debugger shows one as it is, between the double quotes all the same.
     [TestMethod]

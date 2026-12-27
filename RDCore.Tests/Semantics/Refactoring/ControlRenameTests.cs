@@ -199,6 +199,37 @@ public sealed class ControlRenameTests
         Assert.IsNull(SymbolRename.Plan(context, preparation.Target!, "Accept").Control);
     }
 
+    // what a form's code uses of its library's form.
+    private static readonly string[] UsesOfTheForm = ["Public Sub Run()", "    Me.Show Modal:=1", "    Me.Caption = \"x\"", "End Sub"];
+
+    // the members of the library's form are members of the form's class too: they are the library's still, which no rename changes.
+    [TestMethod]
+    [DataRow(true, "Me.Show", "Show", DisplayName = "a method of a UserForm")]
+    [DataRow(true, "Me.Show", "Modal", DisplayName = "its parameter, by name")]
+    [DataRow(true, "Me.Caption", "Caption", DisplayName = "a property of a UserForm")]
+    [DataRow(false, "Me.Show", "Show", DisplayName = "a method of a Visual Basic 6.0 form")]
+    [DataRow(false, "Me.Show", "Modal", DisplayName = "its parameter, by name, in Visual Basic 6.0")]
+    [DataRow(false, "Me.Caption", "Caption", DisplayName = "a property of a Visual Basic 6.0 form")]
+    public void AMemberOfALibrarysForm_IsNotRenamed_AndIsDefinedNowhereInTheWorkspace(bool isUserForm, string line, string text)
+    {
+        var name = isUserForm ? "Dialog" : "Picker";
+        var context = isUserForm ? Compose(name, Dialog(UsesOfTheForm), DialogDesigner) : Compose(name, Picker(UsesOfTheForm));
+        var at = At(context.Modules.Single().Source, line, text);
+
+        Assert.AreEqual(RenameRefusalKind.NotDeclaredByWorkspace, SymbolRename.Prepare(context, ModuleUri(name), at).Refusal?.Kind);
+        Assert.IsEmpty(SymbolNavigation.DefinitionsAt(context, ModuleUri(name), at)?.Sites ?? []);
+        Assert.IsEmpty(SymbolNavigation.DeclarationAt(context, ModuleUri(name), at)?.Sites ?? []);
+    }
+
+    [TestMethod]
+    public void AMemberTheFormsCodeDeclares_NamedLikeItsLibrarys_IsRenamed()
+    {
+        string Declaring(string name) => Dialog($"Public Sub {name}(ByVal Modal As Long)", "End Sub", "Public Sub Run()", $"    Me.{name} Modal:=1", "End Sub");
+        var context = Compose("Dialog", Declaring("Show"), DialogDesigner);
+
+        Assert.AreEqual(Declaring("Present"), Renamed(context, "Dialog", "Me.Show", "Show", "Present"));
+    }
+
     // Rubberduck renames a UserForm's control through the VBE, which writes the form's .frx: the code and the handlers are renamed with it.
     [TestMethod]
     public void AUserFormControl_IsRenamedWhereTheCodeNamesIt_AndInItsHandlers()

@@ -1,3 +1,4 @@
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
@@ -13,7 +14,7 @@ namespace RDCore.Runtime.Execution;
 /// in the order the program would have let go of it. Doing it as an unwinding would be the wrong model, and a dangerous one - a <c>Terminate</c> is code,
 /// and code runs against the session as it is, which is the session the program was in the middle of.
 /// <para>
-/// So it is a wipe, and it is atomic in the one sense that counts: the variables, the objects, the files, the time a program set and the seed of its random numbers go together, and the declarations and the code stay.
+/// So it is a wipe, and it is atomic in the one sense that counts: the variables, the objects, the files, the search <c>Dir</c> goes on with, the time a program set and the seed of its random numbers go together, and the declarations and the code stay.
 /// A session that <c>End</c>ed is ready to run the program again from the start.
 /// </para>
 /// <para>
@@ -58,8 +59,12 @@ public static class SessionWipe
         Abandon(session);
 
         _ = session.Files.CloseAll();
+        (session.Files as Files.SessionFileChannels)?.ForgetSearch();
         session.Errors.Clear();
         session.Objects.Clear();
+
+        // the objects go without being destroyed one by one, so what the library remembers of one is forgotten here.
+        SessionLibraryObjects.Existing(session)?.Collections.ForgetLastRead();
 
         // every form's window closes with the external objects, raising nothing, and the session's forms are forgotten with their objects.
         session.ExternalObjects.ReleaseAll();

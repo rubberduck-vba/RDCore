@@ -1,8 +1,12 @@
 ﻿using RDCore.External.Automation;
+using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -47,6 +51,9 @@ internal sealed class ServerEventRouter(
     Func<string, object?[], RuntimeSemanticsEvaluationResult?>? intercept = null, VBRuntimeObjectId? source = null) : IAutomationEventSink
 {
     private readonly ServerObjects _objects = new(session, server);
+
+    // whether the event is of a program: one that a host runs, whose stack is empty while it waits at its end, or one whose code made the call that raised it.
+    private bool IsOfAProgram => session.Turn.IsRunning || session.CallStack.Depth > 0;
 
     /// <summary>
     /// Routes the events of <paramref name="source"/> to the <c>WithEvents</c> variables that hold it.
@@ -95,8 +102,7 @@ internal sealed class ServerEventRouter(
         // waits at a stop itself.
         if (raised.IsSynchronous)
         {
-            session.Turn.RunEvent(() => Handle(raised.Name, raised.Arguments, raised.DispatchId), raised.Serve);
-            Ended();
+            session.Turn.RunEvent(() => HandleToTheEnd(raised), raised.Serve);
             return;
         }
 
@@ -107,28 +113,31 @@ internal sealed class ServerEventRouter(
                 raised.Serve(TimeSpan.FromMilliseconds(10));
             }
 
-            session.Turn.RunEvent(() => Handle(raised.Name, raised.Arguments, raised.DispatchId), raised.Serve);
+            session.Turn.RunEvent(() => HandleToTheEnd(raised), raised.Serve);
         }
-
-        Ended();
     }
 
-    // a handler that ended the program - an End, or a debugger that stopped it there - ends the wait of the call the program is in, a modal form's Show: the forms
-    // are hidden, and nothing of the program runs as they go (MS-VBAL 5.4.2.20's End is a wipe, SessionWipe).
-    private void Ended()
+    // hiding the forms of a program that the handler ended is part of the event, which the program's end waits for: the session is not wiped meanwhile.
+    private void HandleToTheEnd(AutomationEvent raised)
     {
-        if (session.Halt.Pending is RuntimeHaltKind.End)
+        // taken first: a handler can leave another object in an argument.
+        var passed = AutomationMarshaller.ObjectsIn(raised.Arguments).ToList();
+        try
         {
-            Forms.SessionForms.Of(session).HideAll(session);
+            Handle(raised.Name, raised.Arguments, raised.DispatchId);
+        }
+        finally
+        {
+            _objects.DiscardUnheld(passed);
         }
 
-        Forms.SessionForms.Of(session).Wake();
+        Forms.SessionForms.Of(session).HideAllIfEnded(session);
     }
 
     private void Handle(string name, object?[] arguments, int? dispatchId)
     {
-        // a program that is ending runs no more of its code: what the server raises as it lets go of the program's objects included.
-        if (session.Halt.Pending is RuntimeHaltKind.End)
+        // a program that is ending, with an End or an error, runs no more of its code: what the server raises as it lets go of the program's objects included.
+        if (session.Halt.Pending is RuntimeHaltKind.End || IsOfAProgram && session.Errors.Untrappable is not null)
         {
             return;
         }
@@ -199,6 +208,7 @@ internal sealed class ServerEventRouter(
         var resolver = session.Symbols.Resolver;
         var temporaries = new List<(int Parameter, MemoryAddress Address)>();
         var bound = new IRuntimeValue[parameters.Count];
+        var given = new VBTypedValue[parameters.Count];
 
         try
         {
@@ -220,6 +230,7 @@ internal sealed class ServerEventRouter(
 
                         return wrapped;
                     });
+                given[index] = value;
 
                 // MS-VBAL §5.4.2.20: the argument of a ByRef parameter is the location the handlers share, and the one the server reads when they are done.
                 if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
@@ -235,7 +246,7 @@ internal sealed class ServerEventRouter(
             }
 
             var ran = true;
-            using (session.CallStack is Frames.RuntimeCallStack stack ? stack.EventBegins() : null)
+            using (RuntimeCallStack.Begins(session.CallStack, StackFloorKind.ServerEvent))
             {
                 foreach (var (subscriber, handler) in handlers)
                 {
@@ -249,12 +260,27 @@ internal sealed class ServerEventRouter(
                 }
             }
 
-            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with.
+            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with. A value that is
+            // the one it passed is the server's argument as it is: an object is not handed to the server again, which would count it as held once more. One that
+            // cannot cross leaves its argument as the server passed it, and the others are the server's to find.
             foreach (var (index, address) in temporaries)
             {
                 if (resolver.TryRead(address, out var cell))
                 {
-                    arguments[index] = AutomationMarshaller.ToAutomation(parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value)), _objects.ToServer);
+                    var left = parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value));
+                    if (IsAsGiven(given[index], left))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        arguments[index] = AutomationMarshaller.ToAutomation(left, _objects.ToServer);
+                    }
+                    catch (AutomationException failure)
+                    {
+                        NotGivenBack(parameters[index], failure);
+                    }
                 }
             }
 
@@ -262,32 +288,84 @@ internal sealed class ServerEventRouter(
         }
         catch (AutomationException)
         {
-            // a value that crossed one way and cannot cross the other is one the server gets back as it passed it.
+            // an argument that cannot be read as its parameter's type: the server gets its arguments back as it passed them.
             return true;
         }
         finally
         {
             foreach (var (_, address) in temporaries)
             {
-                session.Storage.TryDeallocate(address);
+                Free(address);
             }
         }
     }
 
-    // a handler the program was stopped in (an End, a debugger that ended it) did not fail: there is nothing to tell. A program that waits for its forms ends
-    // with the error; any other is only told.
-    private void Failed(RuntimeSemanticsEvaluationResult failed)
+    // whether what the handlers left in a parameter is what the server gave it. An array is not compared: its elements can have changed.
+    private static bool IsAsGiven(VBTypedValue given, VBTypedValue left)
+        => AutomationMarshaller.ObjectIn(left) is { } instance
+            ? AutomationMarshaller.ObjectIn(given) == instance
+            : left.Unwrapped is not VBArrayValue && left.Unwrapped.Equals(given.Unwrapped);
+
+    // a value the server cannot be given is told as a handler that fails is, but ends no program: the handlers did what they were
+    // written to do. A program that was stopped, or that an error of theirs ends, is told nothing, as Failed tells it nothing.
+    private void NotGivenBack(VBParameterSymbol parameter, AutomationException failure)
     {
-        if (session.Halt.Pending is not RuntimeHaltKind.End && !Forms.SessionForms.Of(session).TryFail(failed))
+        if (session.Halt.Pending is null && session.Errors.Untrappable is null)
         {
-            Report(failed);
+            Report(RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, default, $"Giving '{parameter.Name}' back to the server")));
         }
     }
+
+    // lets go of what the handlers left in a location of the event's: an object of the session the server was given is held for it from here on
+    // (SessionObjectHost). An object of the server's own that only the location holds is what the server is about to read: letting go of it would release it
+    // before it does, so it stays the session's.
+    private void Free(MemoryAddress address)
+    {
+        if (session.Storage.TryRead(address, out var location))
+        {
+            foreach (var (_, instance) in ObjectReferences.HeldIn(session, location))
+            {
+                if (_objects.HandleOf(instance) is not null)
+                {
+                    session.Storage.TryDeallocate(address);
+                    return;
+                }
+            }
+        }
+
+        ObjectReferences.FreeLocation(session, address);
+    }
+
+    // a handler the program was stopped in (an End, a debugger that ended it, a call that ended with the run) did not fail: there is nothing to tell. The
+    // program ends with the error of one that did, which is recorded where it was raised (ProcedureExecutor.InterceptError), and here when none of the
+    // handler's code ran: out of stack space, or no body to run. With no program to end, and for an event raised by what the debugger evaluates, it is told.
+    private void Failed(RuntimeSemanticsEvaluationResult failed)
+    {
+        if (session.Halt.Pending is not null)
+        {
+            return;
+        }
+
+        var isOfAProgram = IsOfAProgram;
+        if (isOfAProgram && session.Callables is not RuntimeCallableBindingFactory { Invoker: RuntimeProcedureInvoker { RunsBesideTheProgram: true } })
+        {
+            session.Errors.RaiseUntrappable(failed.ErrorInfo ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default, NotRun));
+            return;
+        }
+
+        Report(failed);
+        if (!isOfAProgram)
+        {
+            session.Errors.ClearUntrappable();
+        }
+    }
+
+    private const string NotRun = "An event handler could not be run.";
 
     // a handler that fails has nobody to tell but the person who runs the program: what it printed goes where the program's output does.
     private void Report(RuntimeSemanticsEvaluationResult failed)
     {
-        var text = failed.ErrorInfo is { } error ? $"Run-time error '{error.AsErrorInfo.ErrorId}': {error.AsErrorInfo.Description}" : "An event handler could not be run.";
+        var text = failed.ErrorInfo is { } error ? $"Run-time error '{error.AsErrorInfo.ErrorId}': {error.AsErrorInfo.Description}" : NotRun;
         session.Output.Write(text);
         session.Output.WriteLine();
     }

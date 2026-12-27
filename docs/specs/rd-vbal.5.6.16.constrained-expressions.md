@@ -6,10 +6,18 @@
 
 ## 5.6.16.1 Constant Expressions
 
-This section corresponds to [**MS-VBAL §5.6.16.1** Constant Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d3ffced9-66c1-4352-9f55-ef7942e4b1bc).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.16.1** Constant Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d3ffced9-66c1-4352-9f55-ef7942e4b1bc).
+
+A constant expression is made of literals, constants and Enum members (bare or qualified), parentheses, unary `-`, `Not` and the binary operators. The values of `Const` declarations and the bounds of arrays are checked, and anything else there is [`VBC09350`](../diagnostics/vbc09350.md) Constant expression required. A constant whose value names itself, directly or through other constants, is the same error.
+
+**RD-VBA differs from MS-VBAL:** fewer functions of the library are admitted, as MS-VBA has it (observed in Excel):
+
+|Where|Library functions admitted|
+|---|---|
+|The value of a `Const` of a module|None.|
+|The value of a `Const` of a procedure|`Len`, which [`RDC11021`](../diagnostics/rdc11021.md) reports.|
+|The bounds of an array|`Len`, `LenB`|
 
 
 ## 5.6.16.2 Conditional Compilation Expressions
@@ -23,26 +31,26 @@ Precompiler constants are interpreted as `Integer` values. See
 
 ## 5.6.16.3 Boolean Expressions
 
-This section corresponds to [**MS-VBAL §5.6.16.3** Boolean Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/77c33f33-dfd4-402e-83d6-8fe78918bde6).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.16.3** Boolean Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/77c33f33-dfd4-402e-83d6-8fe78918bde6).
+
+A condition is Let-coerced to `Boolean` ([**RD-VBAL §5.5.1.2.2**](rd-vbal.5.5.1.2.runtime-semantics.md#55122-let-coercion-to-and-from-boolean)). A condition that is `Null` is `False` and raises no error.
 
 
 ## 5.6.16.4 Integer Expressions
 
-This section corresponds to [**MS-VBAL §5.6.16.4** Integer Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/38dc09d1-50ce-45f1-97b0-535c64dc7216).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.16.4** Integer Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/38dc09d1-50ce-45f1-97b0-535c64dc7216).
+
+Array subscripts and bounds are Let-coerced to `Long`: see [**RD-VBAL §5.6.13** Subscripts](rd-vbal.5.6.13.index-expressions.md#subscripts).
 
 
 ## 5.6.16.5 Variable Expressions
 
-This section corresponds to [**MS-VBAL §5.6.16.5** Variable Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/e59342b3-dfe4-4c1e-9c43-acd48fc18a3b).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.16.5** Variable Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/e59342b3-dfe4-4c1e-9c43-acd48fc18a3b).
+
+The targets of `Line Input #`, `Input #` and `Get` must be variables. Anything that certainly is not one, such as a constant, is [`VBC09333`](../diagnostics/vbc09333.md) Variable required ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).
 
 
 ## 5.6.16.6 Bound Variable Expressions
@@ -91,13 +99,9 @@ reserved type name there, and is read as a name, as MS-VBA reads it (`Debug.Prin
 under `Option Explicit`).
 
 > [!NOTE]
-> **Not implemented.**
->
-> - The declared type of a field of a user-defined type, or of a local constant, is checked only for a module or a
->   project: a name that does not resolve there is not refused (`s As Missing` in a `Type`, or
->   `Const c As Missing = 1` in a procedure, loads) ([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)).
-> - A declared type qualified by the name of the enclosing project is VBC09311 though it names a type, since the
->   qualifier does not resolve: `Dim w As Project1.Widget`.
+> **Not implemented.** The declared type of a field of a user-defined type, or of a local constant, is checked only for a module or a
+> project: a name that does not resolve there is not refused (`s As Missing` in a `Type`, or
+> `Const c As Missing = 1` in a procedure, loads) ([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)).
 
 
 ## 5.6.16.8 AddressOf Expressions

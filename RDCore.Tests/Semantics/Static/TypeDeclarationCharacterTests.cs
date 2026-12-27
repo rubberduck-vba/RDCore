@@ -1,5 +1,6 @@
 using RDCore.Tests.Cli;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Tests.Semantics.Static;
@@ -58,6 +59,67 @@ public sealed class TypeDeclarationCharacterTests
 
         var errors = await ErrorsOfAsync("y$ = \"a\"", "y% = 1");
         Assert.AreEqual(VBCompileErrorId.TypeDeclarationCharacterDoesNotMatch, Assert.ContainsSingle(errors).Id);
+    }
+
+    // ---- on the name of an array, the character is the type of its elements ----
+
+    [TestMethod]
+    [DataRow("Dim a$()", "ReDim a$(4)")]
+    [DataRow("Dim a$()", "ReDim Preserve a$(4)")]
+    [DataRow("Dim a$()", "a$(1) = \"x\"")]
+    [DataRow("Dim a$()", "Debug.Print UBound(a$)")]
+    [DataRow("Dim a() As String", "a$(1) = \"x\"")]
+    [DataRow("Dim n%(3)", "n%(1) = 2")]
+    [DataRow("Dim d(3) As Single", "d!(1) = 2")]
+    [DataRow("Dim d#()", "ReDim d#(1 To 2, 1 To 3)")]
+    [DataRow("Dim a$()", "For i% = LBound(a$) To UBound(a$): Next i%")]
+    [DataRow("ReDim a$(4)", "a$(1) = \"x\"")]
+    public async Task AnArrayWrittenWithTheCharacterOfItsElements_IsFine(string declaration, string use)
+        => Assert.IsEmpty(await ErrorsOfAsync(declaration, use));
+
+    [TestMethod]
+    [DataRow("Dim a() As Long", "ReDim a$(4)", 6)]
+    [DataRow("Dim a() As Long", "a$(1) = \"x\"", 0)]
+    [DataRow("Dim a$()", "a%(1) = 2", 0)]
+    [DataRow("Dim a(3) As Single", "Debug.Print a#(1)", 12)]
+    public async Task AnArrayWrittenWithTheCharacterOfAnotherType_IsAnErrorAtTheName(string declaration, string use, int column)
+    {
+        var error = Assert.ContainsSingle(await ErrorsOfAsync(declaration, use));
+
+        Assert.AreEqual(VBCompileErrorId.TypeDeclarationCharacterDoesNotMatch, error.Id);
+        Assert.AreEqual(2, error.Line);
+        Assert.AreEqual(column, error.Character, "at the name of the array");
+    }
+
+    // an array of the module and an array parameter, each written with its character wherever it is named.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ArraysWrittenWithTheirCharacter_Run(VBExecutionEngine engine)
+    {
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Option Explicit",
+            "Private names$()",
+            "Private Sub Fill(rates!())",
+            "    rates!(1) = 2.5",
+            "End Sub",
+            "Public Sub Main()",
+            "    Dim i%, all$, rates!(1 To 2)",
+            "    ReDim names$(1 To 2)",
+            "    names$(1) = \"a\"",
+            "    ReDim Preserve names$(1 To 3)",
+            "    names$(3) = \"c\"",
+            "    For i% = LBound(names$) To UBound(names$)",
+            "        all$ = all$ & names$(i%) & \";\"",
+            "    Next i%",
+            "    Fill rates!()",
+            "    Debug.Print TypeName(names$) & \" \" & all$",
+            "    Debug.Print TypeName(rates!) & \" \" & (rates!(1) = 2.5)",
+            "End Sub",
+            string.Empty);
+
+        CollectionAssert.AreEqual(new[] { "String() a;;c;", "Single() True" }, await ModuleWorkspace.RunAsync([], program, engine));
     }
 
     // ---- a name declared once ----

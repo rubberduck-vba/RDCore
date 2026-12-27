@@ -85,6 +85,7 @@ public static class SymbolDescriptorProjector
             IsDesignerControl = symbol.GetProperty(SymbolProperties.DesignerControl),
             IsDesignerControlArray = FormControlArray.ElementOf(accessible?.ResolvedType) is not null,
             ExternalTarget = symbol.GetProperty(SymbolProperties.ExternalTarget),
+            IsLibraryAddition = symbol.GetProperty(SymbolProperties.LibraryAddition),
             IsAutoInstantiated = symbol.GetProperty(SymbolProperties.AutoInstantiated),
             UserMemId = symbol.TryGetProperty(SymbolProperties.UserMemId, out var userMemId) ? userMemId : null,
             Members = [.. children.Where(IsNestableMember).SelectMany(child => AlternativesOf(child).Prepend(child)).Select(child => Describe(child, KindOf(child)!.Value, [], moduleKey))],

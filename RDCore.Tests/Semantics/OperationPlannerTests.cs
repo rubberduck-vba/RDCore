@@ -36,6 +36,23 @@ public sealed class OperationPlannerTests
         Assert.AreSame(OperationPlanner.ForValue(Tokens.LogicalNotOp, other), OperationPlanner.ForValue(Tokens.LogicalNotOp, new VBFixedStringType(5)));
     }
 
+    // MS-VBAL §2.2: the two names of a type share a plan, which names neither operand LongPtr, though the LongPtr is asked for first.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public void ThePlan_OfALongPtr_IsThatOfTheTypeItIsAnAliasOf(bool is64Bit)
+    {
+        VBType alias = IntrinsicVBTypes.LongPtrOf(is64Bit), own = is64Bit ? VBLongLongType.TypeInfo : VBLongType.TypeInfo;
+
+        var binary = OperationPlanner.ForValues(Tokens.CompareLikeOp, alias, VBCurrencyType.TypeInfo);
+        Assert.AreSame(own, binary.Operands[0]);
+        Assert.AreSame(binary, OperationPlanner.ForValues(Tokens.CompareLikeOp, own, VBCurrencyType.TypeInfo));
+
+        var unary = OperationPlanner.ForValue(Tokens.LogicalNotOp, alias);
+        Assert.AreSame(own, unary.Operands[0]);
+        Assert.AreSame(unary, OperationPlanner.ForValue(Tokens.LogicalNotOp, own));
+    }
+
     [TestMethod]
     public void ThePlan_OfValues_IsFinal_WhateverTheTypes()
     {

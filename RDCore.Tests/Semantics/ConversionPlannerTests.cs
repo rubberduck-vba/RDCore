@@ -113,8 +113,26 @@ public sealed class ConversionPlannerTests
         Assert.AreEqual(VBLongType.TypeInfo, plan.Destination);
         Assert.AreEqual(ConversionRule.Numeric, plan.Rule);
 
-        Assert.AreEqual(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongType.TypeInfo, VBLongPtrType_x64.TypeInfo).Destination);
-        Assert.AreEqual(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongPtrType_x64.TypeInfo, VBStringType.TypeInfo).Source);
+        // the shared instance: the declared type is equal to it.
+        Assert.AreSame(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongType.TypeInfo, VBLongLongType.LongPtr).Destination);
+        Assert.AreSame(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongLongType.LongPtr, VBStringType.TypeInfo).Source);
+    }
+
+    // MS-VBAL §2.2: the two names of a type share a plan, which names neither type LongPtr, though the LongPtr is asked for first.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public void ThePlan_OfALongPtr_IsThatOfTheTypeItIsAnAliasOf(bool is64Bit)
+    {
+        VBType alias = IntrinsicVBTypes.LongPtrOf(is64Bit), own = is64Bit ? VBLongLongType.TypeInfo : VBLongType.TypeInfo;
+
+        var from = ConversionPlanner.ForValue(alias, VBDateType.TypeInfo);
+        Assert.AreSame(own, from.Source);
+        Assert.AreSame(from, ConversionPlanner.ForValue(own, VBDateType.TypeInfo));
+
+        var to = ConversionPlanner.ForValue(VBDateType.TypeInfo, alias);
+        Assert.AreSame(own, to.Destination);
+        Assert.AreSame(to, ConversionPlanner.ForValue(VBDateType.TypeInfo, own));
     }
 
     [TestMethod]

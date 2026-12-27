@@ -41,6 +41,8 @@ An `Erase` statement erases each element of its `erase-list`, in source order.
 
 An `erase-element` that is not a simple name - a member access (`obj.Items`), an element (`v(1)`) - is an expression: the array is read from it, and a resizable array's
 emptied replacement is written back through it, as an assignment to it is. A fixed-size array is reset in place.
+The element is evaluated once: `Erase Recs(NextRow()).Vals` calls `NextRow` once
+([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)).
 
 ## Implementation
 

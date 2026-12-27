@@ -49,7 +49,10 @@ A diagnostic is the job of an analyzer that reads the flags (`RDCore.Diagnostics
 
 `LSet` fits a value into the width the target already has. It takes the target's width from the target's current
 value, not from its declared type. Taking the width from the current value makes `LSet` meaningful on a
-variable-length `String`, and harmless on one.
+variable-length `String`, and harmless on one. The target is evaluated once, before the value: `LSet Recs(NextRow()).Txt = "x"` calls
+`NextRow` once ([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)).
+The object of a member is evaluated twice: `LSet GetBox().Txt = "x"`
+calls `GetBox` twice.
 
 `LSet` and `RSet` differ only in which end pads: `LSet` is left-aligned and `RSet` is right-aligned. Both truncate
 from the same end.

@@ -111,6 +111,7 @@ public sealed class WorkspaceSymbolPipelineTests
                 WorkspaceRoot = workspaceRoot,
                 ModuleUri = moduleUri,
                 ModuleName = name,
+                ModuleType = moduleType,
                 Symbols = descriptors,
             }, CancellationToken.None);
         }

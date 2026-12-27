@@ -133,6 +133,9 @@ internal sealed class ProgramDebugAdapter(
     private bool _waiting;
     private IDisposable? _takesStops;
 
+    // whether a request that answers when the program next waits or is over is being made: with none, nothing else says that the program is over.
+    private bool _asked;
+
     // an edit was loaded while the program waited, which it goes on with, and its next stop is told as invalidating what the client showed; and whether the client
     // takes that. One request at a time has the program go on.
     private bool _editedWhileWaiting;
@@ -375,7 +378,7 @@ internal sealed class ProgramDebugAdapter(
             _started = true;
         }
 
-        Run(token => workspace.StartAsync(_module!, _entryPoint, token));
+        Run(token => workspace.StartAsync(_module!, _entryPoint, token), starting: true);
         return new ConfigurationDoneResponse();
     }
 
@@ -400,8 +403,7 @@ internal sealed class ProgramDebugAdapter(
         }
 
         // a client sets the breakpoints of a file, and the host those of a module in a file: each module of the file is given the ones on its lines, and one
-        // given none has its breakpoints in the file cleared; those a module of parts has in its other files stay. Each answers for its own, which are put
-        // back in the order they were asked for.
+        // given none has its breakpoints in the file cleared. Each answers for its own, which are put back in the order they were asked for.
         var set = new DebugBreakpoint[requested.Length];
         var modules = requested.Select(breakpoint => ModuleAt(file, breakpoint.Line)).ToArray();
         foreach (var module in file.ModuleUris.Select(address => file.NameOf(address)!))
@@ -606,14 +608,24 @@ internal sealed class ProgramDebugAdapter(
     }
 
     // runs a request that answers when the program next waits or is over, on its own: the client has been answered already.
-    private void Run(Func<CancellationToken, Task<ExecuteResult>> request)
+    private void Run(Func<CancellationToken, Task<ExecuteResult>> request, bool starting = false)
     {
+        lock (_sync)
+        {
+            _asked = true;
+        }
+
         _ = Task.Run(async () =>
         {
             try
             {
                 var result = await request(_lifetime.Token);
-                await ReportAsync(result);
+                lock (_sync)
+                {
+                    _asked = false;
+                }
+
+                await ReportAsync(result, starting);
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
             {
@@ -627,7 +639,7 @@ internal sealed class ProgramDebugAdapter(
         });
     }
 
-    private async Task ReportAsync(ExecuteResult result)
+    private async Task ReportAsync(ExecuteResult result, bool starting)
     {
         // in a session attached to, a handler of an event or a statement of the debug console that is over is not the end of the session: it goes on as it was
         // before, with nothing waiting.
@@ -661,8 +673,8 @@ internal sealed class ProgramDebugAdapter(
             case ExecutionOutcome.Halted:
                 await TerminateAsync(exitCode: 0);
                 break;
-            case ExecutionOutcome.Refused:
-                // the program is as it was: a request was made that it cannot be asked.
+            case ExecutionOutcome.Refused when !starting:
+                // the program is as it was: a request was made that it cannot be asked. A start that is refused leaves no program: it ends below, as a failed one.
                 Say(result.ErrorMessage, OutputEventCategory.StandardError);
                 break;
             case var _ when beside:
@@ -1123,10 +1135,30 @@ internal sealed class ProgramDebugAdapter(
 
     public async Task<TerminateResponse> Handle(TerminateArguments request, CancellationToken cancellationToken)
     {
-        // a program in a call outside it ends when the call returns: the request that runs it answers then, and the end is told as the end of any run is.
+        // a program in a call outside it ends when the call returns: the request that runs it answers then, and the end is told as the end of any run is. One
+        // that waited has no such request: its end is waited for until it comes, and told.
         if ((await debugging.TerminateAsync(wipe: true, cancellationToken)).Stopping)
         {
             Say(DebuggerMessages.StillStopping, OutputEventCategory.Console);
+            bool asked;
+            lock (_sync)
+            {
+                asked = _asked;
+            }
+
+            if (!asked)
+            {
+                Run(async token =>
+                {
+                    while ((await debugging.TerminateAsync(wipe: true, token)).Stopping)
+                    {
+                    }
+
+                    await TerminateAsync(exitCode: 0);
+                    return new ExecuteResult { Outcome = ExecutionOutcome.Halted };
+                });
+            }
+
             return new TerminateResponse();
         }
 

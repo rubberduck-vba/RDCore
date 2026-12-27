@@ -19,7 +19,8 @@ namespace RDCore.Tests.Cli;
 [TestCategory("RDCore.CLI.ProgramExecution")]
 public sealed class PipelineLifetimeTests
 {
-    // Named compiles: with the compiled engine, the invoker keeps the activation of its compiled body for the next call it makes of it.
+    // Named compiles: with the compiled engine, the invoker keeps the activation of its compiled body for the next call it makes of it. It calls a procedure
+    // of the workspace, whose symbol the session holds long after the run.
     private static readonly string Program = string.Join("\r\n",
         "Attribute VB_Name = \"Program\"",
         "Public Sub Main()",
@@ -30,7 +31,11 @@ public sealed class PipelineLifetimeTests
         "    For I = 1 To 10",
         "        N = N + I",
         "    Next",
-        "End Sub") + "\r\n";
+        "    N = Twice(N)",
+        "End Sub",
+        "Public Function Twice(ByVal N As Long) As Long",
+        "    Twice = 2 * N",
+        "End Function") + "\r\n";
 
     [TestMethod]
     [DataRow(VBExecutionEngine.Compiled)]

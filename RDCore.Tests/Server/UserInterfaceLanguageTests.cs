@@ -238,9 +238,9 @@ public sealed class UserInterfaceLanguageTests
     [TestMethod]
     [DataRow("en-US", "", new[] { "Division by zero", "Subscript out of range", "Type mismatch", "Application-defined or object-defined error" },
         DisplayName = "an English machine")]
-    [DataRow("fr-CA", "", new[] { "Division par zéro", "L'indice n'appartient pas à la sélection", "Incompatibilité de type",
+    [DataRow("fr-CA", "", new[] { "Division par zéro", "L'indice n'appartient pas à la sélection.", "Incompatibilité de type",
         "Erreur définie par l'application ou par l'objet" }, DisplayName = "a French machine")]
-    [DataRow("en-US", "fr", new[] { "Division par zéro", "L'indice n'appartient pas à la sélection", "Incompatibilité de type",
+    [DataRow("en-US", "fr", new[] { "Division par zéro", "L'indice n'appartient pas à la sélection.", "Incompatibilité de type",
         "Erreur définie par l'application ou par l'objet" }, DisplayName = "fr, on an English machine")]
     public async Task AnErrorsDescription_IsInTheLanguageOfTheUserInterface(string machine, string language, string[] expected)
     {

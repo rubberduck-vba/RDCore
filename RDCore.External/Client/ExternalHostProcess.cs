@@ -25,7 +25,8 @@ public interface IExternalHostProcess : IDisposable
     CallChannel Start(Action onExited);
 
     /// <summary>
-    /// Asks the process to stop, and waits at most <paramref name="timeout"/> for it to.
+    /// Asks the process to stop, and waits at most <paramref name="timeout"/> for it to. It can be called while <see cref="Start"/> runs on another thread,
+    /// which then ends without waiting for the process to come up.
     /// </summary>
     /// <param name="timeout">How long to wait for the process to stop.</param>
     void Stop(TimeSpan timeout);
@@ -45,8 +46,8 @@ public sealed class ExternalHostProcess(ChildConnection connection, string execu
     public CallChannel Start(Action onExited)
     {
         var pipeName = PlatformPipeName.New(CoreServerComponent.ExternalHost);
-        // a call of the program into a server waits for the host to come up, as it waits for the server: the connection completes on the thread pool, and
-        // never needs the thread that waits for it.
+        // the connection resumes on the context of the thread that starts it: that is a thread of the start's own, which has none, so it completes on the
+        // thread pool and never needs the thread that waits for it.
 #pragma warning disable VSTHRD002
         connection.ConnectAsync(new ChildConnectionRequest
         {
@@ -70,8 +71,16 @@ public sealed class ExternalHostProcess(ChildConnection connection, string execu
     public void Stop(TimeSpan timeout)
     {
 #pragma warning disable VSTHRD002
-        _ = connection.ShutdownAsync().Wait(timeout);
+        _ = StoppedAsync().Wait(timeout);
 #pragma warning restore VSTHRD002
+    }
+
+    // the process is gone, and not only told to stop, when this is over: disposing of a connection whose process still runs ends the processes it started
+    // too, which a library the program called may have started, and which are the user's.
+    private async Task StoppedAsync()
+    {
+        await connection.ShutdownAsync().ConfigureAwait(false);
+        await connection.WaitForExitAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc/>

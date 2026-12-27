@@ -14,11 +14,11 @@ namespace RDCore.Tests.Diagnostics;
 [TestClass]
 public sealed class ArgumentTypedArithmeticAnalyzerTests
 {
-    private static async Task<AnalyzerFinding[]> FindingsAsync(string statement)
+    private static async Task<AnalyzerFinding[]> FindingsAsync(string statement, bool is64Bit = true)
     {
-        var program = "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim n As Integer, b As Byte, l As Long, d As Double, v As Variant, x As Variant\r\n"
+        var program = "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim n As Integer, b As Byte, l As Long, d As Double, v As Variant, x As Variant, p As LongPtr\r\n"
             + statement + "\r\nEnd Sub\r\n";
-        var payload = await ModuleWorkspace.SemanticsAsync([], program);
+        var payload = await ModuleWorkspace.SemanticsAsync([], program, environment: profile => profile with { Is64Bit = is64Bit });
         var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Program");
         var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Program.bas"));
         return [.. new ArgumentTypedArithmeticAnalyzer().Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, program), model))];
@@ -39,6 +39,13 @@ public sealed class ArgumentTypedArithmeticAnalyzerTests
         Assert.AreEqual(DiagnosticSeverity.Warning, finding.Severity);
         StringAssert.Contains(finding.Message, type);
     }
+
+    // MS-VBAL §2.2: a 32-bit LongPtr is a Long, and Fix of one is; a 64-bit one is a LongLong, which the finding leaves out.
+    [TestMethod]
+    [DataRow(false, 1, DisplayName = "32-bit")]
+    [DataRow(true, 0, DisplayName = "64-bit")]
+    public async Task IntegerArithmeticOfFixOfALongPtr_IsAWarningWhereItIsALong(bool is64Bit, int expected)
+        => Assert.HasCount(expected, await FindingsAsync("x = Fix(p) * 7000", is64Bit));
 
     [TestMethod]
     [DataRow("x = Fix(v) * 7000", DisplayName = "a Variant argument: the call is a Variant, as declared")]

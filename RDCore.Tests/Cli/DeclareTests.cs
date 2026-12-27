@@ -50,6 +50,21 @@ public sealed class DeclareTests
             "CopyMemory a(0), b(0), 4",
             "Debug.Print CStr(a(0)) & a(1) & a(2) & a(3)"));
 
+    // a ByRef parameter given an element is the element (MS-VBAL §5.3.1.11): the function is given its place in the array, not the parameter's value alone.
+    [TestMethod]
+    public async Task AnElementOfAnArray_PassedOnByRef_IsWhereItIsInTheArraysData()
+        => CollectionAssert.AreEqual(new[] { "5050 1 2 100" }, await Run(
+            string.Join("\r\n",
+                CopyMemory,
+                "Private Sub Fill(ByRef first As Byte, ByRef source As Byte, ByVal n As Long)",
+                "    CopyMemory first, source, n",
+                "End Sub"),
+            "Dim a(0 To 99) As Byte, b(0 To 99) As Byte, i As Long, sum As Long",
+            "For i = 0 To 99: b(i) = i + 1: Next",
+            "Fill a(0), b(0), 100",
+            "For i = 0 To 99: sum = sum + a(i): Next",
+            "Debug.Print sum & \" \" & a(0) & \" \" & a(1) & \" \" & a(99)"));
+
     [TestMethod]
     public async Task AnElementOfAnArray_PassedAsAny_IsWhereItIsInTheArraysData()
         => CollectionAssert.AreEqual(new[] { "0120" }, await Run(CopyMemory,
@@ -185,6 +200,103 @@ public sealed class DeclareTests
             "Debug.Print Len(buffer)",
             "Debug.Print buffer"));
 
+    private const string CopyString =
+        "Private Declare PtrSafe Function CopyString Lib \"kernel32\" Alias \"lstrcpynA\" (ByVal d As String, ByVal s As String, ByVal n As Long) As LongPtr";
+
+    // lstrcpynA writes "duck" and its terminator into the buffer. MS-VBA gives it back to each of these (recorded in Excel): an element of an array, a field of
+    // a record and of an element, and a fixed-length String variable, element and field, which keep their length. The resizable array is free to be
+    // resized once the calls are over.
+    [TestMethod]
+    public async Task AStringBufferPassedByValue_ThatIsAnElementAFieldOrAFixedLengthString_TakesWhatTheFunctionWroteIntoIt()
+        => CollectionAssert.AreEqual(new[] { "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "0" }, await Run(
+            string.Join("\r\n",
+                CopyString,
+                "Private Type R",
+                "    S As String",
+                "    F As String * 8",
+                "End Type",
+                "Private Sub Show(ByVal s As String)",
+                "    Debug.Print Left$(s, 4) & \" \" & InStr(s, vbNullChar) & \" \" & Len(s)",
+                "End Sub"),
+            "Dim b() As String, x As R, y(0 To 1) As R, f As String * 8, g(0 To 1) As String * 8",
+            "ReDim b(0 To 1)",
+            "b(1) = \"........\": x.S = b(1): y(1).S = b(1): f = b(1): g(1) = b(1): x.F = b(1)",
+            "CopyString b(1), \"duck\", 5: Show b(1)",
+            "CopyString x.S, \"duck\", 5: Show x.S",
+            "CopyString y(1).S, \"duck\", 5: Show y(1).S",
+            "CopyString f, \"duck\", 5: Show f",
+            "CopyString g(1), \"duck\", 5: Show g(1)",
+            "CopyString x.F, \"duck\", 5: Show x.F",
+            "ReDim b(0 To 0)",
+            "Debug.Print UBound(b)"));
+
+    // parentheses around the variable change nothing, however many: MS-VBA gives it back what the function wrote (recorded in Excel). MS-VBAL §5.6.6 has a
+    // value there. The variable another was assigned to before the call keeps what it held.
+    [TestMethod]
+    public async Task AStringBufferPassedByValue_InParentheses_TakesWhatTheFunctionWroteIntoIt()
+        => CollectionAssert.AreEqual(new[] { "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "........" }, await Run(
+            string.Join("\r\n",
+                CopyString,
+                "Private Type R",
+                "    S As String",
+                "End Type",
+                "Private Sub Show(ByVal s As String)",
+                "    Debug.Print Left$(s, 4) & \" \" & InStr(s, vbNullChar) & \" \" & Len(s)",
+                "End Sub"),
+            "Dim s As String, u As String, w As String, t As String, b(0 To 1) As String, x As R, f As String * 8",
+            "s = \"........\": u = s: w = s: t = s: b(1) = s: x.S = s: f = s",
+            "CopyString (s), \"duck\", 5: Show s",
+            "CopyString ((u)), \"duck\", 5: Show u",
+            "Call CopyString((w), \"duck\", 5): Show w",
+            "CopyString (b(1)), \"duck\", 5: Show b(1)",
+            "CopyString (x.S), \"duck\", 5: Show x.S",
+            "CopyString (f), \"duck\", 5: Show f",
+            "Debug.Print t"));
+
+    // what encloses no String variable is a value, which nothing gives back, and so is every other argument in parentheses: a String joined to nothing, a
+    // Variant and its element, a Long given to a ByRef and to an As Any parameter (recorded in Excel), and a String given to a procedure of the project.
+    [TestMethod]
+    public async Task AnyOtherArgumentInParentheses_KeepsWhatItHeld()
+        => CollectionAssert.AreEqual(new[] { "........", "........", "........", "1", "1", "........" }, await Run(
+            string.Join("\r\n",
+                CopyString,
+                CopyMemory,
+                "Private Declare PtrSafe Sub CopyLong Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef d As Long, ByRef s As Long, ByVal n As LongPtr)",
+                "Private Sub Change(ByRef s As String)",
+                "    s = \"changed\"",
+                "End Sub"),
+            "Dim s As String, w As Variant, v(0 To 1) As Variant, n As Long, m As Long",
+            "s = \"........\": w = s: v(0) = s: n = 1: m = 2",
+            "CopyString (s & \"\"), \"duck\", 5: Debug.Print s",
+            "CopyString (w), \"duck\", 5: Debug.Print w",
+            "CopyString (v(0)), \"duck\", 5: Debug.Print v(0)",
+            "CopyLong (n), m, 4: Debug.Print n",
+            "CopyMemory (n), m, 4: Debug.Print n",
+            "Change (s): Debug.Print s"));
+
+    // a Variant holding a String and an element of a Variant array are not given back (recorded in Excel). An element of a String array a Variant holds is not
+    // either: that is RD-VBA's, which no Excel row measured.
+    [TestMethod]
+    public async Task AStringBufferPassedByValue_ThatIsAVariantOrItsElement_KeepsWhatItHeld()
+        => CollectionAssert.AreEqual(new[] { "........", "........", "........" }, await Run(CopyString,
+            "Dim w As Variant, v(0 To 1) As Variant, s(0 To 1) As String, a As Variant",
+            "w = \"........\": v(0) = w: s(0) = w: a = s",
+            "CopyString w, \"duck\", 5: Debug.Print w",
+            "CopyString v(0), \"duck\", 5: Debug.Print v(0)",
+            "CopyString a(0), \"duck\", 5: Debug.Print a(0)"));
+
+    // RtlMoveMemory gives the String of a ByRef parameter a new String of four characters, which a fixed-length String variable is let to: padded to its length.
+    // RD-VBA's: no Excel row measured it.
+    [TestMethod]
+    public async Task AFixedLengthString_GivenToAByRefString_IsWhatTheFunctionLeft_PaddedToItsLength()
+        => CollectionAssert.AreEqual(new[] { "[duck    ]" }, await Run(
+            "Private Declare PtrSafe Function NewText Lib \"oleaut32\" Alias \"SysAllocStringByteLen\" (ByVal s As String, ByVal n As Long) As LongPtr\r\n"
+                + "Private Declare PtrSafe Sub PutText Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef d As String, ByRef s As LongPtr, ByVal n As LongPtr)",
+            "Dim f As String * 8, p As LongPtr",
+            "f = \"........\": p = NewText(\"duck\", 4)",
+            "PutText f, p, 8",
+            "Debug.Print \"[\" & f & \"]\""));
+
     [TestMethod]
     public async Task ANumberByReference_IsTheVariableTheFunctionWritesTo()
         => CollectionAssert.AreEqual(new[] { "True", "True" }, await Run(
@@ -283,6 +395,40 @@ public sealed class DeclareTests
 
         throw new InvalidOperationException($"{module} does not export {export}.");
     }
+
+    // a Variant given to As Any is its VARIANT: the type is its first two bytes (3, a Long), which a program reads there.
+    [TestMethod]
+    public async Task AVariantGivenToAsAny_IsItsVariant_WhichBeginsWithItsType()
+        => CollectionAssert.AreEqual(new[] { "3 14 8" }, await Run(CopyMemory,
+            "Dim v(0 To 2) As Variant, vt(0 To 2) As Integer, i As Long",
+            "v(0) = 70000: v(1) = CDec(1.5): v(2) = \"abc\"",
+            "For i = 0 To 2",
+            "CopyMemory vt(i), v(i), 2",
+            "Next",
+            "Debug.Print vt(0) & \" \" & vt(1) & \" \" & vt(2)"));
+
+    // one VARIANT copied over another is the value it held, and the variable it was copied from keeps its own.
+    [TestMethod]
+    [DataRow("70000", "Long 70000", DisplayName = "Long")]
+    [DataRow("CDec(1.5)", "Decimal 1.5", DisplayName = "Decimal")]
+    [DataRow("\"abc\"", "String abc", DisplayName = "String")]
+    public async Task AVariantCopiedOverAnother_IsTheValueItHeld(string value, string expected)
+        => CollectionAssert.AreEqual(new[] { $"{expected} {expected}" }, await Run(CopyMemory,
+            "Dim v(0 To 1) As Variant",
+            $"v(1) = {value}",
+            "v(0) = \"before\"",
+            "CopyMemory v(0), v(1), 16",
+            "Debug.Print TypeName(v(0)) & \" \" & v(0) & \" \" & TypeName(v(1)) & \" \" & v(1)"));
+
+    // a string moved from one Variant to another, as programs do: copied, then the first is cleared.
+    [TestMethod]
+    public async Task AVariantMovedToAnother_IsReadable_AndTheOneClearedIsEmpty()
+        => CollectionAssert.AreEqual(new[] { "abc Empty" }, await Run(CopyMemory,
+            "Dim a As Variant, b As Variant, zeros(0 To 23) As Byte",
+            "a = \"abc\"",
+            "CopyMemory b, a, 16",
+            "CopyMemory a, zeros(0), 16",
+            "Debug.Print b & \" \" & TypeName(a)"));
 
     [TestMethod]
     public async Task ALibraryThatIsNotThere_IsFileNotFound_AndAFunctionItDoesNotExport_IsNoEntryPoint()

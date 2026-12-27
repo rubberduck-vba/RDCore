@@ -48,6 +48,11 @@ public sealed record class FormCreateParams : AutomationRequest
     public string? DesignerText { get; init; }
 
     /// <summary>
+    /// <see cref="FormDefinition.AnsiCodePage"/>. A request that says none is for a form in Windows-1252.
+    /// </summary>
+    public int AnsiCodePage { get; init; } = SDK.Workspace.ModuleFileText.DefaultAnsiCodePage;
+
+    /// <summary>
     /// Whether the program that makes the form runs unattended (<see cref="FormDefinition.Unattended"/>).
     /// </summary>
     public bool Unattended { get; init; }
@@ -67,6 +72,7 @@ public sealed record class FormCreateParams : AutomationRequest
         ClientHeight = form.ClientHeight,
         Kind = form.Kind,
         DesignerText = form.DesignerText,
+        AnsiCodePage = form.AnsiCodePage,
         Unattended = form.Unattended,
         HandlingEvent = handlingEvent,
     };
@@ -82,6 +88,7 @@ public sealed record class FormCreateParams : AutomationRequest
         ClientHeight = ClientHeight,
         Kind = Kind,
         DesignerText = DesignerText,
+        AnsiCodePage = AnsiCodePage,
         Unattended = Unattended,
     };
 }
@@ -133,6 +140,33 @@ public sealed record class FormApplicationNameParams : AutomationRequest
     /// The name of the program whose forms the windows show.
     /// </summary>
     public string Name { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Request for <see cref="ExternalProtocol.FormScreen"/>.
+/// </summary>
+public sealed record class FormScreenParams : AutomationRequest
+{
+    /// <summary>
+    /// Whether the program that asks runs unattended.
+    /// </summary>
+    public bool Unattended { get; init; }
+}
+
+/// <summary>
+/// Response for <see cref="ExternalProtocol.FormScreen"/>.
+/// </summary>
+public sealed record class FormScreenResult : ExternalResult
+{
+    /// <summary>
+    /// The screen's width, in pixels of 1/96 inch.
+    /// </summary>
+    public double Width { get; init; }
+
+    /// <summary>
+    /// The screen's height, in pixels of 1/96 inch.
+    /// </summary>
+    public double Height { get; init; }
 }
 
 /// <summary>Request for <see cref="ExternalProtocol.FormHide"/> and <see cref="ExternalProtocol.FormIsShown"/>.</summary>

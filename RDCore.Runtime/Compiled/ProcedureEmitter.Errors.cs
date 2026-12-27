@@ -22,11 +22,12 @@ internal sealed partial class ProcedureEmitter
     // assigned to the variable before the error is raised, as the interpreter assigns it (StatementRuntimeSemanticsProvider.AssignFloatingPointValue).
     private Action<Operand>? _assignsOnError;
 
-    // the value of a Let, evaluated: assign is how the Let assigns it, which a Single or Double value of an operation that raised an error is given first.
+    // the value of a Let, evaluated: assign is how the Let assigns it, which a Single or Double value of an operation that raised an error is given first,
+    // unless what is assigned is a member (LetStep.IsMember).
     private Operand EmitAssigned(LetStep let, Action<Operand> assign)
     {
         var failure = FailureOf(let.Value, let.Offset);
-        _assignsOnError = let.Value is StoreNode { Kind: ScalarKind.Single or ScalarKind.Double } ? assign : null;
+        _assignsOnError = !let.IsMember && let.Value is StoreNode { Kind: ScalarKind.Single or ScalarKind.Double } ? assign : null;
         try
         {
             return EmitPayload(let.Value, failure);
@@ -87,8 +88,9 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryResumeNext))!);
-        _il.Emit(OpCodes.Brtrue, _instructions[offset + 1]);
-        _il.Emit(OpCodes.Br, Fail(failure));
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        EmitAskBefore(offset + 1);
+        _il.Emit(OpCodes.Br, _instructions[offset + 1]);
         _il.MarkLabel(succeeded);
     }
 }

@@ -100,7 +100,7 @@ public sealed class FixToolsTests
         _client.ApplyAsync(Arg.Any<string>(), Arg.Any<WorkspaceEdit>(), Arg.Any<CancellationToken>()).Returns(_ => _applied);
     }
 
-    private FixToolEdits Fixes(AssistantDocuments documents, RenameService rename)
+    private FixToolEdits Fixes(AssistantDocuments documents, RenameService rename, OpenFormDocuments? openForms = null)
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var actions = new CodeActionService(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
@@ -108,6 +108,7 @@ public sealed class FixToolsTests
             new MoveMemberService(rename, _parsing), Substitute.For<RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService>(),
             new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer());
         return new FixToolEdits(documents, _diagnostics, Substitute.For<IDocumentLifecycleService>(), actions, _documents,
+            openForms ?? new OpenFormDocuments(NullLogger<OpenFormDocuments>.Instance),
             new System.IO.Abstractions.TestingHelpers.MockFileSystem(), _client);
     }
 
@@ -295,6 +296,27 @@ public sealed class FixToolsTests
         Assert.IsTrue(applied.IsError);
         StringAssert.Contains(applied.Content.Single().Text, "preview_fix");
         await _client.DidNotReceiveWithAnyArgs().ApplyAsync(default!, default!, default);
+    }
+
+    // no file is there to read: the diff is of the text the client has open.
+    [TestMethod]
+    public void TheChangeToAnOpenFormDocument_IsShownOnTheOpenText()
+    {
+        var xaml = DocumentUri.From(Path.Combine(Root, "Board.xaml"));
+        var openForms = new OpenFormDocuments(NullLogger<OpenFormDocuments>.Instance);
+        openForms.Opened(xaml, "<!-- mine -->\n<Form Name=\"Board\" />\n", 4);
+        var fixes = Fixes(new AssistantDocuments(_documents, Substitute.For<ISymbolSyncService>()), Rename(), openForms);
+
+        var files = fixes.FilesOf(new WorkspaceEdit
+        {
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = xaml, Version = 4 },
+                Edits = new TextEditContainer(new TextEdit { Range = new Range(1, 12, 1, 17), NewText = "Panel" }),
+            })),
+        });
+
+        StringAssert.Contains(files.Single().Diff, " <!-- mine -->\n-<Form Name=\"Board\" />\n+<Form Name=\"Panel\" />\n");
     }
 
     [TestMethod]

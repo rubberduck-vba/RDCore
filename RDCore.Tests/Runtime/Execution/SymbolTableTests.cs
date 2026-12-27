@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Complex;
 
 namespace RDCore.Tests.Runtime.Execution;
 
@@ -140,6 +141,125 @@ public sealed class SymbolTableTests
 
     private static VBModuleFieldVariableMemberSymbol PublicField(VBModuleSymbol module, string name)
         => new(module.WorkspaceRoot, module.Uri, name, ScopeKind.Module, VBLongType.TypeInfo, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
+
+    private static string NamesOf(SymbolTable table, VBModuleSymbol module)
+        => string.Join(", ", table.MembersOf(module.Uri).Select(member => member.Name));
+
+    [TestMethod]
+    public void TheMembersOfAModule_AreFoundWithoutCopyingTheTable()
+    {
+        var table = new SymbolTable();
+        var modules = Enumerable.Range(1, 50).Select(number => Module($"Module{number}")).ToArray();
+        foreach (var module in modules)
+        {
+            table.TryAdd(module, module.ScopeKind);
+            foreach (var number in Enumerable.Range(1, 100))
+            {
+                table.TryAdd(PublicField(module, $"Field{number}"), ScopeKind.Module);
+            }
+        }
+
+        Assert.HasCount(100, table.MembersOf(modules[0].Uri), "the first call finds the members of every module");
+
+        var found = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var call = 0; call < 1000; call++)
+        {
+            found += table.MembersOf(modules[call % modules.Length].Uri).Count;
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.AreEqual(100_000, found);
+        Assert.IsLessThan(1_000_000, allocated, "a copy of the table's 5,050 symbols is about 40,000 bytes, for each of the 1,000 calls");
+    }
+
+    [TestMethod]
+    public void TheMembersOfAModule_AreThoseTheTableHolds_AfterEachChangeMadeToIt()
+    {
+        var table = new SymbolTable();
+        var module = Module("Module1");
+        table.TryAdd(module, module.ScopeKind);
+        Assert.AreEqual("", NamesOf(table, module));
+
+        var (first, second) = (PublicField(module, "First"), PublicField(module, "Second"));
+        table.TryAdd(first, first.ScopeKind);
+        Assert.AreEqual("First", NamesOf(table, module));
+        table.TryAdd(second, second.ScopeKind);
+        Assert.AreEqual("First, Second", NamesOf(table, module), "in the order they were added");
+
+        var newer = first with { ResolvedType = VBDoubleType.TypeInfo };
+        table.Replace(newer, newer.ScopeKind);
+        Assert.AreSame(newer, table.MembersOf(module.Uri)[0]);
+
+        table.Remove(newer, newer.ScopeKind);
+        Assert.AreEqual("Second", NamesOf(table, module));
+    }
+
+    [TestMethod]
+    public void TheMembersOfAModule_InACopyOfTheTable_StayAsTheyWereWhenItWasMade()
+    {
+        var table = new SymbolTable();
+        var module = Module("Module1");
+        table.TryAdd(module, module.ScopeKind);
+        table.TryAdd(PublicField(module, "First"), ScopeKind.Module);
+        Assert.AreEqual("First", NamesOf(table, module));
+        var copy = table.Snapshot();
+
+        table.TryAdd(PublicField(module, "Second"), ScopeKind.Module);
+
+        Assert.AreEqual("First", NamesOf(copy, module));
+        Assert.AreEqual("First, Second", NamesOf(table, module));
+    }
+
+    // an address whose fragment alone differs is another module's, and so is the same fragment under another root.
+    [TestMethod]
+    public void TheMembersOfAModule_AreNotThoseOfAModuleOfItsNameInAnotherProject_NorOfAnotherModuleOfItsProject()
+    {
+        var table = new SymbolTable();
+        var tools = new Uri("file://rdcore-tools");
+        VBStandardModuleSymbol[] modules = [Module("Common"), new(tools, tools, "Common"), Module("Other")];
+        foreach (var (module, name) in modules.Zip(["Mine", "Theirs", "Others"]))
+        {
+            table.TryAdd(module, module.ScopeKind);
+            table.TryAdd(PublicField(module, name), ScopeKind.Module);
+        }
+
+        Assert.AreEqual("Mine | Theirs | Others", string.Join(" | ", modules.Select(module => NamesOf(table, module))));
+        Assert.IsEmpty(table.MembersOf(Module("Missing").Uri));
+    }
+
+    [TestMethod]
+    public void EachAccessorOfAProperty_IsAMemberOfItsModule()
+    {
+        var table = new SymbolTable();
+        var module = Module("Module1");
+        var (root, none) = (module.WorkspaceRoot, SourceRange.Empty);
+        VBTypeMemberSymbol[] accessors =
+        [
+            new VBPropertyGetMemberSymbol(root, module.Uri, ScopeKind.Module, "Item", none, none, AccessModifier.Public),
+            new VBPropertyLetMemberSymbol(root, module.Uri, "Item", ScopeKind.Module, SymbolKindExt.Property, VBVoidType.TypeInfo, none, none, AccessModifier.Public),
+            new VBPropertySetMemberSymbol(root, module.Uri, "Item", ScopeKind.Module, SymbolKindExt.Property, VBVoidType.TypeInfo, none, none, AccessModifier.Public),
+        ];
+        foreach (var accessor in accessors)
+        {
+            Assert.IsTrue(table.TryAdd(accessor, accessor.ScopeKind));
+        }
+
+        CollectionAssert.AreEqual(accessors, table.MembersOf(module.Uri).ToArray());
+    }
+
+    [TestMethod]
+    public void ItsScopeTree_IsTheSame_WhenADefinitionIsNotTaken()
+    {
+        var table = new SymbolTable();
+        var module = Module("Module1");
+        table.TryAdd(module, module.ScopeKind);
+        var tree = table.ScopeTree;
+
+        Assert.IsFalse(table.TryAdd(module with { }, module.ScopeKind));
+
+        Assert.AreSame(tree, table.ScopeTree, "the tree changes with the table's version, and only with it");
+    }
 
     // the tree its type names resolve against holds what a type name can name: a variable defined leaves it as it is, and a type defined builds it again.
     [TestMethod]

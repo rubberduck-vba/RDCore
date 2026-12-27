@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Server;
 
 namespace RDCore.LanguageServer.Formatting;
@@ -54,31 +55,36 @@ internal sealed class DocumentRangeFormattingHandler(CodeFormattingService forma
 }
 
 /// <summary>
-/// <c>textDocument/onTypeFormatting</c> (<strong>LSP 3.17</strong> §Document on Type Formatting Request) for a line break: the new line indented, and the
-/// closer of the block the line before it opens (<c>If x Then</c> gets its <c>End If</c>) when the document has none.
+/// <c>textDocument/onTypeFormatting</c> (<strong>LSP 3.17</strong> §Document on Type Formatting Request) for a line break: the new line indented, the
+/// closer of the block the line before it opens (<c>If x Then</c> gets its <c>End If</c>) when the document has none, and the string literal the break is in
+/// closed, or split in two that are joined; and for a <c>"</c>, the closing quote it was typed before deleted, when an editor took it for an escaped one.
 /// </summary>
 /// <remarks>
-/// The server claims the line break, and no other character: a client gives Enter to the server that claims it, and does no indenting of its own then. The
-/// position of the request is on the new line, after the break. A change to the document that arrives meanwhile ends the request, answered
-/// <c>ContentModified</c>.
+/// The server claims the line break and the quote, and no other character: a client gives Enter to the server that claims it, and does no indenting of its own
+/// then. The position of the request is after the character: for a line break, on the new line, after the indentation the client gave it. A change to the
+/// document that arrives meanwhile ends the request, answered <c>ContentModified</c>.
 /// </remarks>
 internal sealed class DocumentOnTypeFormattingHandler(CodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
     : DocumentOnTypeFormattingHandlerBase
 {
     private const string LineBreak = "\n";
+    private const string Quote = "\"";
 
     public override async Task<TextEditContainer?> Handle(DocumentOnTypeFormattingParams request, CancellationToken cancellationToken)
     {
-        if (request.Character != LineBreak)
+        if (request.Character is not (LineBreak or Quote))
         {
             return new TextEditContainer();
         }
 
         var document = request.TextDocument.Uri.ToUri();
-        var edits = await incoming.WhileCurrentAsync(document, cancellationToken, token => formatting.OnLineBreakAsync(document, request.Position.Line, token));
+        var caret = new SourcePosition(request.Position.Line, request.Position.Character);
+        var edits = await incoming.WhileCurrentAsync(document, cancellationToken, token => request.Character == LineBreak
+            ? formatting.OnLineBreakAsync(document, caret, token)
+            : Task.FromResult(formatting.OnQuote(document, caret)));
         return new TextEditContainer(edits);
     }
 
     protected override DocumentOnTypeFormattingRegistrationOptions CreateRegistrationOptions(DocumentOnTypeFormattingCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = selector, FirstTriggerCharacter = LineBreak };
+        => new() { DocumentSelector = selector, FirstTriggerCharacter = LineBreak, MoreTriggerCharacter = new Container<string>(Quote) };
 }

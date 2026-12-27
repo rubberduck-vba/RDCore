@@ -31,7 +31,13 @@ public sealed class MemberFactsTests
         var facts = await FactsAsync("Dim w As Widget", "Debug.Print w");
 
         var member = facts.Select(fact => fact.DefaultMember).OfType<DefaultMemberFact>().First();
-        Assert.AreEqual(new DefaultMemberFact("Value", ExpressionClassification.Property, PropertyAccessors.Get, 0), member);
+        Assert.AreEqual(new DefaultMemberFact("Value", ExpressionClassification.Property, PropertyAccessors.Get, 0)
+        {
+            DeclaredType = "Long",
+            TypeKind = DeclaredTypeKind.Intrinsic,
+            IsArray = false,
+            IsLongPtr = false,
+        }, member);
     }
 
     [TestMethod]

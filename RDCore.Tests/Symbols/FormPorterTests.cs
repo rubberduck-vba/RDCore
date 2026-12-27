@@ -14,8 +14,8 @@ namespace RDCore.Tests.Symbols;
 
 /// <summary>
 /// The designer half of a form's port to RDForms: the edit that turns a <c>.frm</c> and its <c>.frx</c> into a <c>.rdform</c> and a <c>.xaml</c>, applied
-/// to files; each reason the port is refused, with an empty edit; the companion that is kept when it cannot be read in full; and the share of the file
-/// that the <c>.rdform</c> keeps.
+/// to files; each reason the port is refused, with an empty edit; the companion that is kept when the <c>.xaml</c> does not hold all of its data, or when
+/// another form may use it; and the share of the file that the <c>.rdform</c> keeps.
 /// </summary>
 [TestClass]
 public sealed class FormPorterTests
@@ -70,9 +70,10 @@ public sealed class FormPorterTests
 
     private const string MdiForm = "VERSION 5.00\r\nBegin VB.MDIForm Shell\r\n   Caption         =   \"Shell\"\r\nEnd\r\nAttribute VB_Name = \"Shell\"\r\n";
 
-    private const string UnmodelledControl =
+    // the Index is not one, which the read reports, with its line.
+    private const string InvalidIndex =
         "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption         =   \"Grid\"\r\n" +
-        "   Begin Vendor.Chart Chart1\r\n      Height          =   100\r\n   End\r\nEnd\r\n" +
+        "   Begin VB.Label Label1\r\n      Index           =   -1\r\n   End\r\nEnd\r\n" +
         "Attribute VB_Name = \"Grid\"\r\nOption Explicit\r\nPrivate Sub Form_Load()\r\n    Caption = \"loaded\"\r\nEnd Sub\r\n" +
         "Private Sub Form_Click()\r\nEnd Sub\r\n";
 
@@ -210,6 +211,159 @@ public sealed class FormPorterTests
         Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
     }
 
+    // the text of the form's caption is a record of the .frx, which the port reads, and so is a property RDForms does not have, which it does not: the
+    // .xaml only cites that one.
+    private static byte[] BoardWith(string control, string property) => Windows1252.GetBytes(
+        "VERSION 5.00\r\nBegin VB.Form Board\r\n   Caption         =   \"Board.frx\":0000\r\n" +
+        $"   Begin {control}\r\n      {property}\r\n   End\r\nEnd\r\n" +
+        "Attribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
+
+    // "Board" at 0, after its 1-byte length; "Notes" at 6, after its 4-byte length.
+    private static readonly byte[] BoardFrx = [5, .. "Board"u8, 5, 0, 0, 0, .. "Notes"u8];
+
+    private static async Task AssertKeepsTheFrxAsync(MockFileSystem files, byte[] frx, string control)
+    {
+        var port = Port(files, "Board");
+        await ApplyAsync(files, port);
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        Assert.IsTrue(files.File.Exists(PathOf("Board.xaml")), "the form is ported");
+        Assert.IsTrue(files.File.Exists(PathOf("Board.frx")), "the .frx still holds what the port did not carry over");
+        CollectionAssert.AreEqual(frx, files.File.ReadAllBytes(PathOf("Board.frx")));
+        var kept = port.Findings.Single(finding => finding.Code == "portForm.companionKept");
+        StringAssert.Contains(kept.Message, control);
+        StringAssert.Contains(kept.Message, "Board.frx");
+    }
+
+    // one in a Frame, one on the form and a UserControl of the project, for which the port's read has no class.
+    [TestMethod]
+    public void AVisualBasic6FormWithControlsRDFormsCannotShow_IsRefused_NamingEach()
+    {
+        var files = Files(("Board.frm", Windows1252.GetBytes(
+            "VERSION 5.00\r\nBegin VB.Form Board\r\n" +
+            "   Begin VB.Frame Frame1\r\n      Begin MSChart20Lib.MSChart Chart1\r\n         OleObjectBlob   =   \"Board.frx\":0006\r\n      End\r\n   End\r\n" +
+            "   Begin RichTextLib.RichTextBox Notes1\r\n      TextRTF         =   $\"Board.frx\":0006\r\n   End\r\n" +
+            "   Begin Project1.Gauge Gauge1\r\n   End\r\nEnd\r\n" +
+            "Attribute VB_Name = \"Board\"\r\nOption Explicit\r\n")), ("Board.frx", BoardFrx));
+
+        var port = Port(files, "Board");
+
+        AssertRefused(port, "portForm.controlsNotShown");
+        StringAssert.Contains(port.Refusal!.Message, "Board.frm");
+        foreach (var control in new[] { "Chart1 (MSChart20Lib.MSChart)", "Notes1 (RichTextLib.RichTextBox)", "Gauge1 (Project1.Gauge)" })
+        {
+            StringAssert.Contains(port.Refusal.Message, control);
+        }
+    }
+
+    // a UserForm's .frx names an ActiveX control's class by its id alone.
+    [TestMethod]
+    public void AUserFormWithAControlRDFormsCannotShow_IsRefused_NamingIt()
+    {
+        var frx = UserFormCompanion.OfAnActiveXControl("Chart1", new Guid("0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7"), [1, 2, 3, 4]);
+
+        var port = Port(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), "Board");
+
+        AssertRefused(port, "portForm.controlsNotShown");
+        StringAssert.Contains(port.Refusal!.Message, "Chart1 ({0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7})");
+    }
+
+    // RDForms' fixture: a control of each Microsoft Forms class, some in Frames, one inside the other, and on the pages of a MultiPage.
+    [TestMethod]
+    public async Task AUserFormWithEveryMicrosoftFormsControl_IsPorted_WithEachOne()
+    {
+        var files = Files(("Board.frm", BoardUserForm), ("Board.frx", UserFormCompanion.OfStorage(UnattendedRunTests.Fixture("AllControls.storage"))));
+
+        var port = Port(files, "Board");
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        await ApplyAsync(files, port);
+
+        CollectionAssert.IsSubsetOf(new[]
+        {
+            "Caption1", "Entry", "Choices", "Items", "Toggle1", "Option1", "Switch", "Outer", "OuterEntry", "Inner", "InnerCheck", "Go", "Tabs", "Pages",
+            "Page1", "FirstPageEntry", "Page2", "SecondPageGo", "Scroller", "Spinner", "Picture1",
+        }, Names(FormXaml.Read(files.File.ReadAllText(PathOf("Board.xaml")))));
+    }
+
+    [TestMethod]
+    [DataRow("LinkMode        =   1", DisplayName = "a property the class does not have")]
+    [DataRow("BorderStyle     =   3", DisplayName = "a value the class does not have")]
+    public void AFormWithOnlyAPropertyRDFormsDoesNotHave_IsPorted(string property)
+    {
+        var port = Port(Files(("Board.frm", BoardWith("VB.TextBox Text1", property)), ("Board.frx", BoardFrx)), "Board");
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+    }
+
+    [TestMethod]
+    [DataRow("Palette         =   \"Board.frx\":0006", DisplayName = "a property the class does not have")]
+    [DataRow("BeginProperty Extra\r\n         Picture         =   \"Board.frx\":0006\r\n      EndProperty", DisplayName = "a bag the class does not have")]
+    public Task AFrxThatHoldsDataThePortDropsOfAControlItKnows_IsKept(string properties)
+        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", properties)), ("Board.frx", BoardFrx)), BoardFrx, "Notes1");
+
+    // the port has the bytes of one file, and reads the citation of the other from them.
+    [TestMethod]
+    public Task AFrxOfAFormThatCitesAnotherFileToo_IsKept()
+        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", "Caption         =   $\"Other.frx\":0006")), ("Board.frx", BoardFrx)),
+            BoardFrx, "Board");
+
+    [TestMethod]
+    [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006")]
+    [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006\r\n      Index           =   0\r\n   End\r\n   Begin VB.Label Notes1\r\n" +
+        "      Caption         =   \"Board.frx\":0000\r\n      Index           =   1", DisplayName = "a control array")]
+    public async Task AFrxWhoseDataIsAllCarriedOver_IsDeleted(string control, string property)
+    {
+        var files = Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx));
+
+        var port = Port(files, "Board");
+        await ApplyAsync(files, port);
+
+        CollectionAssert.AreEquivalent(new[] { "Board.rdform", "Board.xaml" }, files.AllFiles.Select(Path.GetFileName).ToArray());
+        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
+    }
+
+    // Options is a copy of Board, made by hand, and cites its .frx.
+    [TestMethod]
+    [DataRow("Board", "Options")]
+    [DataRow("Options", "Options.frm")]
+    public async Task AFrxTwoFormsCite_IsKept_WhicheverIsPorted(string ported, string named)
+    {
+        var board = BoardWith("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006");
+        var options = Windows1252.GetBytes(Windows1252.GetString(board).Replace("VB.Form Board", "VB.Form Options", StringComparison.Ordinal)
+            .Replace("VB_Name = \"Board\"", "VB_Name = \"Options\"", StringComparison.Ordinal));
+        // the helper hands a form the bytes of the .frx of its own name
+        var files = Files(("Board.frm", board), ("Options.frm", options), ("Board.frx", BoardFrx), ("Options.frx", BoardFrx));
+
+        var port = Port(files, ported);
+        await ApplyAsync(files, port);
+
+        Assert.IsTrue(files.File.Exists(PathOf(ported + ".xaml")), "the form is ported");
+        Assert.IsTrue(files.File.Exists(PathOf("Board.frx")), "the other form still needs it");
+        StringAssert.Contains(port.Findings.Single(finding => finding.Code == "portForm.companionKept").Message, named);
+    }
+
+    private static readonly byte[] BoardUserForm = Windows1252.GetBytes(
+        "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board\r\n   Caption         =   \"Board\"\r\n" +
+        "   OleObjectBlob   =   \"Board.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
+
+    // an RDForms CheckBox shows no picture, so the port writes only what it was: its format and its length.
+    [TestMethod]
+    public Task AUserFormsFrxThatHoldsAPictureThePortDrops_IsKept()
+    {
+        var frx = UserFormCompanion.OfACheckBox("Check1", [(byte)'B', (byte)'M', 1, 2]);
+
+        return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Check1");
+    }
+
+    // RDForms has no ColumnWidths, and the port writes only how many there were.
+    [TestMethod]
+    public Task AUserFormsFrxThatHoldsColumnWidths_IsKept()
+    {
+        var frx = UserFormCompanion.OfAListBox("Boats", 2117, 4233);
+
+        return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Boats");
+    }
+
     [TestMethod]
     public async Task AUserFormWhoseFrxIsMissing_IsPorted_WithAFindingAndNothingToDelete()
     {
@@ -220,26 +374,48 @@ public sealed class FormPorterTests
 
         Assert.IsFalse(port.IsRefused);
         Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
-        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.missingCompanion"));
+        var warning = Assert.ContainsSingle(port.Findings);
+        Assert.AreEqual("portForm.missingCompanion", warning.Code);
+        foreach (var file in new[] { "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml" })
+        {
+            StringAssert.Contains(warning.Message, file);
+        }
+
         Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
     }
 
-    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles.
     [TestMethod]
-    public void AUserFormWhoseFrxIsMissing_IsRefused_WhenAProcedureMayHandleAnEventThatPorts()
+    public async Task AUserFormPortedWithoutItsFrx_IsNotPortedAgain_WhileItsRdformIsThere()
     {
-        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView("Private Sub AmountBox_Exit()\r\nEnd Sub\r\n").Source)));
+        var files = Files(("ExampleView.frm", UserForm));
+        await ApplyAsync(files, Port(files, "ExampleView"));
+        files.AddFile(PathOf("ExampleView.frm"), new MockFileData(UserForm));
+        files.AddFile(PathOf("ExampleView.frx"), new MockFileData(UnattendedRunTests.Fixture("ExampleView.frx")));
 
         var port = Port(files, "ExampleView");
 
-        Assert.AreEqual("portForm.codeNotPorted", port.Refusal?.Code);
-        StringAssert.Contains(port.Refusal!.Message, "AmountBox_Exit");
+        AssertRefused(port, "portForm.targetExists");
+        StringAssert.Contains(port.Refusal!.Message, "ExampleView.rdform");
+    }
+
+    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles: what is said of the file stands for them. The
+    // form's own handler is known.
+    [TestMethod]
+    public void AUserFormWhoseFrxIsMissing_WarnsOfNoHandlerOfAControl()
+    {
+        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView(
+            "Private Sub AmountBox_Exit(ByVal Cancel As MSForms.ReturnBoolean)\r\nEnd Sub\r\nPrivate Sub UserForm_Initialize()\r\nEnd Sub\r\n").Source)));
+
+        var port = Port(files, "ExampleView");
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        CollectionAssert.AreEqual(new[] { "portForm.missingCompanion", "portForm.handlerOfTheForm" }, port.Findings.Select(finding => finding.Code).ToArray());
     }
 
     [TestMethod]
     public void AFormThatCitesNoFrx_DeletesNone()
     {
-        var files = Files(("Grid.frm", Windows1252.GetBytes(UnmodelledControl)));
+        var files = Files(("Grid.frm", Windows1252.GetBytes(InvalidIndex)));
 
         var changes = Port(files, "Grid").Edit.DocumentChanges!.ToArray();
 
@@ -266,13 +442,13 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFinding_IsANote_AtTheLineItIsAbout()
     {
-        var files = Files(("Grid.frm", Windows1252.GetBytes(UnmodelledControl)));
+        var files = Files(("Grid.frm", Windows1252.GetBytes(InvalidIndex)));
 
         var findings = Port(files, "Grid").Findings;
-        var finding = findings.Single(each => each.Code == "portForm.unmodelledClass");
+        var finding = findings.Single(each => each.Code == "portForm.invalidValue");
 
         Assert.IsTrue(findings.All(each => each.Kind == RefactorNoticeKind.Note), string.Join(", ", findings.Select(each => each.Code)));
-        Assert.AreEqual(3, finding.Location!.Value.Range.Start.Line, "the Begin line, 0-based");
+        Assert.AreEqual(4, finding.Location!.Value.Range.Start.Line, "the Index line, 0-based");
         Assert.AreEqual(new Uri(PathOf("Grid.frm")), finding.Location!.Value.Uri);
     }
 
@@ -286,7 +462,7 @@ public sealed class FormPorterTests
 
         var share = (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length;
         Assert.IsGreaterThan(FormPorter.HistoryThreshold, share, "the fixture keeps most of its text");
-        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.historyWeak"));
+        Assert.IsFalse(port.Notes.Any(note => note.Code == "portForm.historyWeak"));
     }
 
     [TestMethod]
@@ -298,14 +474,14 @@ public sealed class FormPorterTests
         var port = Port(files, "Intrinsics");
 
         Assert.IsLessThan(FormPorter.HistoryThreshold, (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, "the fixture keeps little of its text");
-        var weak = port.Findings.Single(finding => finding.Code == "portForm.historyWeak");
+        var weak = port.Notes.Single(note => note.Code == "portForm.historyWeak");
         Assert.AreEqual(RefactorNoticeKind.Note, weak.Kind);
         StringAssert.Contains(weak.Message, "git add -A");
         StringAssert.Contains(weak.Message, "git follows a rename");
     }
 
-    // a map row's NeverRaisedWhen holds for the form's control the handler's name gives, whatever its case; for no control the form does not have, for no
-    // ListView, whose MultiSelect is not a ListBox's, and for no row whose event every control raises. Which controls it holds for is the Forms map's (EventSuppression.Holds).
+    // a map row's NeverRaisedWhen holds for the form's control the handler's name gives, whatever its case; for no control the form does not have, and
+    // for no row whose event every control raises. Which controls it holds for is the Forms map's (EventSuppression.Holds).
     [TestMethod]
     public void ARowsSuppression_HoldsForTheFormsControlOfTheHandlersName()
     {
@@ -319,12 +495,8 @@ public sealed class FormPorterTests
 
         new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ComboBox, "Combo").SetContainer(root);
 
-        // a ListView's MultiSelect is another property of the same name: it is not the ListBox's.
-        new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListView, "View")
-            .Set(RDCore.Forms.Model.Properties.ListViewMultiSelect, true).SetContainer(root);
-
         var suppresses = FormPorter.SuppressionsOf(new RDCore.Forms.Model.FormDefinition(root));
-        string[] names = ["simple", "EXTENDED", "Single", "Combo", "View", "Missing"];
+        string[] names = ["simple", "EXTENDED", "Single", "Combo", "Missing"];
 
         CollectionAssert.AreEqual(new[] { "simple", "EXTENDED" }, names.Where(name => suppresses(name, RDCore.Forms.Porting.EventSuppression.MultiSelect)).ToArray());
         Assert.IsFalse(names.Any(name => suppresses(name, RDCore.Forms.Porting.EventSuppression.None)));

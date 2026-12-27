@@ -26,9 +26,11 @@ public static class ClassFacts
             .Select(symbol => new ClassFact(symbol.Uri, symbol.Name, symbol.GetProperty(SymbolProperties.Creatable), !symbol.GetProperty(SymbolProperties.Unregistered)))];
     }
 
-    // the class of a variable declared As New, or of an array whose elements are: what its object is created as where code first uses it.
+    // the class of a variable declared As New, or of an array whose elements are: what its object is created as where code first uses it. None is stated for
+    // a record's field, which is not a variable.
     public static VBClassModuleSymbol? AutoInstantiatedClassOf(Symbol symbol)
-        => symbol.GetProperty(SymbolProperties.AutoInstantiated)
+        => symbol is not VBUserDefinedTypeFieldSymbol
+            && symbol.GetProperty(SymbolProperties.AutoInstantiated)
             && symbol is ITypedSymbol { ResolvedType: var type }
             && (type is VBArrayType array ? array.ItemType : type) is VBClassType { Symbol: var created }
             ? created

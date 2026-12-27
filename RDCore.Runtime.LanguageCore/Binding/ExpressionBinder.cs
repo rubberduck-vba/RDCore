@@ -63,6 +63,34 @@ public sealed class ExpressionBindings
     private static VBType? ResultTypeOf(Symbol procedure, StaticSemanticsEvaluationResult result)
         => result.Result is VBNumericType typed && ArgumentTypedFunctions.IsTypedByItsArgument(procedure) ? typed : null;
 
+    private BoundCall CallOf(StaticEvaluationContext context, VBTypeMemberSymbol procedure, IndexExpressionNode call, StaticSemanticsEvaluationResult result)
+    {
+        return new BoundCall(call, procedure, BoundArgumentsOf(procedure, call))
+        {
+            ResultType = ResultTypeOf(procedure, result),
+            IsAConstantExpression = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, call, _constant),
+            IsGivenAVariant = call.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArgument(procedure)
+                && IsAVariant(NodeOf(only is NamedArgumentNode named ? named.Value : only)),
+        };
+    }
+
+    // MS-VBAL §5.2.3.2
+    // an untyped Const has no declared type here, and so neither has an operation of one: it is a Variant only if an operand of it is. Anything else whose
+    // type is not known is one, as a variable nothing declares is.
+    private bool IsAVariant(BoundNode? node) => node is null || DeclaredTypeOf(node.Expression) switch
+    {
+        VBVariantType => true,
+        null or VBUnknownType => node switch
+        {
+            BoundName { Symbol: VBConstantMemberSymbol or VBLocalConstantSymbol } => false,
+            BoundQualifiedName { Member: VBConstantMemberSymbol } => false,
+            BoundUnary unary => IsAVariant(unary.Operand),
+            BoundBinary binary => IsAVariant(binary.Left) || IsAVariant(binary.Right),
+            _ => true,
+        },
+        _ => false,
+    };
+
     // an operand is recorded before the expression that has it, so its node is there to build this one from. An expression that is a compile error is bound
     // to the error and to what it is late-bound, its run-time counterpart.
     private BoundNode NodeFor(StaticEvaluationContext context, ExpressionNode expression, StaticSemanticsEvaluationResult result, OperationPlan? plan)
@@ -96,11 +124,7 @@ public sealed class ExpressionBindings
             IndexExpressionNode { Callee: SimpleNameExpressionNode callee } index
                 when context.Resolver.ResolveValue(callee, ScopeKind.Local, context.Scope.Uri).Symbol is
                     VBTypeMemberSymbol procedure and (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol)
-                => new BoundCall(index, procedure, BoundArgumentsOf(procedure, index))
-                {
-                    ResultType = ResultTypeOf(procedure, result),
-                    IsAConstantExpression = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, index, _constant),
-                },
+                => CallOf(context, procedure, index, result),
 
             // MS-VBAL §5.6.12: a member of a project or a procedural module - `Constants.vbCrLf`, `Module1.Count` - is what the name means unqualified there,
             // and a member of an enumeration named by its type is a constant: neither is a member of a value. Classified and resolved as the evaluation does.
@@ -112,11 +136,7 @@ public sealed class ExpressionBindings
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: { } owner } access } index
                 when context.NamespaceOf(owner) is { } qualifier && NamespaceMemberOf(context, qualifier, access) is { } member
                 => member is VBTypeMemberSymbol procedure and (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol)
-                    ? new BoundCall(index, procedure, BoundArgumentsOf(procedure, index))
-                    {
-                        ResultType = ResultTypeOf(procedure, result),
-                        IsAConstantExpression = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, index, _constant),
-                    }
+                    ? CallOf(context, procedure, index, result)
                     : new BoundIndex(index, new BoundQualifiedName(access, member), ArgumentNodes(index)),
 
             // a member of an object declared as a class, read or called: resolved in the class, as the evaluation resolves it. A function that takes no

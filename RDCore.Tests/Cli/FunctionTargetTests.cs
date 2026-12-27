@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -95,6 +96,72 @@ public sealed class FunctionTargetTests
                 + " ;; Public Function AsVariant() As Variant ;; Set AsVariant = One() ;; End Function"
                 + " ;; Public Property Get OneProperty() As Settable ;; Set OneProperty = One() ;; End Property",
             $"Err.Clear ;; {statement} ;; Debug.Print Err.Number ;; Debug.Print TypeName(One.Inner)"))));
+
+    // a class whose default member takes an index, and whose own code names a function of the class.
+    private static readonly (string, string) Bag = ("Bag", ClassModule("Bag",
+        "Private m(3) As Variant",
+        "Public Property Get Item(ByVal i As Long) As Variant", "Attribute Item.VB_UserMemId = 0",
+        "    If IsObject(m(i)) Then Set Item = m(i) Else Item = m(i)", "End Property",
+        "Public Property Let Item(ByVal i As Long, ByVal x As Variant)", "Attribute Item.VB_UserMemId = 0", "    m(i) = x", "End Property",
+        "Public Property Set Item(ByVal i As Long, ByVal x As Variant)", "Attribute Item.VB_UserMemId = 0", "    Set m(i) = x", "End Property",
+        "Private Function Own() As Bag", "    Trail = Trail & \"f \"", "    Set Own = Me", "End Function",
+        "Public Sub Fill()", "    Own(1) = 5", "End Sub"));
+
+    // a class whose default property takes no argument, and says what it is given.
+    private static readonly (string, string) Number = ("Number", ClassModule("Number",
+        "Public Property Get V() As Long", "Attribute V.VB_UserMemId = 0", "End Property",
+        "Public Property Let V(ByVal x As Long)", "Attribute V.VB_UserMemId = 0", "    Trail = Trail & \"let\" & x & \" \"", "End Property"));
+
+    // each function writes "f " to Trail when it is called, and T its own tag.
+    private const string Givers = "Public b As New Bag ;; Public Trail As String"
+        + " ;; Function T(ByVal s As String, ByVal x As Long) As Long ;; Trail = Trail & s & \" \" ;; T = x ;; End Function"
+        + " ;; Function GetO() As Bag ;; Trail = Trail & \"f \" ;; Set GetO = b ;; End Function"
+        + " ;; Function GetL() As Object ;; Trail = Trail & \"f \" ;; Set GetL = b ;; End Function"
+        + " ;; Function GetV() As Variant ;; Trail = Trail & \"f \" ;; Set GetV = b ;; End Function"
+        + " ;; Function GetNothing() As Bag ;; Trail = Trail & \"f \" ;; End Function"
+        + " ;; Function GetArray() As Variant ;; Trail = Trail & \"f \" ;; GetArray = Array(10, 11) ;; End Function"
+        + " ;; Function GetEmpty() As Variant ;; Trail = Trail & \"f \" ;; End Function"
+        + " ;; Function GetNumbers() As Collection ;; Trail = Trail & \"f \" ;; Set GetNumbers = New Collection ;; GetNumbers.Add New Number ;; End Function"
+        + " ;; Function Given(ByVal i As Long) As Bag ;; Trail = Trail & \"g\" & i & \" \" ;; Set Given = b ;; End Function"
+        + " ;; Function Maybe(Optional ByVal i As Long) As Variant ;; Trail = Trail & \"m\" & i & \" \" ;; Maybe = i ;; End Function"
+        + " ;; Property Get Cell() As Bag ;; Trail = Trail & \"f \" ;; Set Cell = b ;; End Property";
+
+    // MS-VBAL §5.6.13: arguments given to a function that declares no parameters index what it returns, so the assignment is of an element, or of the
+    // default member, of what one call of it returned. Printed: the error, the type and value of b's element 1, and the calls in their order
+    // (MS-VBA, observed in Excel, but for the function of the class, the one that returns Nothing and the Collection).
+    [TestMethod]
+    [DataRow("GetO(1) = 5", "0|Integer 5|f", DisplayName = "declared as a class")]
+    [DataRow("GetL(1) = 5", "0|Integer 5|f", DisplayName = "declared As Object")]
+    [DataRow("GetV(1) = 5", "0|Integer 5|f", DisplayName = "a Variant that holds the object")]
+    [DataRow("Program.GetO(1) = 5", "0|Integer 5|f", DisplayName = "named through its module")]
+    [DataRow("b.Fill", "0|Integer 5|f", DisplayName = "a function of a class, named in the class's own code")]
+    [DataRow("GetO(T(\"i\", 1)) = T(\"v\", 5)", "0|Long 5|i v f", DisplayName = "the argument, the value, then the function")]
+    [DataRow("Set GetO(1) = New Collection", "0|Collection|f", DisplayName = "Set")]
+    [DataRow("GetNothing(1) = 5", "91|Empty|f", DisplayName = "one that returns Nothing")]
+    [DataRow("GetArray(0) = 99", "0|Empty|f", DisplayName = "a Variant that holds an array: an element of the copy it returns")]
+    [DataRow("GetArray(5) = 99", "9|Empty|f", DisplayName = "a subscript outside the array")]
+    [DataRow("GetEmpty(0) = 99", "13|Empty|f", DisplayName = "a Variant that holds nothing")]
+    [DataRow("GetNumbers(1) = 5", "0|Empty|f let5", DisplayName = "a Collection: the default property of the object it holds")]
+    public async Task AFunctionThatDeclaresNoParameters_GivenArguments_IsIndexed(string statement, string printed)
+        => await AssertBothEnginesAsync(statement, printed);
+
+    // what is not such a call: the arguments are the function's own, or the target is a property.
+    [TestMethod]
+    [DataRow("Given(2)(1) = 5", "0|Integer 5|g2", DisplayName = "a function given its argument, whose result is indexed")]
+    [DataRow("Maybe(1) = 5", "424|Empty|m1", DisplayName = "a function given its optional argument, which returns no object")]
+    [DataRow("Cell(1) = 5", "0|Integer 5|f", DisplayName = "a property of the module")]
+    public async Task ATargetWhoseArgumentsAreItsOwn_IsCalledWithThem(string statement, string printed) => await AssertBothEnginesAsync(statement, printed);
+
+    private static async Task AssertBothEnginesAsync(string statement, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync([Bag, Number], Program(Givers, $"Err.Clear ;; {statement} ;; Dim e As Long ;; e = Err.Number ;; Err.Clear"
+                + " ;; Debug.Print e ;; If IsObject(b.Item(1)) Or IsEmpty(b.Item(1)) Then Debug.Print TypeName(b.Item(1))"
+                + " Else Debug.Print TypeName(b.Item(1)) & \" \" & b.Item(1) ;; Debug.Print Trail"), engine);
+            Assert.AreEqual(printed, string.Join("|", output), $"{engine}");
+        }
+    }
 
     // C01-C05: "Constant expression required", whether or not anything reads the constant.
     [TestMethod]

@@ -170,7 +170,13 @@ internal static class StringHolders
             return false;
         }
 
-        raw = field is VBVariantValue variant ? new VBRuntimeVariantValue(variant.TypedValue.TypeInfo.VarType(), variant.TypedValue) : field.RuntimeValue;
+        raw = field switch
+        {
+            VBVariantValue variant => new VBRuntimeVariantValue(variant.TypedValue.TypeInfo.VarType(), variant.TypedValue),
+            // an array is bound to nothing of its own, with dimensions or without: it has no RuntimeValue to read.
+            VBArrayValue array => new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array)),
+            _ => field.RuntimeValue,
+        };
         return true;
     }
 

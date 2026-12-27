@@ -30,34 +30,20 @@ public sealed class CompiledSteppingTests
         => program.Split("\r\n").Select((line, number) => (line, number)).Where(each => each.line.Contains("P.", StringComparison.Ordinal))
             .Select(each => each.number).ToArray();
 
-    // each late-bound call is a statement the interpreter runs: stepped, or a reason the body is the interpreter's.
-    private static void AssertLateBoundIsStepped(string program, CompilationResult result)
-    {
-        var stepped = result.Stepped.Concat(result.Reasons).Select(reason => reason.Location!.Value.Range.Start.Line).ToHashSet();
-        foreach (var line in LateBoundLines(program))
-        {
-            Assert.Contains(line, stepped,
-                $"line {line}, a late-bound call, is no longer stepped: the row needs a statement compiled code does not do; give it another.");
-        }
-    }
-
-    // the interpreter runs the statement of each of 3 passes that calls P, and the one after the loop: 4.
+    // at most 1 hand-over for each of the 3 passes, whose other statement compiled code does, and 1 for the statement after the loop.
     [TestMethod]
     public async Task ALateBoundCallInALoop_IsTheInterpreters_AndTheLoopIsCompiled()
-    {
-        var program = LateBound(
+        => await AssertHandsOverAtMostAsync(LateBound(
             "    Debug.Print Built(3)",
             "End Sub",
             "Private Function Built(ByVal N As Long) As Long",
-            "    Dim I As Long, S As String",
+            "    Dim I As Long, S As String, T As Long",
             "    For I = 1 To N",
             "        S = S & P.Text",
+            "        T = T + I",
             "    Next",
-            "    Built = P.Size(S) * 2",
-            "End Function");
-
-        AssertLateBoundIsStepped(program, await AssertAlikeAsync(program, "Built", recoveries: 4, classes: Pieces));
-    }
+            "    Built = P.Size(S) * 2 + T",
+            "End Function"), "Built", 4, Pieces, "| 12 |");
 
     [TestMethod]
     public async Task AGoTo_GoesWhereTheInterpreterSendsIt()
@@ -348,11 +334,11 @@ public sealed class CompiledSteppingTests
             "    Guarded = Guarded * 100 + Err.Number",
             "End Function"), "Guarded", recoveries: 1);
 
-    // a GoSub to a statement the interpreter runs, and a Return to one: at each of 2 passes, the statement GoSub lands on and the one Return lands on, 4.
+    // a GoSub to a statement the interpreter runs, and a Return to one: at each of 2 passes, the statement GoSub lands on and the one Return lands on, and
+    // none more.
     [TestMethod]
     public async Task AGoSubAndItsReturn_LandOnStatementsTheInterpreterRuns()
-    {
-        var program = LateBound(
+        => await AssertHandsOverAtMostAsync(LateBound(
             "    Debug.Print Routed()",
             "End Sub",
             "Private Function Routed() As Long",
@@ -367,10 +353,7 @@ public sealed class CompiledSteppingTests
             "Build:",
             "    S = S & P.Text & P.Text",
             "    Return",
-            "End Function");
-
-        AssertLateBoundIsStepped(program, await AssertAlikeAsync(program, "Routed", recoveries: 4, classes: Pieces));
-    }
+            "End Function"), "Routed", 4, Pieces);
 
     // an End the interpreter runs alone ends the program, there. It is not a recovery: compiled code goes on nowhere after it.
     [TestMethod]
@@ -413,8 +396,8 @@ public sealed class CompiledSteppingTests
                 "    mTotal = mTotal + N",
                 "End Sub"))]);
 
-    // a body whose loop does nothing compiled - each statement of it the interpreter's - is the interpreter's whole, though compiled code would do a statement
-    // outside it: around each statement of the loop it would only write its variables into the frame and read them back, which costs more than it saves.
+    // a body whose loop does nothing compiled - each statement of it the interpreter's - and that has nothing outside it for compiled code to do is the
+    // interpreter's whole.
     [TestMethod]
     public async Task ABodyWhoseLoopIsTheInterpreters_IsInterpreted_WithItsReasons()
     {
@@ -423,7 +406,6 @@ public sealed class CompiledSteppingTests
             "End Sub",
             "Private Function Cheap() As Long",
             "    Dim N As Long, S As String",
-            "    N = 7",
             "    Do",
             "        S = S & P.Text",
             "    Loop Until P.Size(S) >= 5",
@@ -439,13 +421,13 @@ public sealed class CompiledSteppingTests
             string.Join("; ", cheap.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
 
-    // what each loop gains is its own: a loop whose statements are all the interpreter's keeps the body interpreted, whatever a loop beside it or around it
-    // does compiled; one that does something compiled at each pass, beside it or inside it, does not.
+    // what each loop gains is its own: a loop whose statements are all the interpreter's is left to it whole, and the body is compiled for a loop beside it
+    // or around it that does something compiled at each pass; when nothing compiled is left in the body, the body is the interpreter's.
     [TestMethod]
-    [DataRow("For I = 1 To 3|    T = T + I|Next|Do|    S = S & P.Text|Loop Until P.Size(S) >= 10", false, DisplayName = "a compiled loop beside one that is all stepped")]
+    [DataRow("For I = 1 To 3|    T = T + I|Next|Do|    S = S & P.Text|Loop Until P.Size(S) >= 10", true, DisplayName = "a compiled loop beside one that is all stepped")]
     [DataRow("For I = 1 To 3|    T = T + I|Next|Do|    S = S & P.Text|    T = T + 1|Loop Until P.Size(S) >= 10", true,
         DisplayName = "two loops that each do something compiled")]
-    [DataRow("For I = 1 To 3|    T = T + I|    S = \"\"|    Do|        S = S & P.Text|    Loop Until P.Size(S) >= 10|Next", false,
+    [DataRow("For I = 1 To 3|    T = T + I|    S = \"\"|    Do|        S = S & P.Text|    Loop Until P.Size(S) >= 10|Next", true,
         DisplayName = "a compiled loop around one that is all stepped")]
     [DataRow("For I = 1 To 3|    S = \"\"|    Do|        S = S & P.Text|        T = T + 1|    Loop Until P.Size(S) >= 10|Next", true,
         DisplayName = "a loop around one that does something compiled")]
@@ -467,7 +449,6 @@ public sealed class CompiledSteppingTests
 
         var pad = compiled["Pad"];
         Assert.AreEqual(compiles, pad.Body is not null, string.Join("; ", pad.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
-        AssertLateBoundIsStepped(program, pad);
     }
 
     // a body that would do nothing of its own compiled - every statement that does something the interpreter's - is the interpreter's whole, and says why.

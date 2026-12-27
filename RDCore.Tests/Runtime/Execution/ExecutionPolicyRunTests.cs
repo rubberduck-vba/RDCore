@@ -271,6 +271,7 @@ public sealed class ExecutionPolicyRunTests
     [TestMethod]
     [DataRow(ExecutionCategory.FileSystemWrite, "Kill a")]
     [DataRow(ExecutionCategory.ProcessLaunch, "v = Shell(b)")]
+    [DataRow(ExecutionCategory.ProcessLaunch, "Select Case m\r\nCase Shell(b)\r\nEnd Select")]
     [DataRow(ExecutionCategory.Environment, "v = Environ(\"PATH\")")]
     [DataRow(ExecutionCategory.FileSystemRead, "Open a For Input As #1")]
     [DataRow(ExecutionCategory.FileSystemWrite, "Open b For Append As #1")]

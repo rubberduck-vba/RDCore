@@ -224,6 +224,7 @@ internal sealed class DocumentLifecycleService(
 
         var document = await documents.CloseAsync(documentUri);
         parsing.Invalidate(documentUri);
+        diagnostics.Forget(documentUri);
 
         // a document that is closed has nothing wrong with it to say: what is published for it is cleared. What is on disk, when there is a file, is what the
         // workspace is built on again.
@@ -252,13 +253,12 @@ internal sealed class DocumentLifecycleService(
     }
 
     // the other modules are defined again against what one declares now - what their declarations are bound to, and what their code calls - as when a module
-    // changes outside the editor; whether they all were. A host that could not be told has some of them as they were.
+    // changes outside the editor; whether the sync ran to its end. A host that could not be told has some of them as they were.
     private async Task<bool> SyncWorkspaceAsync(CancellationToken token)
     {
         try
         {
-            await symbols.SyncWorkspaceAsync(token, replace: true);
-            return true;
+            return await symbols.SyncWorkspaceAsync(token, replace: true);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

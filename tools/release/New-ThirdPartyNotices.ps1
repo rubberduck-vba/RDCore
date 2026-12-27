@@ -68,7 +68,7 @@ $DotnetRuntime = @{
 # for a package that ships no text, declares that license and names that repository; any other match fails.
 $UpstreamTexts = @(
     @{
-        Id = '^(Microsoft\.Extensions\..+|System\.Diagnostics\.EventLog)$'; Repository = $DotnetRuntime.Repository
+        Id = '^(Microsoft\.Extensions\..+|Microsoft\.Bcl\.Cryptography|System\.Diagnostics\.EventLog|System\.Security\.Cryptography\.ProtectedData)$'; Repository = $DotnetRuntime.Repository
         License = "MIT"; TextFile = $DotnetRuntime.LicenseFile; Origin = $DotnetRuntime.Origin
     }
 )

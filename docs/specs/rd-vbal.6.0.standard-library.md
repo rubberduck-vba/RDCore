@@ -30,6 +30,7 @@ The following standard-library topics are described with their module or class:
 |The VBScript RegExp 5.5 class modules|[**RD-VBAL §6.2** VBScript Regular Expressions](rd-vbal.6.2.vbscript-regexp.md)|
 |Visual Basic 6.0's `App` object|[**RD-VBAL §6.3** Visual Basic 6.0 App Object](rd-vbal.6.3.vb-app-object.md)|
 |The OLE Automation library's `StdFont` and `StdPicture`, and `LoadPicture`|[**RD-VBAL §6.4** OLE Automation Library](rd-vbal.6.4.ole-automation-library.md)|
+|Visual Basic 6.0's `Screen` object|[**RD-VBAL §6.5** Visual Basic 6.0 Screen Object](rd-vbal.6.5.vb-screen-object.md)|
 
 
 ## Standard-Library Calls
@@ -75,8 +76,8 @@ the member:
 |The default member of the object a variable declared `Variant` holds, assigned with arguments (`v(1) = 5`): it is not invoked to have what it returns assigned; a method, or a member given arguments it does not take, is 438|450|None|
 
 The object is reached late-bound through a variable, a parameter or a `With` block declared `Object` or `Variant`, and through what a late-bound call
-returns: `m(0).SubMatches(Null)` is 13, `MatchCollection.Item` being declared `Object`, as the library's own type library declares it. Recorded in Excel
-(`oracle\s26`, grids `grid-lb` to `grid-lb6`), as for Scripting's `Dictionary`.
+returns: `m(0).SubMatches(Null)` is 13, `MatchCollection.Item` being declared `Object`, as the library's own type library declares it. Recorded in Excel,
+as for Scripting's `Dictionary`.
 
 
 ## 6.0.1 Symbol Injection
@@ -158,7 +159,7 @@ which the platform does not model.
 ### Pointer Width
 
 `CLngPtr` needs the one thing a standard-library declaration cannot state: its `LongPtr` return type depends on the
-pointer width. `LongPtr` is a different type in each pointer width
+pointer width. `LongPtr` is an alias of `LongLong` in a 64-bit environment and of `Long` in a 32-bit one
 ([**RD-VBAL §2.4.1** Intrinsic Types](rd-vbal.2.4.1.intrinsic-types.md);
 [**RD-VBAL §6.1.2.3.1.10** CLngPtr](rd-vbal.6.1.2.3.conversion-module.md#6123110-clngptr)).
 

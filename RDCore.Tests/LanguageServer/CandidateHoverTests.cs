@@ -103,6 +103,19 @@ public sealed class CandidateHoverTests
             Debug.Print book.Balance
             book.Withdraw 10
         End Sub
+
+        Public Sub FromDeclared()
+            Dim a As Account
+            Dim o As Object
+            Set o = a
+            o.Deposit 1
+        End Sub
+
+        Public Sub FromAMember()
+            Dim a As Account
+            Dim o As Object
+            Set o = a.Peer
+        End Sub
         """;
 
     // a class of the workspace, which Main Sets an Object to.
@@ -119,6 +132,9 @@ public sealed class CandidateHoverTests
         Public Sub Deposit(ByVal Amount As Currency)
             Balance = Balance + Amount
         End Sub
+
+        Public Function Peer() As Account
+        End Function
         """;
 
     // a script that Sets a variable to an object of its class block: a script declares no types.
@@ -241,12 +257,21 @@ public sealed class CandidateHoverTests
             + SymbolTexts.Candidates("o", ["Lab.Shelf"], isComplete: true, isInferred: true, CultureInfo.CurrentUICulture));
     }
 
+    [TestMethod]
+    public async Task AHoverOverAnObjectSetToAMemberDeclaredAsAClass_SaysItMayBeThatClass()
+    {
+        var hover = await MarkdownAsync("Set o = a.Peer", "o");
+
+        StringAssert.Contains(hover, SymbolTexts.Candidates("o", ["Account"], isComplete: true, isInferred: true, CultureInfo.CurrentUICulture));
+    }
+
     // a member of an object the code Sets to a class is the member completion lists after the '.', and a hover over it is the hover over its declaration.
     [TestMethod]
     [DataRow("Main.bas", "book.Deposit 50", "Deposit", "Account.cls", "Public Sub Deposit(", DisplayName = "a method of a class module")]
     [DataRow("Main.bas", "Debug.Print book.Balance", "Balance", "Account.cls", "Public Balance As Currency", DisplayName = "a field of a class module")]
     [DataRow("Ledger.vbs", "purse.Add 50", "Add", "Ledger.vbs", "Public Sub Add(", DisplayName = "a method of a script's class block")]
     [DataRow("Ledger.vbs", "WScript.Echo purse.Cash", "Cash", "Ledger.vbs", "Public Cash", DisplayName = "a field of a script's class block")]
+    [DataRow("Main.bas", "o.Deposit 1", "Deposit", "Account.cls", "Public Sub Deposit(", DisplayName = "a method of a value declared as the class")]
     public async Task AMemberOfAnObjectOfAnInferredClass_IsHoveredAsItsDeclaration(
         string document, string written, string name, string declaredIn, string declaration)
     {

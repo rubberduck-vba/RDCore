@@ -44,18 +44,15 @@ public record class BinaryImpLogicalOperatorRuntimeSemantics(
         var rhs = frame[InputIndex.BinaryRightOperand];
 
         // the both-integral case is handled upstream by the bitwise dispatcher; here only Null-operand edges remain.
-        if (AsNullOperandTableValue(lhs) is long lhsValue && rhs is VBNullValue)
+        if (AsNullOperandTableValue(lhs) is not null && rhs is VBNullValue)
         {
-            // the bitwise Imp of the left operand and 0 is in the effective type's representation: ~7 is 248 in a Byte.
-            return lhsValue != -1
-                ? EvaluateBitwise(frame.EffectiveType, lhs, frame.EffectiveType.DefaultValue)
-                : EvaluateNullBinaryExpressionResult();
+            // the bitwise Imp of the left operand and 0 is in the effective type's representation: ~7 is 248 in a Byte, and ~255 is 0.
+            var imp = EvaluateBitwise(frame.EffectiveType, lhs, frame.EffectiveType.DefaultValue);
+            return RuntimeSemanticsEvaluationResult.Success(NullWhenNoBitIsSet(imp.Result!, lhs));
         }
         else if (lhs is VBNullValue && AsNullOperandTableValue(rhs) is long rhsValue)
         {
-            return rhsValue != 0
-                ? RuntimeSemanticsEvaluationResult.Success(CreateNullOperandTableResult(frame.EffectiveType, rhsValue))
-                : EvaluateNullBinaryExpressionResult();
+            return RuntimeSemanticsEvaluationResult.Success(NullWhenNoBitIsSet(CreateNullOperandTableResult(frame.EffectiveType, rhsValue), rhs));
         }
 
         return RuntimeSemanticsEvaluationResult.InternalError();

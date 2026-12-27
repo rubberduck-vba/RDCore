@@ -29,7 +29,7 @@ Ce qui ne peut pas être repris est omis, et l'importation dit quoi et pourquoi 
 - une référence à un autre projet;
 - un contrôle ActiveX : la plateforme n'en héberge aucun;
 - un fichier à un chemin absolu sur un autre lecteur que le dossier du projet;
-- l'objet de démarrage et le type du projet;
+- un objet de démarrage autre que `Sub Main`, comme un formulaire, et le type du projet;
 - une ligne `CondComp` que VB6 lui-même refuse.
 
 Les règles complètes sont dans [**RD-VBAL §2.2.3.5** Importing a VB6 Project](specs/rd-vbal.2.2.3.projectfile.md#2235-importing-a-vb6-project).
@@ -39,6 +39,24 @@ Les règles complètes sont dans [**RD-VBAL §2.2.3.5** Importing a VB6 Project]
 Après une modification du projet dans l'IDE de VB6, importez de nouveau le `.vbp` : `rdc import --force <chemin>`. Le `.vbp` remplace ce que le
 `.rdproj` dit du nom, des références, des fichiers et des arguments de compilation conditionnelle. Le `.rdproj` garde le reste, comme ses fichiers de
 paramètres. Sans `--force`, `rdc import` garde un `.rdproj` existant.
+
+### De mauvaises lettres : un projet dans une autre page de codes
+
+Un projet écrit sur un ordinateur russe, polonais ou japonais peut afficher de mauvaises lettres, dans ses formulaires et dans son code, sans aucun message.
+Un fichier enregistré par VB6 contient son texte dans la page de codes ANSI de l'ordinateur qui l'a écrit. RDCore ne la détecte pas : il prend la page de
+codes du paramètre `Environment.AnsiCodePage`, qui vaut 1252 (Europe de l'Ouest) tant que vous n'en choisissez pas une autre. Choisissez celle de
+l'ordinateur du projet :
+
+```
+rdc config Environment.AnsiCodePage 1251
+```
+
+Dans le _shell_, la commande est `CONFIG Environment.AnsiCodePage 1251`. Les pages de codes les plus courantes sont 1250 (Europe centrale),
+1251 (cyrillique), 932 (japonais) et 936 (chinois simplifié).
+
+Le paramètre vaut pour les fichiers de module qui n'ont pas de marque d'ordre des octets et ne sont pas en UTF-8 valide, et pour les textes qu'un
+formulaire VB6 garde dans son `.frx`, comme un long texte, les éléments d'une liste et une infobulle. Il prend effet au prochain démarrage de la
+plateforme. Un programme produit par `rdc build` garde la page de codes avec laquelle il a été construit : reconstruisez-le.
 
 ---
 ## Le langage
@@ -81,6 +99,10 @@ Une feuille et un PictureBox dessinent avec `Cls`, `Line`, `Circle`, `PSet`, `Po
 propre échelle. `PaintPicture` dessine une image du programme, comme celle que donne `LoadPicture`, ou la `Picture` d'un autre contrôle. Il lève ce que
 VB6 lève : 91 pour `Nothing` et, en liaison tardive, 13 pour une valeur qui n'est pas un objet et 481 pour un objet qui n'est pas une image.
 
+Les `Left`, `Top`, `Width` et `Height` d'une feuille sont ceux de sa fenêtre entière, en twips, avec sa barre de titre, ses bordures et sa barre
+de menus, et en affecter un déplace ou redimensionne la fenêtre; `ScaleWidth` et `ScaleHeight` sont l'intérieur. Une feuille dont le
+`StartUpPosition` est Manual s'ouvre où son fichier le dit. Sous Linux, le gestionnaire de fenêtres a le dernier mot sur la place d'une fenêtre.
+
 Le `Container` d'un contrôle est la feuille, le Frame ou le PictureBox qui le détient. `Set Command1.Container = Frame1` déplace le contrôle, avec ce qu'il
 détient, dans un autre conteneur de la même feuille. Il garde sa place en pixels, et son `Left` et son `Top` se lisent dans l'échelle du nouveau conteneur.
 `Nothing`, un contrôle qui n'en détient pas d'autres (un TextBox), le contrôle lui-même, un contrôle qu'il détient, et une autre feuille ou ses
@@ -93,8 +115,9 @@ contrôles lèvent 425. Un Timer n'a pas de `Container` (438), et une affectatio
 ---
 ## Exécuter un projet VB6
 
-L'importation ne reprend pas l'objet de démarrage. `rdc run` et `rdc build` démarrent le programme au `Sub Main` du seul module standard qui en déclare
-un, ou à la procédure que le `.rdproj` nomme dans sa section `build` :
+L'importation fait de `Startup="Sub Main"` le point d'entrée du projet (`"entryPoint": "Main"`), à moins que le `.rdproj` en nomme déjà un. Un autre
+objet de démarrage, comme un formulaire, n'est pas repris. `rdc run` et `rdc build` démarrent le programme au `Sub Main` du seul module standard qui en
+déclare un, ou à la procédure que le `.rdproj` nomme dans sa section `build` :
 
 ```json
 "build": { "entryPoint": "Module1.Main" }

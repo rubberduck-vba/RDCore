@@ -57,7 +57,7 @@ public sealed class WorkspaceLoaderTests
         return new WorkspaceService(
             state, logger ?? NullLogger<WorkspaceService>.Instance,
             fs.Path, fs.File, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles, fs), TestProjectFileLoader.Of(fs));
     }
 
     private static IServerStateProvider InitializingState()
@@ -627,7 +627,7 @@ public sealed class WorkspaceLoaderTests
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var sut = new WorkspaceService(
             InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles, fs), TestProjectFileLoader.Of(fs));
 
         var error = await Assert.ThrowsExactlyAsync<IOException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
 
@@ -648,7 +648,7 @@ public sealed class WorkspaceLoaderTests
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var sut = new WorkspaceService(
             InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles, fs), TestProjectFileLoader.Of(fs));
         await Assert.ThrowsExactlyAsync<IOException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
         // the server goes on to run, as the language server does after a load that failed.
         var running = Substitute.For<IServerStateProvider>();
@@ -715,7 +715,7 @@ public sealed class WorkspaceLoaderTests
         var logger = new CapturingLogger();
         var sut = new WorkspaceService(
             InitializingState(), logger, fs.Path, file, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles, fs), TestProjectFileLoader.Of(fs));
 
         var error = await Assert.ThrowsExactlyAsync<ProjectFileNotPutBackException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
         return (error, fs, logger);

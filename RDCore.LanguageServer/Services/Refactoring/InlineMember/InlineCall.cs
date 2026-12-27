@@ -85,11 +85,11 @@ internal static class InlineCall
     /// The call at <paramref name="position"/> inlined, or why it is not.
     /// </summary>
     /// <param name="context">The workspace, whose modules are bound.</param>
-    /// <param name="analysisOf">The analysis of a module of the workspace, of the part of it in <paramref name="context"/> it is asked of.</param>
+    /// <param name="analysisOf">The analysis of a module of <paramref name="context"/>.</param>
     /// <param name="module">The address of the module the call is in.</param>
     /// <param name="position">A position in the name of the called member.</param>
     /// <param name="document">
-    /// The document the call is written in, which names the part of a module of parts (RD-VBAL §5.1) it is in; <see langword="null"/> for the first part at
+    /// The document the call is written in, which names the module it is in; <see langword="null"/> for the first module at
     /// <paramref name="module"/>.
     /// </param>
     public static (InlinedCall? Inlined, InlineRefusal? Refusal) At(
@@ -118,7 +118,7 @@ internal static class InlineCall
 
         var calleeModule = NameOccurrences.ModuleOf(callee.Uri);
         var isOtherModule = calleeModule.AbsoluteUri != module.AbsoluteUri;
-        // the part the member is written in, and the analysis of it: a module of parts (RD-VBAL §5.1) is one module, whose parts are each a text of their own.
+        // the module the member is written in, and the analysis of it.
         var source = context.PartOf(callee);
         var calleeAnalysis = source is null ? null : analysisOf(source);
         if (isOtherModule)
@@ -1400,7 +1400,8 @@ internal static class InlineCall
         };
 
         private static bool SameType(VBType given, VBType? type)
-            => type is not null && given.GetType() == type.GetType() && given.Name.Equals(type.Name, StringComparison.OrdinalIgnoreCase);
+            => type is not null
+                && (given.Equals(type) || given.GetType() == type.GetType() && given.Name.Equals(type.Name, StringComparison.OrdinalIgnoreCase));
 
         // the statement that gives a local its type's default value (MS-VBAL §5.4.3.1); none for a type that has none to give.
         private static string? DefaultOf(VBType? type, string name) => type switch

@@ -34,11 +34,10 @@ public static class ReferenceQuery
 
         var together = RenameBinding.DefinedTogether(context, symbol).ToList();
         var symbols = together.Select(defined => defined.SemanticId).ToHashSet();
-        var isType = symbol is VBModuleSymbol or VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
         var found = NameOccurrences.Find(context, symbol.Name, context.Modules);
 
         var indexes = new Dictionary<string, ModuleIndex>(StringComparer.Ordinal);
-        // the index of the part of its module an occurrence is written in (RenameModule.Key): a module of parts (RD-VBAL §5.1) has a tree for each.
+        // the index of the module an occurrence is written in (RenameModule.Key).
         ModuleIndex IndexOf(NameOccurrence occurrence)
         {
             if (!indexes.TryGetValue(occurrence.Key, out var index))
@@ -54,39 +53,16 @@ public static class ReferenceQuery
         var lateBound = new List<NameOccurrence>();
         foreach (var occurrence in found.Occurrences)
         {
-            // a member of an Object or a Variant is bound when the code runs: what it refers to is not known.
-            if (RenameBinding.IsLateBound(occurrence))
+            // a member of an Object or a Variant is bound when the code runs, and so is an argument named in a call of it: what it refers to is not known.
+            if (RenameBinding.IsBoundByTheRun(occurrence))
             {
                 lateBound.Add(occurrence);
                 continue;
             }
 
-            // a name that means no value where it is written is the type it names: a class that is created with New.
-            var refers = occurrence.Binding is { } binding
-                ? symbols.Contains(binding)
-                : isType && occurrence.Scope is { } scope && RenameBinding.IsTheType(context, symbol, scope.Uri);
-            if (refers)
+            if (occurrence.Meaning is { } meaning && symbols.Contains(meaning))
             {
-                references.Add(ReferenceOf(context, IndexOf(occurrence), occurrence) with { Symbol = occurrence.Binding ?? symbol.SemanticId });
-            }
-        }
-
-        if (isType)
-        {
-            foreach (var source in context.Modules.Where(candidate => candidate.Source.Contains(symbol.Name, StringComparison.OrdinalIgnoreCase)))
-            {
-                foreach (var (name, range) in NameOccurrences.TypeNamesIn(source))
-                {
-                    if (string.Equals(name, symbol.Name, StringComparison.OrdinalIgnoreCase)
-                        && RenameBinding.IsTheType(context, symbol, NameOccurrences.ScopeOf(context, source, range.Start).Uri))
-                    {
-                        references.Add(new SymbolReference(source.Module, range, ReferenceForm.TypeName, ReferenceUse.None)
-                        {
-                            Symbol = symbol.SemanticId,
-                            Document = source.Document,
-                        });
-                    }
-                }
+                references.Add(ReferenceOf(context, IndexOf(occurrence), occurrence) with { Symbol = meaning });
             }
         }
 
@@ -101,7 +77,7 @@ public static class ReferenceQuery
     }
 
 
-    // one reference per place, a place being a range of a part of a module (RD-VBAL §5.1): two parts may write a name at the same line and column.
+    // one reference per place, a place being a range of a module in one document: two modules of one name may write it at the same line and column.
     private static IReadOnlyList<SymbolReference> Ordered(IEnumerable<SymbolReference> references)
         => [.. references
             .DistinctBy(reference => (KeyOf(reference), reference.Range))
@@ -115,8 +91,10 @@ public static class ReferenceQuery
     {
         var form = occurrence.Kind switch
         {
-            OccurrenceKind.Declaration => ReferenceForm.Declaration,
-            OccurrenceKind.Name or OccurrenceKind.RaisedEvent => ReferenceForm.Name,
+            OccurrenceKind.Declaration or OccurrenceKind.ModuleName => ReferenceForm.Declaration,
+            OccurrenceKind.Type when occurrence.Node is AsTypeExpressionNode => ReferenceForm.TypeName,
+            OccurrenceKind.Type when occurrence.Node is MemberAccessExpressionNode => ReferenceForm.Member,
+            OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Type => ReferenceForm.Name,
             OccurrenceKind.Member => occurrence.Node is MemberAccessExpressionNode { Owner: null } ? ReferenceForm.WithMember : ReferenceForm.Member,
             OccurrenceKind.NamedArgument => ReferenceForm.NamedArgument,
             OccurrenceKind.Attribute => ReferenceForm.Attribute,
@@ -198,7 +176,7 @@ public static class ReferenceQuery
         }
 
         var evaluation = WithBlocksOf(index, expression).Aggregate(new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment),
-            (outer, with) => outer with { EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(outer, with.WithExpression).Result });
+            (outer, with) => outer with { EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.EvaluateReceiver(outer, with.WithExpression).Result });
         if (ObjectVariableArgumentStaticSemantics.IsPassedAsACopy(evaluation, argument.Callee, argument.Position, argument.Name, expression))
         {
             return false;

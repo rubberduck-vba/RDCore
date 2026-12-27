@@ -91,9 +91,10 @@ internal sealed partial class ProcedureAnalysis
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set } assignment }
                 when assignment.Target is SimpleNameExpressionNode || ObjectFieldOf(Bind(assignment.Target)) is not null
                 => Bind(assignment.Value) is var value && (value is BoundNew || Calls(value)),
-            // a Set of a property of an object to what a call returns, which is given to its Property Set (AccessorCallOf).
+            // a Set of a property of an object to what a call returns, or to a New, which is given to its Property Set (AccessorCallOf).
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set, Target: MemberAccessExpressionNode } assignment }
-                => Bind(assignment.Target) is BoundMember { Member: VBPropertyGetMemberSymbol or VBPropertySetMemberSymbol } && Calls(Bind(assignment.Value)),
+                => Bind(assignment.Target) is BoundMember { Member: VBPropertyGetMemberSymbol or VBPropertySetMemberSymbol }
+                    && Bind(assignment.Value) is var given && (given is BoundNew || Calls(given)),
             // a With of what a call returns, or of a New, whose Initialize is a call.
             { Kind: InstructionKind.With, Node: WithStatementNode with }
                 => Bind(with.WithExpression) is var target && (target is BoundNew || Calls(target)),
@@ -125,15 +126,16 @@ internal sealed partial class ProcedureAnalysis
         _ => [],
     };
 
-    // what a Let that calls inside its value, or inside a subscript of its target, assigns: a variable (IsScalarTarget); a field of a record, a member of an
-    // object, or an element of an array of a scalar type or of Variants, each found once the value is evaluated, after its calls, as the interpreter finds
-    // it (MS-VBAL §5.4.3.8). A String field of variable length is not among them: no step of these assigns it, and a Let of it is translated as any is.
+    // what a Let that calls inside its value, or inside a subscript of its target, assigns: a variable (IsScalarTarget); a property of the class whose code
+    // runs, named alone (OwnPropertyOf); a field of a record, a member of an object, or an element of an array of a scalar type or of Variants, each found
+    // once the value is evaluated, after its calls, as the interpreter finds it (MS-VBAL §5.4.3.8). A String field of variable length is not among them: no
+    // step of these assigns it, and a Let of it is translated as any is.
     private bool IsNestedTarget(ExpressionNode target)
     {
         var bound = Bind(target);
         return target switch
         {
-            SimpleNameExpressionNode => IsScalarTarget(bound),
+            SimpleNameExpressionNode => IsScalarTarget(bound) || OwnPropertyOf(bound) is not null,
             MemberAccessExpressionNode => IsMemberOfAnObject(bound) || RecordFieldOf(bound) is (_, var type) && !IsText(type),
             IndexExpressionNode => (FieldElementOf(bound) ?? bound) is BoundIndex index && ArrayOf(index.Callee) is { Class: ElementClass.Scalar or ElementClass.Variant },
             _ => false,
@@ -337,10 +339,10 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return new CallValueNode(made.Callee, made.Arguments, made.Receiver, syntax)
+        return Called(node, new CallValueNode(made.Callee, made.Arguments, made.Receiver, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,
-        };
+        });
     }
 
     // a procedure of a standard module named by itself, which is a call of it given no argument (MS-VBAL §5.6.10), and a member of the class whose code runs
@@ -377,6 +379,58 @@ internal sealed partial class ProcedureAnalysis
         return !arguments.IsDefault && arguments.Length == parameters.Length
             ? CallWith(function, parameters, arguments, CallStep.NoResult, offset, use, resultKind, site: null, receiver, named.SourceLocation)
             : null;
+    }
+
+    // what the calls of the body (ArgumentOrder.IsCall) were translated to.
+    private readonly HashSet<object> _called = new(ReferenceEqualityComparer.Instance);
+
+    // what node was translated to, kept when node is a call; a Variant of a payload is kept as the payload.
+    private T? Called<T>(BoundNode node, T? made) where T : class
+    {
+        if (made is not (null or VariantOfNode) && ArgumentOrder.IsCall(node))
+        {
+            _ = _called.Add(made);
+        }
+
+        return made;
+    }
+
+    // the calls inside an argument that are made ahead of the rest of it (ArgumentOrder.CallsIn), left to right, in what the argument was translated to; null
+    // when one of them is not found in it, and the call given the argument is the interpreter's.
+    private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
+    {
+        List<CallAhead> found = [];
+        Collect(value, library: -1, at: -1);
+        return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
+
+        void Collect(object node, int library, int at)
+        {
+            if (_called.Contains(node))
+            {
+                found.Add(new CallAhead(node, library, at));
+                return;
+            }
+
+            // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
+            var given = node switch
+            {
+                LibraryCallNode call => call.Library,
+                LibraryVariantNode call => call.Library,
+                LibraryVariantTextNode call => call.Library,
+                LibraryMemberNode call => call.Library,
+                _ => -1,
+            };
+            var position = 0;
+            foreach (var child in ChildrenOf(node))
+            {
+                if (child is not null)
+                {
+                    Collect(child, given, position);
+                }
+
+                position++;
+            }
+        }
     }
 
     // a variable, or the function result variable, read in an instruction that calls inside an expression: known as it was read.
@@ -580,14 +634,15 @@ internal sealed partial class ProcedureAnalysis
         _ => false,
     };
 
-    // a variable compiled code reads as it is before a call that may change it - one given it by reference, or given a parameter passed by reference, which
-    // can be the same variable as one the procedure was given by reference, or any call, of a field - inside the same expression, where MS-VBA may read it
-    // after the call: in an argument of a call,
-    // whose value is taken when the call is made, or in an expression that computes anything of a type MS-VBA reads when its operation is computed. When it
-    // is read there is the interpreter's to say. A read a String Let or a Debug.Print makes after every call of the statement is not (ReadAfterEveryCall).
+    // a variable a call of the instruction may change - one given it by reference, or given a parameter passed by reference, which can be the same variable
+    // as one the procedure was given by reference, or any call, of a field - that compiled code may read at another time than MS-VBA: in an argument that
+    // also calls, or in an expression that computes anything of a type MS-VBA reads when its operation is computed. When it is read there is the
+    // interpreter's to say. A read an argument that makes no call makes is not (ReadAsTheirCallIsMade), nor one a String Let or a Debug.Print makes after
+    // every call of the statement (ReadAfterEveryCall).
     private KnownNode? ReadAndPassed(CompiledStep step)
     {
         var after = ReadAfterEveryCall(step);
+        after.UnionWith(ReadAsTheirCallIsMade(step));
         var nodes = Within(step).OfType<PayloadNode>().ToList();
         // the arguments of each call: of one inside the expression, and of the call of the statement itself - a call statement, a function whose result
         // is assigned whole. The elements of a ParamArray are passed as its arguments are.
@@ -608,6 +663,52 @@ internal sealed partial class ProcedureAnalysis
             // a field of a record, an element of an array, and a public variable of an object, which any call may change, as a field.
             || read.Value is FieldNode or ElementNode or MemberFieldNode && (!early || arguments.Contains(read))));
     }
+
+    // the reads made by the arguments that call nothing of the workspace, which compiled code evaluates where the interpreter does, in the order of their
+    // call (RD-VBAL §5.3.1.11, ArgumentOrder): after the calls among the arguments beside them, whatever those change, right to left. The reads of any other
+    // argument are left to the rule above:
+    // - of a call on what a call returns, which is made after them, where the interpreter reads an element or a field after it;
+    // - of one evaluated before an argument left of it that runs code of the workspace at its own turn, no call to ArgumentOrder: a New, whose Initialize
+    //   may change what was read.
+    // One that calls the standard library is read as the interpreter reads it too: inside those calls as they are made, the rest of it in its turn.
+    private HashSet<KnownNode> ReadAsTheirCallIsMade(CompiledStep step)
+    {
+        var reads = new HashSet<KnownNode>(ReferenceEqualityComparer.Instance);
+        foreach (var node in Within(step))
+        {
+            if (ArgumentsOf(node) is not { } arguments || CalleeOf(node) is not (var callee, null))
+            {
+                continue;
+            }
+
+            var order = Callees[callee].Order;
+            var runsLeft = false;
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                var argument = arguments[i];
+                var calls = CallsTheWorkspace(argument);
+                if (!calls && !runsLeft)
+                {
+                    reads.UnionWith(Within(argument).OfType<KnownNode>());
+                }
+
+                runsLeft |= !order.IsCall(i) && !order.Hoists(i) && (calls || Within(argument).Any(static part => part is NewNode));
+            }
+        }
+
+        return reads;
+    }
+
+    // the callee of a call, and the call that returns the object it is made on, if one does; null for any other node.
+    private static (int Callee, ObjectCallNode? ReceiverCall)? CalleeOf(object node) => node switch
+    {
+        CallStep call => (call.Callee, call.ReceiverCall),
+        CallNode call => (call.Callee, call.ReceiverCall),
+        ObjectCallNode call => (call.Callee, call.ReceiverCall),
+        TextCallNode call => (call.Callee, call.ReceiverCall),
+        CallValueNode call => (call.Callee, call.ReceiverCall),
+        _ => null,
+    };
 
     // the reads of a String Let or of the items of a Debug.Print that no call of the statement comes after, in the order the text is evaluated: the left of
     // a & before its right, an item before the next. MS-VBA reads such an operand when its operation is computed (RD-VBAL §5.6.9.2), after every call,

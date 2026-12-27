@@ -1,3 +1,6 @@
+using NSubstitute;
+using RDCore.External.Automation;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.IO.Abstractions;
@@ -178,12 +181,54 @@ public sealed class JsonLibraryTests
     }
 
     [TestMethod]
+    [DataRow("JsonValue.Deserialize(\"\"\"\\ud800\"\"\")", DisplayName = "escaped, in a string")]
+    [DataRow("JsonValue.Deserialize(\"{\"\"Name\"\":\"\"\\ud800\"\"}\", New Person)", DisplayName = "escaped, for a member")]
+    [DataRow("JsonValue.Deserialize(\"\"\"\" & ChrW(&HD800) & \"\"\"\")", DisplayName = "in the text itself")]
+    public async Task HalfASurrogatePair_Is5(string deserialized)
+    {
+        var printed = await RunAsync(
+            "On Error Resume Next", "Dim v As Variant", $"v = Array({deserialized})", "Debug.Print Err.Number");
+
+        CollectionAssert.AreEqual(new[] { "5" }, printed, Joined(printed));
+    }
+
+    [TestMethod]
+    public async Task AKeyGivenTwice_GivesTheMemberItsLastValue()
+    {
+        var printed = await RunAsync(
+            "Dim t As Team",
+            $"Set t = JsonValue.Deserialize({Literal("""{"Name":"a","Lead":{"Age":1,"Age":2},"Name":"b"}""")}, New Team)",
+            "Debug.Print t.Name", "Debug.Print t.Lead.Age");
+
+        CollectionAssert.AreEqual(new[] { "b", "2" }, printed, Joined(printed));
+    }
+
+    [TestMethod]
     [DataRow("""{"Name":"Bo"}""", "New Collection", DisplayName = "an object of a library")]
+    [DataRow("""{"UnknownMembers":1}""", "New JsonSerializationOptions", DisplayName = "the options of a conversion")]
     [DataRow("[1]", "New Person", DisplayName = "a JSON array")]
     public async Task Deserialize_IntoWhatAJsonObjectCannotFill_Is13(string json, string into)
     {
         var printed = await RunAsync(
             "On Error Resume Next", "Dim v As Variant", $"Set v = JsonValue.Deserialize({Literal(json)}, {into})", "Debug.Print Err.Number");
+
+        CollectionAssert.AreEqual(new[] { "13" }, printed, Joined(printed));
+    }
+
+    // the object a server holds is late-bound: its members are the server's, and none of a class of the workspace.
+    [TestMethod]
+    [DataRow("written = JsonValue.Serialize(o)", DisplayName = "Serialize")]
+    [DataRow("Set v = JsonValue.Deserialize(\"{}\", o)", DisplayName = "Deserialize into")]
+    public async Task ALateBoundObject_Is13(string converted)
+    {
+        var server = Substitute.For<IAutomationServer>();
+        server.IsAvailable.Returns(true);
+        server.GetObject(Arg.Any<ExternalObjectRequest>()).Returns(new object());
+
+        var printed = await ModuleWorkspace.RunAsync([], ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()",
+            "Dim o As Object", "Set o = CreateObject(\"Lab.Shelf\")", "Dim written As String", "Dim v As Variant",
+            "On Error Resume Next", converted, "Debug.Print Err.Number", "End Sub"),
+            new ModuleWorkspace.WorkspaceLibraries(["RDJson"], JsonReferencedProjectTests.RDJson, server));
 
         CollectionAssert.AreEqual(new[] { "13" }, printed, Joined(printed));
     }

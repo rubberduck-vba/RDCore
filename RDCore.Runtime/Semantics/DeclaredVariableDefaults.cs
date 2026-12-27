@@ -72,7 +72,7 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         if (type is VBUserDefinedType declaredRecord)
         {
             // each field starts as a variable declared as it is: a fixed-size array field with the dimensions its declaration gives it. The fields are the
-            // type's as the session has it now, not as it was when the variable was bound (CurrentTypes): a nested record's own fields come the same way.
+            // type's as the session has it now, not as it was when the variable was bound (CurrentTypes).
             return new VBUserDefinedTypeValue(CurrentRecordOf(declaredRecord), this);
         }
 
@@ -83,13 +83,13 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
 
         if (array is not VBFixedSizeArrayType)
         {
-            return new VBResizableArrayValue([], array.ItemType);
+            return new VBResizableArrayValue([], CurrentItemOf(array.ItemType));
         }
 
+        var item = CurrentItemOf(array.ItemType);
         return DimensionsOf(session, bounds, variable, OptionBaseOf(variable)) is { } dimensions
-            ? new VBFixedSizeArrayValue(dimensions, array.ItemType, Stopping(((IVariableDefaults)this).ElementDefaultOf(array.ItemType)),
-                Stopping(ElementCellOf(array.ItemType)))
-            : new VBFixedSizeArrayValue([], array.ItemType);
+            ? new VBFixedSizeArrayValue(dimensions, item, Stopping(((IVariableDefaults)this).ElementDefaultOf(item)), Stopping(ElementCellOf(item)))
+            : new VBFixedSizeArrayValue([], item);
     }
 
     // the record type as the session has it now (CurrentTypes), looked up by its name once for each version of the session's table (SymbolTable.Version),
@@ -113,6 +113,9 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         return current;
     }
 
+    // the item type of an array, whose elements are laid out from it: a record as the session has it now, any other type as it is.
+    internal VBType CurrentItemOf(VBType item) => item is VBUserDefinedType record ? CurrentRecordOf(record) : item;
+
     private readonly Dictionary<VBUserDefinedType, (int Version, ISymbolResolver? Resolver, VBUserDefinedType Current)> _currentRecords
         = new(ReferenceEqualityComparer.Instance);
 
@@ -131,6 +134,12 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         return make();
     };
 
+    // the dimensions the declaration gives a variable now, with no activation to read an Option Base off: the declaring module's, a Static local's included.
+    internal (int, int)[]? DimensionsOf(Symbol variable)
+        => DimensionsOf(session, bounds, variable, variable is VBUserDefinedTypeFieldSymbol
+            ? 0
+            : Execution.RuntimeProcedureInvoker.DeclaringModuleDirectives(session.Symbols, variable).Base);
+
     /// <summary>
     /// The dimensions of a fixed-size array variable, each bound its declaration gives reduced (MS-VBAL §5.2.3.1.3), and an omitted lower bound
     /// <paramref name="optionBase"/>: what the variable is made with, and what a fixed-size array's bounds stay, since no <c>ReDim</c> changes them and
@@ -138,12 +147,12 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
     /// </summary>
     /// <returns><see langword="null"/> when the variable is made with no dimensions: it declares none, or a bound cannot be reduced.</returns>
     internal static (int, int)[]? DimensionsOf(IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol variable, int optionBase)
-        // an array of more elements than RD-VBA holds is a compile error of its declaration (VBC09380, Out of memory), and is never made: the module it is
+        // an array of more elements than one of its type holds is a compile error of its declaration (VBC09380, Out of memory), and is never made: the module it is
         // declared in does not run.
         => variable.TryGetProperty(SymbolProperties.ArrayBounds, out var declared)
             && !declared.IsDefaultOrEmpty
             && TryReduce(session, bounds, variable, declared, optionBase) is { } dimensions
-            && VBArrayValue.LengthOf(dimensions) <= VBArrayValue.MaximumLength
+            && VBArrayValue.LengthOf(dimensions) <= VBArrayValue.MaximumLengthOf(variable)
                 ? dimensions
                 : null;
 

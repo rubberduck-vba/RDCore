@@ -142,6 +142,15 @@ namespace RDCore.External {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The size of the screen cannot be read: RDForms, which reads it, is not part of this program or this installation..
+        /// </summary>
+        internal static string ScreenUnavailable {
+            get {
+                return ResourceManager.GetString("ScreenUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The object is not a form of this host, or it was destroyed..
         /// </summary>
         internal static string NotAForm {

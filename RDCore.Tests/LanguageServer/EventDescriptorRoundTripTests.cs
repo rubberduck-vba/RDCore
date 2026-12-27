@@ -37,7 +37,7 @@ public sealed class EventDescriptorRoundTripTests
                 ModuleName = "Sink",
                 Symbols = SymbolDescriptorProjector.Project(declared, moduleUri),
             },
-            typeName => IntrinsicVBTypes.TryResolve(typeName, out var type) ? type : null)];
+            typeName => IntrinsicVBTypes.TryResolve(typeName, is64Bit: true, out var type) ? type : null)];
     }
 
     [TestMethod]

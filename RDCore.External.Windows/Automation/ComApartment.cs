@@ -1,4 +1,6 @@
-﻿using System.Collections.Concurrent;
+﻿using RDCore.External.Automation;
+using RDCore.External.Client;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -11,8 +13,11 @@ namespace RDCore.External.Windows.Automation;
 /// <remarks>
 /// <para>
 /// A COM object written for a desktop expects to be called on the thread that created it, and an ActiveX control expects that thread to pump the messages of the
-/// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it - by
-/// a handler of an event it raised, or by a call it is running - is run at once.
+/// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it
+/// (by a handler of an event it raised, or by a call it is running) is run at once. While the thread of the RDForms windows waits for a call, it makes what the
+/// handlers of an event raised inside that call ask of the forms: such a handler can read a form. What the forms' thread asks of a server while it does so, as
+/// from the handler of a control that the event's handler sets, is made by the thread of that event, when the apartment is inside the call that raised it. What
+/// a handler asks of a UserForm has to be made on the apartment: COM carries it there from the event's thread, inside that call.
 /// </para>
 /// <para>
 /// Between calls the thread waits for the next one or for a message, whichever comes first (<c>MsgWaitForMultipleObjectsEx</c>), so a form that is shown modeless
@@ -37,7 +42,13 @@ public sealed class ComApartment : IDisposable
     private volatile bool _holding;
     private int _inCall;
     private int _modal;
+
+    // the calls that were being made when the innermost modal window's loop began: it runs inside them, and makes what is asked meanwhile.
+    private volatile int _callsAroundTheLoop;
     private IntPtr[]? _comWindows;
+
+    // makes a call of another thread's on the apartment, and returns COM's status; null until the apartment has started, or if COM gives it no context.
+    private volatile Func<Native.InContext, int>? _enter;
 
     /// <summary>
     /// Creates the apartment; its thread is started by the first call that needs it.
@@ -64,6 +75,10 @@ public sealed class ComApartment : IDisposable
     /// </summary>
     public bool IsInCall => Volatile.Read(ref _inCall) > 0;
 
+    // whether the apartment makes no other call until an event raised now is handled: the event is raised on it, or inside a call that is not a modal window's loop.
+    // A call made on the thread of another event counts: COM carries it to the apartment.
+    internal bool IsBlocked => IsCurrent || Volatile.Read(ref _inCall) > _callsAroundTheLoop;
+
     /// <summary>
     /// Makes a call the program waits for, counted as one while it is made (<see cref="IsInCall"/>). Called on the apartment.
     /// </summary>
@@ -88,7 +103,11 @@ public sealed class ComApartment : IDisposable
     /// <typeparam name="T">What the call returns.</typeparam>
     /// <param name="call">The call.</param>
     /// <returns>What it returned. What it threw is thrown here.</returns>
-    public T? Invoke<T>(Func<T?> call)
+    public T? Invoke<T>(Func<T?> call) => Invoke(call, null);
+
+    // the same, for a call that an event's thread makes, when one is given, instead of the apartment, which waits for that event. A server's objects can be
+    // used from there; the window of a form can't, so its host has that thread enter the apartment.
+    internal T? Invoke<T>(Func<T?> call, EventThread? instead)
     {
         _ = _thread.Value;
         if (IsCurrent)
@@ -99,8 +118,12 @@ public sealed class ComApartment : IDisposable
         T? result = default;
         Exception? failure = null;
         using var done = new ManualResetEventSlim();
-        Post(() =>
+        var served = ServedThread.Current is null ? null : new ServedCall();
+        Action made = () =>
         {
+            // a call made inside another one, in a modal loop, is its own thread's: what its events ask is not asked of the outer call's.
+            var outer = ServedCall.Made;
+            ServedCall.Made = served;
             try
             {
                 result = call();
@@ -111,9 +134,19 @@ public sealed class ComApartment : IDisposable
             }
             finally
             {
+                ServedCall.Made = outer;
+                served?.Over();
                 done.Set();
             }
-        });
+        };
+        if (instead is null)
+        {
+            Post(made);
+        }
+        else
+        {
+            instead.Hand(made);
+        }
 
         // most calls are answered at once: the caller looks for the answer for a moment before it sleeps, so that the apartment does not have to wake it.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -122,6 +155,7 @@ public sealed class ComApartment : IDisposable
             Thread.SpinWait(20);
         }
 
+        served?.Wait();
         done.Wait();
         if (failure is not null)
         {
@@ -129,6 +163,41 @@ public sealed class ComApartment : IDisposable
         }
 
         return result;
+    }
+
+    // makes a call on the apartment for the thread of an event, which the apartment can be waiting for inside a server's call: COM carries this one there, as
+    // it carries a call to a server's object, and nothing else that is asked of the apartment is made with it. What the call threw is thrown here.
+    internal T? Enter<T>(Func<T?> call)
+    {
+        // the apartment itself makes the call at once. One that has not started is in no call, and reads its queue; without a context the call is queued too.
+        if (IsCurrent || _enter is not { } enter)
+        {
+            return Invoke(call);
+        }
+
+        T? result = default;
+        Exception? failure = null;
+        var status = enter((ref Native.ContextCallData _) =>
+        {
+            try
+            {
+                result = call();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+
+            return 0;
+        });
+
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        // COM reports a failure, as when it can't make the call: this one fails, rather than wait or go on with no answer.
+        return status < 0 ? throw new AutomationException(status, Marshal.GetExceptionForHR(status, -1)?.Message) : result;
     }
 
     /// <summary>
@@ -146,12 +215,15 @@ public sealed class ComApartment : IDisposable
 
         // a modal window's loop is a program that waits: what was held is dispatched first, in the order it came.
         _modal++;
+        var outer = _callsAroundTheLoop;
+        _callsAroundTheLoop = Volatile.Read(ref _inCall);
         try
         {
             Pump(() => done() || _completed);
         }
         finally
         {
+            _callsAroundTheLoop = outer;
             _modal--;
         }
     }
@@ -259,8 +331,12 @@ public sealed class ComApartment : IDisposable
         // OLE, not only COM: an ActiveX control that is activated in place needs it.
         _ = Native.OleInitialize(IntPtr.Zero);
         _ = Native.SetThreadDpiAwarenessContext(Native.PerMonitorAwareV2);
+        _enter = Native.EntryToCurrentContext();
 
         Pump(() => _completed && _work.IsEmpty);
+
+        // what was held is dispatched before the thread ends: Microsoft Forms waits 3 seconds, with Windows' loader lock, for a message of its own that was not.
+        DispatchWaiting();
     }
 
     private void Pump(Func<bool> done)
@@ -291,6 +367,12 @@ public sealed class ComApartment : IDisposable
             _ = _ready.Reset();
             if (_work.IsEmpty && !done())
             {
+                // the program can have ended since the look, and its wake-up been reset above: what was held is looked at again.
+                if (holding != (_holding && _modal == 0))
+                {
+                    continue;
+                }
+
                 // what is held stays in the queue: the wait is for what comes next, not for what is there already (which would wake it at once, and again).
                 // what came between the look and the reset is looked for once more, or it would be taken as seen and wake nothing.
                 if (holding)
@@ -375,6 +457,45 @@ public sealed class ComApartment : IDisposable
 
         [DllImport("ole32.dll")]
         public static extern int OleInitialize(IntPtr reserved);
+
+        [DllImport("ole32.dll")]
+        private static extern int CoGetObjectContext(ref Guid interfaceId, out IntPtr context);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct ContextCallData
+        {
+            public uint DispatchId;
+            public uint Reserved;
+            public IntPtr UserDefined;
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate int InContext(ref ContextCallData data);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int ContextCallback(IntPtr context, InContext call, ref ContextCallData data, ref Guid interfaceId, int method, IntPtr reserved);
+
+        // what has a function called in the COM context of the current thread, from any thread (IContextCallback::ContextCallback, the first member after
+        // IUnknown's three); null if COM gives none. The context is never released: a call that comes once the thread is gone fails.
+        public static Func<InContext, int>? EntryToCurrentContext()
+        {
+            var contextCallback = new Guid("000001DA-0000-0000-C000-000000000046");
+            if (CoGetObjectContext(ref contextCallback, out var context) < 0)
+            {
+                return null;
+            }
+
+            var callback = Marshal.GetDelegateForFunctionPointer<ContextCallback>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(context), 3 * IntPtr.Size));
+            return call =>
+            {
+                // ICallbackWithNoReentrancyToApplicationSTA, which Microsoft recommends for general use, and a method of it that is not IUnknown's.
+                var simulated = new Guid("0A299774-3E4E-FC42-1D9D-72CEE105CA57");
+                var data = default(ContextCallData);
+
+                // the runtime keeps the function it passes alive until this returns.
+                return callback(context, call, ref data, ref simulated, 5, IntPtr.Zero);
+            };
+        }
 
         [DllImport("user32.dll")]
         public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);

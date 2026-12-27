@@ -17,6 +17,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -31,8 +32,8 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 //                          Variant() from 0, and a nested one a Variant() in it. For a dynamic array of another element type, a JSON array is an
 //                          array of exactly that type from 0, each element converted to it. A fixed-size array, which is not a let target, and an
 //                          array of a UDT are 13.
-//   Date                   ISO 8601 text to the second, with no offset (2026-11-26T14:30:00); any other text, one with an offset or a zone
-//                          included, is 13. In a Variant, such text stays a String.
+//   Date                   ISO 8601 text to the second, with no offset (2026-11-26T14:30:00), 6 before the year 100; any other text, one with an
+//                          offset or a zone included, is 13. In a Variant, such text stays a String.
 //   Currency, Decimal      a number, every digit of it.
 //   LongPtr                a number, as the type it is an alias of (MS-VBAL §2.2): LongLong in a 64-bit environment, Long in a 32-bit one.
 //   Empty, Null, Nothing   null; null is Null in a Variant, Nothing in an object, 13 in an array or a UDT, 94 in any other type (MS-VBAL
@@ -49,6 +50,9 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 // Into any other type, a JSON value is let-coerced from that value of the language, as an assignment is (MS-VBAL §5.5.1.2), with the errors it raises:
 // 13 for text that is not a number, 6 past the type's range. A value that has no conversion at all, either way, is 13.
 //
+// A key an object gives twice has the value it is given last (MembersOf), at any depth and whatever parsed the JSON. A string or a key that is not Unicode
+// text (half of a surrogate pair) is the error the caller names as unreadable, 13 unless it names one.
+//
 // A typed leaf is a JSON value that holds a .NET value rather than parsed text (a library's: a column a database read). It is the value of its .NET type,
 // whatever its text would read as, and is then let-coerced as any value is:
 //
@@ -61,9 +65,13 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 //
 // The rules say what a key or a member of a class that does not match raises (JsonMemberRules), and an error the conversion refuses is raised at the site.
 internal sealed partial class JsonValues(
-    IRuntimeSession session, IRuntimeSymbolResolver resolver, JsonMemberRules rules = default, SourceLocation site = default, bool typed = false)
+    IRuntimeSession session, IRuntimeSymbolResolver resolver, JsonMemberRules rules = default, SourceLocation site = default, bool typed = false,
+    VBRuntimeErrorId unreadable = VBRuntimeErrorId.TypeMismatch)
 {
     private const string Moment = "yyyy'-'MM'-'dd'T'HH':'mm':'ss";
+
+    // as deep as the writer that MembersOf reads an object's text through goes: whatever parsed the object allowed its depth.
+    private static readonly JsonDocumentOptions AnyDepth = new() { MaxDepth = 1000 };
 
     // what a conversion refuses, which unwinds a value nested in another to the error the conversion is.
     private sealed class Refused(VBRuntimeErrorId error, string verbose) : Exception(verbose)
@@ -92,9 +100,13 @@ internal sealed partial class JsonValues(
 
     // the value of the declared type that json is; the error it is instead, when it is none, or the error a member it gives a value to raised, as the
     // member raised it.
-    public IVBRaisableError? FromJson(JsonNode? json, VBType declared, out VBTypedValue? value)
+    public IVBRaisableError? FromJson(JsonNode? json, VBType declared, out VBTypedValue? value) => FromJson(json, declared, out value, out _);
+
+    // raisedByProgram: whether the error is one that code of the program the conversion ran left (a Class_Initialize, a Property Let or Set), and not one the
+    // conversion refuses json with.
+    public IVBRaisableError? FromJson(JsonNode? json, VBType declared, out VBTypedValue? value, out bool raisedByProgram)
     {
-        value = null;
+        (value, raisedByProgram) = (null, false);
         try
         {
             value = In(json, declared);
@@ -106,6 +118,7 @@ internal sealed partial class JsonValues(
         }
         catch (Raised raised)
         {
+            raisedByProgram = true;
             return raised.Error;
         }
     }
@@ -140,7 +153,6 @@ internal sealed partial class JsonValues(
         VBIntegerValue integer => JsonValue.Create(integer.Value),
         VBLongValue @long => JsonValue.Create(@long.Value),
         VBLongLongValue longLong => JsonValue.Create(longLong.Value),
-        VBLongPtrValue pointer => JsonValue.Create(pointer.Value),
         VBSingleValue single => float.IsFinite(single.Value) ? JsonValue.Create(single.Value) : throw NoNumber(),
         VBDoubleValue @double => double.IsFinite(@double.Value) ? JsonValue.Create(@double.Value) : throw NoNumber(),
         VBCurrencyValue currency => JsonValue.Create(currency.Value.Value),
@@ -248,16 +260,14 @@ internal sealed partial class JsonValues(
         {
             null => VBObjectValue.Nothing,
             JsonObject record when declared is VBObjectType || ScriptingCallProvider.IsDictionaryClass(((VBClassType)declared).Symbol) => Dictionary(record),
-            JsonObject record when declared is VBClassType { Symbol: var classModule } && IsWorkspaceClass(classModule) => Instance(record, classModule),
+            JsonObject record when declared is VBClassType { Symbol: var symbol } && AsItIsNow(symbol) is var classModule && IsWorkspaceClass(classModule)
+                => Instance(record, classModule),
             JsonArray list when declared is VBClassType { Symbol: var classModule } && StdCollection.IsCollection(classModule)
                 => Collection(list, classModule),
             _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
         },
         // MS-VBAL §5.2.3.4: a member of an enumeration is a Long.
         VBEnumType => In(json, VBLongType.TypeInfo),
-        // MS-VBAL §2.2: a LongPtr is the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is as wide as it.
-        VBLongPtrType_x64 => new VBLongPtrValue(((VBLongLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
-        VBLongPtrType_x86 => new VBLongPtrValue(((VBLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
         // MS-VBAL §5.5.1.2.10: Null let to a resizable array or a UDT is 13, the last arm's error; to any other type, 94. A fixed-size array,
         // which is not a let target, is 13 too.
         _ when json is null && declared is not (VBArrayType or VBUserDefinedType)
@@ -271,7 +281,7 @@ internal sealed partial class JsonValues(
             => Bound(VBByteArrayCoercionHelpers.FromBytes(bytes)),
         VBNumericType number when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.Number
             => Coerced(ValueConversions.ToNumeric(declared is IFixedPointNumericType ? Exact(raw) : Number(raw), number), declared),
-        VBDateType when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.String => Date(raw.GetValue<string>()),
+        VBDateType when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.String => Date(TextOf(raw)),
         VBNumericType or VBBooleanType or VBStringType or VBDateType when json is JsonValue => Coerced(declared switch
         {
             VBNumericType number => ValueConversions.ToNumeric(Natural(json), number),
@@ -281,6 +291,11 @@ internal sealed partial class JsonValues(
         }, declared),
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
     };
+
+    // the class a declared type names, as the session has it: a type bound before its class was composed, as that of a member of a class listed earlier is,
+    // holds the class with no member.
+    private VBClassModuleSymbol AsItIsNow(VBClassModuleSymbol classModule)
+        => session.Symbols.TryGetModule(classModule.Uri, out var found) && found is VBClassModuleSymbol current ? current : classModule;
 
     // the value a JSON value is, as a Variant holds it.
     private VBTypedValue Natural(JsonNode? json) => NaturalOf(AsText(json));
@@ -296,7 +311,7 @@ internal sealed partial class JsonValues(
             JsonValueKind.True => new VBBooleanValue(true),
             JsonValueKind.False => new VBBooleanValue(false),
             JsonValueKind.Number => Number(value),
-            _ => new VBStringValue(value.GetValue<string>()),
+            _ => new VBStringValue(TextOf(value)),
         },
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindHasNoValue_Verbose, KindOf(json))),
     };
@@ -330,6 +345,81 @@ internal sealed partial class JsonValues(
         }
     }
 
+    // the text of a JSON string.
+    private string TextOf(JsonValue value)
+    {
+        try
+        {
+            return value.GetValue<string>();
+        }
+        catch (InvalidOperationException)
+        {
+            throw Unreadable();
+        }
+    }
+
+    // an object with each key once, which every reader of its members reads: the last value of a key, at the place the key is given first. A parsed object
+    // makes its members when they are first read, which fails for a key given twice (ArgumentException) and leaves the parsed text in it, to be written and
+    // read again. The objects in it are then made with each key once too.
+    private JsonObject MembersOf(JsonObject record)
+    {
+        try
+        {
+            _ = record.Count;
+            return record;
+        }
+        catch (ArgumentException)
+        {
+            // a key given twice.
+        }
+        catch (InvalidOperationException)
+        {
+            throw Unreadable();
+        }
+
+        try
+        {
+            var text = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(text))
+            {
+                record.WriteTo(writer);
+            }
+
+            return (JsonObject)LastOfEachKey(JsonElement.Parse(text.WrittenSpan, AnyDepth), record.Options)!;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            throw Unreadable();
+        }
+    }
+
+    private static JsonNode? LastOfEachKey(JsonElement element, JsonNodeOptions? options)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var record = new JsonObject(options);
+                foreach (var member in element.EnumerateObject())
+                {
+                    record[member.Name] = LastOfEachKey(member.Value, options);
+                }
+
+                return record;
+            case JsonValueKind.Array:
+                var list = new JsonArray(options);
+                foreach (var item in element.EnumerateArray())
+                {
+                    list.Add(LastOfEachKey(item, options));
+                }
+
+                return list;
+            default:
+                return JsonValue.Create(element, options);
+        }
+    }
+
+    private Refused Unreadable() => new(unreadable, Exceptions.JsonValues_NotUnicodeText_Verbose);
+
     // the value of the language a typed leaf's .NET value is (the table above); 6 for one past what its type holds.
     private static VBTypedValue Leaf(object held) => held switch
     {
@@ -345,8 +435,8 @@ internal sealed partial class JsonValues(
         float number when float.IsFinite(number) => new VBSingleValue(number),
         double number when double.IsFinite(number) => new VBDoubleValue(number),
         decimal number => new VBDecimalValue(number),
-        DateTime moment when moment.Year >= 100 => new VBDateValue(moment.ToOADate()),
-        DateTimeOffset moment when moment.UtcDateTime.Year >= 100 => new VBDateValue(moment.UtcDateTime.ToOADate()),
+        DateTime moment => DateOf(moment),
+        DateTimeOffset moment => DateOf(moment.UtcDateTime),
         TimeSpan time when time >= TimeSpan.Zero && time < TimeSpan.FromDays(1) => new VBDateValue(time.TotalDays),
         Guid id => new VBStringValue(id.ToString("D")),
         byte[] bytes => Bound(VBByteArrayCoercionHelpers.FromBytes(bytes)),
@@ -390,8 +480,16 @@ internal sealed partial class JsonValues(
     // ISO 8601 with no offset: a Date has no zone (MS-VBAL §2.1), and reading an offset would depend on the zone the program runs in.
     private static VBDateValue Date(string text)
         => DateTime.TryParseExact(text, Moment, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
-            ? new VBDateValue(moment.ToOADate())
+            ? DateOf(moment)
             : throw Mismatch(Verbose(Exceptions.JsonValues_NotIsoDate_Verbose, text));
+
+    // the Date a .NET date is, whichever JSON gives it: a Date starts on January 1, 100, and one before it is 6. .NET's first day is before it too: it would
+    // be read as a time with no day.
+    private static VBDateValue DateOf(DateTime moment)
+        => moment.Year >= 100
+            ? new VBDateValue(moment.ToOADate())
+            : throw new Refused(VBRuntimeErrorId.Overflow,
+                Verbose(Exceptions.JsonValues_DateTooEarly_Verbose, moment.ToString(Moment, CultureInfo.InvariantCulture)));
 
     private static VBTypedValue Coerced(ValueConversionResult conversion, VBType declared)
         => conversion.IsSuccess
@@ -401,7 +499,7 @@ internal sealed partial class JsonValues(
     private VBObjectValue Dictionary(JsonObject record)
     {
         var (made, dictionary) = ScriptingCallProvider.NewDictionary(session, resolver);
-        foreach (var (name, item) in record)
+        foreach (var (name, item) in MembersOf(record))
         {
             dictionary.Add(new VBStringValue(name), Natural(item));
         }

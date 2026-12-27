@@ -8,7 +8,10 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -405,6 +408,25 @@ public sealed class ScopeTreeSymbolResolverTests
 
         Assert.IsTrue(result.IsError);
         Assert.AreEqual(VBCompileErrorId.InconsistentPropertyAccessors, result.ErrorId);
+    }
+
+    // MS-VBAL §2.2: the accessors of one property may name its type either way, where the two are one type.
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "a 64-bit LongPtr is a LongLong")]
+    [DataRow(false, false, DisplayName = "a 32-bit one is not")]
+    public void Resolve_AGetAsLongPtrAndALetAsLongLong_AreConsistentWhereTheyAreOneType(bool is64Bit, bool consistent)
+    {
+        var module = Module("Mod1");
+        var get = PropertyGet(module.Uri, "Value") with { ResolvedType = IntrinsicVBTypes.LongPtrOf(is64Bit) };
+        var let = PropertyLet(module.Uri, "Value") with { Parameters = [new VBParameterSymbol(Root, module.Uri, "value", R, R, ParameterKind.ImplicitByVal, VBLongLongType.TypeInfo)] };
+
+        var result = Resolver(module, get, let).ResolveValue("Value", ScopeKind.Unallocated, module.Uri);
+
+        Assert.AreEqual(consistent, result.IsResolved);
+        if (!consistent)
+        {
+            Assert.AreEqual(VBCompileErrorId.InconsistentPropertyAccessors, result.ErrorId);
+        }
     }
 
     [TestMethod]
@@ -857,6 +879,195 @@ public sealed class ScopeTreeSymbolResolverTests
 
     private static VBModuleFieldVariableMemberSymbol PublicField(Uri moduleUri, string name)
         => new(Root, moduleUri, name, ScopeKind.Module, VBLongType.TypeInfo, R, R, AccessModifier.Public);
+
+    // Form1 has the member of the name, as RD-VBA's addition or as VB6's own; the module Shared of the project, or of a referenced one, declares the name too.
+    [TestMethod]
+    [DataRow("variable")]
+    [DataRow("constant")]
+    [DataRow("procedure")]
+    [DataRow("property")]
+    [DataRow("enumeration member")]
+    [DataRow("referenced")]
+    public void ResolveValue_AMemberRDVBAAddsToAForm_YieldsToADeclarationOfTheProject_AndVB6sOwnDoesNot(string kind)
+    {
+        var form = ClassModule("Form1");
+        var work = Procedure(form.Uri, "Work");
+        var own = PropertyGet(form.Uri, "ScrollTop");
+        var added = own.With(SymbolProperties.LibraryAddition, true);
+        var shared = kind == "referenced" ? LibraryModule("Shared", "Widgets") : Module("Shared");
+        var enumeration = EnumType(shared.Uri, "Parts");
+        Symbol declared = kind switch
+        {
+            "constant" => new VBConstantMemberSymbol(Root, shared.Uri, "ScrollTop", ScopeKind.Module, VBLongType.TypeInfo, R, R, AccessModifier.Public),
+            "procedure" => Procedure(shared.Uri, "ScrollTop"),
+            "property" => PropertyGet(shared.Uri, "ScrollTop"),
+            "enumeration member" => new VBEnumConstMemberSymbol(Root, enumeration.Uri, "ScrollTop", ScopeKind.Module, SymbolKindExt.EnumMember, R, R, null),
+            "referenced" => PublicField(shared.Uri, "ScrollTop").With(SymbolProperties.Library, "Widgets"),
+            _ => PublicField(shared.Uri, "ScrollTop"),
+        };
+
+        Symbol? BoundTo(params Symbol[] symbols) => Resolver([form, work, .. symbols]).ResolveValue("ScrollTop", ScopeKind.Local, work.Uri).Symbol;
+
+        Assert.AreSame(declared, BoundTo(added, shared, enumeration, declared), "RD-VBA's addition");
+        Assert.AreSame(own, BoundTo(own, shared, enumeration, declared), "a member of VB6's own form");
+        Assert.AreSame(added, BoundTo(added, shared), "an addition whose name nothing else has");
+    }
+
+    // a UserControl's code names the members of its base class, which are not its own: here BackColor, and Glow, a member RD-VBA adds.
+    [TestMethod]
+    public void ResolveValue_AMemberRDVBAAddsToABaseClass_YieldsToADeclarationOfTheProject_AndTheLibrarysOwnDoesNot()
+    {
+        var library = new LibrarySymbolReader(Root, true).Read(
+        [
+            new LibraryDescription
+            {
+                Name = "VB",
+                Classes =
+                [
+                    new ClassDescription
+                    {
+                        Name = "UserControl",
+                        Members =
+                        [
+                            new MemberDescription { Name = "BackColor", Kind = MemberKind.PropertyGet, Type = "Long" },
+                            new MemberDescription { Name = "Glow", Kind = MemberKind.PropertyGet, Type = "Long", IsAddition = true },
+                        ],
+                    },
+                ],
+            },
+        ]);
+        var control = ClassModule("Control1") with { BaseClass = new FormControlClass("VB", "UserControl") };
+        var work = Procedure(control.Uri, "Work");
+        var shared = Module("Shared");
+        var (backColor, glow) = (PublicField(shared.Uri, "BackColor"), PublicField(shared.Uri, "Glow"));
+
+        string? ParentOf(string name, params Symbol[] projects)
+            => Resolver([.. library, control, work, shared, .. projects]).ResolveValue(name, ScopeKind.Local, work.Uri).Symbol is { } bound
+                ? SymbolUri.PathOf(bound.ParentUri).Split('.')[^1]
+                : null;
+
+        Assert.AreEqual("Shared", ParentOf("Glow", backColor, glow), "RD-VBA's addition");
+        Assert.AreEqual("UserControl", ParentOf("BackColor", backColor, glow), "a member of VB6's own UserControl");
+        Assert.AreEqual("UserControl", ParentOf("Glow"), "an addition whose name nothing else has");
+    }
+
+    // VB.UserControl, with BackColor, the member Glow RD-VBA adds and the event Resize, and VB.TextBox.
+    private static Symbol[] BaseClassLibrary() =>
+    [
+        .. new LibrarySymbolReader(Root, true).Read(
+        [
+            new LibraryDescription
+            {
+                Name = "VB",
+                Classes =
+                [
+                    new ClassDescription
+                    {
+                        Name = "UserControl",
+                        Members =
+                        [
+                            new MemberDescription { Name = "BackColor", Kind = MemberKind.PropertyGet, Type = "Long" },
+                            new MemberDescription { Name = "Glow", Kind = MemberKind.PropertyGet, Type = "Long", IsAddition = true },
+                        ],
+                        Events = [new EventDescription { Name = "Resize" }],
+                    },
+                    new ClassDescription
+                    {
+                        Name = "TextBox",
+                        Members = [new MemberDescription { Name = "BackColor", Kind = MemberKind.PropertyGet, Type = "Long" }],
+                    },
+                ],
+            },
+        ]),
+    ];
+
+    private static VBClassModuleSymbol LibraryClass(Symbol[] library, string name)
+        => library.OfType<VBClassModuleSymbol>().Single(symbol => symbol.Name == name);
+
+    [TestMethod]
+    [DataRow("control", true)]
+    [DataRow("document", false, DisplayName = "a document module whose host's class is of the name")]
+    [DataRow("class", false)]
+    [DataRow("module", false)]
+    public void ResolveValue_ABaseClassesName_IsTheClass_InTheCodeBuiltOnItAlone(string kind, bool isBound)
+    {
+        var library = BaseClassLibrary();
+        VBModuleSymbol module = kind switch
+        {
+            "control" => ClassModule("Module1") with { BaseClass = new FormControlClass("VB", "UserControl") },
+            "document" => ClassModule("Module1") with { HostClass = new DocumentHostClass("VB", "UserControl") },
+            "class" => ClassModule("Module1"),
+            _ => Module("Module1"),
+        };
+        var work = Procedure(module.Uri, "Work");
+        var resolver = Resolver([.. library, module, work]);
+
+        Assert.AreSame(isBound ? LibraryClass(library, "UserControl") : null, resolver.ResolveValue("usercontrol", ScopeKind.Local, work.Uri).Symbol);
+        Assert.IsNull(resolver.ResolveValue("TextBox", ScopeKind.Local, work.Uri).Symbol, "a class the module is not built on");
+    }
+
+    [TestMethod]
+    public void ResolveValue_ADeclarationNamedLikeTheBaseClass_WinsInTheProcedureAndInTheModule()
+    {
+        var control = ClassModule("Control1") with { BaseClass = new FormControlClass("VB", "UserControl") };
+        var work = Procedure(control.Uri, "Work");
+        var field = Field(control.Uri, "UserControl");
+        var local = Local(work.Uri, "UserControl");
+
+        Assert.AreSame(field, Resolver([.. BaseClassLibrary(), control, work, field]).ResolveValue("UserControl", ScopeKind.Local, work.Uri).Symbol);
+        Assert.AreSame(local, Resolver([.. BaseClassLibrary(), control, work, local]).ResolveValue("UserControl", ScopeKind.Local, work.Uri).Symbol);
+    }
+
+    // the control has a BackColor of its own, which is what the name means unqualified.
+    [TestMethod]
+    public void ResolveMember_OfTheBaseClass_IsItsOwnMember_WhateverTheModuleDeclares()
+    {
+        var library = BaseClassLibrary();
+        var userControl = LibraryClass(library, "UserControl");
+        var control = ClassModule("Control1") with { BaseClass = new FormControlClass("VB", "UserControl") };
+        var (own, work) = (PropertyGet(control.Uri, "BackColor"), Procedure(control.Uri, "Work"));
+        var resolver = Resolver([.. library, control, own, work]);
+        Symbol? MemberNamed(string name) => resolver.ResolveMember(userControl, name, work.Uri).Symbol;
+
+        Assert.AreSame(own, resolver.ResolveValue("BackColor", ScopeKind.Local, work.Uri).Symbol, "unqualified");
+        Assert.AreSame(userControl.Members.Single(member => member.Name == "BackColor"), MemberNamed("backcolor"));
+        Assert.AreSame(userControl.Members.Single(member => member.Name == "Glow"), MemberNamed("Glow"), "a member RD-VBA adds");
+        Assert.IsNull(MemberNamed("Resize"), "an event");
+        Assert.IsNull(MemberNamed("Work"), "a member of the control's own");
+    }
+
+    // the designer has a Text1, and a Glow, which is the base class's all the same.
+    [TestMethod]
+    public void ResolveMember_OfTheBaseClass_IsAControlOfTheDesigner_WhereTheClassHasNone()
+    {
+        var library = BaseClassLibrary();
+        var userControl = LibraryClass(library, "UserControl");
+        var control = ClassModule("Control1") with { BaseClass = new FormControlClass("VB", "UserControl") };
+        var other = ClassModule("Class1");
+        var (work, run) = (Procedure(control.Uri, "Work"), Procedure(other.Uri, "Run"));
+        var (text, glow) = (PropertyGet(control.Uri, "Text1").With(SymbolProperties.DesignerControl, true),
+            PropertyGet(control.Uri, "Glow").With(SymbolProperties.DesignerControl, true));
+        var resolver = Resolver([.. library, control, text, glow, work, other, run]);
+
+        Assert.AreSame(text, resolver.ResolveMember(userControl, "text1", work.Uri).Symbol);
+        Assert.AreSame(userControl.Members.Single(member => member.Name == "Glow"), resolver.ResolveMember(userControl, "Glow", work.Uri).Symbol);
+        Assert.IsNull(resolver.ResolveMember(LibraryClass(library, "TextBox"), "Text1", work.Uri).Symbol, "through another class");
+        Assert.IsNull(resolver.ResolveMember(userControl, "Text1", run.Uri).Symbol, "from another module");
+    }
+
+    [TestMethod]
+    public void ResolveMember_OfAClassTheModuleIsNotBuiltOn_IsNothing()
+    {
+        var library = BaseClassLibrary();
+        var control = ClassModule("Control1") with { BaseClass = new FormControlClass("VB", "UserControl") };
+        var other = ClassModule("Class1");
+        var (work, run) = (Procedure(control.Uri, "Work"), Procedure(other.Uri, "Run"));
+        var resolver = Resolver([.. library, control, work, other, run]);
+
+        Assert.IsNotNull(resolver.ResolveMember(LibraryClass(library, "UserControl"), "BackColor", work.Uri).Symbol, "the premise");
+        Assert.IsNull(resolver.ResolveMember(LibraryClass(library, "TextBox"), "BackColor", work.Uri).Symbol, "another class of the library");
+        Assert.IsNull(resolver.ResolveMember(LibraryClass(library, "UserControl"), "BackColor", run.Uri).Symbol, "from another module");
+    }
 
     [TestMethod]
     public void ResolveValue_AnotherModulesPublicVariable_BeatsALibrarysModuleOfTheSameName()

@@ -448,7 +448,8 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
                 Type = type,
                 IsByVal = !byRef,
                 IsOptional = optional,
-                DefaultValue = paramFlags.HasFlag(PARAMFLAG.PARAMFLAG_FHASDEFAULT) ? DefaultOf(element.desc.paramdesc.lpVarValue) : null,
+                // a library states the default of an object parameter as 0, the null pointer. No literal stands for Nothing, so no default is written.
+                DefaultValue = paramFlags.HasFlag(PARAMFLAG.PARAMFLAG_FHASDEFAULT) && !IsObject(element.tdesc, info) ? DefaultOf(element.desc.paramdesc.lpVarValue) : null,
                 IsParamArray = function.cParamsOpt == -1 && i == function.cParams - 1,
             });
         }

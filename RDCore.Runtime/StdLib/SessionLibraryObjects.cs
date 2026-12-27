@@ -41,6 +41,19 @@ internal sealed class SessionLibraryObjects
     }
 
     /// <summary>
+    /// The objects of the standard library's classes in <paramref name="session"/>, when it has them already: none are made.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <returns><see langword="null"/> for a session nothing asked them of (<see cref="Of"/>).</returns>
+    public static SessionLibraryObjects? Existing(IRuntimeSession session)
+    {
+        lock (Sessions)
+        {
+            return Sessions.TryGetValue(session, out var made) ? made : null;
+        }
+    }
+
+    /// <summary>
     /// The enumerators a <c>For Each</c> over a collection of the library is driven by.
     /// </summary>
     public StdEnumVariant Enumerators { get; }

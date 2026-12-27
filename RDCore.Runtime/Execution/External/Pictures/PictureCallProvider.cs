@@ -144,7 +144,8 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
             return Made(StdPictureObject.CreateEmpty(), resolver);
         }
 
-        var (width, height) = visualBasic ? VisualBasicSize(arguments) : (Whole(arguments, 1), Whole(arguments, 2));
+        var regional = session.Environment.Regional;
+        var (width, height) = visualBasic ? VisualBasicSize(arguments, regional) : (Whole(arguments, 1, regional), Whole(arguments, 2, regional));
         if (ReadFile(text, request, out var bytes) is { } refused)
         {
             return refused;
@@ -187,17 +188,17 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     }
 
     // Size: the system's small icon or its large one, the shell's (the same sizes here), or X by Y; nothing is the size stdole's LoadPicture takes for none.
-    private static (int Width, int Height) VisualBasicSize(VBTypedValue?[] arguments)
+    private static (int Width, int Height) VisualBasicSize(VBTypedValue?[] arguments, RegionalSettings regional)
     {
         if (arguments.Length < 2 || Variant(arguments[1]) is null or VBMissingValue or VBEmptyValue)
         {
             return (0, 0);
         }
 
-        return Whole(arguments, 1) switch
+        return Whole(arguments, 1, regional) switch
         {
             0 or 2 => (SmallIconSide, SmallIconSide),
-            CustomSize => (Whole(arguments, 3), Whole(arguments, 4)),
+            CustomSize => (Whole(arguments, 3, regional), Whole(arguments, 4, regional)),
             _ => (IconSide, IconSide),
         };
     }
@@ -317,9 +318,9 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     private static VBTypedValue? Variant(VBTypedValue? value) => value is VBVariantValue { TypedValue: var wrapped } ? wrapped : value;
 
     // a whole-number argument, 0 when it is omitted or is not a number.
-    private static int Whole(VBTypedValue?[] arguments, int index)
+    private static int Whole(VBTypedValue?[] arguments, int index, RegionalSettings regional)
         => index < arguments.Length && Variant(arguments[index]) is { } value and not (VBMissingValue or VBEmptyValue)
-            && ValueConversions.ToNumeric(value, VBLongType.TypeInfo) is { IsSuccess: true, Value: VBLongValue { Value: var whole } }
+            && ValueConversions.ToNumeric(value, VBLongType.TypeInfo, regional) is { IsSuccess: true, Value: VBLongValue { Value: var whole } }
             ? whole
             : 0;
 

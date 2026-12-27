@@ -80,10 +80,16 @@ state for a complete list, by the rules of `IVBInferableTypeExtensions.Resolve` 
 
 - A read has the subtypes of the values that reach it along the code paths, the variable's initial `Empty` included, whatever order the branches are
   written in: after `If c Then v = 1 Else v = "a"`, a read of `v` is `Integer` or `String`.
-- A write whose value is a `Variant`, a loop's control variable, an argument passed by reference and a file statement's input give a subtype that is not
-  known. The list is incomplete.
+- A write has the subtype of its value. When the value is a `Variant`, that is what it is made of: a copy of another variable, an element of an array or a
+  member of a `Type`, texts joined by `+` or `&`, or a library function such as `Trim`, `IIf` or `Split`.
+- A loop's control variable, an argument passed by reference, a file statement's input, the default member of an object assigned without `Set`, any other
+  operator over `Variant` values and any other call give a subtype that is not known. The list is incomplete.
+- A `Private` variable of the module is written by the module's code alone, and a `Static` variable by its procedure alone: at the start of a procedure, and
+  after a statement that may run code of the project, it has its initial `Empty` or a subtype that one of those writes gives it. The value of another module
+  variable is not known there. In a module with a procedure the static pass did not see whole, the value of no module or `Static` variable is known there.
 - A write that no path reaches, such as one after a `GoTo`, reaches no read.
-- Nothing is stated for a procedure whose paths the analysis cannot follow exactly. An empty list says nothing about the reads.
+- The paths include those of `Resume` and of `GoSub`. Nothing is stated for a procedure with a jump to a label that does not exist, or with an
+  expression the static pass could not see. An empty list says nothing about the reads.
 
 ### Undeclared Names
 

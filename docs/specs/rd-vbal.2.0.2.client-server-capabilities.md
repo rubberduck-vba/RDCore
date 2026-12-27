@@ -233,6 +233,8 @@ A document is addressed by the URI the client gives it (**LSP 3.17** §URI), of 
 
 A URI is the document's however the client spells it: `file:///c%3A/Work/Module1.bas` is the document `file:///C:/Work/Module1.bas` is, and a root of a project given as a URI is the root its path is ([`SymbolUri.Root`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html)). A relative path is no URI, and addresses no root.
 
+The server also asks for the open, change and close notifications (`textDocument/didOpen`, `didChange`, `didClose`) of `.xaml` files. An open `.xaml` is not a module: the server keeps its text, parses nothing as it is edited, and reads it only for the `.rdform` beside it.
+
 ### Requests while the client edits
 
 An RDCore server answers every request it receives, and runs a notification that changes a document (`textDocument/didOpen`, `didChange`, `didClose`) in order, after the requests already running ([`ServerRequestScheduling.WithEveryRequestAnswered`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.ServerRequestScheduling.html)).
@@ -411,6 +413,8 @@ What a name refers to is what the static semantics resolve it to (**MS-VBAL §5.
 |A named argument (`count:=`)|The parameter of the procedure that is called.|
 |A member's attribute (`Attribute Value.VB_UserMemId`)|The member.|
 |The key of a dictionary access (`c!key`)|Nothing: it is a string.|
+|The name after `As`, `New`, `TypeOf ... Is` or `Implements`|A type, looked up with its qualifier. It is never a variable of the same name.|
+|The operand of a jump (`GoTo Done`)|A label of its procedure (**MS-VBAL §5.4.1.1**). It is never a variable of the same name.|
 
 The accessors of a property (`Get`, `Let`, `Set`) are one name, and are renamed together.
 
@@ -448,16 +452,20 @@ The module's file is renamed with it when the file has the module's name (`Helpe
 
 A designer's binary file (`.frx` of a `.frm`, `.ctx` of a `.ctl`, `.dsx`, `.pgx`, `.dox`) is renamed with it when the designer's text names it as the file of the same name (`OleObjectBlob = "Dialog.frx":0000`). Once both files are renamed, the renamed text names the new binary file. Neither file is renamed over a file that exists: the client refuses the edit, so the text never names a file it was not renamed to. A client that does not rename files is sent neither rename, and the text keeps the old name.
 
+The document of an RDForms form (`.xaml` of a `.rdform`) is renamed with it too. Where its root names the form as the module was named, that name is edited first, and a client that does not rename files is sent that edit. The name is found in the text the client has open, and the edit names the version of that text. Where the client does not have the `.xaml` open, the name is found in the saved file.
+
 A workspace edit cannot write a binary file, so the server writes the renamed `.frx` of a UserForm beside it (`StagedFiles`), and the edit replaces the file before it edits any text. It renames the `.frx` aside, renames the new file into its place, edits the text, and deletes the old `.frx` last. No step renames a file over another, so a client that undoes a failed edit (`workspace.workspaceEdit.failureHandling` `undo` or `transactional`) puts the `.frx` back. When the `.frx` changes after the new file was written (`workspace/didChangeWatchedFiles`, or `workspace/willRenameFiles` as the client is about to put the new file in place), the server deletes the new file, the edit's rename of it fails, and the client undoes the edit. A new file that no edit put in place is deleted when the server next reads the form.
 
 A project of the workspace is renamed where its name qualifies a module or a member (`Billing.Tools.Go`, **MS-VBAL §5.6.12**), and in its project file, where the file writes its `Name` ([`ProjectFile.NameRangeIn`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectFile.html)). A project file the server cannot read is left as it is, and the project keeps its old name there. A referenced library is not renamed.
 
 A string is renamed where a member of a library calls a member of a module by its name in it: the procedure name of `CallByName` (**MS-VBAL §6.1.2.8.1.1**), a macro `Application.Run` runs, a procedure `Application.OnTime` or `OnKey` calls later, or the `OnAction` of a control. The string can be qualified (`"Module1.Foo"`, `"'Book1.xlsm'!Foo"`); one that names another module of the workspace is not renamed. What a string says is only known when the code runs, so the user confirms these edits. A string left as it is names nothing the call can find, and the call fails only when the code runs.
 
-A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's name is renamed too, when the symbol is a member of a class that code outside the class can call (not `Private`). Which member the access calls is only known when the code runs (**MS-VBAL §5.6.12**), so the user confirms these edits as well. What is known of the classes the object may hold decides which accesses are proposed (`PossibleClasses`):
+A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's name is renamed too, when the symbol is a member of a class that code outside the class can call (not `Private`). Which member the access calls is only known when the code runs (**MS-VBAL §5.6.12**), so the user confirms these edits as well. A parameter of such a member is renamed the same way where a late-bound call of the member names it (`late.Move left:=2`, **MS-VBAL §5.6.13.1**). What is known of the classes the object may hold decides which accesses are proposed (`PossibleClasses`):
 
 - An object may hold any class, unless something knows them all. An access on it is proposed.
-- The code knows them all for a local or a `Private` variable of the module, when every `Set` of it names its class (`New Class1`, a variable or a function `As Class1`, `Me`, `CreateObject` of a class the project resolves, `Nothing`), and the variable is never the variable of a `For Each` loop or a whole argument of a call. An access on it is proposed only when one of those classes is the symbol's.
+- The code knows them all for a local or a `Private` variable of the module, when every `Set` of it names its class (`New Class1`, a variable or a function `As Class1`, `Me`, `CreateObject` of a class the project resolves, `Nothing`), and the variable is never the variable of a `For Each` loop or a whole argument of a call, written by its name alone or through its module's (`Module1.held`). An access on it is proposed only when one of those classes is the symbol's.
+- An object declared as a class may be of a class that implements it (**MS-VBAL §5.3.1.9**), directly or through another interface: those classes are among those it may hold. `New`, `Me` and a default instance are of exactly the class they name. When the class is exposed (`VB_Exposed`), another project's class may implement it too, which no rename of this project reaches.
+- An object declared as a class of any library but the standard one, or as `IUnknown`, may be of any class: an `Excel.Worksheet` may be `Sheet1`, an `MSForms.UserForm` may be `UserForm1`, and only the running code says so. An access on it is proposed. An object declared as a class of the standard library (`Collection`) is of no class of the project that does not implement it.
 - **Extension point:** what else knows the classes (an extension) can say so too (`IPossibleClassesSource`).
 
 > [!NOTE]
@@ -487,7 +495,7 @@ A rename that is refused is answered with an error (`RequestFailed`) whose messa
 |The symbol is a control of a form that neither Visual Basic 6.0 nor Microsoft Forms designed|Its designer names it, and would not be renamed with it.|
 |The symbol is a procedure bound to an event it handles or to an interface member it implements, and the workspace declares neither part of its name (`Class_Initialize`, `UserForm_Click`, a handler of its document's host, an implementation of a library's class)|Renamed whole, it would be bound to neither. A procedure that is only named like one (`Form_Foo` in a class that is not a form) is renamed like any other.|
 |The symbol is a procedure of a document module whose host is not known, or whose host's class the project does not resolve|What the host calls it for is not known, and the rename could make that call fail.|
-|The symbol is an external procedure (`Declare`), or the workspace does not declare it|It is named by its library.|
+|The symbol is an external procedure (`Declare`), or the workspace does not declare it: a member of a library, including one a form has from its form library (`Me.Show`, and `Show`'s `Modal` parameter)|It is named by its library.|
 
 > [!NOTE]
 > **Not implemented.** Renaming a control whose name a property of its form holds, in that property.
@@ -534,7 +542,7 @@ the position is bound the way a rename binds it (table above), so a navigation l
 |---|---|
 |A variable, a constant, a parameter, a procedure, an event, a `Type` or `Enum` and their members|Its declaration.|
 |A property|Each of its procedures: its `Property Get`, `Let` and `Set`.|
-|A class or a module, after `As` or `New`|Its document, at its start.|
+|A class or a module, after `As`, `New`, `TypeOf ... Is` or `Implements`|Its document, at its start.|
 |A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**).|
 |A member of a library, or a member accessed late-bound (on an `Object` or a `Variant`)|Nothing: the answer is empty.|
 
@@ -546,9 +554,11 @@ declares. Ranges are in the text of the document: for a program of the BASIC, it
 
 The language server answers `textDocument/references` (**LSP 3.17** §Find References Request) with each name, in every document it holds, that refers to the
 symbol named at the position (`SymbolNavigation.ReferencesAt`): the names a rename of the
-symbol would rename (table above), and, for a class, a module, a `Type` or an `Enum`, the names of the type in `As` clauses and after `New`. The names its
+symbol would rename (table above), and, for a class, a module, a `Type` or an `Enum`, the names of the type in `As` clauses and after `New`, `TypeOf ... Is` and
+`Implements`. For a class with a default instance, the names that mean the class and those that mean the instance are listed together. The names its
 declarations declare are references when the client asks for them (`context.includeDeclaration`), and so are the attributes of a member
-(`Attribute Foo.VB_Description`). A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
+(`Attribute Foo.VB_Description`) and a module's own name: in its `VB_Name`, in the header of a block, on the first `Begin` line
+of a form's designer. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
 
@@ -619,7 +629,7 @@ Names that match alike come by name. An empty query matches every symbol. At mos
 
 ### `textDocument/codeAction`
 
-The language server answers `textDocument/codeAction` (**LSP 3.17** §Code Action Request) for the documents it holds, with the kinds `quickfix`, `refactor.rename`, `refactor.extract.method`, `refactor.extract.gosub`, `refactor.rewrite.removeParameter`, `refactor.rewrite.reorderParameters`, `refactor.move.member.up`, `refactor.move.member.down`, `refactor.move.closerToUsage`, `refactor.rewrite.encapsulateField`, `refactor.rewrite.implementInterface`, `refactor.rewrite.addFactoryMethod`, `source.sortMembers` and `source.rdcore.importProject`. A client that asks for some kinds only (`context.only`) is answered those and the kinds under them. A document whose procedures are not sorted is answered the sort, by kind, then by name. An extraction, a conversion of a `GoSub` routine, a move of a procedure, a sort, an encapsulation of a field, an implementation of an interface and a factory method are the actions that can be resolved (`resolveProvider = true`, `codeAction/resolve`); every other action is complete as it is answered. A client that shows an action it cannot take (`codeAction.disabledSupport`) is also answered a refused extraction, conversion, removal of a parameter, reordering of parameters, move, move of a declaration, encapsulation, implementation or factory method, with the refusal as its `disabled.reason`, and an extraction, conversion or encapsulation that would change what the code does, with the change as its reason, when the client takes no change annotations (`changeAnnotationSupport`); one whose range holds nothing to refactor (no statement to extract, no `GoSub` routine or variable at the position, no field named at its start, no `Implements` directive or `WithEvents` variable with procedures left to write on its first line, no `VB_PredeclaredId` or `VB_Name` attribute of a class module that has a default instance on its first line) is not answered.
+The language server answers `textDocument/codeAction` (**LSP 3.17** §Code Action Request) for the documents it holds, with the kinds `quickfix`, `refactor.rename`, `refactor.extract.method`, `refactor.extract.gosub`, `refactor.rewrite.removeParameter`, `refactor.rewrite.reorderParameters`, `refactor.move.member.up`, `refactor.move.member.down`, `refactor.move.closerToUsage`, `refactor.rewrite.encapsulateField`, `refactor.rewrite.implementInterface`, `refactor.rewrite.addFactoryMethod`, `source.sortMembers`, `source.rdcore.importProject` and `source.rdcore.portForm`. A client that asks for some kinds only (`context.only`) is answered those and the kinds under them. A document whose procedures are not sorted is answered the sort, by kind, then by name. An extraction, a conversion of a `GoSub` routine, a move of a procedure, a sort, an encapsulation of a field, an implementation of an interface and a factory method are the actions that can be resolved (`resolveProvider = true`, `codeAction/resolve`); every other action is complete as it is answered. A client that shows an action it cannot take (`codeAction.disabledSupport`) is also answered a refused extraction, conversion, removal of a parameter, reordering of parameters, move, move of a declaration, encapsulation, implementation or factory method, with the refusal as its `disabled.reason`, and an extraction, conversion or encapsulation that would change what the code does, with the change as its reason, when the client takes no change annotations (`changeAnnotationSupport`); one whose range holds nothing to refactor (no statement to extract, no `GoSub` routine or variable at the position, no field named at its start, no `Implements` directive or `WithEvents` variable with procedures left to write on its first line, no `VB_PredeclaredId` or `VB_Name` attribute of a class module that has a default instance on its first line) is not answered.
 
 An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnosticFixes.html)), and the fix travels in the diagnostic's `data`, which a client sends back with the request. The platform makes the fix: an extension says what it is without knowing how the workspace is edited.
 
@@ -629,6 +639,7 @@ An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rub
 |A rename that fixes a diagnostic, to a name the user chooses|`quickfix`|Its `command` is `rdcore.rename`.|
 |A rename of each name the range declares, or of the name at the position of an empty range|`refactor.rename`|Its `command` is `rdcore.rename`.|
 |An import of each VB6 project (`.vbp`) of the workspace's folder, when it has no `.rdproj`|`source.rdcore.importProject`|Its `command` is `rdcore.importProject`, with the URI of the `.vbp`. Offered in every document.|
+|A port to RDForms of a `.frm` that is a VB6 form or a UserForm, whatever the range|`source.rdcore.portForm`|Its `command` is `rdcore.portForm`, with the URI of the `.frm`. To a client that cannot make the port's edit ([below](#workspaceexecutecommand)), it is offered disabled, as above.|
 |An extraction of the statements of a selection as a procedure, when nothing refuses it|`refactor.extract.method`|For a client that expects [`Refactoring`](#rdcorerefactorprepare-rdcorerefactorcheckidentifier-and-rdcorerefactorapply), its `command` is `rdcore.refactor`. For any other, its `edit` is made with the defaults and verified. When the extraction changes what the code does, a client that takes change annotations is sent the edit annotated with `needsConfirmation`, labeled with the refactoring and described with the changes, and asks its user to confirm it; an edit that replaces a duplicate keeps its own annotation. Any other client is offered it only disabled, as above. A client that resolves an action's `edit` (`dataSupport`, and `edit` among `resolveSupport.properties`) is offered the action without its `edit`, which is made when the client resolves the action; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to select the statements again.|
 |A removal of the parameter declared at the start of the range ([below](#removing-a-parameter))|`refactor.rewrite.removeParameter`|Its `edit` removes the parameter. A refused one is offered disabled, as above.|
 |A removal of a parameter that fixes a diagnostic|`quickfix`, preferred|The same `edit`. Offered only when the removal can be made.|
@@ -637,7 +648,7 @@ An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rub
 |A conversion of a `GoSub` routine to a procedure, when nothing refuses it (an `On…GoSub` of the routine in a single-line `If` does): at a position on its label, on a `GoSub` that names it or on one of its `Return`s, and for a selection whose extraction is refused for a `GoSub` to the routine or one of its `Return`s|`refactor.extract.gosub`|As an extraction: `rdcore.refactor` for a client that expects `Refactoring`, the `edit` with the defaults for any other, resolved the same way. One resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the conversion again.|
 |A move of the procedure the range is in above the procedure before it, or below the one after it, with its comments and its `Attribute` lines; the `Property Get`, `Let` and `Set` of one name written together move together. A move that would take the procedure into a branch of an `#If` block or out of one is refused.|`refactor.move.member.up`, `refactor.move.member.down`|Its `edit` is made and verified. Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the move again.|
 |An encapsulation of the `Public` field named at the start of the range, from its declaration or from a reference to it: properties named after it (a `Public` `Property Get`, and a `Friend` `Property Let` and `Property Set` in a class module, `Public` ones in a standard module), its value held by a member of a private user-defined type of its module, which the references inside the module are written through. A field declared `WithEvents`, in a branch of an `#If` block, or of a user-defined type that a reference outside the module writes, is refused.|`refactor.rewrite.encapsulateField`|As an extraction: `rdcore.refactor` for a client that expects `Refactoring`, the `edit` with the defaults, verified, for any other. When a call outside the module may write the field through a `ByRef` parameter, a change the user accepts, the edit is confirmed as an extraction's is. Resolved the same way; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the encapsulation again.|
-|An implementation of an interface, on a line of an `Implements` directive of a class module: a `Private` procedure for each member of the interface the class does not implement. On a line of a `WithEvents` variable's declaration, a handler for each event of its class that the class does not handle. A procedure calls the class's own `Public` member of the same name, kind, parameters and type where the class has one, and raises error 5 where it has none; a handler is an `Exit Sub` with a comment, so that no empty procedure is reported and no error reaches the code that raises the event. Procedures that would be written in a branch of an `#If` block are refused.|`refactor.rewrite.implementInterface`, preferred|Its `edit` is made and verified. It fixes the diagnostic (`VBC09329`) that says the directive's interface is not implemented, for the range of the diagnostic, and is offered under `quickfix` as the others are. Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the implementation again.|
+|An implementation of an interface, on a line of an `Implements` directive of a class module: a `Private` procedure for each member of the interface the class does not implement. On a line of a `WithEvents` variable's declaration, a handler for each event of its class that the class does not handle. A procedure calls the class's own `Public` member of the same name, kind, parameters and type where the class has one, and raises error 5 where it has none; a handler is an `Exit Sub` with a comment: an empty procedure would be reported, and an error that a handler leaves unhandled ends the program. Procedures that would be written in a branch of an `#If` block are refused.|`refactor.rewrite.implementInterface`, preferred|Its `edit` is made and verified. It fixes the diagnostic (`VBC09329`) that says the directive's interface is not implemented, for the range of the diagnostic, and is offered under `quickfix` as the others are. Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the implementation again.|
 |A factory method of a class module that has a default instance, on a line of its `VB_PredeclaredId` or `VB_Name` attribute: a `Public Function Create` that returns a new object of the class with its `Public` writable properties set from its parameters ([below](#adding-a-factory-method))|`refactor.rewrite.addFactoryMethod`|Its `edit` is made and verified. Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the factory method again. A refused one is offered disabled, as above.|
 |A move of the declaration of the variable at a position, or named by a selection on one line, to its first use ([Moving a declaration closer to its usage](#moving-a-declaration-closer-to-its-usage))|`refactor.move.closerToUsage`|`rdcore.refactor` for a client that expects `Refactoring`. For any other, its `edit`, with `Static` for a variable of a module, offered only when that changes nothing the user would have to accept.|
 
@@ -757,7 +768,7 @@ For Extract Method:
 |One the code cannot declare there: a keyword, no identifier, a name the module or the procedure declares, or one the module writes where it means something else|A `Refusal`. `rdcore/refactor/apply` answers the same name with an error, which says the same.|
 |A name declared outside the module, which the new procedure hides there|A `Note`, with the declaration it hides (`related`). The refactoring takes the name.|
 
-Encapsulate Field asks what holds the value (`mode`: `this`, a member of the module's private type, by default, or `backingField`), the name of the backing field (`backingField`, a `Name`: `m` and the field's name by default), whether only a `Property Get` is written (`readOnly`), the access modifier of the `Property Get` (`readAccess`: `public` by default, `friend` or `private`), the access modifier of the `Property Let` and `Property Set` (`writeAccess`: `friend` by default in a class module, `public` by default in a standard module, or `private`; not read when `readOnly` is `true`), and what the references inside the module go through (`inside`: `state` by default, or `properties`). A standard module is not offered `friend` ([**MS-VBAL §5.3.1.1** Procedure Scope](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d1bd9698-ff9d-4945-9518-ad6009e5544d)): an answer of `friend` there is refused. A `private` property that a reference outside the module reads or assigns is refused, naming that reference. In a module of parts ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md#modules-of-parts)), the edit is of the part that declares the field: a reference in another part goes through the properties, as one outside the module does, and a `private` property reaches it. The name of the backing field is checked only when `mode` is `backingField`: a keyword, a text that is not an identifier, or a name the module already declares raises a `Refusal`. `rdcore/refactor/prepare` answers the notices of the defaults. With `inside` set to `properties`, a reference inside the module passed to a `ByRef` parameter is also a `Change`, which `rdcore/refactor/apply` asks the user to accept.
+Encapsulate Field asks what holds the value (`mode`: `this`, a member of the module's private type, by default, or `backingField`), the name of the backing field (`backingField`, a `Name`: `m` and the field's name by default), whether only a `Property Get` is written (`readOnly`), the access modifier of the `Property Get` (`readAccess`: `public` by default, `friend` or `private`), the access modifier of the `Property Let` and `Property Set` (`writeAccess`: `friend` by default in a class module, `public` by default in a standard module, or `private`; not read when `readOnly` is `true`), and what the references inside the module go through (`inside`: `state` by default, or `properties`). A standard module is not offered `friend` ([**MS-VBAL §5.3.1.1** Procedure Scope](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d1bd9698-ff9d-4945-9518-ad6009e5544d)): an answer of `friend` there is refused. A `private` property that a reference outside the module reads or assigns is refused, naming that reference. The name of the backing field is checked only when `mode` is `backingField`: a keyword, a text that is not an identifier, or a name the module already declares raises a `Refusal`. `rdcore/refactor/prepare` answers the notices of the defaults. With `inside` set to `properties`, a reference inside the module passed to a `ByRef` parameter is also a `Change`, which `rdcore/refactor/apply` asks the user to accept.
 
 When the module has other `Public` fields, Encapsulate Field also asks which of them are encapsulated in the same edit (`fields`, a `List` with an item for each, whose `id` is the field's name). Each item has its own choices: `encapsulate` (`false` by default), `readOnly`, `readAccess`, `writeAccess` and `backingField`. The other choices are those of the field named, so the fields picked are held the same way. What refuses an item, or what it would change, is a notice of that item's `encapsulate` choice (`choice` and `item`); a name typed for an item's `backingField` is checked the same way, with the item. Encapsulate Field also offers a second code action, Encapsulate all fields, which picks every item with the defaults and is offered as an edit to any client. It is offered disabled, with why, when one of the fields is refused, or when the edit would change what the code does and the client takes no change annotations; a client that takes them is sent the edit to confirm, as an extraction.
 
@@ -801,12 +812,27 @@ The language server runs the commands it advertises (`executeCommandProvider.com
 |Command|Arguments|Does|
 |---|---|---|
 |`rdcore.importProject`|None, a URI, or `{ "uri", "text", "overwrite" }`|Imports a VB6 project ([**RD-VBAL §2.2.3.5**](rd-vbal.2.2.3.projectfile.md#2235-importing-a-vb6-project)).|
+|`rdcore.portForm`|The URI of a `.frm`|Ports a form to RDForms, as [`rdc port`](../rdc.md#porting-a-form-to-rdforms) does.|
 
 `rdcore.importProject` imports the `.vbp` its URI names. A URI of a folder, or none, is that folder, or the workspace's: a folder with one `.vbp` imports it, a folder with several asks the user which one, and a folder with none is refused. `text` is the `.vbp` as the client holds it, which the server reads instead of the file. A folder that has a `.rdproj` already asks the user to replace it (`window/showMessageRequest`), and is refused unless the user chooses to; `overwrite: true` replaces it without asking anything, which is what a client that imports its `.vbp` again after each change sends. Either way, what the `.vbp` does not describe is kept ([**RD-VBAL §2.2.3.5**](rd-vbal.2.2.3.projectfile.md#2235-importing-a-vb6-project)). The project of the workspace's folder is written by the server, the only writer of its project file, and the workspace is reloaded with it: when that changes the workspace, the client is asked to refresh what it shows of every document, as for any change of the project ([Refreshing what the client shows](#refreshing-what-the-client-shows)). A project of another folder is written there, and the workspace is left as it is.
 
 What the file system refuses is a refusal (`RequestFailed`): a `.vbp` that cannot be read, or a `.rdproj` that cannot be written (read-only, or in a folder that cannot be written to), is said on one line ("Couldn't write '…\.rdproj': access to the file is denied."), and the project is left as it was.
 
 It answers what it wrote: the URI of the `.rdproj` (`projectFile`), the project's `name`, its number of `modules`, and what was skipped (`notes`), each with its `kind`, its `subject` as the `.vbp` writes it, and a `message`.
+
+`rdcore.portForm` sends the client the whole port in one `workspace/applyEdit` (**LSP 3.17** §Applies a WorkspaceEdit), while the command runs: a rename of the `.frm` to `.rdform`, the creation of the `.xaml`, the edits of the form's code and of the other modules that use it, and the deletion of the `.frx`, last, when [`rdc port`](../rdc.md#porting-a-form-to-rdforms) would delete it. A module the client has open is edited at the version it has. A form the client has open comes first, before its rename, with an edit that has its version and changes nothing: a client refuses the whole edit when the form changed since. The client must take `workspace/applyEdit`, take `documentChanges` that create, rename and delete files, and send `workspace/didRenameFiles`, which is how the project comes to list the `.rdform`.
+
+The port is checked before the edit is sent, and refused (`RequestFailed`) with nothing sent when:
+
+- the client cannot make the edit;
+- the document is not a VB6 form or a UserForm of the workspace;
+- the form has unsaved changes, or its text in the client is not the text of its file, as when the client read the file in another encoding (line endings are not compared);
+- a `.rdform` or a `.xaml` of its name exists;
+- a module of the project has a syntax error, or a block split across a `#If` branch;
+- the form holds a control RDForms cannot show, which the message names;
+- the form cannot be read, or is an `MDIForm`, a `UserControl` or a `PropertyPage`.
+
+An edit the client does not apply is a refusal too, with the client's reason. A client may leave such an edit made in part, and the message asks the user to undo that part. Once the edit is applied, the user is told in one `window/showMessage`, with the number of warnings, and each warning is sent as a `window/logMessage`, with its file and its line when it has a line. The command answers `{ "notices": [...] }`: the warnings, then what the port did, each a [`RefactorNotice`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Protocol.RefactorNotice.html).
 
 ### `textDocument/codeLens` and `codeLens/resolve`
 
@@ -900,6 +926,61 @@ The settings are the server's (`Formatting`, [**RD-VBAL §2.3.3**](rd-vbal.2.3.3
 > Two of Rubberduck's indenter cases are not met: a line number on a line of its own inside a continued statement is not placed, and a hexadecimal line number
 > is not listed in decimal, as the VBE lists a line from its compiled form.
 
+### `textDocument/onTypeFormatting`
+
+The language server answers `textDocument/onTypeFormatting` (**LSP 3.17** §Document on Type Formatting Request) for a line break and for a `"`, when `Formatting.FormatOnType` is on.
+
+On a line break, the line the break ends and the new line are indented, and an unclosed block that the first of them opens gets its closer when `Formatting.CompleteBlocks` is on. The new line is indented as the block's body either way.
+
+A string literal (**MS-VBAL §3.3.4**) the break is typed in is completed, with `|` where the caret was:
+
+|Typed|After Enter|
+|---|---|
+|`x = "abc\|`|`x = "abc"`|
+|`x = "abc\|def"`|`x = "abc" & _`, and `"def"` on the new line, indented as a continued line is|
+|`x = "a"\|"b"`, between the two quotes of a doubled one|`x = "a""" & _`, and `"b"` on the new line|
+
+A literal that nothing after the caret closes gets its closing quote where the line ends, spaces included, unless the line ends with ` _`. A literal is not split in a directive, an `Attribute` line or a `Declare`, nor in a logical line that has its 24 line continuations, nor when `Formatting.SplitStrings` is off.
+
+The blanks before the position of the request are the indentation the client gave the new line, and are replaced; what is after it is the user's text.
+
+> [!NOTE]
+> `&` binds less tightly than an arithmetic operator, and a literal is split without parentheses: `1 + "23"`, split after the `2`, is `1 + "2" & "3"`, another value.
+
+On a `"` typed after a backslash, right before the quote that closes the string literal, the closing one is deleted: an editor that reads the backslash as an escape writes a second quote there, and `"C:\"` would end with two.
+
+A `.rdc` program is given no edit.
+
+### `rdcore/textDocument/keyEdits`
+
+A key can leave something to do that `textDocument/onTypeFormatting` has no character for. A client asks for it with `rdcore/textDocument/keyEdits` ([`KeyEditsParams`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Platform.Protocol.KeyEditsParams.html)): the document (`textDocument`), a `range` (empty, at the caret, except for `wrapped`), and the `kind` of key.
+
+|`kind`|Sent|The edits|
+|---|---|---|
+|`deletedOpener`|After Backspace deleted a `(`, a `[` or a `"`, which is `deleted`|Delete its closer, or join the string literal to the one it was split from|
+|`breakString`|When Ctrl+Enter is pressed, the document not changed yet|Split the string literal at the caret in two, with a `vbNewLine` between them|
+|`wrapped`|After a selection was put in quotes; `range` is the text between them|Double each quote in the text|
+
+The answer is a list of edits, each a `range` and its `newText`, or `null` when there is nothing to add. For `breakString`, `null` means that the client does what the key usually does. The answer has no caret: text inserted at the caret goes before it, and after a `breakString` the caret goes to the end of the last edit's text.
+
+With `|` where the caret is:
+
+|Before|Key|After|
+|---|---|---|
+|`((\|2 + 2) + 42)`|Backspace|`(\|2 + 2 + 42)`|
+|`x = "\|abc"`|Backspace|`x = \|abc`|
+|`x = "ab\|cd"`|Ctrl+Enter|`x = "ab" & vbNewLine & _`, and `"\|cd"` on the new line, indented as a continued line is|
+|`"ab" & _`, and `"\|cd"` on the next line|Backspace|`"ab\|cd"`|
+|`say "hi"`, selected|`"`|`"say ""hi"""`|
+
+- **A closer** is looked for in the logical line (**MS-VBAL §3.2.2**). A `)`, a `]` or a `"` in a string literal, a comment or a name in brackets is text. When it was alone on its line, the line goes too, with the line continuation before it.
+- **No closer is deleted when it may be another opener's**: a `(` around the deleted one has none, or the deleted quote left the line in a string literal that is not closed.
+- **Two string literals are joined** when a `&` and a line continuation are all there is between them, or a `vbNewLine`, `vbCrLf`, `vbCr` or `vbLf` with its two `&`. The answer is `null` when either literal is an operand of an arithmetic operator, which binds tighter than `&` (**MS-VBAL §5.6.9**): `"a" &` above `"1" * 2` is not `"a1" * 2`.
+- **A string literal is split** where a line break splits one. With `Formatting.SplitStrings` off, none is split or joined.
+- **In a string literal**, the quotes put around a selection are doubled too. A selection of several lines, or in a comment, is left as it is.
+
+A change to the document that arrives meanwhile ends the request, answered `ContentModified` (-32801). The answer to a request about a `.rdc` program, or a document the server does not hold, is `null`.
+
 ### `textDocument/foldingRange`
 
 The language server answers `textDocument/foldingRange` (**LSP 3.17** §Folding Range Request) with what folds in each module of a document, a block's included:
@@ -939,8 +1020,8 @@ is what a client says changed, as **LSP 3.17** has it (§DidChangeWatchedFiles N
 
 |Message|Direction|Does|
 |---|---|---|
-|`client/registerCapability`|Server to client|Asks a client that registers capabilities dynamically (`workspace.didChangeWatchedFiles.dynamicRegistration`) to watch `**/.rdproj`, created or changed, and the source files of every language the platform serves (`**/*.{bas,cls,frm,doccls,rdc}`), created, changed or deleted. A client that does not is not asked.|
-|`workspace/didChangeWatchedFiles`|Client to server|Says files of the workspace changed. The server serves it whether or not it asked for it: a client that registers nothing sends it all the same. The workspace's `.rdproj`, created or changed, is read again (below); another folder's `.rdproj`, and a deletion, are left alone, and so is a project file that lists what the workspace is, as the one the server wrote does when a client that watches it says it changed. A file the project lists is read again ([below](#a-file-changed-outside-the-editor)); one it does not list is nothing of the workspace.|
+|`client/registerCapability`|Server to client|Asks a client that registers capabilities dynamically (`workspace.didChangeWatchedFiles.dynamicRegistration`) to watch `**/.rdproj`, created or changed, and the source files of every language the platform serves (`**/*.{bas,cls,frm,doccls,rdc}`), and the companion files of designers (`**/*.{frx,ctx,dsx,pgx,dox,xaml}`), created, changed or deleted. A client that does not is not asked.|
+|`workspace/didChangeWatchedFiles`|Client to server|Says files of the workspace changed. The server serves it whether or not it asked for it: a client that registers nothing sends it all the same. The workspace's `.rdproj`, created or changed, is read again (below); another folder's `.rdproj`, and a deletion, are left alone, and so is a project file that lists what the workspace is, as the one the server wrote does when a client that watches it says it changed. A file the project lists is read again, as is the companion file of a module it lists ([below](#a-file-changed-outside-the-editor)); one it does not list is nothing of the workspace.|
 |`rdcore/host/project/reload`|Language server to environment host|Asks the host to compose its runtime session again from the project file as it is now ([`ProjectReload`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.ProjectReload.html)). A class module's symbol is the project's, so a class the project gained is a type only once the session is composed again. A program that is running or waits keeps the session it runs in.|
 |`rdcore/host/project/analyze`, `rdcore/host/project/release`|Language server to environment host|Composes the analysis session of every other project of the workspace once the workspace is defined, again when its project file changes, and lets go of it when its folder is removed ([`ProjectAnalysis`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.ProjectAnalysis.html)). The runtime session is not changed.|
 |`workspace/diagnostic/refresh`, and the other refreshes|Server to client|Asks a client to pull again what it shows of every document, once the workspace is defined again ([Refreshing what the client shows](#refreshing-what-the-client-shows)).|
@@ -958,14 +1039,15 @@ On the notification, the language server (`WorkspaceReloadService`):
 
 For a file the project lists that changed, was created or was deleted, the language server (`WorkspaceReloadService.ReloadFilesAsync`) reads it again: a module
 is parsed again, a module whose file is gone is discarded from the environment host and its document is missing, and the whole workspace is defined again in its
-three phases, since another module may refer to what changed. A document the client has open is the client's, and is not read; a file whose text is what was
-loaded changes nothing, as when the server wrote it. The client is then asked to pull its diagnostics again.
+three phases, since another module may refer to what changed. The text of a document the client has open is the client's, and is not read. A companion file
+(`.frx`, `.xaml`) that changed reads again that of the listed module of the same name, open or not. A file whose text and companion file are what was loaded
+changes nothing, as when the server wrote it. The client is then asked to pull its diagnostics again.
 
 #### The server's own watch
 
 The client owns the file system. Only for a client that does not say it watches files (no `workspace.didChangeWatchedFiles` capability at all, with or without
-dynamic registration) does the language server watch the workspace's files itself (`WorkspaceFileSystemWatcher`): its `.rdproj`, and the source files under its
-root, except what a folder whose name starts with a dot holds (`.git`, `.github`). What it sees is served as if the client had said it. The events of a moment (a
+dynamic registration) does the language server watch the workspace's files itself (`WorkspaceFileSystemWatcher`): its `.rdproj`, and the source files and designers' companion
+files under its root, except what a folder whose name starts with a dot holds (`.git`, `.github`). What it sees is served as if the client had said it. The events of a moment (a
 save is several, a `git checkout` many) are gathered and served together, once none came for 300 ms.
 
 The setting `Workspace.EnableFileSystemWatchers` (default `true`, read when the workspace loads) turns the server's watch off altogether: a file changed outside
@@ -977,13 +1059,13 @@ A client that creates, renames or deletes files of the workspace says so as **LS
 Notifications), and the server makes the project what the folder holds now: it writes the `.rdproj`, of which it is the only writer, and the workspace is made what the
 project lists, as on [`workspace/didChangeWatchedFiles`](#workspacedidchangewatchedfiles) (steps 2 to 5). The server says it handles the three in its `initialize`
 result (`workspace.fileOperations`), with filters for the source files of every language the platform serves (`**/*.bas`, `**/*.cls`, `**/*.frm`, `**/*.doccls`,
-`**/*.rdc`) and for folders.
+`**/*.rdc`), for the companion files of designers (`**/*.frx`, `**/*.ctx`, `**/*.dsx`, `**/*.pgx`, `**/*.dox`, `**/*.xaml`) and for folders.
 
 |Notification|The project|
 |---|---|
-|`workspace/didCreateFiles`|A source file of the workspace's language (**RD-VBAL §2.0.2.1.1**) is a module of the project, and each folder it is in a folder of the project. A created folder is added with the source files it holds. Another file is nothing of the project.|
-|`workspace/didRenameFiles`|What the project lists is listed under its new path, a folder with what it holds; a document module keeps its document class. A module renamed to what is not a source file is no longer a module; a file renamed to a source file is one.|
-|`workspace/didDeleteFiles`|What the project listed is no longer listed, a folder with what it held.|
+|`workspace/didCreateFiles`|A source file of the workspace's language (**RD-VBAL §2.0.2.1.1**) is a module of the project, and each folder it is in a folder of the project. A created folder is added with the source files it holds. A companion file the client deleted on its own is listed again as it was in the workspace's first project, if it was listed there. Any other `.frx` with the name of a form that project lists, beside it, is one of its other files. Another file is nothing of the project.|
+|`workspace/didRenameFiles`|What the project lists is listed under its new path, a folder with what it holds; a document module keeps its document class. A module renamed to what is not a source file is no longer a module; a file renamed to a source file is one. A companion file renamed to what is not a companion file (one set aside) stays listed.|
+|`workspace/didDeleteFiles`|What a project of the workspace listed is no longer listed by it, a folder with what it held.|
 
 What is outside the workspace root, and what a folder whose name starts with a dot holds (`.git`, `.github`), is nothing of the project. A module name is unique in a
 project (**RD-VBAL §2.2.3.3**): a file created with the `VB_Name` of a module the project has is not added, and `window/showMessage` says so. The operations are made

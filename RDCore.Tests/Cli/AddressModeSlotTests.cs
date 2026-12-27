@@ -12,9 +12,9 @@ using RDCore.SDK.Runtime.Shared;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// In address mode, a variable of a scalar type is in a slot of native memory: <c>VarPtr</c> of it is the slot's address in the process, where native
-/// code reads what the program wrote and the program reads what native code wrote. A module's variables are in one slab per module, an activation's in one
-/// slab per activation, a slot of 8 bytes each. Outside address mode the same program computes the same results.
+/// In address mode, the address <c>VarPtr</c> gives of a variable of a scalar type is one of native memory, where native code reads what the program
+/// wrote, once it is brought up to date before native code runs (<see cref="SessionStorage.SyncBeforeNative"/>), and where the program reads what native
+/// code wrote, once it is read back (<see cref="SessionStorage.SyncAfterNative"/>). Outside address mode the same program computes the same results.
 /// </summary>
 [TestClass]
 public sealed class AddressModeSlotTests
@@ -60,7 +60,7 @@ public sealed class AddressModeSlotTests
     [DataRow("Currency", "3.5@", 8, 35000L, 12345L, "1.2345")]
     [DataRow("Date", "CDate(3)", 8, 0x4008000000000000L, 0x4012000000000000L, "4.5")]
     [DataRow("LongLong", "2 ^ 40", 8, 1L << 40, 5L, "5")]
-    public async Task AModuleVariable_IsAtItsSlot_ReadAndWrittenThere(string type, string literal, int width, long bits, long written, string read)
+    public async Task AModuleVariable_IsAtItsAddress_ReadAndWrittenThere(string type, string literal, int width, long bits, long written, string read)
         => await RunAsync(Program(
             $"Public v As {type}",
             "Public Function Addr() As LongLong", $"    v = {literal}", "    Addr = VarPtr(v)", "End Function",
@@ -68,22 +68,23 @@ public sealed class AddressModeSlotTests
         {
             var address = Long(run("Addr"));
 
-            // the process's address of the variable is not an address of the session's memory.
-            Assert.IsFalse(((SessionStorage)provider.Session.Storage).TryRead(new MemoryAddress(address), out _), "a session address");
+            var storage = (SessionStorage)provider.Session.Storage;
             Assert.AreNotEqual(0L, address);
+            storage.SyncBeforeNative();
             Span<byte> bytes = stackalloc byte[8];
             Assert.IsTrue(ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(address), bytes[..width]));
             Assert.AreEqual(bits, BitConverter.ToInt64(bytes), "what the program wrote");
 
             BitConverter.TryWriteBytes(bytes, written);
             Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(address), bytes[..width]));
+            storage.SyncAfterNative();
             Assert.AreEqual(read, Text(run("Value")), "what native code wrote");
             return Task.CompletedTask;
         });
 
     private static readonly string Locals = Program(
         "Public g As Long",
-        "Public Function Spacing() As LongLong", "    Dim a As Byte, b As Byte", "    Spacing = VarPtr(b) - VarPtr(a)", "End Function",
+        "Public Function Spacing() As LongLong", "    Dim a As Byte, b As Byte", "    a = 1", "    Spacing = VarPtr(b) - VarPtr(a)", "End Function",
         "Private Function AddrOf(ByRef p As Long) As LongLong", "    AddrOf = VarPtr(p)", "    p = p + 1", "End Function",
         "Public Function Aliased() As String",
         "    Dim x As Long, before As LongLong", "    x = 41", "    before = AddrOf(x)",
@@ -102,12 +103,11 @@ public sealed class AddressModeSlotTests
         "End Function",
         "Private Function Fact(ByVal n As Long) As Long", "    If n <= 1 Then Fact = 1 Else Fact = n * Fact(n - 1)", "End Function");
 
-    // each variable of an activation has a slot of 8 bytes; two variables never share one.
     [TestMethod]
-    public async Task TwoLocals_AreOneSlotApart()
+    public async Task TwoLocals_AreAtDifferentAddresses()
         => await RunAsync(Locals, addressMode: true, (run, _) =>
         {
-            Assert.AreEqual(8L, Long(run("Spacing")));
+            Assert.AreNotEqual(0L, Long(run("Spacing")));
             return Task.CompletedTask;
         });
 
@@ -124,38 +124,21 @@ public sealed class AddressModeSlotTests
 
     // each activation of a recursive procedure has its own variables, at addresses of their own.
     [TestMethod]
-    public async Task EachActivation_HasItsOwnSlots()
+    public async Task EachActivation_HasItsOwnAddresses()
         => await RunAsync(Locals, addressMode: true, (run, _) =>
         {
             Assert.AreEqual(-1, ((VBRuntimeBooleanValue)run("Deep").RuntimeValue).StoredValue);
             return Task.CompletedTask;
         });
 
-    // the slots hold what the program computes, as the cells it holds outside address mode do.
     [TestMethod]
     public async Task AProgram_ComputesTheSame_InAddressModeOrNot()
     {
-        string? inSlots = null, outside = null;
-        await RunAsync(Locals, addressMode: true, (run, _) => Task.FromResult(inSlots = Text(run("Mix"))));
+        string? inside = null, outside = null;
+        await RunAsync(Locals, addressMode: true, (run, _) => Task.FromResult(inside = Text(run("Mix"))));
         await RunAsync(Locals, addressMode: false, (run, _) => Task.FromResult(outside = Text(run("Mix"))));
 
-        Assert.AreEqual(outside, inSlots);
-        Assert.AreEqual("2.5|0.001|26|34|False|33|5", inSlots);
+        Assert.AreEqual(outside, inside);
+        Assert.AreEqual("2.5|0.001|26|34|False|33|5", inside);
     }
-
-    // the session owns its modules' slabs: a slab freed with its owner cannot be used again.
-    [TestMethod]
-    public async Task TheModuleSlabs_AreFreedWithTheirOwner()
-        => await RunAsync(Locals, addressMode: true, (run, provider) =>
-        {
-            _ = run("Aliased");
-            var slots = ((SessionStorage)provider.Session.Storage).ModuleSlots!;
-            var slab = slots.Slabs.Single();
-            _ = slab.Start;
-
-            slots.Dispose();
-
-            Assert.ThrowsExactly<ObjectDisposedException>(() => slab.Start);
-            return Task.CompletedTask;
-        });
 }

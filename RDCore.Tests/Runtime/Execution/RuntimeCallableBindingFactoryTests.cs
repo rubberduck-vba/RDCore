@@ -6,7 +6,10 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Bindings;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Tests.Runtime.Execution;
 
@@ -27,6 +30,17 @@ public sealed class RuntimeCallableBindingFactoryTests
 
     private static RuntimeCallableBindingFactory Factory(bool withExternal = true)
         => new(Substitute.For<IProcedureInvoker>(), withExternal ? Substitute.For<IExternalDispatcher>() : null);
+
+    private sealed class Engine : IProcedureInvoker, IExternalDispatcher
+    {
+        public ICallableBindingFactory? Bindings { get; set; }
+
+        public RuntimeSemanticsEvaluationResult Invoke(VBTypeMemberSymbol procedure, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments)
+            => throw new NotSupportedException();
+
+        public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+            => throw new NotSupportedException();
+    }
 
     [TestMethod]
     public void AMemberOfTheWorkspace_BindsToTheInvoker()
@@ -92,6 +106,36 @@ public sealed class RuntimeCallableBindingFactoryTests
 
         Assert.AreSame(factory.ForMember(procedure), factory.ForMember(procedure));
         Assert.AreSame(factory.ForMember(external), factory.ForMember(external));
+    }
+
+    // a member's symbol outlives the factories of the runs and the analyses that call it: a handle that the symbol kept would keep the factory it reaches.
+    [TestMethod]
+    [DataRow(false, DisplayName = "a workspace procedure")]
+    [DataRow(true, DisplayName = "a library's member")]
+    public void AFactoryThatBoundAMember_IsHeldByNothing_WhileTheMembersSymbolLives(bool external)
+    {
+        var member = external
+            ? (VBProcedureMemberSymbol)Procedure("Erl").With(SymbolProperties.ExternalTarget, "IStdInformationModule.Erl/0")
+            : Procedure();
+
+        var factory = FactoryThatBound(member);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(factory.IsAlive);
+        GC.KeepAlive(member);
+    }
+
+    // as in a pipeline: what a handle calls reaches the factory that made it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference FactoryThatBound(VBProcedureMemberSymbol member)
+    {
+        var engine = new Engine();
+        var factory = new RuntimeCallableBindingFactory(engine, engine);
+        engine.Bindings = factory;
+        _ = factory.ForMember(member);
+        return new WeakReference(factory);
     }
 
     [TestMethod]

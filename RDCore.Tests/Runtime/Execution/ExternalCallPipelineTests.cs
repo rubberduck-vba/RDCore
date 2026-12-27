@@ -3,6 +3,7 @@ using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -35,6 +36,7 @@ public sealed class ExternalCallPipelineTests
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(
             Is64Bit: true, 0, 1252, false, AllowDllImports: allowDllImports));
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return session;
     }
 
@@ -118,6 +120,7 @@ public sealed class ExternalCallPipelineTests
 
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return session;
     }
 
@@ -152,6 +155,7 @@ public sealed class ExternalCallPipelineTests
         Assert.IsEmpty(issues, string.Join("; ", issues));
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         var provider = new AlwaysProvider();
         var member = LateBinding.MemberOf(LateBinding.ClassNamed(null), "Run", RDCore.External.Automation.AutomationInvocation.Method);
 
@@ -258,6 +262,7 @@ public sealed class ExternalCallPipelineTests
     {
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return session;
     }
 
@@ -431,6 +436,7 @@ public sealed class ExternalCallPipelineTests
         {
             Policy = new SdkExecutionPolicyOptions { LibraryImports = imports }.ToPolicy(),
         });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         var world = new RDCore.External.ExternalWorld(Substitute.For<RDCore.External.Automation.IAutomationServer>(),
             Substitute.For<RDCore.External.Native.INativeLibraryHost>())
         {
@@ -485,4 +491,47 @@ public sealed class ExternalCallPipelineTests
     [TestMethod]
     public void WithAnInterceptorBesideThePolicy_NoMemberOfTheCollectionIsCalledDirectly()
         => Assert.IsFalse(IsMemberCalledDirectly(new RecordingInterceptor(ExternalCallDecision.Allow)));
+
+    [TestMethod]
+    public void AnAnsweredCall_ReturnsTheAnswer_AndNeverReachesItsProvider()
+    {
+        var provider = new AlwaysProvider();
+
+        var result = Invoke(Session(), LibraryImport(), provider, new RecordingInterceptor(ExternalCallDecision.Answered(ExternalCallAnswer.Returning(new VBLongValue(42)))));
+
+        Assert.AreEqual(42, ((VBLongValue)result.Result!).Value);
+        Assert.IsFalse(provider.Dispatched, "an answered call never reaches a provider");
+    }
+
+    // an index that names no argument is the interceptor's mistake, which the call says rather than going on without the write.
+    [TestMethod]
+    public void AnAnswerThatWritesAnArgumentTheCallHasNot_IsAnInternalError()
+    {
+        var answer = ExternalCallAnswer.Returning(new VBLongValue(42)) with { Assignments = [new ExternalCallAssignment(3, new VBLongValue(1))] };
+
+        var result = Invoke(Session(), LibraryImport(), new AlwaysProvider(), new RecordingInterceptor(ExternalCallDecision.Answered(answer)));
+
+        Assert.AreEqual((int)VBRuntimeErrorId.InternalError, result.ErrorInfo?.ErrorId);
+    }
+
+    // the interceptors after the one that refuses or answers a call don't see it, and the platform's policy is before them all.
+    [TestMethod]
+    [DataRow(true, true, false, DisplayName = "answered, then refused: the answer")]
+    [DataRow(true, false, true, DisplayName = "refused, then answered: the refusal")]
+    [DataRow(false, true, true, DisplayName = "refused by the policy: the refusal")]
+    public void TheFirstToRefuseOrAnswerACall_DecidesIt(bool policyAllows, bool firstAnswers, bool isRefused)
+    {
+        var (answers, refuses) = (ExternalCallDecision.Answered(ExternalCallAnswer.Returning(new VBLongValue(42))), ExternalCallDecision.Block("not here"));
+        var first = new RecordingInterceptor(firstAnswers ? answers : refuses);
+        var second = new RecordingInterceptor(firstAnswers ? refuses : answers);
+        var provider = new AlwaysProvider();
+
+        var result = ExternalCallPipeline.For(Session(allowDllImports: policyAllows), [provider], [first, second])
+            .Invoke(new ExternalCallRequest(LibraryImport(), []), Substitute.For<IRuntimeSymbolResolver>());
+
+        Assert.AreEqual(isRefused ? (int?)VBRuntimeErrorId.PermissionDenied : null, result.ErrorInfo?.ErrorId);
+        Assert.HasCount(policyAllows ? 1 : 0, first.Seen);
+        Assert.IsEmpty(second.Seen);
+        Assert.IsFalse(provider.Dispatched);
+    }
 }

@@ -35,7 +35,7 @@ internal sealed partial class ProcedureAnalysis
     // in (CallsInside); none when compiled code leaves it to the interpreter.
     private BoundMember? ResolvedLateBound(BoundMember call)
     {
-        if (LateBoundMemberOf(call.Access.Member.IdentifierName) is not { } member
+        if (LateBoundMemberOf(call.Access) is not { } member
             || MemberParameters.Of(member) is not [{ IsImplicitMe: true }, .. var parameters]
             || call.Arguments?.Arguments.Any(argument => argument is NamedArgumentNode) == true
             || (call.Arguments is { } index ? BoundArgumentsOf(member, index.Arguments) : parameters.Length == 0 ? ImmutableArray<BoundArgument>.Empty : null)
@@ -62,13 +62,13 @@ internal sealed partial class ProcedureAnalysis
         };
     }
 
-    // the first Sub, Function or Property Get of its name a class of the workspace has, as code of the procedure's project sees the class (MS-VBAL §5.3.1.1).
-    private VBTypeMemberSymbol? LateBoundMemberOf(string name)
+    // the first Sub, Function or Property Get of its name a class of the workspace has, as code of the procedure's project reaches it (MS-VBAL §5.3.1.1).
+    private VBTypeMemberSymbol? LateBoundMemberOf(MemberAccessExpressionNode access)
     {
         var context = new RuntimeEvaluationContext(_procedure.Uri);
         return _session.Symbols.Scopes.Global.Declarations.OfType<VBClassModuleSymbol>()
             .Where(classModule => !SymbolProperties.IsOfALibraryProject(classModule) && !LateBinding.IsLateBound(classModule))
-            .Select(classModule => RuntimeExpressionEvaluator.InvocableMemberOf(_session, context, classModule, name))
+            .Select(classModule => RuntimeExpressionEvaluator.InvocableMemberOf(_session, context, classModule, access.Member.IdentifierName, access.Owner))
             .FirstOrDefault(member => member is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && IsWorkspaceProcedure(member));
     }
 }

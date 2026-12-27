@@ -10,7 +10,7 @@ that section, and `Name`, which MS-VBAL does not specify and the
 |Statement|MS-VBAL|RD-VBAL|
 |---|---|---|
 |`Open`|[**MS-VBAL §5.4.5.1** Open Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/29a62f38-5bf6-4e08-9dae-0094e377058b)|[**RD-VBAL §5.4.5.1** Open Statement](rd-vbal.5.4.5.1.open-statement.md)|
-|`Close`, `Reset`|[**MS-VBAL §5.4.5.2** Close and Reset Statements](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/73ef1ac2-4da7-4cda-b2a3-5984a8649ded)|[**RD-VBAL §5.4.5.2** Close and Reset Statements](rd-vbal.5.4.5.2.close-and-reset-statements.md)|
+|`Close`|[**MS-VBAL §5.4.5.2** Close and Reset Statements](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/73ef1ac2-4da7-4cda-b2a3-5984a8649ded)|[**RD-VBAL §5.4.5.2** Close and Reset Statements](rd-vbal.5.4.5.2.close-and-reset-statements.md)|
 |`Seek`|[**MS-VBAL §5.4.5.3** Seek Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/fec0271d-31ed-4e3d-bff4-13f3b7f09f3b)|[**RD-VBAL §5.4.5.3** Seek Statement](rd-vbal.5.4.5.3.seek-statement.md)|
 |`Lock`|[**MS-VBAL §5.4.5.4** Lock Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/5ff8a0e5-4e44-45a3-92a6-3c77cea3e3c5)|[**RD-VBAL §5.4.5.4** Lock Statement](rd-vbal.5.4.5.4.lock-statement.md)|
 |`Unlock`|[**MS-VBAL §5.4.5.5** Unlock Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/102f53f2-0393-4df1-8fe8-6f23f2d58d14)|[**RD-VBAL §5.4.5.5** Unlock Statement](rd-vbal.5.4.5.5.unlock-statement.md)|
@@ -23,9 +23,14 @@ that section, and `Name`, which MS-VBAL does not specify and the
 |`Get`|[**MS-VBAL §5.4.5.12** Get Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/60c6f92b-d1fc-484b-91d1-6ba5246334b4)|[**RD-VBAL §5.4.5.12** Get Statement](rd-vbal.5.4.5.12.get-statement.md)|
 |`Name`|_Not specified._|[**RD-VBAL §5.4.5.13** Name Statement](rd-vbal.5.4.5.13.name-statement.md)|
 
+`Reset`, which MS-VBAL has with `Close`, is a Sub of the library here ([**RD-VBAL §5.4.5.2** Close and Reset Statements](rd-vbal.5.4.5.2.close-and-reset-statements.md)).
+
 The AST node of each file statement is catalogued in
 [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md). Every file statement lowers to a `Simple`
 instruction ([**RD-VBAL §3.5.2** Instruction](rd-vbal.3.5.2.instruction.md)).
+
+The lexer reads `#1, 2#` as one date literal ([**RD-VBAL §3.2.0.3**](rd-vbal.3.2.0.literals.md#3203-date-literals)), and not as a file number and a value.
+A `Seek`, `Write`, `Put` or `Get` statement written so is a syntax error ([VBC00001](../diagnostics/vbc00001.md)): write the last number without its `#`, as `2` or `2.0`.
 
 ## The File-Channel Shim
 
@@ -86,6 +91,9 @@ which `StatementStaticSemanticsEvaluator` asks. A declared type that breaks a ru
 Only an expression that is certainly not a variable is reported as one ([`VBC09333`](../diagnostics/vbc09333.md)): a literal, an operator's result, a constant (by its name,
 or qualified by its project, its module or the library `Enum` that declares it), a function of the library (`Line Input #1, Left$`).
 
+The variable of an `Input #` or a `Get` is a bound variable expression ([**RD-VBAL §5.6.16.6**](rd-vbal.5.6.16.constrained-expressions.md#56166-bound-variable-expressions)),
+so a member of an object written without arguments is `VBC09333` too (`Input #1, c.Field`), as in MS-VBA.
+
 ## Implementation
 
 |Name|Role|
@@ -96,5 +104,5 @@ or qualified by its project, its module or the library `Enum` that declares it),
 |`IFileChannelOutput`|The character output surface of a channel, used by `Print #` and `Write #`. It carries the maximum line length `Width #` sets.|
 |`IFileChannelInput`|The character input surface of a channel, used by `Line Input #` and `Input #`.|
 |`FileStatementAccess`|**MS-VBAL §5.4.5.1**'s statement/mode/access table, held in one place.|
-|`LetAssignmentEvaluator.TryResolveTarget`|The target resolution `Input #`, `Line Input #` and `Get` use: the same target resolution the Let assignment statement uses.|
+|`LetAssignmentEvaluator.Assign`|Let-assigns what `Input #`, `Line Input #` and `Get` read, to a variable (also named through its module), an array element or a record's field.|
 |`RecordDataFormat`|The `Put`/`Get` record format ([**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md)).|

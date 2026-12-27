@@ -9,6 +9,7 @@ using RDCore.Tests.Runtime.Libraries;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions;
 
 namespace RDCore.Tests.LanguageServer;
@@ -191,6 +192,81 @@ public sealed class ReferencedLibraryServiceTests
         var problems = service.Libraries.Problems;
 
         Assert.AreEqual("NoSuchLib", Assert.ContainsSingle(problems).Name);
+    }
+
+    private static Uri RootNamed(string name) => new(Path.Combine(ProjectFolder, name) + Path.DirectorySeparatorChar);
+
+    // a file of no project beside the workspace is a project with a root of its own: the two roots are asked for in turn, and neither is made again.
+    [TestMethod]
+    public void TwoRootsAskedForInTurn_EachKeepTheirList_WithTheSameNamesUnderTheirOwnRoot()
+    {
+        var (service, _, _) = Attached(ProjectOf("Widgets"));
+        var (first, second) = (RootNamed("first"), RootNamed("second"));
+
+        var ofFirst = service.SymbolsUnder(first);
+        var ofSecond = service.SymbolsUnder(second);
+
+        Assert.AreSame(ofFirst, service.SymbolsUnder(first));
+        Assert.AreSame(ofSecond, service.SymbolsUnder(second));
+        Assert.Contains("Gadget", ofSecond.Select(symbol => symbol.Name));
+        CollectionAssert.AreEqual(ofFirst.Select(symbol => symbol.Name).ToArray(), ofSecond.Select(symbol => symbol.Name).ToArray());
+        Assert.IsTrue(ofFirst.All(symbol => symbol.WorkspaceRoot == first));
+        Assert.IsTrue(ofSecond.All(symbol => symbol.WorkspaceRoot == second));
+    }
+
+    // the lists of roots that are not asked for any more leave: those asked for last stay.
+    [TestMethod]
+    public void OneRootMoreThanIsKept_LetsGoOfTheListAskedForLongestAgo()
+    {
+        var (service, _, _) = Attached(ProjectOf("Widgets"));
+        var made = Enumerable.Range(0, ReferencedLibraryService.ListsKept).Select(index => service.SymbolsUnder(RootNamed($"root{index}"))).ToArray();
+        Assert.AreSame(made[0], service.SymbolsUnder(RootNamed("root0")));
+
+        _ = service.SymbolsUnder(RootNamed("another"));
+
+        Assert.AreSame(made[0], service.SymbolsUnder(RootNamed("root0")), "asked for since the others were made");
+        Assert.AreNotSame(made[1], service.SymbolsUnder(RootNamed("root1")), "asked for longest ago");
+    }
+
+    [TestMethod]
+    public void AReferenceAddedOrRemoved_IsSeenAtTheNextRequest()
+    {
+        var (service, project, _) = Attached(ProjectOf("VBA"));
+        var root = RootNamed("first");
+        Assert.DoesNotContain("Gadget", service.SymbolsUnder(root).Select(symbol => symbol.Name));
+
+        project.Project.Returns(ProjectOf("VBA", "Widgets"));
+        Assert.Contains("Gadget", service.SymbolsUnder(root).Select(symbol => symbol.Name));
+
+        project.Project.Returns(ProjectOf("VBA"));
+        Assert.DoesNotContain("Gadget", service.SymbolsUnder(root).Select(symbol => symbol.Name));
+    }
+
+    // a description that appears while the platform runs is found when the references are loaded again: the symbols follow what was loaded then.
+    [TestMethod]
+    public void ALibraryFoundWhenItsReferenceComesBack_HasItsSymbols()
+    {
+        var project = Substitute.For<IProjectFileService>();
+        project.Project.Returns(ProjectOf("Widgets"));
+        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { Language = SupportedLanguages.RDVBA.Id } });
+        var source = new ReplaceableSource(new InMemoryLibrarySource());
+        var service = new ReferencedLibraryService(project, source, options, NullLogger<ReferencedLibraryService>.Instance);
+        var root = RootNamed("first");
+        Assert.DoesNotContain("Gadget", service.SymbolsUnder(root).Select(symbol => symbol.Name));
+
+        source.Current = new InMemoryLibrarySource(LibraryFixtures.Widgets);
+        project.Project.Returns(ProjectOf());
+        _ = service.SymbolsUnder(root);
+        project.Project.Returns(ProjectOf("Widgets"));
+
+        Assert.Contains("Gadget", service.SymbolsUnder(root).Select(symbol => symbol.Name));
+    }
+
+    private sealed class ReplaceableSource(ILibrarySource first) : ILibrarySource
+    {
+        public ILibrarySource Current { get; set; } = first;
+
+        public bool TryGet(string name, [NotNullWhen(true)] out LibraryDescription? description) => Current.TryGet(name, out description);
     }
 
     [TestMethod]

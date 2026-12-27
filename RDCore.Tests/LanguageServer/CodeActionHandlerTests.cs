@@ -41,6 +41,7 @@ public sealed class CodeActionHandlerTests
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
+    private System.IO.Abstractions.TestingHelpers.MockFileSystem _fileSystem = new();
     private RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService _capabilities = Substitute.For<RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService>();
 
     // what the client said it can do, as it initialized; none, a client that takes neither documentChanges nor change annotations.
@@ -91,7 +92,7 @@ public sealed class CodeActionHandlerTests
     private CodeActionHandler Handler()
     {
         var rename = Rename();
-        return new CodeActionHandler(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
+        return new CodeActionHandler(rename, _documents, _fileSystem,
             new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()),
             new MoveMemberService(rename, _parsing), _capabilities, new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), _projectFiles,
             _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename));
@@ -160,6 +161,23 @@ public sealed class CodeActionHandlerTests
             },
         });
         _capabilities = capabilities;
+    }
+
+    // the client asks for the actions of a folder whose project file was refused, too: the folder is still the workspace's.
+    [TestMethod]
+    [DataRow(".rdproj", 0, DisplayName = "its project file leads to another machine")]
+    [DataRow("Other.txt", 1, DisplayName = "it has no project file")]
+    public async Task AVisualBasic6Project_IsOfferedToBeImported_UnlessItsFolderHasAProjectFile_WhichIsNotFollowed(string link, int offered)
+    {
+        var files = new RDCore.Tests.Workspace.GuardedFileSystem((Path.Combine(Root, link), @"\\host.example\share\Linked"));
+        files.AddFile(Path.Combine(Root, "App.vbp"), new("Name=\"App\"\r\n"));
+        files.StartNoting();
+        _fileSystem = files;
+
+        var actions = await ActionsAsync(new Range(0, 0, 0, 0));
+
+        Assert.AreEqual(offered, actions.Count(action => action.Kind == CodeActionHandler.SourceImportProject));
+        files.AssertNothingLeft();
     }
 
     private static Diagnostic Coded(string code, Range range) => new() { Range = range, Code = code, Source = "RDCore", Message = code };
@@ -856,5 +874,62 @@ public sealed class CodeActionHandlerTests
             "'Count' is a member of each object of its class, which other modules can use: only a Private variable of a class module is moved into a "
             + "procedure.",
             actions.Single(action => action.Kind == CodeActionHandler.RefactorMoveCloserToUsage).Disabled?.Reason);
+    }
+
+    private const string BoardForm = "VERSION 5.00\r\nBegin VB.Form Board \r\n   Caption         =   \"Board\"\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\n";
+
+    private const string BoardUserForm
+        = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board \r\n   Caption         =   \"Board\"\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\n";
+
+    private async Task<CodeAction?> PortFormActionAsync(string file, string text, CodeActionKind? only = null)
+    {
+        Hold(new WorkspaceDocument(file, Root, text, version: 1));
+        CodeActionKind[]? kinds = only is { } kind ? [kind] : null;
+        return (await ActionsAsync(DocumentUri.From(Path.Combine(Root, file)), new Range(0, 0, 0, 0), kinds))
+            .SingleOrDefault(action => action.Kind == CodeActionHandler.SourcePortForm);
+    }
+
+    [TestMethod]
+    [DataRow("Board.frm", BoardForm, true, DisplayName = "a VB6 form")]
+    [DataRow("Board.frm", BoardUserForm, true, DisplayName = "a UserForm")]
+    [DataRow("Board.frm", "Attribute VB_Name = \"Board\"\r\n", false, DisplayName = "a .frm with no form in it")]
+    [DataRow("Board.cls", BoardForm, false, DisplayName = "a form's text in a class module")]
+    [DataRow("Board.rdform", "Attribute VB_Name = \"Board\"\r\n", false, DisplayName = "a form that is ported")]
+    public async Task AForm_IsOfferedItsPortToRDForms_AsACommandOfItsUri(string file, string text, bool offered)
+    {
+        _client = PortFormCommandTests.Client();
+
+        var action = await PortFormActionAsync(file, text);
+
+        Assert.AreEqual(offered, action is not null);
+        if (action is not null)
+        {
+            Assert.AreEqual("Port to RDForms", action.Title);
+            Assert.IsNull(action.Disabled);
+            Assert.AreEqual(ServerCommands.PortForm, action.Command!.Name);
+            Assert.AreEqual(DocumentUri.From(Path.Combine(Root, file)).ToString(), action.Command.Arguments!.Single().ToString());
+        }
+    }
+
+    [TestMethod]
+    public async Task ThePortOfAForm_IsASourceAction()
+    {
+        _client = PortFormCommandTests.Client();
+
+        Assert.IsNotNull(await PortFormActionAsync("Board.frm", BoardForm, CodeActionKind.Source));
+        Assert.IsNull(await PortFormActionAsync("Board.frm", BoardForm, CodeActionKind.QuickFix));
+    }
+
+    [TestMethod]
+    public async Task ThePortOfAForm_IsDisabledWithWhy_ToAClientThatCannotMakeItsEdit()
+    {
+        _client = PortFormCommandTests.Client(tellsOfRenames: false);
+        Assert.IsNull(await PortFormActionAsync("Board.frm", BoardForm), "a client that shows no disabled action is offered none");
+
+        _client.TextDocument = new TextDocumentClientCapabilities { CodeAction = new CodeActionCapability { DisabledSupport = true } };
+        var action = await PortFormActionAsync("Board.frm", BoardForm);
+
+        StringAssert.StartsWith(action!.Disabled!.Reason, "This editor cannot make the changes of a port");
+        Assert.IsNull(action.Command);
     }
 }

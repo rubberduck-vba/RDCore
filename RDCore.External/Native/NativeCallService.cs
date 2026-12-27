@@ -57,11 +57,14 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
 
             var returned = NativeCalls.Invoke(function, returns, frame.Slots, frame.Values, out var lastError);
+
+            // what the arguments hold is read before anything is let go of: a string the function returned, which reading it frees, can be one of theirs.
+            var written = frame.Written();
             return new NativeCallResult
             {
                 Lookup = NativeLookup.Found,
                 Returned = frame.Returned(returned, call.Returns),
-                Written = frame.Written(),
+                Written = written,
                 LastDllError = lastError,
             };
         }
@@ -130,6 +133,12 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private readonly List<Func<ExternalValue>?> _written = [];
         private readonly List<Action> _free = [];
         private readonly Dictionary<int, IntPtr> _records = [];
+
+        // the strings made for VARIANTs given as their bytes: the argument each was made for is the only one that frees it (PassVariantImage).
+        private readonly List<IntPtr> _texts = [];
+
+        // the cells that did not fit in _cells: freed last, since what lets go of an argument reads its cell.
+        private readonly List<IntPtr> _farCells = [];
         private object?[] _arguments = [];
 
         // the cells of the arguments passed by their address that fit, side by side, 8 bytes apart: memory the collector never moves.
@@ -168,10 +177,17 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 free();
             }
 
+            foreach (var cell in _farCells)
+            {
+                Marshal.FreeHGlobal(cell);
+            }
+
             _slots.Clear();
             _written.Clear();
             _free.Clear();
             _records.Clear();
+            _texts.Clear();
+            _farCells.Clear();
             Array.Clear(_arguments);
             _cellsUsed = 0;
             t_kept = this;
@@ -191,7 +207,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
 
             var cell = Marshal.AllocHGlobal(size);
-            _free.Add(() => Marshal.FreeHGlobal(cell));
+            _farCells.Add(cell);
             Zero(cell, size);
             return cell;
         }
@@ -205,6 +221,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 NativeSlot.AnsiBstr => platform.HasAutomationTypes && PassBstr(argument, out written),
                 NativeSlot.Variant => platform.HasAutomationTypes && PassVariant(argument, out written),
                 NativeSlot.Record => PassRecord(argument, out written),
+                NativeSlot.VariantImage => PassVariantImage(argument, out written),
                 _ => PassScalar(argument, out written),
             };
 
@@ -378,7 +395,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                     return true;
                 case NativeSlot.AnsiBstr when platform.HasAutomationTypes:
                     Marshal.WriteIntPtr(at, platform.AllocateByteString(ansi.GetBytes(value as string ?? string.Empty)));
-                    freed.Add(() => platform.FreeString(Marshal.ReadIntPtr(at)));
+                    freed.Add(() => FreeString(Marshal.ReadIntPtr(at)));
                     return true;
                 case NativeSlot.Variant when platform.HasAutomationTypes:
                     try
@@ -390,7 +407,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                         return false;
                     }
 
-                    freed.Add(() => platform.ClearVariant(at));
+                    freed.Add(() => ClearVariant(at));
                     return true;
                 case NativeSlot.AnsiBstr or NativeSlot.Variant:
                     return false;
@@ -491,7 +508,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         {
             var cell = Cell(IntPtr.Size);
             Marshal.WriteIntPtr(cell, platform.AllocateByteString(ansi.GetBytes(argument.Value.Text ?? string.Empty)));
-            _free.Add(() => platform.FreeString(Marshal.ReadIntPtr(cell)));
+            _free.Add(() => FreeString(Marshal.ReadIntPtr(cell)));
 
             Add(typeof(IntPtr), cell);
             written = () => ExternalValues.ToWire(ansi.GetString(platform.ReadByteString(Marshal.ReadIntPtr(cell))), Unhandled);
@@ -514,7 +531,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
 
             var buffer = Cell(platform.VariantSize);
             platform.WriteVariant(value, buffer);
-            _free.Add(() => platform.ClearVariant(buffer));
+            _free.Add(() => ClearVariant(buffer));
 
             if (argument.ByReference)
             {
@@ -533,6 +550,84 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
 
             return true;
+        }
+
+        // where the data of a VARIANT begins, how many of its bytes a value is in, and the type of one that holds a string.
+        private const int VariantDataOffset = 8;
+        private const int VariantUsedSize = 16;
+        private const short VariantText = 8;
+
+        // the address of a VARIANT given as its bytes, in a cell as large as a VARIANT is to the function, with a BSTR made of the characters of a string.
+        // What the function left is told only when it is not what was given, so that a call that only reads leaves the variable as it is.
+        private bool PassVariantImage(NativeArgument argument, out Func<ExternalValue>? written)
+        {
+            written = null;
+            if (argument.Value.Bytes is not { Length: VariantUsedSize } image)
+            {
+                return false;
+            }
+
+            var cell = Cell(IntPtr.Size == 8 ? 24 : VariantUsedSize);
+            Marshal.Copy(image, 0, cell, image.Length);
+            var given = argument.Value.Text;
+            if (Marshal.ReadInt16(cell) == VariantText && given is not null)
+            {
+                var text = platform.AllocateText(given);
+                _texts.Add(text);
+                Marshal.WriteIntPtr(cell, VariantDataOffset, text);
+
+                // the function may have freed the string, or given it to another VARIANT: it is this argument's to free only while its own cell still holds
+                // it. It is left otherwise, and so is a string the function put there, whose owner is not known: memory lost, but none freed twice.
+                _free.Add(() =>
+                {
+                    if (TextIn(cell) == text)
+                    {
+                        platform.FreeText(text);
+                    }
+                });
+            }
+
+            var passed = BytesAt(cell);
+            Add(typeof(IntPtr), cell);
+            written = () =>
+            {
+                var left = BytesAt(cell);
+                var pointer = TextIn(cell);
+                var text = pointer == IntPtr.Zero ? null : Marshal.PtrToStringBSTR(pointer);
+                return left.AsSpan().SequenceEqual(passed) && text == given
+                    ? new ExternalValue()
+                    : new ExternalValue { Bytes = left[..VariantUsedSize], Text = text };
+            };
+            return true;
+
+            static byte[] BytesAt(IntPtr cell)
+            {
+                var bytes = new byte[IntPtr.Size == 8 ? 24 : VariantUsedSize];
+                Marshal.Copy(cell, bytes, 0, bytes.Length);
+                return bytes;
+            }
+        }
+
+        // the string a VARIANT holds; none in one of another type.
+        private static IntPtr TextIn(IntPtr variant)
+            => Marshal.ReadInt16(variant) == VariantText ? Marshal.ReadIntPtr(variant, VariantDataOffset) : IntPtr.Zero;
+
+        // frees a string an argument or the function's result holds, unless it was made for a VARIANT given as its bytes (_texts).
+        private void FreeString(IntPtr text)
+        {
+            if (!_texts.Contains(text))
+            {
+                platform.FreeString(text);
+            }
+        }
+
+        // clears a VARIANT an argument or the function's result is, unless the string it holds was made for one given as its bytes (_texts).
+        private void ClearVariant(IntPtr variant)
+        {
+            if (!_texts.Contains(TextIn(variant)))
+            {
+                platform.ClearVariant(variant);
+            }
         }
 
         // what a function returns, natively; a BSTR and a VARIANT are a platform's to have.
@@ -554,7 +649,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 case NativeSlot.AnsiBstr:
                     var bstr = (IntPtr)returned!;
                     var text = ansi.GetString(platform.ReadByteString(bstr));
-                    platform.FreeString(bstr);
+                    FreeString(bstr);
                     return ExternalValues.ToWire(text, Unhandled);
                 case NativeSlot.Variant:
                     var buffer = Marshal.AllocHGlobal(platform.VariantSize);
@@ -562,7 +657,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                     {
                         Marshal.StructureToPtr(returned!, buffer, fDeleteOld: false);
                         var value = platform.ReadVariant(buffer);
-                        platform.ClearVariant(buffer);
+                        ClearVariant(buffer);
                         return Neutral(value);
                     }
                     finally

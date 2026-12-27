@@ -18,6 +18,8 @@ internal static class DeferredUses
     internal sealed record class Role(DeferredUseKind Kind, VBType? Candidate = null, bool Skip = false)
     {
         public ImmutableArray<string> ArgumentTypes { get; init; } = [];
+
+        public ImmutableArray<ExpressionNode> Arguments { get; init; } = [];
     }
 
     // a name, or a member of an object a name or another member gives.
@@ -34,8 +36,12 @@ internal static class DeferredUses
                 : null;
 
         // an empty argument list, `F()`, is parsed as one missing argument.
-        ImmutableArray<string> TypesOf(ImmutableArray<ExpressionNode> arguments)
-            => arguments is [MissingArgumentNode] ? [] : [.. arguments.Select(argument => (TypeOf(argument) ?? VBUnknownType.TypeInfo).Name)];
+        Role CallOf(ImmutableArray<ExpressionNode> arguments, VBType? candidate = null)
+            => arguments is [MissingArgumentNode] ? new Role(DeferredUseKind.Call, candidate) : new Role(DeferredUseKind.Call, candidate)
+            {
+                ArgumentTypes = [.. arguments.Select(argument => (TypeOf(argument) ?? VBUnknownType.TypeInfo).Name)],
+                Arguments = arguments,
+            };
 
         var roles = new Dictionary<SyntaxNodeId, Role>();
         void ReadInto(ExpressionNode value, ExpressionNode target)
@@ -46,7 +52,7 @@ internal static class DeferredUses
             }
             else if (value is IndexExpressionNode { Callee: var callee } index && IsNamed(callee))
             {
-                roles[callee.Identity] = new Role(DeferredUseKind.Call, TypeOf(target)) { ArgumentTypes = TypesOf(index.Arguments) };
+                roles[callee.Identity] = CallOf(index.Arguments, TypeOf(target));
             }
         }
 
@@ -89,10 +95,10 @@ internal static class DeferredUses
 
                     break;
                 case CallStatementNode { Callee: var callee } call when IsNamed(callee):
-                    roles[callee.Identity] = new Role(DeferredUseKind.Call) { ArgumentTypes = TypesOf(call.Arguments) };
+                    roles[callee.Identity] = CallOf(call.Arguments);
                     break;
                 case IndexExpressionNode { Callee: var callee } index when IsNamed(callee) && !roles.ContainsKey(callee.Identity):
-                    roles[callee.Identity] = new Role(DeferredUseKind.Call) { ArgumentTypes = TypesOf(index.Arguments) };
+                    roles[callee.Identity] = CallOf(index.Arguments);
                     break;
                 case MemberAccessExpressionNode { Owner: { } owner } when IsNamed(owner):
                     roles[owner.Identity] = new Role(DeferredUseKind.MemberAccess);
@@ -107,9 +113,13 @@ internal static class DeferredUses
     internal static IEnumerable<SyntaxNode> Walk(StatementBlock block)
         => block.Children.SelectMany(child => (IEnumerable<SyntaxNode>)[child, .. child.Descendants()]);
 
-    // the type of a parameter an argument is passed to, by the name the argument's fact gives it; none for a Variant or a type that is not intrinsic.
-    internal static VBType? TypeNamed(string name)
-        => IntrinsicVBTypes.TryResolve(name, out var type) && type is not (VBVariantType or VBUnknownType) ? type : null;
+    // the type of the parameter an argument is passed to, by the name the argument's fact gives it; none for a Variant or a type that is not intrinsic, such as
+    // an Enum of the project that is named LongPtr.
+    internal static VBType? ParameterTypeOf(ArgumentFact argument, bool is64Bit)
+        => IntrinsicVBTypes.TryResolve(argument.ParameterType, is64Bit, out var type) && type is not (VBVariantType or VBUnknownType)
+            && type.IsLongPtr == (argument.ParameterIsLongPtr == true)
+                ? type
+                : null;
 
     // the candidates of one name or member, and the type they resolve to.
     internal sealed class Candidates(string name)
@@ -126,19 +136,31 @@ internal static class DeferredUses
 
         public ImmutableArray<string> Names => [.. _candidates.CandidateTypes.Select(type => type.Name).Distinct().Order(StringComparer.Ordinal)];
 
+        // the types of Names, where every array has one name: an array is told by its elements, and LongPtr from a type of the project that has its name.
+        public ImmutableArray<DeclaredTypeFact> Types =>
+        [
+            .. _candidates.CandidateTypes.Select(DeclaredTypeFact.Of).Distinct()
+                .OrderBy(type => type.Name, StringComparer.Ordinal).ThenBy(type => type.IsArray).ThenBy(type => type.IsLongPtr),
+        ];
+
         public string? Resolved => _candidates.Resolve()?.Name;
     }
 
     // a use of a name or a member, with the candidates it gives.
-    internal static DeferredUseFact Use(Role role, SourceLocation location, Candidates candidates, IReadOnlyDictionary<SyntaxNodeId, string> parameterTypes,
-        SyntaxNodeId node)
+    internal static DeferredUseFact Use(Role role, SourceLocation location, Candidates candidates, IReadOnlyDictionary<SyntaxNodeId, VBType?> parameterTypes,
+        SyntaxNodeId node, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts)
     {
         candidates.Add(role.Candidate);
         if (role.Kind is DeferredUseKind.Read && parameterTypes.TryGetValue(node, out var parameterType))
         {
-            candidates.Add(TypeNamed(parameterType));
+            candidates.Add(parameterType);
         }
 
-        return new DeferredUseFact(role.Kind, location) { ArgumentTypes = role.ArgumentTypes };
+        return new DeferredUseFact(role.Kind, location)
+        {
+            ArgumentTypes = role.ArgumentTypes,
+            // a Variant is a declared type too, though not a candidate.
+            ArgumentDeclaredTypes = [.. role.Arguments.Select(argument => DeclaredTypeFact.Of(facts.GetValueOrDefault(argument.Identity)?.DeclaredType))],
+        };
     }
 }

@@ -64,7 +64,7 @@ public sealed class ChangeProjectUnreadableProjectFileTests
             () => SupportedLanguages.RDVBA);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
         _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, documents,
-            documentStates, () => SupportedLanguages.RDVBA, new WorkspaceProjects(_projectFiles), TestProjectFileLoader.Of(_files));
+            documentStates, () => SupportedLanguages.RDVBA, new WorkspaceProjects(_projectFiles, _files), TestProjectFileLoader.Of(_files));
         _reload = new WorkspaceReloadService(_state, _projectFiles, documents, _workspace, documentStates, parsing, Substitute.For<RDCore.LanguageServer.Symbols.ISymbolSyncService>(),
             orchestration, _files.Path, Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance,
             Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));

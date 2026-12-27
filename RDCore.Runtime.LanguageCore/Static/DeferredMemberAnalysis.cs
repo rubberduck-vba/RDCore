@@ -18,9 +18,9 @@ namespace RDCore.Runtime.LanguageCore.Static;
 public static class DeferredMemberAnalysis
 {
     public static ImmutableArray<DeferredMemberFact> Of(
-        StatementBlock block, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, IReadOnlyList<ArgumentFact> arguments)
+        StatementBlock block, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, IReadOnlyList<ArgumentFact> arguments, bool is64Bit)
     {
-        var parameterTypes = DeferredSymbolAnalysis.ParameterTypesOf(arguments);
+        var parameterTypes = DeferredSymbolAnalysis.ParameterTypesOf(arguments, is64Bit);
         var roles = RolesOf(block, facts);
 
         var members = new Dictionary<(string Receiver, string Member), Builder>(ReceiverAndMember.Comparer);
@@ -45,7 +45,7 @@ public static class DeferredMemberAnalysis
                 members[key] = builder = new Builder(written, access.Member.WrittenName, access.Member.SourceLocation, receiverFact);
             }
 
-            builder.Uses.Add(Use(role, access.Member.SourceLocation, builder.Candidates, parameterTypes, access.Identity));
+            builder.Uses.Add(Use(role, access.Member.SourceLocation, builder.Candidates, parameterTypes, access.Identity, facts));
         }
 
         return [.. members.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];
@@ -92,6 +92,7 @@ public static class DeferredMemberAnalysis
             },
             ReceiverVariable = receiverFact.Binding?.Uri,
             Resolved = Candidates.Resolved,
+            CandidateTypes = Candidates.Types,
         };
     }
 }

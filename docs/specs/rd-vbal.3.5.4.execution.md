@@ -116,7 +116,7 @@ statements, among others, to their statement runtime semantics:
 |`Debug.Assert`|[DebugAssertStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.DebugAssertStatementNode.html)|[**RD-VBAL §5.4.2.23** Assert Statement](rd-vbal.5.4.2.23.assert-statement.md)|
 |`Debug.Print`|[DebugPrintStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.DebugPrintStatementNode.html)|None|
 |`Open`|[OpenStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.OpenStatementNode.html)|[**RD-VBAL §5.4.5.1** Open Statement](rd-vbal.5.4.5.1.open-statement.md)|
-|`Close`, `Reset`|[KeywordStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.KeywordStatementNode.html)|[**RD-VBAL §5.4.5.2** Close and Reset Statements](rd-vbal.5.4.5.2.close-and-reset-statements.md)|
+|`Close`|[KeywordStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.KeywordStatementNode.html)|[**RD-VBAL §5.4.5.2** Close and Reset Statements](rd-vbal.5.4.5.2.close-and-reset-statements.md)|
 |`Seek`|`KeywordStatementNode`|[**RD-VBAL §5.4.5.3** Seek Statement](rd-vbal.5.4.5.3.seek-statement.md)|
 |`Lock`, `Unlock`|[FileLockStatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.FileLockStatementNode.html)|[**RD-VBAL §5.4.5.4** Lock Statement](rd-vbal.5.4.5.4.lock-statement.md), [**RD-VBAL §5.4.5.5** Unlock Statement](rd-vbal.5.4.5.5.unlock-statement.md)|
 |`Line Input #`|`KeywordStatementNode`|[**RD-VBAL §5.4.5.6** Line Input Statement](rd-vbal.5.4.5.6.line-input-statement.md)|
@@ -139,7 +139,7 @@ A `ConditionalBranch` instruction's condition is forced to `Boolean` by
 ([**MS-VBAL §5.5.1.2.2** Let-coercion to and from Boolean](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/3a9f5227-5fd5-4240-949a-51ffc32e71a9);
 [**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md)).
 
-`ConditionEvaluator` calls `VBBooleanLetCoercionRuntimeSemantics` directly, rather than through an operator node.
+`ConditionEvaluator` calls the let-coercion provider (`ILetCoercionRuntimeSemanticsProvider`), rather than going through an operator node.
 A condition has no operator of its own in source: `If x Then` let-coerces `x` without any `(...)`.
 
 A plain condition's truth test never writes parentheses around the coerced expression, so it does not use the
@@ -148,8 +148,7 @@ A plain condition's truth test never writes parentheses around the coerced expre
 pipeline entirely: the condition passes its own expression through to the Boolean let-coercion strategy, with no
 synthetic node standing in for an operator that is not present in source.
 
-`JumpTableEvaluator` coerces the `On…GoTo`/`On…GoSub` selector in the same way: it calls the let-coercion strategy
-directly, rather than through the provider.
+`JumpTableEvaluator` coerces the `On…GoTo`/`On…GoSub` selector in the same way, through the provider.
 
 ## Per-activation state
 

@@ -3,7 +3,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// What MS-VBA answers when two strings are compared as text, per operation, for pairs observed in Excel (en-US). The comparison group (<c>=</c>,
 /// <c>StrComp</c> with <c>vbTextCompare</c> and with a locale identifier, and a <c>Collection</c>'s keys) folds case, <c>ß</c> <c>æ</c> <c>œ</c>
-/// <c>þ</c> and also width, kana type and ligatures; the search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c> and <c>Like</c>) folds the first
+/// <c>þ</c> and also width, kana type, ligatures and digraphs; the search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c> and <c>Like</c>) folds the first
 /// and not the second. No accent is folded by either.
 /// </summary>
 /// <remarks>
@@ -85,6 +85,15 @@ public sealed class TextCompareLocaleTests
     [DataRow("P31", "FB06", "73 74", Folds, DisplayName = "P31 st ligature = st")]
     [DataRow("P32", "61 AD 62", "61 62", Folds, DisplayName = "P32 a soft hyphen b = ab")]
     [DataRow("P33", "61 0 62", "61 62", Folds, DisplayName = "P33 a NUL b = ab")]
+    // Digraphs, observed in Excel: the comparison group takes each for its letters, and the search group does not.
+    [DataRow("E02a", "133", "69 6A", Folds, DisplayName = "E02a ij digraph = ij")]
+    [DataRow("E02b", "132", "69 6A", Folds, DisplayName = "E02b capital IJ digraph = ij")]
+    [DataRow("E03a", "1C6", "64 17E", Folds, DisplayName = "E03a dz caron digraph = d, z caron")]
+    [DataRow("E03b", "1C5", "1C6", Folds, DisplayName = "E03b title-case dz caron = lowercase")]
+    [DataRow("E03c", "1C4", "1C6", Folds, DisplayName = "E03c capital dz caron = lowercase")]
+    [DataRow("E03d", "1C9", "6C 6A", Folds, DisplayName = "E03d lj digraph = lj")]
+    [DataRow("E03e", "1CC", "6E 6A", Folds, DisplayName = "E03e nj digraph = nj")]
+    [DataRow("E03f", "1F3", "64 7A", Folds, DisplayName = "E03f dz digraph = dz")]
     public Task TheComparisonGroup_FoldsWhatExcelFolds(string id, string a, string b, string expected)
         => AssertOperationsAsync(id,
             "Debug.Print IIf(a = b, \"T\", \"F\")\r\nDebug.Print StrComp(a, b, vbTextCompare)\r\nDebug.Print StrComp(a, b, 1033)\r\n"
@@ -125,6 +134,13 @@ public sealed class TextCompareLocaleTests
     [DataRow("P31", "FB06", "73 74", NotFound, DisplayName = "P31 st ligature is not st")]
     [DataRow("P32", "61 AD 62", "61 62", NotFound, DisplayName = "P32 a soft hyphen b is not ab")]
     [DataRow("P33", "61 0 62", "61 62", NotFound, DisplayName = "P33 a NUL b is not ab")]
+    [DataRow("E02a", "133", "69 6A", NotFound, DisplayName = "E02a ij digraph is not ij")]
+    [DataRow("E02b", "132", "69 6A", NotFound, DisplayName = "E02b capital IJ digraph is not ij")]
+    [DataRow("E03a", "1C6", "64 17E", NotFound, DisplayName = "E03a dz caron digraph is not d, z caron")]
+    [DataRow("E03b", "1C5", "1C6", NotFound, DisplayName = "E03b title-case dz caron is not lowercase")]
+    [DataRow("E03d", "1C9", "6C 6A", NotFound, DisplayName = "E03d lj digraph is not lj")]
+    [DataRow("E03e", "1CC", "6E 6A", NotFound, DisplayName = "E03e nj digraph is not nj")]
+    [DataRow("E03f", "1F3", "64 7A", NotFound, DisplayName = "E03f dz digraph is not dz")]
     public Task TheSearchGroup_FoldsWhatExcelFolds(string id, string a, string b, string expected)
         => AssertOperationsAsync(id,
             "Debug.Print InStr(1, a, b, vbTextCompare)\r\nDebug.Print InStr(1, a, b, 1033)\r\nDebug.Print InStrRev(a, b, -1, vbTextCompare)\r\n"

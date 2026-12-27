@@ -45,8 +45,10 @@ internal static class ParameterLists
         return null;
     }
 
+    // an Enum is the declared type Long (§5.2.3.4), and a LongPtr is equal to the type it is an alias of (§2.2). Two snapshots of a class have one name.
     public static bool SameType(VBType left, VBType right)
         => left is VBUnknownType || right is VBUnknownType
+            || VBEnumType.AsDeclaredType(left).Equals(VBEnumType.AsDeclaredType(right))
             || string.Equals(VBEnumType.AsDeclaredType(left).Name, VBEnumType.AsDeclaredType(right).Name, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsByRef(ParameterKind kind) => kind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef;

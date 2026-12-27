@@ -94,6 +94,7 @@ public sealed class ArrayStatementTargetTests
                     WorkspaceRoot = workspaceRoot,
                     ModuleUri = module.Uri,
                     ModuleName = module.Module.Name,
+                    ModuleType = module.Module.Type,
                     Symbols = SymbolDescriptorProjector.Project(symbols, module.Uri),
                     Directives = module.Parse.SyntaxTree.GetModuleDirectives(),
                     ParseResultJson = PlatformJson.Serialize(module.Parse),

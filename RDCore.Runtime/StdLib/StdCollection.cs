@@ -6,6 +6,7 @@ using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
@@ -46,6 +47,13 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     private readonly StdEnumVariant enumerators;
     private readonly ConditionalWeakTable<IObjectInstance, Members> _members = [];
 
+    // the collection compiled code last read, and its members, which are the same ones for as long as it is an object: a loop reads one collection. Forgotten
+    // when the collection is destroyed, and when the session is wiped (SessionWipe.End), which destroys no object one by one.
+    internal IObjectInstance? LastRead { get; private set; }
+    private Members? _readMembers;
+
+    internal void ForgetLastRead() => (LastRead, _readMembers) = (null, null);
+
     /// <param name="session">The session the collections are objects of.</param>
     /// <param name="enumerators">Makes the object a <c>For Each</c> over a collection is driven by.</param>
     public StdCollection(IRuntimeSession session, StdEnumVariant enumerators)
@@ -58,6 +66,11 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // MS-VBAL §5.3.1.10: a collection that is destroyed lets go of what its members hold, which can be what destroys those in turn.
     private void ReleaseMembersOf(VBRuntimeObjectId destroyed)
     {
+        if (LastRead?.ObjectId == destroyed)
+        {
+            ForgetLastRead();
+        }
+
         if (!session.Symbols.TryGetInstance(destroyed, out var instance) || !_members.TryGetValue(instance, out var members))
         {
             return;
@@ -102,14 +115,31 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // says why it found nothing: a position that is not there, or a key that is not, is the error (5 or 9) of the call the interpreter makes next, as
     // Locate gives it.
     internal int CountOf(IObjectInstance collection)
-        => _members.TryGetValue(collection, out var members) ? members.Items.Count : 0;
+        => MembersOf(collection)?.Items.Count ?? 0;
+
+    // the members of a collection; none for one that has had none yet, and for any other object.
+    private Members? MembersOf(IObjectInstance collection)
+    {
+        if (ReferenceEquals(collection, LastRead))
+        {
+            return _readMembers;
+        }
+
+        if (!_members.TryGetValue(collection, out var members))
+        {
+            return null;
+        }
+
+        (LastRead, _readMembers) = (collection, members);
+        return members;
+    }
 
     // the member at the position a number of an integer or floating-point type is, as Locate reads it; a Boolean, a Currency and a Date are numbers Locate
     // reads by their own value, which this leaves to it (not handled). Nothing for a position that is not there.
     internal VBTypedValue? ItemAt(IObjectInstance collection, ScalarPayload number, out bool handled)
     {
         handled = number.Kind is ScalarKind.Byte or ScalarKind.Integer or ScalarKind.Long or ScalarKind.LongLong or ScalarKind.Single or ScalarKind.Double;
-        if (!handled || !_members.TryGetValue(collection, out var members))
+        if (!handled || MembersOf(collection) is not { } members)
         {
             return null;
         }
@@ -129,15 +159,23 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
 
         if (held is VBStringValue text)
         {
+            var item = ItemByKey(collection, text.Value, out _);
             handled = true;
-            return _members.TryGetValue(collection, out var members) && PositionOf(members, text.Value) is var position and >= 0
-                ? members.Items[position].Value
-                : null;
+            return item;
         }
 
         return ScalarPayload.IsScalar(held.TypeInfo) && ScalarPayload.TryOf(held.TypeInfo, held.RuntimeValue, out var number)
             ? ItemAt(collection, number, out handled)
             : null;
+    }
+
+    // the member whose key is the text given, a null String being the empty one: none when no member has it. An object that has no members here (MembersOf) is
+    // not handled.
+    internal VBTypedValue? ItemByKey(IObjectInstance collection, string? key, out bool handled)
+    {
+        var members = MembersOf(collection);
+        handled = members is not null;
+        return members is not null && PositionOf(members, key ?? string.Empty) is var position and >= 0 ? members.Items[position].Value : null;
     }
 
     /// <inheritdoc/>
@@ -164,7 +202,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             }
 
             keyText = text.Value;
-            if (members.Items.Any(member => IsKey(member, keyText)))
+            if (PositionOf(members, keyText) >= 0)
             {
                 return Fail(VBRuntimeErrorId.KeyAlreadyAssociatedWithAnElementOfCollection, $"The key '{keyText}' is already in use.");
             }
@@ -236,11 +274,24 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // correspond to the Key argument specified when the member referred to was added to the collection." A position that is not there is a subscript out
     // of range, as it is for an array; a key that is not there is not a subscript at all, and is an invalid argument. A collection with no member has no
     // position at all, and any is an invalid argument, as MS-VBA has it: c(1), c.Item(1), c(0) and c.Remove 1 of an empty one raise 5, where a position
-    // past the end of one that has members raises 9 (observed in Excel).
-    private VBRuntimeErrorInfo? Locate(Members members, VBVariantValue index, out int position)
+    // past the end of one that has members raises 9 (observed in Excel). An object is the value of its default member: c(Range("A1")) is the fifth member
+    // where the cell holds 5 (observed in Excel). Nothing, and an object with no default member, are neither a position nor a key.
+    private IVBRaisableError? Locate(Members members, VBVariantValue index, out int position)
     {
         position = -1;
-        switch (Unwrapped(index))
+        var given = Unwrapped(index);
+        if (given is VBObjectValue reference && ObjectDefaultMember.Call(session, reference) is { } called)
+        {
+            var read = called is { IsSuccess: true, Result: { } returned } ? ObjectDefaultMember.ValueOf(session, returned) : called;
+            if (read is not { IsSuccess: true, Result: { } value })
+            {
+                return read.ErrorInfo ?? Error(VBRuntimeErrorId.InternalError, "The default member of the index gave no answer.");
+            }
+
+            given = value;
+        }
+
+        switch (given)
         {
             case VBStringValue text:
                 var key = text.Value;
@@ -271,13 +322,24 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
         }
     }
 
-    // the position of the member that has the key, or -1.
+    // the position of the member that has the key, or -1: keys are the same key when StrComp(a, b, vbTextCompare) is 0, whatever the module's Option Compare.
+    // Add takes no key that is the same as one there, and the session's culture is one for its whole life, so a member whose key has the very characters of
+    // the one looked for is the only member that has it: it is looked for first, which compares no text by the culture.
     private int PositionOf(Members members, string key)
     {
         var items = members.Items;
         for (var position = 0; position < items.Count; position++)
         {
-            if (IsKey(items[position], key))
+            if (string.Equals(items[position].Key, key, StringComparison.Ordinal))
+            {
+                return position;
+            }
+        }
+
+        var rules = session.StringComparisonIn(OptionCompare.Text);
+        for (var position = 0; position < items.Count; position++)
+        {
+            if (items[position].Key is { } own && rules.Compare(own, key) == 0)
             {
                 return position;
             }
@@ -285,10 +347,6 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
 
         return -1;
     }
-
-    // keys are the same key when StrComp(a, b, vbTextCompare) is 0, whatever the module's Option Compare.
-    private bool IsKey(Member member, string key)
-        => member.Key is { } own && session.StringComparisonIn(OptionCompare.Text).Compare(own, key) == 0;
 
     // an optional argument that is not there arrives as nothing (the dispatcher turns Missing into nothing); an Empty that was passed is given, as it is
     // in Excel, where Before:=Empty is position 0 and a key of Empty is not a String.

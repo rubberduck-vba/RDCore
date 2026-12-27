@@ -58,6 +58,21 @@ public sealed class CompiledErrorHandlingTests
         return result;
     }
 
+    // the program run both ways, printing what is expected, and the procedure compiled, run to its end in compiled code and handed to the interpreter for
+    // atMost instructions or loops: fewer is as good, since compiled code may do more of them.
+    internal static async Task AssertHandsOverAtMostAsync(string program, string procedure, long atMost,
+        IReadOnlyList<(string Name, string Source)>? classes = null, string? expected = null)
+    {
+        var result = (await AssertAlikeAsync(program, classes, expected))[procedure];
+        Assert.IsNotNull(result.Body, $"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            // an activation the interpreter went on with would not be counted again.
+            Assert.AreEqual(0L, result.Body.WalkBacks, $"{procedure}'s walk-backs");
+            Assert.IsLessThanOrEqualTo(atMost, result.Body.Recoveries, $"{procedure}'s recoveries");
+        }
+    }
+
     // the program run both ways, whatever compiled code does of it, and printing what MS-VBA prints when that is given: what was compiled.
     internal static async Task<IReadOnlyDictionary<string, CompilationResult>> AssertAlikeAsync(string program,
         IReadOnlyList<(string Name, string Source)>? classes = null, string? expected = null)

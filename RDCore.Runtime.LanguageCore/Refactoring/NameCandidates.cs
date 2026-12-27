@@ -49,7 +49,7 @@ public static class NameCandidates
     /// <param name="context">The workspace, bound.</param>
     /// <param name="module">The module.</param>
     /// <param name="position">The position.</param>
-    /// <param name="document">The document of the module's part the position is in; <see langword="null"/> for the first part at the address.</param>
+    /// <param name="document">The document of the module the position is in; <see langword="null"/> for the first module at the address.</param>
     /// <param name="described">The symbols a library's description declares, by the library's name, which name the classes <c>CreateObject</c> creates.</param>
     /// <returns>The candidates; <see langword="null"/> where no name of a procedure is written, or where nothing is known of it.</returns>
     public static NameCandidate? At(

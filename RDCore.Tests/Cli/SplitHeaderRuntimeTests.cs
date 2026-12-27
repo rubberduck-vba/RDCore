@@ -136,7 +136,6 @@ public sealed class SplitHeaderRuntimeTests
             "#If Mac Then", "Private Function F() As Long", "    F = 1", "End Function", "#End If", "Public Sub Main()", "End Sub", "")));
 
     [TestMethod]
-    [Ignore("the static semantics do not check a procedure's closing statement against the kind of its live header: MS-VBA says \"Expected End Sub\"")]
     public async Task ALiveSubHeaderClosedByEndFunction_IsExpectedEndSub()
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([], string.Join("\r\n",

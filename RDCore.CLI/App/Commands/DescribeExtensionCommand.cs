@@ -77,6 +77,15 @@ internal sealed class DescribeExtensionCommand(
             return 1;
         }
 
+        // a manifest the platform would not load is not written: what a publish replaces stays described as it was.
+        var platformSdk = ExtensionManifestValidationService.SdkVersion;
+        if (info.SdkVersion is not { } built || !built.IsCompatibleWith(platformSdk))
+        {
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_ExtensionIncompatibleSdk, info.Title, info.Version,
+                info.SdkVersion?.CompatibleRange ?? "?", platformSdk.CompatibleRange), args.Name);
+            return 1;
+        }
+
         var json = JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true });
         fileSystem.File.WriteAllText(manifestFileName, json);
 

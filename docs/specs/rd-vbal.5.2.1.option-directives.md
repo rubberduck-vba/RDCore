@@ -56,7 +56,8 @@ comparison mode may instead be a _host-defined token_, which dynamically configu
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.2.1.2** Option Base Directive](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/a4d229ea-e66e-4e3d-bd17-7d7cf2ac9290).
 
-The `Option Base` directive determines the base (0 or 1) of implicitly-sized arrays.
+The `Option Base` directive determines the base (0 or 1) of implicitly-sized arrays. Another whole
+number, such as `Option Base 2`, is a syntax error (`VBC00001`, _Expected: 0 or 1_).
 
 The _lower bound_ of an _uninitialized array value_ depends on the value of the `Option Base` directive
 ([**RD-VBAL §2.5.2.1.2** Array Values](rd-vbal.2.5.2.1.2.array-values.md)):
@@ -102,4 +103,8 @@ An implicit declaration by an unqualified `ReDim` target is legal under `Option 
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.2.1.4** Option Private Directive](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/41e5d997-61bf-4b9b-b62d-661a33578927).
 
-The `Option Private Module` directive determines the _accessibility_ of a module.
+The `Option Private Module` directive determines the _accessibility_ of a module. A project that references the module's project
+does not see the members of a procedural module that declares it. Within the module's project, its `Public` members stay `Public`.
+
+A class or module block states its visibility in its header
+([**RD-VBAL §5.1** Module Body Structure](rd-vbal.5.1.module-body-structure.md)).

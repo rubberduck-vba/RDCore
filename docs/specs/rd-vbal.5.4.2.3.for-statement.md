@@ -25,6 +25,8 @@ The declared type of the counter is a numeric type, a `Date`, an `Enum` or a `Va
 a user-defined type, an array) is a compile-time `Type mismatch` ([`VBC09310`](../diagnostics/vbc09310.md)).
 MS-VBAL lists the numeric value types and `Variant` only; RD-VBA adds `Date`, which MS-VBA accepts, and counts an `Enum` as `Long`
 ([**MS-VBAL §5.5.1.2.1** Let-coercion between numeric types](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/56fb78c3-a0ea-4bf0-8ee4-eb5f89bda4f7)).
+A `LongPtr` counter is a counter of the type it is an alias of ([**RD-VBAL §2.4.1**](rd-vbal.2.4.1.intrinsic-types.md#longptr)): a `LongLong` in a
+64-bit environment and a `Long` in a 32-bit one.
 
 Performance-related diagnostics should be issued when an object of an enumerable class is accessed by index within the body
 of a `For...Next` loop ([**RD-VBAL §2.4.2.3** Enumerable Class Types](rd-vbal.2.4.2.non-intrinsic-types.md#2423-enumerable-class-types)).
@@ -134,7 +136,7 @@ VBA-visible comparison expression.
 
 ### Errors
 
-A label is scoped to the whole procedure, so a `GoTo` or a `Resume` can land in a loop's body, or directly on its `Next`
+A label is scoped to the whole procedure, so a `GoTo`, a `GoSub` or a `Resume` can land in a loop's body, or directly on its `Next`
 closer ([**RD-VBAL §5.4.1.1** Statement Labels](rd-vbal.5.4.1.1.statement-labels.md)). When `ForNext` finds no stored
 state for its `Matching` offset, its `ForOpener` never ran in this activation
 ([A jump into the loop](#a-jump-into-the-loop)).
@@ -188,7 +190,8 @@ as observed in Excel (64-bit, en-US):
   writes `Step 2`, runs until something in its body leaves it.
 - A loop that an earlier pass through its `For` opened, in the same activation, keeps the end and the step that pass
   stored.
-- A `Resume` to a label in the body does what a `GoTo` does.
+- A `GoSub` or a `Resume` to a label in the body does what a `GoTo` does. The `Return` of such a `GoSub`, reached after the
+  loop, goes back to the statement after the `GoSub`.
 - A `Variant` counter raises 92 at the `Next`, after the body has run.
 
 [**RDC11030**](../diagnostics/rdc11030.md), a warning, reports each `GoTo` and `Resume` that jumps into a `For` or a

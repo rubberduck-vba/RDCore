@@ -72,6 +72,7 @@ public sealed class ImplementedInterfacesPipelineTests
                 WorkspaceRoot = workspaceRoot,
                 ModuleUri = moduleUri,
                 ModuleName = name,
+                ModuleType = ModuleType.ClassModule,
                 Symbols = SymbolDescriptorProjector.Project(symbols, moduleUri),
                 ImplementedInterfaceNames = parseResult.SyntaxTree?.GetImplementedInterfaceNames() ?? [],
             }, CancellationToken.None);

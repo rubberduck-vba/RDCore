@@ -42,6 +42,11 @@ public sealed record class BoundCall(IndexExpressionNode Call, Symbol Procedure,
     // MS-VBAL §5.6.16.1
     // MS-VBA evaluates it as it compiles: Abs of the least Long in one is that Long, where Abs of a variable holding it overflows.
     public bool IsAConstantExpression { get; init; }
+
+    // MS-VBAL §6.1.2.10.1.1
+    // the only argument of Abs, Int or Fix is a Variant: declared one, or of no known type, unless it is an untyped Const or an operation of one with no
+    // Variant operand. The procedure is given a Variant whatever the argument is.
+    public bool IsGivenAVariant { get; init; }
 }
 
 // MS-VBAL §5.6.12
@@ -73,7 +78,24 @@ public sealed record class BoundTypeOf(TypeOfIsExpressionNode TypeOf, BoundNode 
 public sealed record class BoundArrayBound(ArrayBoundExpressionNode ArrayBound, BoundNode Array, BoundNode? Dimension) : BoundNode(ArrayBound);
 
 // MS-VBAL §3.3.5.2
-public sealed record class BoundArray(ArrayExpressionNode Array, ImmutableArray<BoundNode> Elements) : BoundNode(Array);
+public sealed record class BoundArray(ArrayExpressionNode Array, ImmutableArray<BoundNode> Elements) : BoundNode(Array)
+{
+    // RD-VBAL §6.1.2.13: the last element that runs code, or -1. Whether an element before it is read where it is written depends on what it is.
+    public int LastToRunCode { get; } = LastRunning(Elements);
+
+    private static int LastRunning(ImmutableArray<BoundNode> elements)
+    {
+        for (var index = elements.Length - 1; index >= 0; index--)
+        {
+            if (ArgumentOrder.ContainsCall(elements[index]) || ArgumentOrder.ContainsNew(elements[index]))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+}
 
 // MS-VBAL §5.6.14
 public sealed record class BoundDictionaryAccess(DictionaryAccessExpressionNode DictionaryAccess, BoundNode? Owner) : BoundNode(DictionaryAccess);

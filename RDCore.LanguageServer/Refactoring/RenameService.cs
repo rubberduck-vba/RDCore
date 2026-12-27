@@ -4,6 +4,7 @@ using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Symbols;
@@ -28,6 +29,7 @@ using RDCore.SDK.Workspace.Forms;
 using RDCore.SDK.Model.Symbols;
 using RDCore.Symbols;
 using RDCore.Runtime.LanguageCore.Refactoring;
+using System.Text.RegularExpressions;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace RDCore.LanguageServer.Refactoring;
@@ -91,7 +93,8 @@ internal sealed class RenameService(
     WorkspaceCompositionCache? compositions = null,
     StagedFiles? stagedFiles = null,
     ModuleLiveBranches? liveBranches = null,
-    ILibrarySource? librarySource = null)
+    ILibrarySource? librarySource = null,
+    OpenFormDocuments? openForms = null)
 {
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
@@ -175,8 +178,9 @@ internal sealed class RenameService(
         var described = hasWorkspace ? SymbolUri.Root(documents.WorkspaceRoot) : lone[0].ProjectRoot;
         return new RenameWorkspace(parts)
         {
-            IsOpen = documents.IsOpen, ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
-            Libraries = librarySource,
+            IsOpen = documents.IsOpen, OpenForm = path => openForms?.Of(path),
+            ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
+            Libraries = librarySource, WorkspaceOptions = options.Value.Workspace,
             Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
         };
     }
@@ -225,6 +229,7 @@ internal sealed class RenameService(
     {
         var modules = new List<RenameWorkspace.DocumentModule>();
         var parts = new List<ModulePart>();
+        var unread = new List<ParsedModule>();
         foreach (var document in projectDocuments)
         {
             var chosen = await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
@@ -233,11 +238,12 @@ internal sealed class RenameService(
             var parse = chosen.First ?? chosen;
             if (parse.SyntaxTree is null)
             {
+                unread.Add(new ParsedModule(SymbolUri.Module(workspaceRoot, document.Name), document.Name, ParsingClientService.ModuleTypeOf(document), parse));
                 continue;
             }
 
-            // the document's modules: its own, then each block's, each with its part of the parse and the document's text, whose positions they have. A
-            // module of parts (RD-VBAL §5.1) is one of these for each part, at the module's address; the parts are what the module is assembled from.
+            // the document's modules: its own, then each block's, each with its part of the parse and the document's text, whose positions they have. The
+            // parts are what the modules of the project are assembled from.
             var source = ParsingClientService.ModuleSourceOf(document);
             var file = document.Id.Uri.ToUri();
             var type = ParsingClientService.ModuleTypeOf(document);
@@ -257,12 +263,15 @@ internal sealed class RenameService(
             }
         }
 
-        // the project is composed of the modules its parts assemble, as the host composes it: one module at each address, each symbol written in its part's
+        // the project is composed of the modules assembled, as the host composes it: one module at each address, each symbol written in its module's
         // document (WorkspaceSymbol.DocumentUri), its names bound among what it references.
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, parts);
-        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
+        // this is the project as it is, often before the sync of an edit composes it, so it takes the place of the previous such composition. Not with a split
+        // block, which is read as written here and by its live lines in the sync: the two compositions would replace each other at every turn.
+        var asItIs = !modules.Any(module => module.Split);
+        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token, asItIs: asItIs);
 
-        // the project again, some of its parts parsed from other texts (by the key of each, RenameModule.Key), and parts it does not have added: what an edit
+        // the project again, some of its modules parsed from other texts (by the key of each, RenameModule.Key), and modules it does not have added: what an edit
         // of them would be composed as, which the cache does not keep.
         WorkspaceComposition Recompose(IReadOnlyDictionary<string, SDK.Model.AST.ModuleParseResult> edited, IReadOnlyList<ModulePart>? added,
             IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced)
@@ -287,6 +296,7 @@ internal sealed class RenameService(
         {
             Project = referencedProjects.NameOf(root),
             References = [.. referencedProjects.ProjectsReferencedBy(root).Select(each => each.Name)],
+            Composed = new(composition, [.. assembled, .. unread]),
         };
     }
 }
@@ -298,7 +308,7 @@ internal sealed class RenameService(
 internal sealed class RenameWorkspace
 {
     /// <summary>
-    /// A project composed again with some of its modules parsed from other texts, by the key of each part (<see cref="RenameModule.Key"/>), the parts of
+    /// A project composed again with some of its modules parsed from other texts, by the key of each (<see cref="RenameModule.Key"/>), the
     /// modules it does not have that an edit creates, and the symbols an edit gives projects it references, by the name of each.
     /// </summary>
     internal delegate WorkspaceComposition Recomposition(
@@ -320,7 +330,17 @@ internal sealed class RenameWorkspace
         /// The names of the projects of the workspace it references (<see cref="IReferencedProjectService.ProjectsReferencedBy"/>).
         /// </summary>
         public IReadOnlyList<string> References { get; init; } = [];
+
+        /// <summary>
+        /// What the project's names are bound in; none for a project that is composed of no documents.
+        /// </summary>
+        public ComposedProject? Composed { get; init; }
     }
+
+    /// <summary>
+    /// A project's composition, and the modules it was made of, with those that have no tree and that it leaves out.
+    /// </summary>
+    internal sealed record class ComposedProject(WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules);
 
     /// <summary>
     /// The projects of the workspace that reference a project: those whose names its code is bound among.
@@ -378,6 +398,9 @@ internal sealed class RenameWorkspace
     // whether the client has the document open, and so knows its version: an edit of a document it has not opened names no version.
     internal Func<TextDocumentIdentifier, bool> IsOpen { get; init; } = static _ => true;
 
+    // the text and version of an RDForms form's document that the client has open, by the path of its file (OpenFormDocuments).
+    internal Func<string, (string Text, int Version)?> OpenForm { get; init; } = static _ => null;
+
     // what the workspace's libraries describe: the class CreateObject creates by its ProgID, and the symbols of a library's description by its name. A hover
     // says the classes an object may be of from them (NameCandidates).
     internal ILibrarySource? Libraries { get; init; }
@@ -390,6 +413,9 @@ internal sealed class RenameWorkspace
     // writes a file's new content beside it, given the file, what it was made of and the content, for the edit to put in its place; none for a workspace
     // that writes no file, which renames no UserForm control.
     internal StageFile? Stage { get; init; }
+
+    // the options of the workspace, which say what files declare modules in blocks.
+    internal SdkWorkspaceOptions WorkspaceOptions { get; init; } = new();
 
     internal delegate StagedFile? StageFile(DocumentUri target, ReadOnlySpan<byte> original, ReadOnlySpan<byte> content);
 
@@ -478,6 +504,11 @@ internal sealed class RenameWorkspace
             return new(null, Say(part, plan.Refusal!));
         }
 
+        if (PartialBlockRefusal(part, target.Name) is { } partial)
+        {
+            return new(null, partial.ToMessage(Locator()));
+        }
+
         // a UserForm's control is named in its form's .frx, which the edit replaces before it edits any text: the file is set aside, the new one staged beside
         // it is put in its place, and the file set aside is deleted once every other change is made (StagedFile). No step renames a file over another, so a
         // client that undoes a failed edit puts the .frx back.
@@ -535,25 +566,37 @@ internal sealed class RenameWorkspace
         // a module's file named after it is renamed with it, after its text is edited (LSP 3.17 RenameFile); the module is named by its VB_Name, so a client
         // that does not rename files is sent the rest of the edit (RenameHandler). The file of a block's module is its file's own module's, and stays.
         if (plan.Module is { } renamedModule && part.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == renamedModule.AbsoluteUri) is { } file
-            && file.Range is null && FileRenameOf(file, target.Name, newName) is { } renameFile)
+            && file.Range is null)
         {
-            // a designer's binary file (Dialog.frx), which its text names, is renamed with it, then its text names the new one. Neither file is renamed over
-            // one that exists: the client refuses the edit, and the text does not name a file it was not renamed to.
-            if (CompanionOf(file, newName) is { } companion)
+            // edited where it is, before any file is renamed: a client that does not rename files is sent it too, as it is sent a .frm's Begin line.
+            if (DocumentNameEditOf(file, target.Name, newName) is { } documentName)
             {
-                renameFile = renameFile with { Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = false } };
-                changes = changes
-                    .Append(new WorkspaceEditDocumentChange(renameFile))
-                    .Append(new WorkspaceEditDocumentChange(companion.Rename))
-                    .Append(new WorkspaceEditDocumentChange(new TextDocumentEdit
-                    {
-                        TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = renameFile.NewUri },
-                        Edits = new TextEditContainer(companion.Names.Select(range => new TextEdit { Range = file.ToTextRange(range), NewText = companion.NewName })),
-                    }));
+                changes = changes.Append(documentName);
             }
-            else
+
+            if (FileRenameOf(file, target.Name, newName) is { } renameFile)
             {
-                changes = changes.Append(new WorkspaceEditDocumentChange(renameFile));
+                // a designer's companion file (Dialog.frx, Board.xaml) is renamed with it, then its text names the new one where it names it. Neither file is
+                // renamed over one that exists: the client refuses the edit, and the text does not name a file it was not renamed to.
+                if (CompanionOf(file, newName) is { } companion)
+                {
+                    renameFile = renameFile with { Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = false } };
+                    changes = changes
+                        .Append(new WorkspaceEditDocumentChange(renameFile))
+                        .Append(new WorkspaceEditDocumentChange(companion.Rename));
+                    if (companion.Names.Count > 0)
+                    {
+                        changes = changes.Append(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                        {
+                            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = renameFile.NewUri },
+                            Edits = new TextEditContainer(companion.Names.Select(range => new TextEdit { Range = file.ToTextRange(range), NewText = companion.NewName })),
+                        }));
+                    }
+                }
+                else
+                {
+                    changes = changes.Append(new WorkspaceEditDocumentChange(renameFile));
+                }
             }
         }
 
@@ -574,6 +617,30 @@ internal sealed class RenameWorkspace
             ChangeAnnotations = annotations.Count == 0 ? null : annotations,
         };
         return new(workspaceEdit, null, questions.Count == 0 ? null : questions);
+    }
+
+    // a `Partial` block is not a module of its project, so what it writes is in none of the occurrences: a name it writes, alone or in a handler's
+    // (Name_Click, IShape_Name), is not renamed.
+    private RenameRefusal? PartialBlockRefusal(ProjectPart part, string name)
+    {
+        var written = new Regex($@"(?<![^\W_]){Regex.Escape(name)}(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        foreach (var module in ReferencingPartsOf(part).Prepend(part).SelectMany(each => each.Modules).Where(each => each.Range is null))
+        {
+            var lines = module.Source.Split('\n');
+            foreach (var block in ModuleKinds.BlocksOf(module.Document.Id.Uri.ToUri().AbsolutePath, module.Source, WorkspaceOptions, module.Document.LanguageId)
+                .Where(block => block.IsPartial))
+            {
+                for (var line = block.HeaderLine; line <= block.EndLine; line++)
+                {
+                    if (written.Match(lines[line]) is { Success: true } use)
+                    {
+                        return new(RenameRefusalKind.Unresolved, name, Module: module.Module, Position: new(line, use.Index));
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     // the file of that name in the folder of a document, as the client spells the document's URI (its drive letter, its escapes).
@@ -624,31 +691,74 @@ internal sealed class RenameWorkspace
             : (null, new(RenameRefusalKind.UserFormControl, name));
     }
 
-    // the binary file of a designer's file (a form's .frx, a user control's .ctx), when the designer's text names it as the file of the same name
-    // (OleObjectBlob = "Dialog.frx":0000): its rename, and where the text names it, in the text of the module.
-    private static (RenameFile Rename, IReadOnlyList<SDK.Model.Source.SourceRange> Names, string NewName)? CompanionOf(DocumentModule module, string newName)
+    // an RDForms form's document names the form it holds, which follows the module's name. Its root comes first of the places that name it. The edit is of the
+    // text the client has open, at its version; else of the saved file, and names none.
+    private WorkspaceEditDocumentChange? DocumentNameEditOf(DocumentModule module, string oldName, string newName)
     {
         var path = module.Document.Id.Uri.GetFileSystemPath();
-        if (!FormDesigner.CompanionExtensions.TryGetValue(Path.GetExtension(path), out var extension)
-            || CompanionNamedBy(module.Source) is not { } named
-            || !string.Equals(named.FileName, Path.GetFileNameWithoutExtension(path) + extension, StringComparison.OrdinalIgnoreCase))
+        if (!ProjectModuleKinds.IsRDFormsModule(path))
         {
             return null;
         }
 
-        var companion = named.FileName;
+        var open = OpenForm(FormDesigner.RDFormsDocumentOf(path));
+        if (open is null && module.Document.Companion.IsEmpty)
+        {
+            return null;
+        }
+
+        var text = open?.Text ?? ProjectModuleKinds.ReadText(module.Document.Companion.ToArray());
+        if (!string.Equals(FormXaml.Read(text).Form?.Root.Name, oldName, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var name = FormXaml.NameRangesOf(text, oldName)[0];
+        return new WorkspaceEditDocumentChange(new TextDocumentEdit
+        {
+            TextDocument = new OptionalVersionedTextDocumentIdentifier
+            {
+                Uri = Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(path))),
+                Version = open?.Version,
+            },
+            Edits = new TextEditContainer(new TextEdit
+            {
+                Range = new LspRange(name.Line - 1, name.Column - 1, name.Line - 1, name.Column - 1 + name.Length),
+                NewText = newName,
+            }),
+        });
+    }
+
+    // the companion file of a designer's file (a form's .frx, a user control's .ctx, an RDForms form's .xaml), when it is the file of the same name: its
+    // rename, and where the text of the module names it (OleObjectBlob = "Dialog.frx":0000), which an RDForms form's does not.
+    private static (RenameFile Rename, IReadOnlyList<SDK.Model.Source.SourceRange> Names, string NewName)? CompanionOf(DocumentModule module, string newName)
+    {
+        var path = module.Document.Id.Uri.GetFileSystemPath();
+        var isRDForms = ProjectModuleKinds.IsRDFormsModule(path);
+
+        // where the companion is, is the SDK's rule. An RDForms form that has no document has none to rename.
+        if (!FormDesigner.CompanionExtensions.TryGetValue(Path.GetExtension(path), out var extension)
+            || FormDesigner.CompanionPathOf(path, module.Source) is not { } at
+            || !string.Equals(at, Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path) + extension),
+                StringComparison.OrdinalIgnoreCase)
+            || (isRDForms && module.Document.Companion.IsEmpty))
+        {
+            return null;
+        }
+
+        var companion = Path.GetFileName(at);
         var names = new List<SDK.Model.Source.SourceRange>();
         var lines = module.Source.Split('\n');
         for (var line = 0; line < lines.Length && !lines[line].TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase); line++)
         {
-            for (var at = lines[line].IndexOf($"\"{companion}\"", StringComparison.OrdinalIgnoreCase); at >= 0;
-                at = lines[line].IndexOf($"\"{companion}\"", at + companion.Length + 2, StringComparison.OrdinalIgnoreCase))
+            for (var index = lines[line].IndexOf($"\"{companion}\"", StringComparison.OrdinalIgnoreCase); index >= 0;
+                index = lines[line].IndexOf($"\"{companion}\"", index + companion.Length + 2, StringComparison.OrdinalIgnoreCase))
             {
-                names.Add(new SDK.Model.Source.SourceRange(line, at + 1, line, at + 1 + companion.Length));
+                names.Add(new SDK.Model.Source.SourceRange(line, index + 1, line, index + 1 + companion.Length));
             }
         }
 
-        if (names.Count == 0)
+        if (names.Count == 0 && !isRDForms)
         {
             return null;
         }
@@ -1098,7 +1208,7 @@ internal sealed class RenameWorkspace
     // a position is named the way the document names it: its file, and the line of its text - for a program of the BASIC, the number it labels the line with.
     private static string Say(ProjectPart part, RenameRefusal refusal) => refusal.ToMessage(Locator(part));
 
-    // a place is named by its module's address, or by the document of the part of a module of parts it is in (RD-VBAL §5.1): the document is that part's.
+    // a place is named by its module's address, or by the document it is in.
     internal static Func<Uri, SourcePosition, string> Locator(ProjectPart part) => (module, position) =>
         (part.Modules.FirstOrDefault(candidate => candidate.Is(module, null))
             ?? part.Modules.FirstOrDefault(candidate => candidate.Parse.SyntaxTree?.SourceLocation.Uri.AbsoluteUri == module.AbsoluteUri)) is { } document
@@ -1114,20 +1224,20 @@ internal sealed class RenameWorkspace
         // where a block's header writes its module's name; null for the document's own module, and for a header whose name is not found.
         public SourceRange? NameRange { get; init; }
 
-        // the part of its module it is, which the module is assembled from (RD-VBAL §5.1); none for a module composed of no project's documents.
+        // what the module is assembled from; none for a module composed of no project's documents.
         public ModulePart? Part { get; init; }
 
         // whether the program reads it from its live lines, other than the editor does (ModuleParseResult.First): what a refactoring refuses on
         // (SplitRefusal).
         public bool Split { get; init; }
 
-        // the document the part is written in, as its nodes name it (RenameModule.Document).
+        // the document the module is written in, as its nodes name it (RenameModule.Document).
         public Uri WrittenIn => Parse.SyntaxTree!.SourceLocation.Uri;
 
-        // what names it among the parts of every address (RenameModule.Key).
+        // what names it among all the modules (RenameModule.Key).
         public string Key => RenameModule.KeyOf(Module, WrittenIn);
 
-        // whether it is the part at the module's address that the document writes; with no document, any part at the address (RenameModule.Is).
+        // whether it is the module at the address that the document writes; with no document, the module at the address (RenameModule.Is).
         public bool Is(Uri module, Uri? document)
             => Module.AbsoluteUri == module.AbsoluteUri && (document is null || Parse.SyntaxTree?.SourceLocation.Uri.AbsoluteUri == document.AbsoluteUri);
 

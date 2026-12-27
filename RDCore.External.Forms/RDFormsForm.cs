@@ -125,6 +125,9 @@ internal sealed class RDFormsForm : IComponentEventSink
     // shown modal: the other windows of the form host wait, and so does the call, on a frame of the UI thread's own that hiding the form ends.
     public void ShowModal(IEnumerable<RDFormsForm> others, RDFormsForm? owner)
     {
+        // this window takes input while it is modal, even if an outer modal form or an open dialog had disabled it, and then goes back to that state.
+        var enabled = Window.IsEnabled;
+        Window.IsEnabled = true;
         var waiting = others.Where(other => other.Window.IsEnabled).ToList();
         foreach (var other in waiting)
         {
@@ -145,6 +148,7 @@ internal sealed class RDFormsForm : IComponentEventSink
         finally
         {
             _modal = null;
+            Window.IsEnabled = enabled;
             foreach (var other in waiting)
             {
                 other.Window.IsEnabled = true;
@@ -154,8 +158,15 @@ internal sealed class RDFormsForm : IComponentEventSink
 
     public void Hide()
     {
-        Window.Hide();
-        EndModal();
+        // a modal Show returns even when the window fails as it is hidden.
+        try
+        {
+            Window.Hide();
+        }
+        finally
+        {
+            EndModal();
+        }
     }
 
     public void Destroy()
@@ -216,7 +227,7 @@ internal sealed class RDFormsForm : IComponentEventSink
         }
 
         object?[] raised = [.. first == 1 ? [element] : Array.Empty<object?>(), .. arguments.Select(argument => RDFormsValues.ToNeutral(argument, HandleOf))];
-        sink.OnEvent(new AutomationEvent(name, raised, RDFormsUI.IsInCallOf(Program), _ => RDFormsUI.Serve()));
+        RDFormsUI.Raise(sink, name, raised, Program);
         for (var index = 0; index < arguments.Length; index++)
         {
             arguments[index] = RDFormsValues.FromNeutral(raised[first + index], arguments[index]);
@@ -238,6 +249,6 @@ internal sealed class RDFormsForm : IComponentEventSink
             return;
         }
 
-        sink.OnEvent(new AutomationEvent(FormWindowEvents.Close, [(short)mode], RDFormsUI.IsInCallOf(Program), _ => RDFormsUI.Serve()));
+        RDFormsUI.Raise(sink, FormWindowEvents.Close, [(short)mode], Program);
     }
 }

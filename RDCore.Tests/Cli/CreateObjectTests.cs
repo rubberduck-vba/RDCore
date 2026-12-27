@@ -288,6 +288,33 @@ public sealed class CreateObjectTests
             "Debug.Print s.Label",
             "Debug.Print CallByName(s, \"Describe\", VbMethod, \"p\", \"q\")"));
 
+    // an object CreateObject returned is held with no class of its own: whether a variable of a class holds it is what its server says it is, as for a Set
+    // written in source (MS-VBAL §5.5.2.2.1).
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, DisplayName = "interpreted")]
+    [DataRow(VBExecutionEngine.Compiled, DisplayName = "compiled")]
+    public async Task CallByName_SetsAPublicVariableOfAClass_ToAnObjectTheServerSaysIsOfIt(VBExecutionEngine engine)
+    {
+        var output = await RunAsync(
+            [("Holder", ClassModule("Holder", "Option Explicit", "Public OfLab As Lab.Shelf", "Public OfOwn As Holder"))],
+            string.Join("\r\n",
+                "Attribute VB_Name = \"Program\"",
+                "Public Sub Main()",
+                "    Dim h As New Holder, x As Object",
+                "    Set x = CreateObject(\"Lab.Shelf\")",
+                "    On Error Resume Next",
+                "    CallByName h, \"OfLab\", VbSet, x",
+                "    Debug.Print Err.Number & \"|\" & (h.OfLab Is x)",
+                "    Err.Clear",
+                "    CallByName h, \"OfOwn\", VbSet, x",
+                "    Debug.Print Err.Number & \"|\" & (h.OfOwn Is Nothing)",
+                "End Sub",
+                string.Empty),
+            new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer(), true), engine);
+
+        Assert.AreEqual("0|True ; 13|True", string.Join(" ; ", output));
+    }
+
     [TestMethod]
     public async Task AMemberALateBoundObjectHasNot_IsObjectDoesntSupportThisPropertyOrMethod()
         => CollectionAssert.AreEqual(new[] { "438" }, await Run(

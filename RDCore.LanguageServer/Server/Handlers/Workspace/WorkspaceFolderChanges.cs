@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Workspace.Services;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 
@@ -76,18 +77,21 @@ internal sealed class WorkspaceFolderChanges(
     }
 
     /// <summary>
-    /// Tells the client of each file a project lists that no workspace folder holds, which the project does not have (<see cref="IWorkspaceProjects.Refused"/>).
+    /// Tells the client of each file a project lists and does not have, and why: no workspace folder holds it, or it leads to another machine
+    /// (<see cref="IWorkspaceProjects.Refused"/>).
     /// </summary>
     /// <param name="server">The server, which tells its client.</param>
-    /// <param name="refused">The files, as <c>(project, path)</c>.</param>
-    public static void TellRefused(ILanguageServerFacade server, IEnumerable<(string Project, string RelativeUri)> refused)
+    /// <param name="refused">The files.</param>
+    public static void TellRefused(ILanguageServerFacade server, IEnumerable<RefusedFile> refused)
     {
-        foreach (var (project, relativeUri) in refused)
+        foreach (var (project, relativeUri, leavesTheMachine) in refused)
         {
             server.Window.ShowMessage(new ShowMessageParams
             {
                 Type = MessageType.Warning,
-                Message = string.Format(DebuggerMessages.FileOutsideTheWorkspaceFolders, relativeUri, project),
+                Message = leavesTheMachine
+                    ? ProjectFilePaths.RefusalOf(project, relativeUri)
+                    : string.Format(DebuggerMessages.FileOutsideTheWorkspaceFolders, relativeUri, project),
             });
         }
     }

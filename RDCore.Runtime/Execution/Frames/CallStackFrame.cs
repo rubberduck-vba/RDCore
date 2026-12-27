@@ -15,6 +15,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.Semantics.Operators;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -59,7 +60,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         public List<Symbol>? RetiredLocals;
         public List<IBindingHandle>? RetiredCells;
         public List<MemoryAddress>? RetiredAddresses;
-        public SDK.Model.Values.Bindings.NativeSlab? Slab;
         public Dictionary<SemanticId, MemoryAddress>? ReferenceVariants;
     }
 
@@ -95,18 +95,26 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         get
         {
-            if (Body is not { } body || Pc < 0 || Pc >= body.Items.Length)
+            var pc = LetsGoBefore ?? Pc;
+            if (Body is not { } body || pc < 0 || pc >= body.Items.Length)
             {
                 return null;
             }
 
-            var statement = BreakpointTable.LocationOf(body.Items[Pc]);
-            return _call is { } call && _callPc == Pc && statement is { } at && call.Uri == at.Uri
+            var statement = BreakpointTable.LocationOf(body.Items[pc]);
+            return _call is { } call && _callPc == pc && statement is { } at && call.Uri == at.Uri
                 && call.Range.Start >= at.Range.Start && call.Range.Start <= at.Range.End
                     ? call
                     : statement;
         }
     }
+
+    /// <summary>
+    /// The instruction compiled code is about to run, while it lets go of what the statement at <see cref="Pc"/>, which is over, held: the activation is
+    /// located there (<see cref="CurrentLocation"/>), as the interpreter's is, which lets go of it before that instruction. <see cref="Pc"/> stays at the
+    /// statement, which an edit made meanwhile moves the activation from (<see cref="ApplyPendingRebase"/>).
+    /// </summary>
+    internal int? LetsGoBefore { get; set; }
 
     // the call expression the activation is suspended at, and the instruction it made the call at (EnterCall).
     private SourceLocation? _call;
@@ -174,8 +182,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// (<see cref="KnownOperands.Hoist"/>), until <see cref="Unhoist"/>.
     /// </summary>
     /// <param name="call">The call expression.</param>
-    /// <param name="value">What it returned.</param>
-    internal void Hoist(SyntaxNode call, VBTypedValue value)
+    /// <param name="value">What it returned; <see langword="null"/> when only <paramref name="extended"/> is known.</param>
+    /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
+    internal void Hoist(SyntaxNode call, VBTypedValue? value, WideValue? extended = null)
     {
         if (Known is null)
         {
@@ -183,7 +192,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             _knowsHoistsOnly = true;
         }
 
-        Known!.Hoist(call, value);
+        Known!.Hoist(call, value, extended);
     }
 
     /// <summary>
@@ -690,7 +699,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             // a result variable at an address is what is bound there, which a POKE writes.
             if (_resultAddress is { } at && _resultType is { } declared && Storage.TryRead(at, out var bound))
             {
-                return DeclaredValues.Of(declared, bound);
+                return declared.CreateValue(bound);
             }
 
             return _returnValue;
@@ -795,10 +804,10 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// held until the loop is over (<see cref="TakeLoopHoldersLeft"/>), started again, or the activation returns, wherever a <c>GoSub</c> or an error
     /// handler takes the program meanwhile, and which the loop runs on while the activation is in its block, or will go back into it
     /// (<see cref="LocksArray"/>); a <c>With</c>'s target, which is held until its <c>End With</c> lets go of it (<see cref="TakeBlockHolder"/>), wherever
-    /// the program jumps meanwhile.
+    /// the program jumps meanwhile; the object that is a <c>Select Case</c>'s selector, which is held until no <c>Case</c> is left to compare with it.
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opens the block.</param>
-    /// <param name="end">The offset right past a <c>For Each</c>'s block; <see langword="null"/> for a <c>With</c>'s.</param>
+    /// <param name="end">The offset right past the block of a <c>For Each</c> or a <c>Select Case</c>; <see langword="null"/> for a <c>With</c>'s.</param>
     public ValueBindingHandle BlockHolder(int openerOffset, int? end)
     {
         var holders = Occasionally.BlockHolders ??= [];
@@ -902,7 +911,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Takes away the holder of the block opened at <paramref name="openerOffset"/>, for what it holds to be let go of: a <c>With</c>'s, at its
-    /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left.
+    /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left; a <c>Select Case</c>'s, when no <c>Case</c> is left to compare.
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opened the block.</param>
     /// <returns>The holder; <see langword="null"/> when the block holds nothing.</returns>
@@ -1087,8 +1096,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         // the variable is a cell of the activation, which takes no session memory until something asks for its address: most
         // locals are never passed by reference, and an activation of them reserves nothing. One the layout has a slot for is held in it.
-        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, value.TypeInfo, value.IsIndeterminate ? null : value.RuntimeValue) : null) ?? CellFor(value),
-            value.Size, slot);
+        Hold(symbol, CellFor(value), value.Size, slot);
     }
 
     /// <summary>
@@ -1132,11 +1140,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// </summary>
     internal IBindingHandle? HoldArgument(Symbol symbol, VBType type, IRuntimeValue value, int slot)
     {
-        if (_inSlots && SlotCellFor(symbol, slot, type, value) is { } inSlot)
-        {
-            return Hold(symbol, inSlot, type.DefaultValue.Size, slot);
-        }
-
         if (UnboxedEvaluation.IsEnabled && ScalarCell.TryCreate(type, value, out var scalar))
         {
             return Hold(symbol, scalar!, type.DefaultValue.Size, slot);
@@ -1154,7 +1157,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return Hold(symbol, new ValueBindingHandle(value), type.DefaultValue.Size, slot);
         }
 
-        Push(symbol, DeclaredValues.Of(type, value), slot);
+        Push(symbol, type.CreateValue(new ValueBindingHandle(value)), slot);
         return null;
     }
 
@@ -1183,8 +1186,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return;
         }
 
-        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, payload.Type, payload.Box()) : null) ?? (IBindingHandle)ScalarCell.Of(payload),
-            payload.Type.DefaultValue.Size, slot);
+        Hold(symbol, ScalarCell.Of(payload), payload.Type.DefaultValue.Size, slot);
     }
 
     /// <summary>
@@ -1224,7 +1226,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <param name="cell">Its cell.</param>
     /// <param name="slot">The number of its slot.</param>
     internal void PushText(Symbol symbol, TextCell cell, int slot)
-        => Hold(symbol, cell, DeclaredValues.Of(((ITypedSymbol)symbol).ResolvedType!, cell.Value).Size, slot);
+        => Hold(symbol, cell, ((ITypedSymbol)symbol).ResolvedType!.CreateValue(new ValueBindingHandle(cell.Value)).Size, slot);
 
     /// <summary>
     /// Declares <paramref name="symbol"/>, a parameter of an object, held in <paramref name="cell"/>: the cell of its reference, as <see cref="HoldArgument"/>
@@ -1289,23 +1291,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         _layout = layout;
         _slots = layout.Count == 0 ? [] : new Slot[layout.Count];
-    }
-
-    // whether the session gives addresses of the process's own memory (address mode), decided when its program was composed: the activation's variables
-    // of a scalar type are then in its slab, which it frees when it ends (ReleaseAll).
-    private readonly bool _inSlots = Storage is Memory.SessionStorage { GivesProcessAddresses: true };
-
-    // the cell of a variable of a scalar type that has a slot, in the place of the activation's slab its slot number gives (SlotCell); null for any other.
-    private SlotCell? SlotCellFor(Symbol symbol, int slot, VBType type, IRuntimeValue? value)
-    {
-        if ((uint)slot >= (uint)_slots.Length && !TryGetOwnSlot(symbol, out slot))
-        {
-            return null;
-        }
-
-        var slots = _slots.Length;
-        return SlotCell.TryCreate(() => Occasionally.Slab ??= new SDK.Model.Values.Bindings.NativeSlab(slots * SlotCell.SlotWidth),
-            slot * SlotCell.SlotWidth, type, value, out var cell) ? cell : null;
     }
 
     // the slot of the activation's layout a variable of it is held in.
@@ -1885,12 +1870,5 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         }
 
         _cells = null;
-
-        // the slots of the activation's variables in address mode: no cell of them is read after the activation ends.
-        if (_occasional?.Slab is { } slab)
-        {
-            slab.Dispose();
-            _occasional.Slab = null;
-        }
     }
 }

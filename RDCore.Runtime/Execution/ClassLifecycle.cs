@@ -87,7 +87,13 @@ public sealed class ClassLifecycle(IRuntimeSession session, ICallableBindingFact
 
     // runs the handler the object's class has for one of its events, if any.
     private RuntimeSemanticsEvaluationResult Raise(VBRuntimeObjectId instance, VBTypeMemberSymbol? handler)
-        => handler is null
-            ? RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void)
-            : bindings.ForMember(handler).Call(session.Symbols.Resolver, [new VBObjectValue(instance).RuntimeValue]);
+    {
+        if (handler is null)
+        {
+            return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+        }
+
+        SessionTurn.AssertCodeMayRunHere(session);
+        return bindings.ForMember(handler).Call(session.Symbols.Resolver, [new VBObjectValue(instance).RuntimeValue]);
+    }
 }

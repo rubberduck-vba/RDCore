@@ -44,6 +44,9 @@ public sealed class ExternalHostApp(
     // the options the base is given too: the pipe the calls go over is named after the platform's, once the process runs.
     private readonly IOptions<SdkAppOptions> _options = options;
 
+    // within the time the environment host gives this process to stop (ExternalHost.Dispose).
+    private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(2);
+
     private CallChannel? _calls;
 
     /// <inheritdoc/>
@@ -87,5 +90,9 @@ public sealed class ExternalHostApp(
     }
 
     /// <inheritdoc/>
-    protected override void Dispose(bool disposing) => _calls?.Dispose();
+    protected override void Dispose(bool disposing)
+    {
+        _calls?.Dispose();
+        automation.ReleaseAll(ReleaseTimeout);
+    }
 }

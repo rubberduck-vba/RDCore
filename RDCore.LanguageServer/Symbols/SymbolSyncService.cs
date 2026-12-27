@@ -34,7 +34,9 @@ internal interface ISymbolSyncService
     /// <param name="progress">Where each module is reported as it is defined, and then as its code is loaded.</param>
     /// <param name="replace">Whether a module the host has already been sent is defined again, which a workspace that was loaded again asks for: a module it
     /// gained can declare the type another one names. The first sync of a workspace defines each module once.</param>
-    Task SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false);
+    /// <returns>Whether the sync ran to its end: <c>false</c> when it was cancelled or failed as a whole. A module that failed by itself does not make it
+    /// <c>false</c>: it is in <see cref="Unsynced"/>.</returns>
+    Task<bool> SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false);
 
     /// <summary>
     /// Says that the host's session was composed again - the workspace was loaded into it again - and holds nothing it was sent: what each module's code load
@@ -152,7 +154,8 @@ internal sealed class SymbolSyncService(
     ILogger<SymbolSyncService> logger,
     IWorkspaceProjects projects,
     IReferencedProjectService referencedProjects,
-    ModuleLiveBranches? liveBranches = null) : ISymbolSyncService
+    ModuleLiveBranches? liveBranches = null,
+    WorkspaceCompositionCache? compositions = null) : ISymbolSyncService
 {
     // the other projects the host analyzes, by their root, as each was when its analysis session was composed: one that changed is composed again. Of the host
     // they were sent to: a host started again has none.
@@ -246,7 +249,7 @@ internal sealed class SymbolSyncService(
         // Sub of a module of the workspace, qualified or not, and a name of one is no variable the program declares by naming it. What the project has of a
         // module of the same name is the module as it was: this is the one that is synchronized.
         var (_, others) = CollectModules(token);
-        var module = new ParsedModule(moduleUri, moduleName, ModuleType.StdModule, parseResult);
+        var module = new ParsedModule(moduleUri, moduleName, KindOf(parseResult), parseResult);
         var workspaceResolver = referencedProjects.Compose(
             workspaceRoot, documents.WorkspaceRoot,
             [
@@ -254,6 +257,7 @@ internal sealed class SymbolSyncService(
                     .Select(other => other with { Uri = SymbolUri.Module(workspaceRoot, other.Name) }),
                 module,
             ],
+            // no cache: no request composes the client's module, so keeping this composition would only push out one that is asked for again.
             token: token).Resolver;
 
         // a module the client keeps editing is defined again every time it is run, so the newest
@@ -264,7 +268,7 @@ internal sealed class SymbolSyncService(
         return moduleUri;
     }
 
-    public async Task SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false)
+    public async Task<bool> SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false)
     {
         // what this sync did not define or load, and the modules whose code it loaded: those it did not reach, when it is cancelled, are not loaded either.
         var failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -291,7 +295,7 @@ internal sealed class SymbolSyncService(
             {
                 LogIfEnabled(LogLevel.Warning,
                     "Environment host does not provide the DefineSymbols capability; workspace symbols will not be defined.");
-                return;
+                return true;
             }
 
             var parsesBefore = ParsesNow();
@@ -301,7 +305,7 @@ internal sealed class SymbolSyncService(
             var (workspaceRoot, modules) = CollectModules(token);
             collected = [.. modules.Select(module => module.Name)];
 
-            // a module its parts make invalid, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
+            // an invalid module, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
             // why.
             foreach (var (name, error) in ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token).Values.SelectMany(errors => errors))
             {
@@ -312,10 +316,11 @@ internal sealed class SymbolSyncService(
             {
                 LogIfEnabled(LogLevel.Information, "Symbol sync found no parsed workspace modules.");
                 await SyncOtherProjectsAsync(host, token);
-                return;
+                return true;
             }
 
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
+            // composed through the cache the requests compose through: a request that follows the sync asks for the composition made here.
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
 
             // a module the workspace no longer has - a block taken out of its file, a module renamed, while the file changed outside the editor - is taken out
             // of the host before the others are bound again.
@@ -380,20 +385,23 @@ internal sealed class SymbolSyncService(
             // a document each of whose modules was defined and loaded holds what a sync of it would send again.
             bool Held(ParsedModule module) => loaded.Contains(module.Name) && !failed.ContainsKey(module.Name);
             Given(host, parsesBefore, parsesBefore.Keys.Where(file =>
-                modules.Any(module => module.Documents.Contains(file)) && modules.Where(module => module.Documents.Contains(file)).All(Held)));
+                modules.Any(module => module.Document == file) && modules.Where(module => module.Document == file).All(Held)));
 
             LogIfEnabled(LogLevel.Information, $"✅ Workspace symbols defined in the environment host ({totalDefined} total)");
             await SyncOtherProjectsAsync(host, token);
+            return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             LogIfEnabled(LogLevel.Information, "Symbol sync was cancelled.");
             Unfinished(failed, loaded, collected, WorkspaceMessages.SyncCancelled);
+            return false;
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "❌ Symbol sync failed.");
             Unfinished(failed, loaded, collected, exception.Message);
+            return false;
         }
         finally
         {
@@ -518,7 +526,7 @@ internal sealed class SymbolSyncService(
         // the implicit project lists no module: each of the document's is the session's own (DefineSymbolsParams.SessionModule), which the host makes of the
         // kind it is sent as, and then loads and evaluates the code of.
         Defined(modules, root);
-        var resolver = referencedProjects.Compose(root, string.Empty, modules, token: token).Resolver;
+        var resolver = referencedProjects.Compose(root, string.Empty, modules, compositions, token, asItIs: true).Resolver;
         foreach (var definition in SessionDefinitions.Of(root, modules, resolver, ImplicitScope, replace: composed))
         {
             await (definition.Phase is SessionDefinitionPhase.Code
@@ -575,7 +583,7 @@ internal sealed class SymbolSyncService(
 
     // what the names of another project's modules are bound against: its own modules, what it references, and its own name.
     private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
-        => referencedProjects.Compose(root, other.Root, modules, token: token).Resolver;
+        => referencedProjects.Compose(root, other.Root, modules, compositions, token, asItIs: true).Resolver;
 
     // the projects the primary project references, and those they reference in turn, each with its modules and what their names are bound against, as its
     // own analysis binds them: they are defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
@@ -679,7 +687,7 @@ internal sealed class SymbolSyncService(
 
         var (workspaceRoot, modules) = CollectModules(token);
         var file = document.Id.Uri.ToUri();
-        var changed = modules.Where(module => module.Documents.Contains(file)).ToList();
+        var changed = modules.Where(module => module.Document == file).ToList();
 
         // the host holds this parse of the document, bound against the workspace as it is now: the document opened once the workspace was brought up with it.
         if (workspaceRoot is not null && changed.Count > 0 && !IsGiven(host, file, parseResult))
@@ -692,7 +700,7 @@ internal sealed class SymbolSyncService(
 
             // each of the document's modules is defined again with the newest definition winning, in the workspace as it is now (what the other modules
             // declare is what its names are bound against), a block the edit added among them; then the code of each is loaded, checked against the same.
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
             foreach (var module in changed)
@@ -717,7 +725,7 @@ internal sealed class SymbolSyncService(
         {
             var root = SymbolUri.Root(other.Root);
             var (_, theirs) = CollectModules(other.Root, root, token);
-            var theirChanged = theirs.Where(module => module.Documents.Contains(file)).ToList();
+            var theirChanged = theirs.Where(module => module.Document == file).ToList();
             if (theirChanged.Count == 0)
             {
                 continue;
@@ -852,7 +860,7 @@ internal sealed class SymbolSyncService(
             return;
         }
 
-        var parsed = modules.SelectMany(module => module.Documents).ToHashSet();
+        var parsed = modules.Select(module => module.Document).OfType<Uri>().ToHashSet();
         var definedFrom = DefinedFrom(root);
         string[] gone;
         lock (definedFrom)
@@ -905,10 +913,14 @@ internal sealed class SymbolSyncService(
         return result;
     }
 
+    // a module the client supplies is what its text says it is, as a module of the workspace is: a shell's program has no header, and is a standard module.
+    private static ModuleType KindOf(ModuleParseResult parseResult)
+        => ModuleKinds.Of(parseResult, parseResult.SyntaxTree?.SourceLocation.Uri.AbsolutePath);
+
     public Task LoadModuleCodeAsync(string moduleName, ModuleParseResult parseResult, CancellationToken token)
     {
         var workspaceRoot = SymbolUri.Root(documents.WorkspaceRoot);
-        var module = new ParsedModule(SymbolUri.Module(workspaceRoot, moduleName), moduleName, ModuleType.StdModule, parseResult);
+        var module = new ParsedModule(SymbolUri.Module(workspaceRoot, moduleName), moduleName, KindOf(parseResult), parseResult);
         return SendModuleCodeAsync(new SessionDefinition(SessionDefinitionPhase.Code, workspaceRoot, module, resolver, ImplicitScope, Replace: false), token,
             fromShell: true);
     }

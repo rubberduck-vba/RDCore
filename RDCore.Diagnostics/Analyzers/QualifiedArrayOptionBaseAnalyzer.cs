@@ -14,8 +14,7 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <c>Option Base</c> gives (<strong>MS-VBAL §5.2.1.2</strong>, <strong>RD-VBAL §6.1.2.13</strong>).
 /// </summary>
 /// <remarks>
-/// The analyzer reads the calls that the module's semantics bind to the library's hidden module, and the <c>Option Base</c> of those semantics, which any
-/// part of the module may state, in any file.
+/// The analyzer reads the calls that the module's semantics bind to the library's hidden module, and the <c>Option Base</c> of those semantics.
 /// </remarks>
 internal sealed class QualifiedArrayOptionBaseAnalyzer : IModuleAnalyzer
 {

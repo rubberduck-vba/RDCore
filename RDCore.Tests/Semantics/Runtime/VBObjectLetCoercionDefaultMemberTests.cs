@@ -115,11 +115,10 @@ public sealed class VBObjectLetCoercionDefaultMemberTests
         var invoker = new RuntimeProcedureInvoker(session, bodies, executor);
         expressionEvaluator.ProcedureInvoker = invoker;
         expressionEvaluator.LetCoercionProvider = letCoercion;
-        objectCoercion.ProcedureInvoker = invoker;
         objectCoercion.Session = session;
-        // what RuntimeExecutionPipeline.Create assigns: an omitted Optional argument's default is a
-        // constant expression, and this is what reduces it to a value.
         objectCoercion.Expressions = expressionEvaluator;
+        // what RuntimeExecutionPipeline.Create assigns: a default member is called through whatever the session binds members with.
+        session.Callables = new RuntimeCallableBindingFactory(invoker);
 
         return (letCoercion, session);
     }
@@ -163,7 +162,7 @@ public sealed class VBObjectLetCoercionDefaultMemberTests
     public void AClassWithADefaultMemberDeclaringAnOptionalParameter_UsesItsOwnDefaultValue()
         // MS-VBAL 5.5.1.2.13: the default member only needs to be "compatible with an argument list
         // containing 0 parameters" - an Optional parameter beyond Me still qualifies, and Invoke has no
-        // default-argument filling of its own, so GetObjectSimpleDataValue supplies it.
+        // default-argument filling of its own, so the call of the default member supplies it.
     {
         var getStub = new VBPropertyGetMemberSymbol(Root, Root, ScopeKind.Instance, "Value", R, R, AccessModifier.Public);
         var me = VBParameterSymbol.ImplicitMe(Root, getStub.Uri, R);

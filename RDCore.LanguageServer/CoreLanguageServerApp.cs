@@ -12,7 +12,6 @@ using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Folding;
 using RDCore.LanguageServer.Parsing;
-using RDCore.LanguageServer.Progress;
 using RDCore.LanguageServer.Runtime;
 using RDCore.LanguageServer.SemanticTokens;
 using RDCore.LanguageServer.Server;
@@ -148,6 +147,7 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<Formatting.DocumentFormattingHandler>();
         builder.WithHandler<Formatting.DocumentRangeFormattingHandler>();
         builder.WithHandler<Formatting.DocumentOnTypeFormattingHandler>();
+        builder.WithHandler<Formatting.KeyEditsHandler>();
         builder.WithHandler<CompletionHandler>();
         builder.WithHandler<SignatureHelpHandler>();
         builder.WithHandler<RenameHandler>();
@@ -231,10 +231,12 @@ internal sealed class CoreLanguageServerApp(
 
         // the code actions, as textDocument/codeAction answers them, for the tools that fix code; the catalog holds those and the host's read tools.
         services.AddSingleton<CodeActionService>();
+        services.AddSingleton<Assistant.IClientEdits>(provider => new Assistant.ClientEdits(() => provider.GetService<ILanguageServerFacade>()));
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<CodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
-            ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>(), new Assistant.ClientEdits(() => provider.GetService<ILanguageServerFacade>())));
+            ExternalServices.GetRequiredService<OpenFormDocuments>(),
+            ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>(), provider.GetRequiredService<Assistant.IClientEdits>()));
         services.AddSingleton(provider =>
         {
             var fixes = provider.GetRequiredService<Assistant.FixToolEdits>();
@@ -250,6 +252,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, Workspace.ImportIndenterSettingsCommand>();
         services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, Workspace.ListSettingValueCommand>();
         services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, Workspace.ChangeProjectCommand>();
+        services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, PortFormCommand>();
     }
 
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
@@ -463,51 +466,9 @@ internal sealed class CoreLanguageServerApp(
         }
     }
 
-    private async Task ParseWorkspaceThenSyncSymbolsAsync(CancellationToken token)
-    {
-        // the work the server does of its own as it brings the workspace up is reported to the client, each part of it.
-        await WorkspaceBringUp.LoadAsync(parsing, symbolSync, refresh, progress, _workspaceExpected, token);
-        RDCore.SDK.Logging.StartupTimeline.Mark("workspace: parsed, symbols defined");
-        if (projectFiles is not null)
-        {
-            await projectFiles.PublishAsync(token);
-        }
-
-        using var analyzingWork = progress.Begin(ProgressMessages.AnalyzingWorkspace);
-        await RunDiagnosticsBringUpAsync(token, analyzingWork);
-    }
-
-    /// <summary>
-    /// Pulls diagnostics for every loaded document once, exercising the provider fan-out without an
-    /// editor. Not a push — nothing is sent to the client; it is the seam the future push hangs off.
-    /// </summary>
-    private async Task RunDiagnosticsBringUpAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null)
-    {
-        try
-        {
-            var total = 0;
-            var all = workspaceDocuments.GetAllDocuments().ToList();
-            for (var index = 0; index < all.Count; index++)
-            {
-                token.ThrowIfCancellationRequested();
-                var uri = all[index].Id.Uri.ToUri();
-                progress?.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, all[index].Name, index + 1, all.Count), 100 * index / all.Count));
-                var result = await diagnostics.GetAsync(uri, previousResultId: null, token);
-                total += result.Diagnostics.Count;
-                LogIfEnabled(LogLevel.Information, $"🔎 {uri}: {result.Diagnostics.Count} diagnostic(s)");
-            }
-            LogIfEnabled(LogLevel.Information, $"✅ Diagnostics bring-up completed ({total} across the workspace)");
-            RDCore.SDK.Logging.StartupTimeline.Mark("workspace: diagnosed");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            LogIfEnabled(LogLevel.Information, "Diagnostics bring-up was cancelled; language server is shutting down.");
-        }
-        catch (Exception exception)
-        {
-            LogIfEnabled(LogLevel.Error, $"❌ Diagnostics bring-up failed.\n{exception}");
-        }
-    }
+    // the work the server does of its own as it brings the workspace up is reported to the client, each part of it.
+    private Task ParseWorkspaceThenSyncSymbolsAsync(CancellationToken token)
+        => WorkspaceBringUp.LoadAsync(parsing, symbolSync, refresh, progress, _workspaceExpected, diagnostics, projectFiles, token);
 
     /// <summary>
     /// Launches and connects a core child component via its <see cref="RDCore.SDK.Client.IRDCoreClientApp"/> proxy,
@@ -547,6 +508,8 @@ internal sealed class CoreLanguageServerApp(
             .Concat(orchestration.Extensions)
             .Where(component => component is not null)
             .ToList();
+        // kept answers were given with the old settings: forgotten before the components are told, and again for what was asked while they were being told.
+        diagnostics.Forget();
         foreach (var component in components)
         {
             try
@@ -560,6 +523,7 @@ internal sealed class CoreLanguageServerApp(
             }
         }
 
+        diagnostics.Forget();
         refresh.Changed();
     }
 

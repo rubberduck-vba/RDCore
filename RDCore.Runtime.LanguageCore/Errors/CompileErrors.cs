@@ -102,6 +102,10 @@ public static class CompileErrors
         [VBCompileErrorId.InvalidInABlock] = Exceptions.VBCompileError_InvalidInABlock,
         [VBCompileErrorId.WendWithoutWhile] = Exceptions.VBCompileError_WendWithoutWhile,
         [VBCompileErrorId.EndSelectWithoutSelectCase] = Exceptions.VBCompileError_EndSelectWithoutSelectCase,
+        [VBCompileErrorId.StatementInvalidOutsideTypeBlock] = Exceptions.VBCompileError_StatementInvalidOutsideTypeBlock,
+        [VBCompileErrorId.StatementInvalidInsideTypeBlock] = Exceptions.VBCompileError_StatementInvalidInsideTypeBlock,
+        [VBCompileErrorId.InvalidInsideEnum] = Exceptions.VBCompileError_InvalidInsideEnum,
+        [VBCompileErrorId.ExpectedEndSub] = Exceptions.VBCompileError_ExpectedEndSub,
 
         [VBCompileErrorId.TypeMismatch] = Exceptions.VBCompileError_TypeMismatch,
         [VBCompileErrorId.InvalidUseOfObject] = Exceptions.VBCompileError_InvalidUseOfObject,
@@ -190,8 +194,10 @@ public static class CompileErrors
         [VBCompileErrorId.NotALegalObjectName] = Exceptions.VBCompileError_NotALegalObjectName,
         [VBCompileErrorId.NameConflictsWithModuleProjectOrLibrary] = Exceptions.VBCompileError_NameConflictsWithModuleProjectOrLibrary,
         [VBCompileErrorId.DuplicateOptionStatement] = Exceptions.VBCompileError_DuplicateOptionStatement,
-        [VBCompileErrorId.ModulePartOfAnotherKind] = Exceptions.VBCompileError_ModulePartOfAnotherKind,
-        [VBCompileErrorId.ModuleDirectiveStatedDifferently] = Exceptions.VBCompileError_ModuleDirectiveStatedDifferently,
+        [VBCompileErrorId.ParamArrayMustBeAnArrayOfVariant] = Exceptions.VBCompileError_ParamArrayMustBeAnArrayOfVariant,
+        [VBCompileErrorId.ForEachControlVariableMustBeVariantOrObject] = Exceptions.VBCompileError_ForEachControlVariableMustBeVariantOrObject,
+        [VBCompileErrorId.InvalidUseOfNull] = Exceptions.VBCompileError_InvalidUseOfNull,
+        [VBCompileErrorId.InvalidUseOfBaseClassName] = Exceptions.VBCompileError_InvalidUseOfBaseClassName,
         [VBCompileErrorId.BlockedByExecutionPolicy] = Exceptions.VBCompileError_BlockedByExecutionPolicy,
     };
 }

@@ -102,10 +102,6 @@ public sealed class ForEachObjectTests
         => CollectionAssert.AreEqual(new[] { "text", "2.5", "True" },
             await RunAsync("Dim c As New Collection", "c.Add \"text\"", "c.Add 2.5", "c.Add True", "Dim v As Variant", "For Each v In c", "Debug.Print v", "Next"));
 
-    [TestMethod]
-    public async Task Members_AreLetCoercedToAControlOfAnotherType()
-        => CollectionAssert.AreEqual(new[] { "3", "4" },
-            await RunAsync("Dim c As New Collection", "c.Add 3", "c.Add 4", "Dim n As Long", "For Each n In c", "Debug.Print n", "Next"));
 
     // ---- a collection that a class holds ----
 

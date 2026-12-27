@@ -81,6 +81,29 @@ public sealed class ShippedLibrariesTests
         }
     }
 
+    // MS-VBAL §5.3.1.11: an object parameter that is left out is given Nothing, which is no literal: a number for its default is let-coerced to an object, error 13.
+    [TestMethod]
+    public void AnOptionalObjectParameter_OfOfficeOrWord_StatesNoDefault()
+    {
+        LibraryDescription[] libraries = [.. new[] { "Office", "Word" }.Select(name =>
+        {
+            Assert.IsTrue(Source.TryGet(name, out var description), name);
+            return description;
+        })];
+        var classes = libraries.SelectMany(library => library.Classes.SelectMany(declared => new[] { declared.Name, $"{library.Name}.{declared.Name}" }))
+            .Append("Object").ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var optional = libraries.SelectMany(library => library.Classes)
+            .SelectMany(declared => declared.Members.SelectMany(member => member.Parameters
+                .Where(parameter => parameter.IsOptional && classes.Contains(parameter.Type))
+                .Select(parameter => (Name: $"{declared.Name}.{member.Name}({parameter.Name})", parameter.DefaultValue))))
+            .ToArray();
+
+        CollectionAssert.Contains(optional.Select(parameter => parameter.Name).ToArray(), "CustomXMLPart.AddNode(NextSibling)");
+        var stated = optional.Where(parameter => parameter.DefaultValue is not null).Select(parameter => $"{parameter.Name} = {parameter.DefaultValue}").ToArray();
+        Assert.IsEmpty(stated, string.Join("; ", stated));
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public void ALibraryThatShips_IsFoundByItsTypeLibrarysGuid_AsAVbpReferencesIt()

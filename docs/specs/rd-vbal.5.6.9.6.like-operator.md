@@ -68,12 +68,12 @@ In text mode, characters match regardless of case:
 
   An expanded character in a list is matched by its letters too (`"ae" Like "[æ]"` is `True`). A range is a range of characters, as it is in
   binary mode: `"b" Like "[æ-c]"` raises 93.
-- Nothing else is expanded, nor ignored. `ĳ`, the ligatures `ﬀ` to `ﬆ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` and `ẞ` match only themselves (`=` reads some of them as
-  their letters: [**RD-VBAL §5.6.9.5**](rd-vbal.5.6.9.5.relational-operators.md#text-mode-letters)). A soft hyphen, a full-width letter and
+- Nothing else is expanded, nor ignored. `ĳ`, the ligatures `ﬀ` to `ﬆ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` and `ẞ` match only themselves (`=` reads each as the
+  letters it stands for: [**RD-VBAL §5.6.9.5**](rd-vbal.5.6.9.5.relational-operators.md#text-mode-letters)). A soft hyphen, a full-width letter and
   katakana are characters of their own: `"a" & ChrW(173) & "b" Like "ab"` and `ChrW(65313) Like "A"` are `False`.
 
 > [!NOTE]
-> These are MS-VBA's answers in Excel, in English (United States) regional settings (oracle `like-collation`). One is not reproduced:
+> These are MS-VBA's answers in Excel, in English (United States) regional settings. One is not reproduced:
 > `ChrW(&HFB03) Like "f*"` (`ﬃ`) is `True` in MS-VBA, where every other match of `ﬃ` against its letters is `False`, and RD-VBA answers `False`.
 
 ### Invalid patterns
@@ -116,7 +116,7 @@ Where MS-VBAL is silent or leaves a choice to the implementation, RD-VBA does wh
 
 - A `]` right after `[` or `[!` closes the list.
 - `#` matches the digits `0` to `9` and their fullwidth forms only. A list `[0-9]` matches no fullwidth digit, and a fullwidth digit is not
-  the digit it stands for: `"１" Like "1"` is `False`. That holds under `Option Compare Text` as under `Binary` (`oracle\s56` R15, I01, I01t).
+  the digit it stands for: `"１" Like "1"` is `False`. That holds under `Option Compare Text` as under `Binary` (recorded in Excel).
 - `?` and `*` match a line feed.
 - Text mode ignores case by the regional settings, only where the case maps both ways, and ignores no accent. It expands `æ`, `œ`, `ß` and
   `þ`. MS-VBAL leaves text collation to the regional settings.

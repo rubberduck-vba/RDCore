@@ -42,6 +42,47 @@ public sealed class ExtractionAnalysisTests
     }
 
     [TestMethod]
+    [DataRow("Case limit", DisplayName = "a value")]
+    [DataRow("Case Is > limit", DisplayName = "a comparison")]
+    [DataRow("Case limit To 100", DisplayName = "a range")]
+    public void AVariableOnlyACaseClauseOfTheSelectionReads_IsPassedByVal(string clause)
+    {
+        var plan = Plan($"Dim limit As Long\nlimit = 5\nSelect Case n\n{clause}\nDebug.Print 1\nEnd Select", 2, 5);
+
+        CollectionAssert.AreEquivalent(new[] { "n", "limit" }, plan.Parameters.Select(parameter => parameter.Name).ToArray());
+        Assert.AreEqual(ExtractionPassing.ByVal, Parameter(plan, "limit").Passing);
+    }
+
+    [TestMethod]
+    public void AVariableACaseClauseOfTheSelectionPassesByReference_IsPassedByRef()
+    {
+        var plan = Plan("Dim x As Long\nx = 5\nSelect Case n\nCase Twice(x)\nDebug.Print 1\nEnd Select\nDebug.Print x", 2, 5,
+            end: "End Sub\n\nPrivate Function Twice(ByRef v As Long) As Long\nv = v * 2\nTwice = v\nEnd Function");
+
+        Assert.AreEqual(ExtractionPassing.ByRef, Parameter(plan, "x").Passing);
+    }
+
+    [TestMethod]
+    public void AVariableTheSelectionWrites_AndACaseClauseAfterItReads_IsAnOutput()
+        => Assert.IsTrue(Parameter(Plan("Dim limit As Long\nlimit = n\nSelect Case 5\nCase limit\nDebug.Print 1\nEnd Select", 1, 1), "limit").IsOutput);
+
+    [TestMethod]
+    public void AConstantACaseClauseOfTheSelectionReads_IsDeclaredByTheNewProcedure()
+        => Assert.HasCount(1, Plan("Const Limit As Long = 10\nSelect Case n\nCase Limit\nDebug.Print 1\nEnd Select", 1, 4).Constants);
+
+    [TestMethod]
+    public void AMemberOfTheWithBlockInACaseClauseOfTheSelection_HasTheBlocksVariableGiven()
+        => Assert.AreEqual("p", Plan("Dim p As Point\nWith p\nSelect Case n\nCase .X\nDebug.Print 1\nEnd Select\nEnd With", 2, 5).WithTarget?.Name);
+
+    [TestMethod]
+    public void AnEarlierErrorACaseClauseOfTheSelectionReads_IsSaidToBeCleared()
+    {
+        var plan = Plan("Dim x As Long\nOn Error Resume Next\nx = 1 / 0\nSelect Case 11\nCase Err.Number\nDebug.Print 1\nEnd Select", 3, 6);
+
+        Assert.IsTrue(plan.BehaviourChanges.Any(change => change.Kind == ExtractionBehaviourChangeKind.ErrClearedOnEntry && !change.IsNote));
+    }
+
+    [TestMethod]
     public void AVariableOnlyWritten_AndReadAfter_MayBeTheReturnValue()
     {
         var plan = Plan("Dim y As Long\ny = n * 2\nDebug.Print y", 1, 1);

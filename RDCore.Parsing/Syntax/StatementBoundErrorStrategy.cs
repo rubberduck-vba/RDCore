@@ -202,6 +202,30 @@ internal sealed class StatementBoundErrorStrategy : DefaultErrorStrategy
             return;
         }
 
+        // where a line of a Type or an Enum begins with a token nothing there begins with (a number alone), the declaration would end there, and its End Type
+        // or End Enum would be a second error. The line is read as tokens no rule reads, and the declaration goes on after it.
+        if (recognizer is VBAParser { Context: VBAParser.EnumerationStmtContext or VBAParser.UdtMemberListContext } members && !InErrorRecoveryMode(members)
+            && ReadsAMember(members.Interpreter.atn.states[members.State]) && BeginsNoMember(members) && IsClosed(members))
+        {
+            var decision = members.State;
+            var first = members.Interpreter.atn.states[decision] is PlusBlockStartState;
+            do
+            {
+                ReadALineNoMemberReads(members, (ParserRuleContext)members.Context);
+                members.State = decision;
+            }
+            while (!InErrorRecoveryMode(members) && BeginsNoMember(members));
+
+            // a Type's first member is read without a decision: with no member written, its failure at End Type is part of the line's error.
+            var stream = (ITokenStream)members.InputStream;
+            if (first && stream.La(PastTheBlanks(stream, 1)) == VBALexer.END_TYPE)
+            {
+                BeginErrorCondition(members);
+            }
+
+            return;
+        }
+
         // the rest of the line of a statement of a For, after an error inside it that the parse recovers from (Dim For As Long): the statement's, as Recover
         // reads it in a block. The For would otherwise decide on it, and end there. A procedure's header is no statement of the For: it ends the procedure.
         if (recognizer is VBAParser { Context: VBAParser.ForNextStmtContext or VBAParser.ForEachStmtContext } recovering && InErrorRecoveryMode(recovering)
@@ -647,18 +671,129 @@ internal sealed class StatementBoundErrorStrategy : DefaultErrorStrategy
 
         parser.ExitRule();
 
-        if (BeginsAnEndOfStatement(stream.La(PastTheBlanks(stream, 1))))
+        ReadTheEndOfAStatement(parser, module, readsItsEnd);
+    }
+
+    // the states where an Enum, or a Type's list of members, decides whether a member begins: before the first, and after each.
+    private static bool ReadsAMember(ATNState state)
+        => state.ruleIndex is VBAParser.RULE_enumerationStmt or VBAParser.RULE_udtMemberList
+            && state is StarLoopEntryState or StarLoopbackState or PlusBlockStartState or PlusLoopbackState;
+
+    // whether the line begins, past its blanks, with a token no member begins with, that does not end the declaration, and that nothing of the module begins
+    // with: a line that begins an element of the module (Dim, Public) is left to the module, as where End Type or End Enum is missing.
+    private static bool BeginsNoMember(Parser parser)
+    {
+        var stream = (ITokenStream)parser.InputStream;
+        var next = stream.La(PastTheBlanks(stream, 1));
+        return !EndsAStatement(next) && !parser.GetExpectedTokens().Contains(next) && !BeginsOrEndsSomethingOfTheModule.Contains(next);
+    }
+
+    // whether the declaration's own End Type or End Enum is written: before a procedure or a declaration ends, and before another Type or Enum begins. Where
+    // it is missing, the declaration is left at the line: what follows would otherwise be read as its members (in a Type, Sub is a member's name).
+    private static bool IsClosed(VBAParser parser)
+    {
+        var stream = (ITokenStream)parser.InputStream;
+        var end = parser.Context is VBAParser.EnumerationStmtContext ? VBALexer.END_ENUM : VBALexer.END_TYPE;
+
+        // read by index, as IsObjectPrintWithOutputList does: La(i) walks i tokens on each call.
+        (stream as BufferedTokenStream)?.Fill();
+        for (var index = stream.Index; ; index++)
         {
-            parser.EnterRule(new VBAParser.EndOfStatementContext(module, readsItsEnd), ReadsAnEndOfStatement, VBAParser.RULE_endOfStatement);
-            while (BeginsAnEndOfStatement(stream.La(PastTheBlanks(stream, 1))))
+            // an End Type or an End Enum in a comment ends nothing.
+            if (stream.Get(index).Type is VBALexer.SINGLEQUOTE or VBALexer.REM)
             {
-                parser.State = ReadsAnEndOfStatement;
-                parser.individualNonEOFEndOfStatement();
+                while (stream.Get(index).Type is not (VBALexer.NEWLINE or TokenConstants.Eof))
+                {
+                    index++;
+                }
             }
 
-            parser.ExitRule();
+            var type = stream.Get(index).Type;
+            if (type is TokenConstants.Eof or VBALexer.END_SUB or VBALexer.END_FUNCTION or VBALexer.END_PROPERTY or VBALexer.END_TYPE or VBALexer.END_ENUM)
+            {
+                return type == end;
+            }
+
+            if (type is VBALexer.NEWLINE or VBALexer.COLON && BeginsATypeOrAnEnum(stream, index + 1))
+            {
+                return false;
+            }
         }
     }
+
+    // whether the statement at the index is the header of a Type or an Enum, with or without its visibility. A member of a Type may be named Type or Enum
+    // (Type As Long, Type(1) As Long): a header has a blank after the word, and no As.
+    private static bool BeginsATypeOrAnEnum(ITokenStream stream, int index)
+    {
+        index = PastTheBlanksAt(stream, index);
+        if (stream.Get(index).Type is VBALexer.PUBLIC or VBALexer.PRIVATE or VBALexer.GLOBAL or VBALexer.FRIEND)
+        {
+            index = PastTheBlanksAt(stream, index + 1);
+        }
+
+        if (stream.Get(index).Type is not (VBALexer.TYPE or VBALexer.ENUM)
+            || stream.Get(index + 1).Type is not (VBALexer.WS or VBALexer.LINE_CONTINUATION))
+        {
+            return false;
+        }
+
+        var next = stream.Get(PastTheBlanksAt(stream, index + 1)).Type;
+        return next != VBALexer.AS;
+    }
+
+    private static int PastTheBlanksAt(ITokenStream stream, int index)
+    {
+        while (stream.Get(index).Type is VBALexer.WS or VBALexer.LINE_CONTINUATION)
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    // a line of a Type or an Enum, of tokens no rule reads - reported at its first token, and read to its end - and the end of its statement after it.
+    private void ReadALineNoMemberReads(VBAParser parser, ParserRuleContext declaration)
+    {
+        var stream = (ITokenStream)parser.InputStream;
+
+        ReportUnwantedToken(parser);
+        while (!EndsAStatement(stream.La(1)) && !BeginsAnEndOfStatement(stream.La(PastTheBlanks(stream, 1))))
+        {
+            parser.Consume();
+        }
+
+        ReadTheEndOfAStatement(parser, declaration,
+            declaration is VBAParser.EnumerationStmtContext ? AnEnumReadsTheEndOfAStatement : AUdtMemberListReadsTheEndOfAStatement);
+    }
+
+    // the end of a statement, when one is next, read as the rule reads one from its state.
+    private static void ReadTheEndOfAStatement(VBAParser parser, ParserRuleContext rule, int readsTheEnd)
+    {
+        var stream = (ITokenStream)parser.InputStream;
+        if (!BeginsAnEndOfStatement(stream.La(PastTheBlanks(stream, 1))))
+        {
+            return;
+        }
+
+        parser.EnterRule(new VBAParser.EndOfStatementContext(rule, readsTheEnd), ReadsAnEndOfStatement, VBAParser.RULE_endOfStatement);
+        while (BeginsAnEndOfStatement(stream.La(PastTheBlanks(stream, 1))))
+        {
+            parser.State = ReadsAnEndOfStatement;
+            parser.individualNonEOFEndOfStatement();
+        }
+
+        parser.ExitRule();
+    }
+
+    // what an element of the module begins with, and what begins or ends a procedure, a Type or an Enum.
+    private static readonly IntervalSet BeginsOrEndsSomethingOfTheModule = new IntervalSet()
+        .AddAll(VBAParser._ATN.NextTokens(VBAParser._ATN.ruleToStartState[VBAParser.RULE_moduleDeclarationsElement]))
+        .AddAll(VBAParser._ATN.NextTokens(VBAParser._ATN.ruleToStartState[VBAParser.RULE_moduleBodyElement]))
+        .AddAll(BeginsOrEndsAProcedure)
+        .AddAll(new IntervalSet(VBALexer.END_TYPE, VBALexer.END_ENUM));
+
+    private static readonly int AnEnumReadsTheEndOfAStatement = StateOfTheRuleTransition(VBAParser.RULE_enumerationStmt, VBAParser.RULE_endOfStatement);
+    private static readonly int AUdtMemberListReadsTheEndOfAStatement = StateOfTheRuleTransition(VBAParser.RULE_udtMemberList, VBAParser.RULE_endOfStatement);
 
     // the states of the module's declarations and of its procedures whose transitions are the rules that read an element of them and the end of its statement.
     private static readonly int DeclarationsReadAnElement = StateOfTheRuleTransition(VBAParser.RULE_moduleDeclarations, VBAParser.RULE_moduleDeclarationsElement);

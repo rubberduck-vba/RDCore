@@ -83,7 +83,7 @@ public static class SymbolLenses
         return lenses;
     }
 
-    // the document names the part of a module of parts (RD-VBAL §5.1) the name is in; null for the first part at the address.
+    // the document names the module the name is in; null for the first module at the address.
     public static IReadOnlyList<SymbolSite> ReferencesOf(RenameContext context, Uri module, SourcePosition namePosition, Uri? document = null)
         => SymbolNavigation.UsersAt(context, module, namePosition, document)?.Sites ?? [];
 

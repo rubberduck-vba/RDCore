@@ -16,7 +16,7 @@ namespace RDCore.Tests.Semantics.Runtime;
 [TestCategory("RD-VBAL §5.0.3 Semantic Analysis")]
 public sealed class VariantReadSubtypeTests
 {
-    private static readonly string[] Declared = ["Dim v As Variant", "Dim c As Boolean", "Dim n As Long"];
+    private static readonly string[] Declared = ["Dim v As Variant", "Dim c As Boolean", "Dim n As Long", "Dim s As String", "Dim items As Collection"];
 
     private static async Task<ModuleSemanticModel> ModelAsync(params string[] body)
     {
@@ -46,7 +46,7 @@ public sealed class VariantReadSubtypeTests
         var written = await ModelAsync("If c Then v = 1 Else v = \"a\"", "n = v");
         var swapped = await ModelAsync("If c Then v = \"a\" Else v = 1", "n = v");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true), ReadOfV(written).Subtypes);
+        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true, is64Bit: null), ReadOfV(written).Subtypes);
         Assert.AreEqual(ReadOfV(written).Subtypes, ReadOfV(swapped).Subtypes);
     }
 
@@ -73,6 +73,14 @@ public sealed class VariantReadSubtypeTests
     }
 
     [TestMethod]
+    public async Task AReadInACaseClause_IsStatedWithTheSubtypeThatReachesIt()
+    {
+        var model = await ModelAsync("v = 1", "Select Case n", "Case v", "    n = 2", "End Select");
+
+        Assert.AreEqual("Integer", model.Procedures.Single().VariantReads.SingleOrDefault(read => read.Name == "v")?.Subtypes.OnlySubtype);
+    }
+
+    [TestMethod]
     public async Task AReadThatOneSubtypeReaches_HasIt_WhenTheLastWriteEvaluatedIsOfAnother()
     {
         // the jump passes over v = "a", which the evaluation evaluates all the same: only v = 1 reaches the read.
@@ -87,7 +95,7 @@ public sealed class VariantReadSubtypeTests
     {
         var model = await ModelAsync("If c Then v = 1", "n = v");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Empty", "Integer"], isComplete: true), ReadOfV(model).Subtypes);
+        Assert.AreEqual(VariantSubtypes.Of(["Empty", "Integer"], isComplete: true, is64Bit: null), ReadOfV(model).Subtypes);
         Assert.AreNotEqual(VBIntegerType.TypeInfo, ReadIntoLong(model).Source, "the read may find the Empty the variable starts as");
     }
 
@@ -96,17 +104,41 @@ public sealed class VariantReadSubtypeTests
     {
         var model = await ModelAsync("v = 1", "Do While c", "    v = \"a\"", "Loop", "n = v");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true), ReadOfV(model).Subtypes);
+        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true, is64Bit: null), ReadOfV(model).Subtypes);
     }
 
     [TestMethod]
     public async Task AWriteOfAValueWhoseSubtypeIsNotKnown_LeavesTheSubtypesIncomplete()
     {
-        var model = await ModelAsync("Dim w As Variant", "v = w", "n = v");
+        var model = await ModelAsync("v = items(1)", "n = v");
 
         Assert.IsFalse(ReadOfV(model).Subtypes.IsComplete);
         Assert.IsNull(ReadOfV(model).Subtypes.OnlySubtype);
         Assert.IsFalse(AssignedToV(model)!.IsComplete);
+    }
+
+    // what a value that is declared Variant is made of says what it is.
+    [TestMethod]
+    [DataRow("Dim w As Variant ;; w = \"a\" ;; v = w", "String", DisplayName = "a copy")]
+    [DataRow("Dim w As Variant ;; w = \"a\" ;; v = w + s", "String", DisplayName = "two texts joined")]
+    [DataRow("v = 1 ;; v = v + 1", null, DisplayName = "a sum, which widens when it overflows")]
+    [DataRow("v = items", null, DisplayName = "an object without Set, whose default value is given")]
+    [DataRow("v = 1 ;; On Error GoTo Failed ;; n = 1 / n ;; Done: ;; GoTo Last ;; Failed: ;; Resume Done ;; Last:", "Integer", DisplayName = "a procedure with a Resume")]
+    public async Task AWrite_HasTheSubtypeOfWhatItsValueIsMadeOf(string body, string? subtype)
+    {
+        var model = await ModelAsync([.. body.Split(" ;; "), "n = v"]);
+
+        Assert.AreEqual(subtype, ReadOfV(model).Subtypes.OnlySubtype);
+        Assert.AreEqual(subtype is not null, ReadOfV(model).Subtypes.IsComplete);
+    }
+
+    [TestMethod]
+    public async Task AReadAfterAnAssignmentTheEvaluationCannotCompute_HasTheSubtypeItGives()
+    {
+        // CDbl("") fails in the evaluation, which has no text to convert, and v keeps its "a" there.
+        var model = await ModelAsync("v = \"a\"", "v = CDbl(s)", "n = v");
+
+        Assert.AreEqual(VBDoubleType.TypeInfo, ReadIntoLong(model).Source);
     }
 
     [TestMethod]
@@ -114,7 +146,7 @@ public sealed class VariantReadSubtypeTests
     {
         var model = await ModelAsync("If c Then v = 1 Else v = \"a\"", "v = #1/1/2000#");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Date", "Integer", "String"], isComplete: true), AssignedToV(model));
+        Assert.AreEqual(VariantSubtypes.Of(["Date", "Integer", "String"], isComplete: true, is64Bit: null), AssignedToV(model));
     }
 
     [TestMethod]

@@ -59,7 +59,7 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
         _projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, _files.Path, _files.File, TestProjectFileLoader.Of(_files),
             () => SupportedLanguages.RDVBA);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
-        _projects = new WorkspaceProjects(_projectFiles);
+        _projects = new WorkspaceProjects(_projectFiles, _files);
         _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, documents,
             documentStates, () => SupportedLanguages.RDVBA, _projects, TestProjectFileLoader.Of(_files));
         _reload = new WorkspaceReloadService(_state, _projectFiles, documents, _workspace, documentStates, parsing, Substitute.For<RDCore.LanguageServer.Symbols.ISymbolSyncService>(),
@@ -200,6 +200,20 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
 
         await _writer.Received(1).SaveAsync(
             Arg.Is<ProjectFile>(saved => saved.ProjectInfo.Modules.Select(module => module.RelativeUri).SequenceEqual(new[] { "Renamed.bas" })), Arg.Any<CancellationToken>());
+        Assert.AreEqual(Broken, OnDisk, "the primary project file is the user's text, as they left it");
+    }
+
+    [TestMethod]
+    public async Task ADelete_OfAProjectFileThatCannotBeRead_StillForgetsTheFile_InTheOtherProjects()
+    {
+        await StartRunningThenBreakTheFileAsync();
+        var otherFile = new ProjectFile(Other, new RDCoreProject { Name = "Other", Modules = [new RDCoreModule { RelativeUri = "Shared.bas" }] });
+        _projects.Add(new WorkspaceProject(Other, otherFile));
+
+        await Assert.ThrowsAsync<ServerCommandRefusedException>(
+            () => _sut.DeletedAsync([new Uri(Path.Combine(Other, "Shared.bas"))], CancellationToken.None));
+
+        await _writer.Received(1).SaveAsync(Arg.Is<ProjectFile>(saved => saved.ProjectInfo.Modules.Length == 0), Arg.Any<CancellationToken>());
         Assert.AreEqual(Broken, OnDisk, "the primary project file is the user's text, as they left it");
     }
 }

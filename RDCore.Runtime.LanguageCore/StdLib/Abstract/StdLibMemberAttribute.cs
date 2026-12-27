@@ -35,17 +35,19 @@ public sealed class StdLibMemberAttribute(string? name = null) : Attribute
     public StdLibMemberKind Kind { get; init; } = StdLibMemberKind.Procedure;
 
     /// <summary>
-    /// The type VBA source sees this member return, when that is a standard-library class or
-    /// enumeration rather than an intrinsic type.
+    /// The type VBA source sees this member return, when that is a standard-library class, an
+    /// enumeration or <c>LongPtr</c> rather than the type of the value the signature states.
     /// </summary>
     /// <remarks>
-    /// Either an interface carrying <see cref="StdLibClassAttribute"/> - the class whose instance is
-    /// returned - or an enumeration carrying <see cref="StdLibEnumAttribute"/>. The signature's own
+    /// An interface carrying <see cref="StdLibClassAttribute"/> (the class whose instance is
+    /// returned), an enumeration carrying <see cref="StdLibEnumAttribute"/>, or
+    /// <see cref="StdLibLongPtr"/>. The signature's own
     /// <see cref="Shared.RuntimeSemanticsEvaluationResult{TValue}"/> still states the value an
-    /// implementation produces, which for these is a
-    /// <see cref="Model.Values.Intrinsic.VBObjectValue"/> and a
-    /// <see cref="Model.Values.Intrinsic.VBLongValue"/> respectively; this states what the declared
-    /// type is called. <c>null</c> - the default - takes the declared type from the signature.
+    /// implementation produces: a <see cref="Model.Values.Intrinsic.VBObjectValue"/> for a class, a
+    /// <see cref="Model.Values.Intrinsic.VBLongValue"/> for an enumeration, and either integer a
+    /// <c>LongPtr</c> is, a <see cref="Model.Values.Abstract.VBNumericTypedValue"/>; this states what
+    /// the declared type is called. <c>null</c>, the default, takes the declared type from the
+    /// signature.
     /// </remarks>
     public Type? ReturnType { get; init; }
 

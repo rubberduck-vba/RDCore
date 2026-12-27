@@ -29,7 +29,7 @@ var result = await machine.InvokeAsync(new ProgramInvocation("Program", "Total",
 | Member | What it does |
 |---|---|
 | `ComposedProgramFile.LoadAsync` | Reads the composition. Throws `InvalidDataException` for a file that is not one, or for a composition of another format. |
-| `IComposedProgram.Documents` | The program's files, each with its parse, as they were when the program was composed. |
+| `IComposedProgram.Documents` | The program's files, each with the parse of its live lines, as they were when the program was composed. What a dead `#If` branch writes, such as a procedure or an annotation, is only in the parse's `First`, the parse of the text as written. |
 | `IComposedProgram.CreateMachineAsync` | Makes a machine: a runtime session of its own, composed from the composition. Machines can be made concurrently, and run at the same time, each on its own thread. |
 | `IProgramMachine.InvokeAsync` | Runs one procedure by name, with its arguments and its result as JSON. A procedure of a class whose `VB_PredeclaredId` is `True` runs on the class's default instance, which keeps its state from one invocation to the next until the program sets it to `Nothing` or the machine is reset. A procedure of any other class module runs on a new object of the class: its `Class_Initialize` runs before the procedure, and its `Class_Terminate` once the procedure returns. An unhandled error or an `End` ends the run, and the run's end lets go of the object. A machine runs one invocation at a time. A cancelled invocation ends as `Interrupted`, and an `End` statement as `Halted`. |
 | `IProgramMachine.ResetAsync` | Puts the machine's session back in the state the program was composed in. |

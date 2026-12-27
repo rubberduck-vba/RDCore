@@ -14,7 +14,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A call of a procedure declared with <c>Declare</c> of a library the execution policy trusts, in a compiled procedure: compiled code makes it in the
 /// process that runs the program, with each argument as the function takes it, and what the function leaves in a variable passed by reference, in the ANSI
-/// copy of a <c>String</c> and in the copy of an array's elements is the variable's, as when the interpreter makes the call. Each row runs in both engines,
+/// copy of a <c>String</c> and in an array it is given an element of is the variable's, as when the interpreter makes the call. Each row runs in both engines,
 /// which print the same. A call the session makes in the external host, or that the policy refuses or audits, is the interpreter's. These call the C library
 /// and kernel32 of Windows.
 /// </summary>
@@ -155,6 +155,59 @@ public sealed class CompiledDeclareTests
             "End Function"),
             "| 200 -12345 -1234567 123456789012 1.5 -2.25 3.1416 37623.25 True | -1097262572 -1 5 -1234567 120275927297 |", "ByReference", calls: 14);
 
+    // in the process that runs the program too, an element of a String array and a fixed-length String given to a ByVal String are what the function left in
+    // its copy, as a plain String variable is, whose procedure compiled code makes the call of itself.
+    [TestMethod]
+    public async Task AStringElementAndAFixedLengthString_ByValue_AreWhatTheFunctionLeftInThem()
+        => await AssertBothAsync(Program(
+            Declares("Private Declare PtrSafe Function CopyString Lib \"kernel32\" Alias \"lstrcpynA\" (ByVal D As String, ByVal S As String, ByVal N As Long) As LongPtr"),
+            "Public Sub Main()",
+            "    Debug.Print Plain() & \" \" & Buffers()",
+            "End Sub",
+            "Private Function Plain() As String",
+            "    Dim S As String, T As String",
+            "    S = \"........\": T = \"duck\"",
+            "    CopyString S, T, 5",
+            "    Plain = Left$(S, 4)",
+            "End Function",
+            "Private Function Buffers() As String",
+            "    Dim T As String, A(0 To 1) As String, F As String * 8",
+            "    A(1) = \"........\": F = A(1): T = \"duck\"",
+            "    CopyString A(1), T, 5",
+            "    CopyString F, T, 5",
+            "    Buffers = Left$(A(1), 4) & \" \" & Left$(F, 4) & \" \" & InStr(A(1), vbNullChar) & \" \" & Len(F)",
+            "End Function"),
+            "| duck duck duck 5 8 |", "Plain", calls: 1);
+
+    // a String variable in parentheses is given back as it is without them (observed in Excel): one appended to before and after the call, which compiled code
+    // leaves to the interpreter, an element and a fixed-length String.
+    [TestMethod]
+    public async Task AStringInParentheses_ByValue_IsWhatTheFunctionLeftInIt()
+        => await AssertBothAsync(Program(
+            Declares($"Private Declare PtrSafe Function Uppercase Lib \"{C}\" Alias \"_strupr\" (ByVal S As String) As LongPtr"),
+            "Public Sub Main()",
+            "    Debug.Print Texts() & \" \" & Others()",
+            "End Sub",
+            "Private Function Texts() As String",
+            "    Dim S As String, T As String, I As Long",
+            "    For I = 1 To 3",
+            "        S = S & \"ab\"",
+            "        T = S",
+            "        Uppercase (S)",
+            "        S = S & \"c\"",
+            "    Next",
+            "    Uppercase S & \"\"",
+            "    Texts = S & \" \" & T",
+            "End Function",
+            "Private Function Others() As String",
+            "    Dim A(0 To 1) As String, F As String * 4",
+            "    A(1) = \"duck\": F = \"swan\"",
+            "    Uppercase ((A(1)))",
+            "    Uppercase (F)",
+            "    Others = A(1) & \" \" & F",
+            "End Function"),
+            "| ABCABCABc ABCABcab DUCK SWAN |", "Texts", calls: 0);
+
     // a String by value is passed as the address of an ANSI copy of it, and the variable is what the function left there: one appended to before and after
     // the call, vbNullString (a null pointer), and one the code page does not hold whole, which is what of it the code page holds after the call.
     [TestMethod]
@@ -248,9 +301,9 @@ public sealed class CompiledDeclareTests
             "End Function"),
             "| 1234 87 0 |", "LastErrors", calls: 2);
 
-    // an element of an array of numbers by reference is passed where it is in a copy of the array's elements, which the array is given back whole: two
-    // arrays, two elements of one array (one copy, so that the function moves within it), an element to a parameter of its type, a Boolean the function
-    // left 1 in (True), an element of two dimensions, an element of an array field of the module.
+    // an element of an array of numbers by reference is passed where it is in the array: two arrays, two elements of one array (the function moves within
+    // it), an element to a parameter of its type, a Boolean the function left 1 in (True), an element of two dimensions, an element of an array field of the
+    // module.
     [TestMethod]
     public async Task AnElementByReference_IsWhereItIsInTheArray_AndTheArrayIsWhatTheFunctionLeftInIt()
         => await AssertBothAsync(Program(

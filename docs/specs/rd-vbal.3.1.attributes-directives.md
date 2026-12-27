@@ -32,7 +32,7 @@ Directives include the `Def<Type>` _implicit definition_ statements:
 |`DefInt`|[VBIntegerType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBIntegerType.html)|
 |`DefLng`|[VBLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongType.html)|
 |`DefLngLng`|[VBLongLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongLongType.html), in 64-bit environments|
-|`DefLngPtr`|[VBLongPtrType_x86](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x86.html) in a 32-bit environment; [VBLongPtrType_x64](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x64.html) in a 64-bit environment|
+|`DefLngPtr`|`LongPtr`: [VBLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongType.html) in a 32-bit environment; [VBLongLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongLongType.html) in a 64-bit environment|
 |`DefCur`|[VBCurrencyType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBCurrencyType.html)|
 |`DefSng`|[VBSingleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBSingleType.html)|
 |`DefDbl`|[VBDoubleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBDoubleType.html)|
@@ -43,6 +43,18 @@ Directives include the `Def<Type>` _implicit definition_ statements:
 
 The semantics of the `Def<Type>` statements are described in
 [**RD-VBAL §5.2.2** Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md).
+
+## Conditional Compilation Constants
+
+A module's `#Const` directives (**MS-VBAL §3.4.1**):
+
+- are all processed, those in an excluded block included;
+- bind in the whole module, the lines before them included;
+- can name another constant;
+- can be written with a type character (`#Const Flag% = 1`);
+- can declare a name once: a second `#Const` of it is a duplicate declaration.
+
+A module's `#Const` hides a project-level constant of the same name, `Win64` included.
 
 ## Other Directives
 

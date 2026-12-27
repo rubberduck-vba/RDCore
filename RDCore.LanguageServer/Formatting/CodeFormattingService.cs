@@ -3,6 +3,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Formatting;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 
@@ -32,7 +34,7 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
         })];
     }
 
-    public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, int line, CancellationToken token)
+    public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, SourcePosition caret, CancellationToken token)
     {
         if (Module(documentUri) is not { } text)
         {
@@ -40,9 +42,15 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
         }
 
         var parse = await parsing.ParseDocumentAsync(documentUri, token);
-        return await ModuleBlocks.OnLineBreakAsync(parse.First ?? parse, text, line, options.Value.Formatting.ToOptions(),
+        return await ModuleBlocks.OnLineBreakAsync(parse.First ?? parse, text, caret, options.Value.Formatting.ToOptions(),
             (closed, cancel) => parsing.ParseFragmentAsync(documentUri, closed, cancel), token);
     }
+
+    public IReadOnlyList<TextEdit> OnQuote(Uri documentUri, SourcePosition caret)
+        => Module(documentUri) is { } text ? KeyEdits.OnQuote(text, caret, options.Value.Formatting.ToOptions()) : [];
+
+    public IReadOnlyList<RefactorTextEdit>? OnKey(Uri documentUri, KeyEditsParams key)
+        => Module(documentUri) is { } text ? KeyEdits.Of(text, key, options.Value.Formatting.ToOptions()) : null;
 
     // a program of the platform's BASIC is parsed as the body of a procedure its text does not write: the shell lists its lines as it formats them.
     private string? Module(Uri documentUri)

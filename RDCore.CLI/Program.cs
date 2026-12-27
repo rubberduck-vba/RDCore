@@ -510,6 +510,8 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .AddSingleton<ICliCommand, ExtensionsCommand>()
             .AddSingleton<IExtensionPublisher, DotnetExtensionPublisher>()
             .AddSingleton<ICliCommand, PublishExtensionCommand>()
+            .AddSingleton<ICliCommand, LoginCommand>()
+            .AddSingleton<ICliCommand, LogoutCommand>()
             .AddSingleton<ICliCommand, SplashCommand>()
             .AddSingleton<ConfigCommand>()
             .AddSingleton<ICliCommand, ConfigCliCommand>()

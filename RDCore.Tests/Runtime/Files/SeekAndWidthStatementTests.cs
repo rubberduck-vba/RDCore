@@ -72,17 +72,16 @@ public sealed class SeekAndWidthStatementTests
     }
 
     [TestMethod]
-    public void Seek_PastTheEndOfAWritableFile_ExtendsIt()
+    public void Seek_PastTheEndOfAWritableFile_DoesNotLengthenIt()
     {
-        // "the size of the file is extended such that its size is the value new file position. ... The extended
-        // content of the file is implementation defined and can be undefined."
+        // MS-VBA (recorded in Excel), where MS-VBAL §5.4.5.3 extends the file.
         var (files, _, outcome) = Run("abc",
             $"Open \"{Path}\" For Binary As #1",
             "Seek #1, 11",
             "Close #1");
 
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
-        Assert.AreEqual(10, files.File.ReadAllBytes(Path).Length);
+        Assert.AreEqual(3, files.File.ReadAllBytes(Path).Length);
     }
 
     [TestMethod]

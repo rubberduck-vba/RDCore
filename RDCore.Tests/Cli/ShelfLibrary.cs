@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
@@ -49,8 +50,14 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 [
                     new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Content", Kind = MemberKind.PropertyGet, Type = "Variant" },
+                    // declared, and not answered by the provider: a read of it is error 438.
+                    new MemberDescription { Name = "Weight", Kind = MemberKind.PropertyGet, Type = "Long" },
                     new MemberDescription { Name = "Shake", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
+                    new MemberDescription { Name = "Stack", Kind = MemberKind.Method, Parameters = [new() { Name = "Below", Type = "Box", IsByVal = true }] },
+                    // writes 9 into the variable it is given.
+                    new MemberDescription { Name = "Count", Kind = MemberKind.Method, Parameters = [new() { Name = "Into", Type = "Long" }] },
+                    new MemberDescription { Name = "Owner", Kind = MemberKind.PropertyLet, Parameters = [new() { Name = "Value", Type = "Object", IsByVal = true }] },
                 ],
             },
         ],
@@ -67,6 +74,10 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     },
                     new MemberDescription { Name = "Pack", Kind = MemberKind.Method, Type = "Box", Parameters = [new() { Name = "Item", IsByVal = true }] },
                     new MemberDescription { Name = "Open", Kind = MemberKind.Method, Type = "Variant", Parameters = [new() { Name = "Item", IsByVal = true }] },
+                    new MemberDescription
+                    {
+                        Name = "Takes", Kind = MemberKind.Method, Type = "Boolean", Parameters = [new() { Name = "Item", Type = "Object", IsByVal = true }],
+                    },
                     new MemberDescription { Name = "Same", Kind = MemberKind.Method, Type = "Box" },
                     new MemberDescription { Name = "Twin", Kind = MemberKind.Method, Type = "Box" },
                     new MemberDescription { Name = "Crate", Kind = MemberKind.Method, Type = "Object" },
@@ -75,6 +86,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Break", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Spin", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription { Name = "Wait", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Waited", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription
                     {
                         Name = "AsText", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Json", Type = "String", IsByVal = true }],
@@ -109,6 +121,9 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
 
     // the boxes the session let go of, as the library is told of them.
     public List<object> Released { get; } = [];
+
+    // the member each call of Box.Stack and of Box.Owner made, in order.
+    public List<string> Taken { get; } = [];
 
     // for each call of Shelf.Witness, whether the thread that made it ran an event of the program: code that runs with the turn while the program gave it up.
     public List<bool> Witnessed { get; } = [];
@@ -171,6 +186,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Labelled") => Wrapped(new Box(Text(call, 0), VBEmptyValue.Empty)),
                 ("Shelf", "Pack") => Packed(call.Value(0) ?? VBEmptyValue.Empty),
                 ("Shelf", "Open") => call.TryHandle<Box>(0, out var box) ? Success(box.Content) : call.InvalidArgument("the item is not a box"),
+                ("Shelf", "Takes") => Success(new VBBooleanValue(call.Value(0) is VBObjectValue)),
                 ("Shelf", "Same") => Wrapped(library._same),
                 ("Shelf", "Twin") => Wrapped(new Box("twin", VBEmptyValue.Empty)),
                 ("Shelf", "Crate") => Success(runtime.Wrap(new object(), "Crate")),
@@ -179,6 +195,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Break") => Break(call),
                 ("Shelf", "Spin") => Spin(request),
                 ("Shelf", "Wait") => Wait(call, request),
+                ("Shelf", "Waited") => Wait(call, request) is { IsSuccess: false } failed ? failed : Success(VBBooleanValue.True),
                 ("Shelf", "AsText")
                     => runtime.Json.FromJson(System.Text.Json.Nodes.JsonNode.Parse(Text(call, 0)), VBStringType.TypeInfo, request.CallSite),
                 ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
@@ -196,10 +213,22 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     "Label" => Success(new VBStringValue(self.Label)),
                     "Content" => Success(self.Content),
                     "Run" => Success(VBEmptyValue.Empty),
+                    "Count" => Count(request.Arguments[1], resolver),
+                    "Stack" or "Owner" => Take(member),
                     _ => call.NotSupported(),
                 },
                 _ => call.NotSupported(),
             };
+        }
+
+        private static RuntimeSemanticsEvaluationResult Count(IRuntimeValue into, IRuntimeSymbolResolver resolver)
+        {
+            if (into is VBRuntimeReference reference && resolver.TryRead(reference, VBLongType.TypeInfo, out var variable))
+            {
+                variable.SetValue(resolver, new VBLongValue(9).RuntimeValue);
+            }
+
+            return Success(VBEmptyValue.Empty);
         }
 
         // a call that waits on the run as a library's does: True for as long as it is given a cancellation to wait on.
@@ -236,6 +265,12 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
             }
 
             library.WaitCancelled = false;
+            return Success(VBEmptyValue.Empty);
+        }
+
+        private RuntimeSemanticsEvaluationResult Take(string member)
+        {
+            library.Taken.Add(member);
             return Success(VBEmptyValue.Empty);
         }
 

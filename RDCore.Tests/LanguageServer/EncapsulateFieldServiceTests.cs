@@ -74,26 +74,28 @@ public sealed class EncapsulateFieldServiceTests
             new WorkspaceDocument("Fields.bas", Root, Fields, version: 3), new WorkspaceDocument("Main.bas", Root, Main, version: 1),
             new WorkspaceDocument("Widget.cls", Root, Widget, version: 1));
 
-    // the service, on a workspace of these documents.
+    // the service, on a workspace of these documents, which allows blocks in a module file.
     private EncapsulateFieldService ServiceOf(params WorkspaceDocument[] documents)
     {
+        var options = Options.Create(
+            new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true } });
+        var parser = new ModuleParser(workspaceOptions: Options.Create(options.Value.Workspace));
         _documents.WorkspaceRoot.Returns(Root);
         _documents.GetAllDocuments().Returns(documents);
         foreach (var document in documents)
         {
             var uri = document.Id.Uri.ToUri();
             _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = document; return true; });
-            _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, document.Text)));
+            _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parser.Parse(uri, document.Text)));
         }
 
         _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
+            .Returns(call => Task.FromResult(parser.Parse(call.Arg<Uri>(), call.Arg<string>())));
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
                 .ProvideSymbols()]);
-        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
             NullLogger<RenameService>.Instance, OneProject.Registry());
         return new EncapsulateFieldService(rename, _parsing, options);
@@ -119,6 +121,19 @@ public sealed class EncapsulateFieldServiceTests
         StringAssert.Contains(text, "Public Sub Reset()\r\n    this.count = 0\r\nEnd Sub\r\n");
         StringAssert.Contains(text, "Public Property Let count(ByVal value As Long)\r\n    this.count = value\r\nEnd Property\r\n");
         Assert.DoesNotContain("Public count As Long", text);
+    }
+
+    // the block's own name is in its header, which the edited module, made again from its text, doesn't have.
+    [TestMethod]
+    public async Task AFieldOfABlock_ThatNamesItsOwnClass_IsEncapsulated()
+    {
+        const string Nodes = "Class Node\r\nPublic Value As Long\r\nPublic Follower As Node\r\nEnd Class\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Nodes.bas", Root, Nodes, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Nodes.bas"), new SourcePosition(1, 7), [], [], CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(Nodes, answer.Edit!.Documents.Single().Edits), "Public Property Get Value() As Long");
     }
 
     [TestMethod]
@@ -410,61 +425,5 @@ public sealed class EncapsulateFieldServiceTests
         StringAssert.Contains(text, "Friend Property Let Size(ByVal value As Long)\r\n");
         StringAssert.Contains(text, "Public Property Get Owner() As Collection\r\n");
         StringAssert.Contains(text, "Private Property Set Owner(ByVal value As Collection)\r\n");
-    }
-
-    // a module of parts (RD-VBAL §5.1): Program's plain part declares count, and its Partial part, a block of Extra.bas, writes it on the line of the
-    // plain part that writes it too.
-    private const string PlainPart = "Option Explicit\r\nPublic count As Long\r\n\r\nPublic Sub Reset()\r\n    count = 0\r\nEnd Sub\r\n";
-
-    private const string PartialPart = "Partial Module Program\r\nPublic Sub Bump()\r\n    count = count + 1\r\nEnd Sub\r\nEnd Module\r\n";
-
-    [TestMethod]
-    [DataRow("Program.bas", 1, 8, DisplayName = "from its declaration")]
-    [DataRow("Extra.bas", 2, 5, DisplayName = "from a reference in the other part")]
-    public async Task AFieldOfAModuleOfParts_IsEncapsulatedInThePartThatDeclaresIt_AndTheOtherPartGoesThroughTheProperties(
-        string document, int line, int character)
-    {
-        var service = ServiceOf(
-            new WorkspaceDocument("Program.bas", Root, PlainPart, version: 2), new WorkspaceDocument("Extra.bas", Root, PartialPart, version: 5));
-
-        var answer = await service.ApplyAsync(Document(document), new SourcePosition(line, character), [], [], CancellationToken.None);
-
-        Assert.IsNull(answer.Refusal, answer.Refusal);
-        var edit = answer.Edit!.Documents.Single();
-        Assert.AreEqual(Document("Program.bas"), edit.Uri);
-        Assert.AreEqual(2, edit.Version);
-        var text = DeclarationEdits.ApplyTo(PlainPart, edit.Edits);
-        StringAssert.Contains(text, "Private Type TProgram\r\n    count As Long\r\nEnd Type\r\n\r\nPrivate this As TProgram\r\n");
-        StringAssert.Contains(text, "Public Sub Reset()\r\n    this.count = 0\r\nEnd Sub\r\n");
-        StringAssert.Contains(text, "Public Property Let count(ByVal value As Long)\r\n    this.count = value\r\nEnd Property\r\n");
-    }
-
-    // the Partial part writes count at line 4, column 16, where the plain part reads it.
-    private const string ReadingPart = "Option Explicit\r\nPublic count As Long\r\n\r\nPublic Sub Show()\r\n    Debug.Print count\r\nEnd Sub\r\n";
-
-    private const string WritingPart =
-        "Partial Module Program\r\nPublic Sub Bump()\r\n    Dim x As Long\r\n    x = 1\r\n    x = x + 10: count = 1\r\nEnd Sub\r\nEnd Module\r\n";
-
-    [TestMethod]
-    [DataRow("Extra.bas", DisplayName = "the writing part's document before the reading part's")]
-    [DataRow("Zextra.bas", DisplayName = "the writing part's document after the reading part's")]
-    public async Task AFieldThatAnotherPartWrites_WhereTheDeclaringPartReadsIt_IsNotMadeReadOnly(string writing)
-    {
-        var service = ServiceOf(
-            new WorkspaceDocument("Program.bas", Root, ReadingPart, version: 2), new WorkspaceDocument(writing, Root, WritingPart, version: 5));
-        RefactorAnswer[] readOnly = [new RefactorAnswer { Id = EncapsulateFieldService.ReadOnlyChoice, Value = "true" }];
-
-        var writable = await service.ApplyAsync(Document("Program.bas"), new SourcePosition(1, 8), [], [], CancellationToken.None);
-        var refused = await service.ApplyAsync(Document("Program.bas"), new SourcePosition(1, 8), readOnly, [], CancellationToken.None);
-
-        // the refusal is the one of the write ("{1} assigns '{0}', ..."), not a compile error the edit would leave: the place is the template's {1}.
-        var template = new System.Resources.ResourceManager(
-                "RDCore.LanguageServer.Services.Refactoring.EncapsulateFieldMessages", typeof(EncapsulateFieldService).Assembly)
-            .GetString("EncapsulateFieldRefusal_WrittenOutside", System.Globalization.CultureInfo.CurrentUICulture)!;
-        var written = template.Split("{1}");
-        Assert.IsNull(writable.Refusal, writable.Refusal);
-        Assert.IsNull(refused.Edit);
-        StringAssert.StartsWith(refused.Refusal, written[0].Replace("{0}", "count"));
-        StringAssert.EndsWith(refused.Refusal, written[1].Replace("{0}", "count"));
     }
 }

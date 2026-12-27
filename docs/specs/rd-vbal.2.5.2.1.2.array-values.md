@@ -58,12 +58,7 @@ module, which is then not loaded.
 
 An array value is _initialized_ when it has any number of dimensions defined. An array value with no dimensions defined is _uninitialized_.
 
-|Bound of an uninitialized array value|Value|
-|---|---|
-|Upper bound|`-1`|
-|Lower bound|The value of the `Option Base` directive: `0` by default, or `1`.|
-
-`Option Base` is described in [**RD-VBAL §5.2.1** Option Directives](rd-vbal.5.2.1.option-directives.md).
+An uninitialized array has no bounds: `LBound` and `UBound` of it are run-time error 9.
 
 ## Element Storage
 

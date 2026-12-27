@@ -1,4 +1,9 @@
 using RDCore.Diagnostics;
+using RDCore.Diagnostics.Analyzers;
+using RDCore.Parsing;
+using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Server.ProtocolExtensions;
+using RDCore.Tests.Cli;
 using static RDCore.Tests.Diagnostics.CodeActionFixture;
 
 namespace RDCore.Tests.Diagnostics;
@@ -29,6 +34,24 @@ public sealed class MaterializedTypeFixTests
     [DataRow("    If Rnd > 2 Then x = 1|    Debug.Print TypeName(x)", DisplayName = "a read that may find the initial value")]
     public async Task ALocalWhoseWritesResolveToNoType_IsDeclaredAsVariant(string body)
         => await AssertLocalDeclaredAsync(body.Split('|'), "Variant");
+
+    // MS-VBAL §2.2: LongPtr is the Long an Integer widens to in a 32-bit environment, and a LongLong, which it does not widen to, in a 64-bit one.
+    [TestMethod]
+    [DataRow(false, "LongPtr", DisplayName = "32-bit")]
+    [DataRow(true, "Variant", DisplayName = "64-bit")]
+    public async Task ALocalGivenAnIntegerAndALongPtr_IsDeclaredAsWhatTheyResolveToInTheEnvironment(bool is64Bit, string declared)
+    {
+        string ProgramWith(string declaration)
+            => Module("Public Sub Main()", "    Dim p As LongPtr", declaration, "    x = 1", "    x = p", "    Debug.Print x", "End Sub");
+        var program = ProgramWith("    Dim x");
+        var payload = await ModuleWorkspace.SemanticsAsync([], program, environment: profile => profile with { Is64Bit = is64Bit });
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Program.bas"));
+
+        var finding = new ImplicitVariantDeclarationAnalyzer()
+            .Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, program), payload.Modules.Single())).Single();
+
+        Assert.AreEqual(ProgramWith($"    Dim x As {declared}"), finding.Fixes!.Edits.Single().Edits.ApplyTo(program));
+    }
 
     // a Static local keeps its value from one call to the next, which the procedure's writes alone do not tell.
     [TestMethod]

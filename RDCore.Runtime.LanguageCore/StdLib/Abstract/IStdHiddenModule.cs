@@ -1,3 +1,4 @@
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Shared;
 
@@ -90,8 +91,8 @@ public interface IStdHiddenModule
     /// </remarks>
     /// <param name="ptr">The address of the object variable.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    [StdLibMember(IsHidden = true)]
-    RuntimeSemanticsEvaluationResult<VBLongPtrValue> ObjPtr([StdLibByAddress(typeof(VBObjectValue))] VBLongLongValue ptr);
+    [StdLibMember(IsHidden = true, ReturnType = typeof(StdLibLongPtr))]
+    RuntimeSemanticsEvaluationResult<VBNumericTypedValue> ObjPtr([StdLibByAddress(typeof(VBObjectValue))] VBLongLongValue ptr);
 
     /// <summary>
     /// <strong>StrPtr</strong> Gets the address of the characters of a string in the session's memory.
@@ -110,8 +111,8 @@ public interface IStdHiddenModule
     /// </remarks>
     /// <param name="ptr">The address of the <c>String</c>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    [StdLibMember(IsHidden = true)]
-    RuntimeSemanticsEvaluationResult<VBLongPtrValue> StrPtr([StdLibByAddress(typeof(VBStringValue))] VBLongLongValue ptr);
+    [StdLibMember(IsHidden = true, ReturnType = typeof(StdLibLongPtr))]
+    RuntimeSemanticsEvaluationResult<VBNumericTypedValue> StrPtr([StdLibByAddress(typeof(VBStringValue))] VBLongLongValue ptr);
 
     /// <summary>
     /// <strong>VarPtr</strong> Gets the address of a variable in the session's memory.
@@ -133,8 +134,8 @@ public interface IStdHiddenModule
     /// </remarks>
     /// <param name="ptr">The address of the variable.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    [StdLibMember(IsHidden = true)]
-    RuntimeSemanticsEvaluationResult<VBLongPtrValue> VarPtr([StdLibAsAny] VBLongLongValue ptr);
+    [StdLibMember(IsHidden = true, ReturnType = typeof(StdLibLongPtr))]
+    RuntimeSemanticsEvaluationResult<VBNumericTypedValue> VarPtr([StdLibAsAny] VBLongLongValue ptr);
 
     /// <summary>
     /// <strong>Width</strong> Sets the line width of a file opened for output: the number of characters a line holds before

@@ -1,5 +1,6 @@
 using NSubstitute;
 using RDCore.Parsing;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Declarations;
@@ -204,6 +205,123 @@ public sealed class PropertyBindingByContextTests
         Assert.AreEqual("get slot(1)", string.Join(" ", await ModuleWorkspace.RunAsync([Slot, ("Cell", cell)], program, engine)));
     }
 
+    // a class whose properties have accessors of several access levels, each of which writes its tag to Trail.
+    private static readonly (string Name, string Source) Mixed = ("Mixed", ModuleWorkspace.ClassModule("Mixed",
+        "Option Explicit", "Public Kid As Object",
+        "Public Property Get N() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let N(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get V() As Variant", "    Trail = Trail & \"get\"", "    V = 7", "End Property",
+        "Private Property Let V(ByVal x As Variant)", "    Trail = Trail & \"let\" & x", "End Property",
+        "Public Property Get P() As Object", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Set P(ByVal v As Object)", "    Trail = Trail & \"set\"", "End Property",
+        "Private Property Get R() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Public Property Let R(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get At(ByVal i As Long) As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let At(ByVal i As Long, ByVal v As Long)", "    Trail = Trail & \"let\" & i & v", "End Property",
+        "Public Property Get D() As Long", "Attribute D.VB_UserMemId = 0", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let D(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get F() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Friend Property Let F(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Friend Property Get A() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Friend Property Let A(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Friend Property Get G() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let G(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Private Property Get H() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let H(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get T() As Long", "    Trail = Trail & \"get\"", "    T = 7", "End Property",
+        "Public Property Get I(ByVal n As Long) As Long", "    Trail = Trail & \"get\" & n", "End Property",
+        "Public Property Get E() As Long", "    Trail = Trail & \"get\"", "    Err.Raise 1000", "End Property",
+        "Public Property Get W(ParamArray a() As Variant) As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Public Sub ThroughMe()", "    Dim o As Object", "    Set o = Me", "    o.N = 5", "End Sub"));
+
+    // what the lines raise, then the tags of the accessors that ran: b is a Mixed whose Kid holds another one, o and v are b in an Object and a Variant.
+    private static async Task<string> RunMixedAsync(string lines, VBExecutionEngine engine)
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim b As Mixed, o As Object, v As Variant, x As Variant",
+             "    Set b = New Mixed", "    Set b.Kid = New Mixed", "    Set o = b", "    Set v = b", "    On Error Resume Next",
+             .. lines.Split('|'), "    Debug.Print Err.Number & \"|\" & Trail", "End Sub"]);
+        return string.Join(" ", await ModuleWorkspace.RunAsync([Mixed], program, engine));
+    }
+
+    // RD-VBAL §5.3.1.1: a late-bound access of a property that has a Public accessor runs the one of its context, a Private or a Friend one too (MS-VBA,
+    // observed in Excel). The object a variable holds, assigned through its default member, is inferred from the plain variable's row. A property with no
+    // Public accessor is reached where all its accessors are Friend, and is error 438 where all are Private: controls.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
+    [DataRow("v.N = 5", "0|let5", DisplayName = "a Let through a Variant")]
+    [DataRow("o.N = 5", "0|let5", DisplayName = "a Let through an Object")]
+    [DataRow("o.V = 5", "0|let5", DisplayName = "a Let of a property declared Variant")]
+    [DataRow("Set o.P = New Collection", "0|set", DisplayName = "a Set")]
+    [DataRow("x = o.R", "0|get", DisplayName = "a read of a Private Get")]
+    [DataRow("b.ThroughMe", "0|let5", DisplayName = "Me in an Object")]
+    [DataRow("With o|.N = 5|End With", "0|let5", DisplayName = "a With block")]
+    [DataRow("With b|.Kid.N = 5|End With", "0|let5", DisplayName = "a member of a With block that holds an object")]
+    [DataRow("o.At(1) = 5", "0|let15", DisplayName = "an indexed property")]
+    [DataRow("o = 5", "0|let5", DisplayName = "the default member")]
+    [DataRow("b.Kid = 5", "0|let5", DisplayName = "the default member of the object a public variable holds")]
+    [DataRow("o.F = 5", "0|let5", DisplayName = "a Friend Let")]
+    [DataRow("o.A = 5", "0|let5", DisplayName = "control: every accessor is Friend")]
+    [DataRow("o.H = 5", "438|", DisplayName = "control: a Let, every accessor is Private")]
+    [DataRow("x = o.H", "438|", DisplayName = "control: a read, every accessor is Private")]
+    public async Task ALateBoundAccess_RunsThePrivateAccessorOfAPropertyWithAPublicOne(string lines, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, await RunMixedAsync(lines, engine), engine.ToString());
+        }
+    }
+
+    // RD-VBAL §5.3.1.1: a Private Let is not run early-bound, nor late-bound where the only other accessor is a Friend Get: the assignment is an error. Which
+    // one is told by the tests of a read-only property.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
+    [DataRow("b.V = 5", DisplayName = "early-bound")]
+    [DataRow("o.G = 5", DisplayName = "late-bound, the Get is Friend")]
+    public async Task ALetOfAPropertyWhosePrivateLetIsOutOfReach_IsAnError_AndDoesNotRunIt(string lines)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var told = await RunMixedAsync(lines, engine);
+
+            Assert.AreNotEqual("0", told.Split('|')[0], engine.ToString());
+            Assert.DoesNotContain("let", told, engine.ToString());
+        }
+    }
+
+    // RD-VBAL §5.4.3.8: a late-bound Let of a property that can only be read runs its Property Get, then is error 451 (MS-VBA, observed in Excel, through an
+    // Object). The Variant and the With blocks are inferred. A Set runs nothing: a control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("o.T = 5", "451|get", DisplayName = "through an Object")]
+    [DataRow("v.T = 5", "451|get", DisplayName = "through a Variant")]
+    [DataRow("With o|.T = 5|End With", "451|get", DisplayName = "a With block")]
+    [DataRow("With b|.Kid.T = 5|End With", "451|get", DisplayName = "a member of a With block that holds an object")]
+    [DataRow("Set o.T = New Collection", "450|", DisplayName = "control: a Set")]
+    public async Task ALateBoundLetOfAReadOnlyProperty_RunsItsGet_ThenIsError451(string lines, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, await RunMixedAsync(lines, engine), engine.ToString());
+        }
+    }
+
+    // a Get given its argument is observed in Excel, and the others are inferred: what the assignment does by CallByName, it does written in source.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("o.I(1) = 5", "CallByName o, \"I\", VbLet, 1, 5", "451|get1", DisplayName = "a Get given its argument")]
+    [DataRow("o.I(1, 2) = 5", "CallByName o, \"I\", VbLet, 1, 2, 5", "451|", DisplayName = "a Get given an argument too many")]
+    [DataRow("o.W(1, 2) = 5", "CallByName o, \"W\", VbLet, 1, 2, 5", "451|get", DisplayName = "a Get that takes a ParamArray")]
+    [DataRow("o.E = 5", "CallByName o, \"E\", VbLet, 5", "1000|get", DisplayName = "a Get that raises an error")]
+    public async Task ALetOfAReadOnlyProperty_IsTheSame_LateBoundAndByCallByName(string lateBound, string byName, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            StringAssert.StartsWith(await RunMixedAsync(lateBound, engine), expected, engine.ToString());
+            StringAssert.StartsWith(await RunMixedAsync(byName, engine), expected, engine.ToString());
+        }
+    }
+
     private const string LetOnly = "Public Property Let Value(ByVal v As Object)";
     private const string SetOnly = "Public Property Set Value(ByVal v As Object)";
 
@@ -219,13 +337,13 @@ public sealed class PropertyBindingByContextTests
 
     public static string OtherAccessorNameOf(MethodInfo method, object[] row) => $"a {row[0]} only, {row[1]}";
 
-    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let calls the Property Let and a Set the Property Set, and neither calls the other: the access is an error 438, and
-    // the accessor the property has does not run.
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let calls the Property Let and a Set the Property Set, and neither calls the other: the access is an error 450, and
+    // the accessor the property has does not run (MS-VBA, observed in Excel).
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
     [DynamicData(nameof(OtherAccessorGrid), DynamicDataDisplayName = nameof(OtherAccessorNameOf))]
-    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_ThroughAnObject_IsError438AndRunsNoAccessor(string only, VBExecutionEngine engine)
+    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_ThroughAnObject_IsError450AndRunsNoAccessor(string only, VBExecutionEngine engine)
     {
         var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(only == Let ? LetOnly : SetOnly, only));
         var program = string.Join("\r\n",
@@ -234,18 +352,185 @@ public sealed class PropertyBindingByContextTests
              only == Let ? "    Set c.Value = o" : "    c.Value = 1",
              "    Debug.Print Err.Number & \"|\" & Trail", "End Sub", ""]);
 
-        Assert.AreEqual("438|", string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine)));
+        Assert.AreEqual("450|", string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine)));
     }
 
-    // MS-VBAL §5.4.3.9: a Set of a property that has no Property Set is refused, whatever other accessor the property has.
+    // what the statement raises through an Object variable c, and the trail of the accessors that ran; v is a Variant that holds 5.
+    private static async Task<string> RunLateAsync(string classAccessor, string tag, string statement, VBExecutionEngine engine)
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(classAccessor, tag));
+        var program = string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As Object, v As Variant",
+             "    Set c = New Cell", "    v = 5", "    On Error Resume Next", $"    {statement}", "    Debug.Print Err.Number & \"|\" & Trail", "End Sub", ""]);
+        return string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine));
+    }
+
+    // MS-VBAL §5.4.3.9: through an Object, a Set of a property that has only a Property Let is error 424 for a value that is not an object, and 450 for an
+    // object (MS-VBA, observed in Excel). A number, Empty or Null written in the statement is refused when the module compiles.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
-    public async Task ASetOfATypedPropertyWithOnlyAPropertyLet_IsACompileError()
+    [DataRow("v = \"x\": Set c.Value = v", "424|", DisplayName = "a Variant that holds a String")]
+    [DataRow("v = Empty: Set c.Value = v", "424|", DisplayName = "a Variant that holds Empty")]
+    [DataRow("v = Null: Set c.Value = v", "424|", DisplayName = "a Variant that holds Null")]
+    [DataRow("Set c.Value = v", "424|", DisplayName = "a Variant that holds a number")]
+    [DataRow("Set c.Value = Nothing", "450|", DisplayName = "Nothing")]
+    public async Task ASetThroughAnObject_OfAPropertyWithOnlyAPropertyLet_IsTheErrorOfItsValue(string statement, string expected)
     {
-        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(LetOnly, Let));
-        var program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim c As New Cell, o As Object",
-            "    Set o = New Collection", "    Set c.Value = o", "End Sub");
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, await RunLateAsync(LetOnly, Let, statement, engine), engine.ToString());
+        }
+    }
 
-        Assert.IsNotEmpty((await ModuleWorkspace.ModelAsync([("Cell", cell)], program)).CompileErrors);
+    // MS-VBAL §5.4.3.8: through an Object, a Let of a property that has only a Property Set is error 450 whatever is let (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("c.Value = Nothing", DisplayName = "Nothing")]
+    [DataRow("c.Value = Empty", DisplayName = "Empty")]
+    [DataRow("c.Value = Null", DisplayName = "Null")]
+    [DataRow("c.Value = v", DisplayName = "a Variant that holds a number")]
+    public async Task ALetThroughAnObject_OfAPropertyWithOnlyAPropertySet_IsError450(string statement)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual("450|", await RunLateAsync(SetOnly, Set, statement, engine), engine.ToString());
+        }
+    }
+
+    // MS-VBAL §5.4.3.8: a name that is no member of the object at all stays error 438. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    public async Task ALetThroughAnObject_OfANameThatIsNoMember_IsStillError438()
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual("438|", await RunLateAsync(SetOnly, Set, "c.Missing = 5", engine), engine.ToString());
+        }
+    }
+
+    /// <summary>
+    /// The grid of an early-bound assignment to a property that has only the other assignment's accessor: the accessor it has, what is assigned, and where
+    /// the statement is written.
+    /// </summary>
+    public static IEnumerable<object[]> OtherAccessorBoundEarlyGrid()
+        => from only in new[] { Let, Set }
+           from value in new[] { "5", "o", "Nothing" }
+           from container in new[] { ClassModule, WithBlock, InsideClass }
+           select new object[] { only, value, container };
+
+    public static string OtherAccessorBoundEarlyNameOf(MethodInfo method, object[] row) => $"a {row[0]} only, of {row[1]}, {row[2]}";
+
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let of a property that has only a Property Set, and a Set of one that has only a Property Let, are compile errors where
+    // the object's class is known, whatever is assigned (MS-VBA, observed in Excel: "Invalid use of property").
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DynamicData(nameof(OtherAccessorBoundEarlyGrid), DynamicDataDisplayName = nameof(OtherAccessorBoundEarlyNameOf))]
+    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_BoundEarly_IsAnInvalidUseOfProperty(string only, string value, string container)
+    {
+        var owner = container switch
+        {
+            InsideClass => "Me.",
+            WithBlock => ".",
+            _ => "c.",
+        };
+        var assignment = only == Let ? $"    Set {owner}Value = {value}" : $"    {owner}Value = {value}";
+        string[] locals = ["    Dim o As Object", "    Set o = New Collection"];
+        string[] inside = container == InsideClass ? ["Public Sub Run()", .. locals, assignment, "End Sub"] : [];
+        string[] main = container switch
+        {
+            InsideClass => ["    c.Run"],
+            WithBlock => [.. locals, "    With c", assignment, "    End With"],
+            _ => [.. locals, assignment],
+        };
+        var cell = ModuleWorkspace.ClassModule("Cell", [.. OnlyAccessor(only == Let ? LetOnly : SetOnly, only), .. inside]);
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As New Cell", .. main, "End Sub"]);
+
+        var model = await ModuleWorkspace.ModelAsync([("Cell", cell)], program, moduleName: container == InsideClass ? "Cell" : "Program");
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
+
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a property that has both assignments' accessors and no Property Get takes both statements. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    public async Task AnAssignmentToAPropertyWithBothAccessorsAndNoPropertyGet_IsValid()
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", [.. OnlyAccessor(LetOnly, Let), .. OnlyAccessor(SetOnly, Set).Skip(1)]);
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As New Cell, o As Object",
+            "    Set o = New Collection", "    c.Value = o", "    Set c.Value = o", "End Sub");
+
+        Assert.IsEmpty((await ModuleWorkspace.ModelAsync([("Cell", cell)], program)).CompileErrors);
+    }
+
+    // RD-VBAL §5.4.3.9: MS-VBA compiles a Set of Empty or Null to a property and always raises error 424 when it runs; RD-VBA refuses it when it compiles.
+    // A control: the property has a Property Set, so what is refused is the value.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DataRow("Empty")]
+    [DataRow("Null")]
+    public async Task ASetOfAPropertyToAValueThatIsNoObject_IsACompileError(string value)
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(SetOnly, Set));
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As New Cell", $"    Set c.Value = {value}", "End Sub");
+
+        var model = await ModuleWorkspace.ModelAsync([("Cell", cell)], program);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.TypeMismatch }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
+
+    // a class whose Value has a Property Get As Long, and whatever else is given.
+    private static string[] LongValue(params string[] more)
+        => ["Option Explicit", "Public Property Get Value() As Long", "    Value = 7", "End Property", .. more];
+
+    private static async Task<int[]> ErrorIdsOfAsync(string[] cell, string[] body, string moduleName = "Program")
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Sub Main()", "    Dim c As New Cell, o As Object", "    Set o = New Collection", .. body, "End Sub"]);
+        var model = await ModuleWorkspace.ModelAsync([("Cell", ModuleWorkspace.ClassModule("Cell", cell))], program, moduleName: moduleName);
+        return [.. model.CompileErrors.Select(error => error.ErrorId)];
+    }
+
+    // MS-VBAL §5.4.3.8, RD-VBAL §5.3.1.1: a Let of a property whose Property Let is Private to its class is "Method or data member not found" in the class's
+    // own project (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow(new[] { "    c.Value = 5" }, DisplayName = "through a variable")]
+    [DataRow(new[] { "    With c", "        .Value = 5", "    End With" }, DisplayName = "in a With block")]
+    public async Task ALetBoundEarly_OfAPropertyWhosePropertyLetIsPrivate_IsMemberNotFound(string[] body)
+    {
+        var errors = await ErrorIdsOfAsync(LongValue("Private Property Let Value(ByVal v As Long)", "End Property"), body);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
+    }
+
+    // RD-VBAL §5.3.1.1: the same inside the class, where only the bare name reaches the Private Property Let (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("Me.Value = 5", true, DisplayName = "through Me")]
+    [DataRow("other.Value = 5", true, DisplayName = "through another object of the class")]
+    [DataRow("Value = 5", false, DisplayName = "by its bare name, a control")]
+    public async Task ALetInsideTheClass_OfItsPrivatePropertyLet_IsMemberNotFoundThroughAnObject(string statement, bool isRefused)
+    {
+        var errors = await ErrorIdsOfAsync(LongValue(
+            "Private Property Let Value(ByVal v As Long)", "End Property", "Public Sub Go(ByVal other As Cell)", $"    {statement}", "End Sub"), [], "Cell");
+
+        CollectionAssert.AreEqual(isRefused ? [(int)VBCompileErrorId.MethodOrDataMemberNotFound] : Array.Empty<int>(), errors);
+    }
+
+    // MS-VBAL §5.4.3.8: a property with no Property Let is read-only, whatever Private Property Let the class has of another name. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow(new string[0], DisplayName = "a Get only")]
+    [DataRow(new[] { "Private Property Let Other(ByVal v As Long)", "End Property" }, DisplayName = "a Private Let of another property")]
+    public async Task ALetBoundEarly_OfAPropertyWithNoPropertyLet_IsReadOnly(string[] more)
+    {
+        var errors = await ErrorIdsOfAsync(LongValue(more), ["    c.Value = 5"]);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.CantAssignToReadOnlyProperty }, errors);
     }
 }

@@ -359,18 +359,10 @@ public class LetCoercionRuntimeSemanticsProvider(
         // its own concrete value type - unwrap here, once, so that cast sees the real wrapped value
         // instead of the VBVariantValue box around it. VBVariantValue's own ctor allows wrapping another
         // Variant, so this unwraps all the way down rather than assuming a single level of nesting.
+        var isVariant = frame.SourceValue is VBVariantValue;
         while (frame.SourceValue is VBVariantValue { TypedValue: var wrapped })
         {
             frame = frame with { SourceValue = wrapped };
-        }
-
-        // MS-VBAL §2.2: a LongPtr source is the value of what it is an alias of.
-        if (frame.SourceValue is VBLongPtrValue pointer)
-        {
-            frame = frame with
-            {
-                SourceValue = pointer.TypeInfo is VBLongPtrType_x64 ? new VBLongLongValue(pointer.Value) : new VBLongValue(unchecked((int)pointer.Value)),
-            };
         }
 
         // the plan says what the value is let-coerced to - an Enum is a Long, a LongPtr what it is an alias of - and whose rule applies: an object, a Null,
@@ -401,6 +393,13 @@ public class LetCoercionRuntimeSemanticsProvider(
                 // reporting a second, misleading error here. Any other empty-pop is genuinely unexpected.
                 Debug.Fail("💥Coercion stack pop failed; internal invariant violation.");
                 return LetCoercionResult.Error(OnLetCoercionStackCorruptionInternalError(expression, frame));
+            }
+
+            // a number no Date holds is an overflow, unless a Variant holds it: MS-VBA then raises a type mismatch (observed in Excel).
+            if (isVariant && result.ErrorInfo?.ErrorId == (int)VBRuntimeErrorId.Overflow
+                && frame is { SourceValue: VBNumericTypedValue, DestinationTypeDesc.Target: VBDateType })
+            {
+                return LetCoercionResult.Error(OnLetCoercionTypeMismatch(expression, frame), [.. _stack.Frames]);
             }
 
             return result.IsApplicable ? result

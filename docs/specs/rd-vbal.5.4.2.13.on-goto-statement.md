@@ -62,6 +62,5 @@ had reached the end of the procedure body
 - `RDCore.Runtime.Execution.JumpTableEvaluator` evaluates the selector and Let-coerces it to `Integer`
   (steps 1 and 2). `ProcedureExecutor` applies steps 3 to 5, in one code path shared by `JumpTable` and
   `GoSubTable`.
-- `JumpTableEvaluator` Let-coerces the selector by calling `VBNumericLetCoercionTypeRuntimeSemantics` directly,
-  bypassing the let-coercion provider. `ConditionEvaluator` likewise bypasses the provider to force a condition to
-  `Boolean` ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
+- `JumpTableEvaluator` Let-coerces the selector through the let-coercion provider
+  ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).

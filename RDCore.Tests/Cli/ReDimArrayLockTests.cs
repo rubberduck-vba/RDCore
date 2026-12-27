@@ -1,4 +1,5 @@
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Tests.Cli;
 
@@ -8,8 +9,8 @@ namespace RDCore.Tests.Cli;
 /// erased or assigned another.
 /// </summary>
 /// <remarks>
-/// The whole array passed by reference is not locked: the parameter is another name for the variable, and sees what a <c>ReDim</c> of either gives it. Each
-/// expectation is what MS-VBA prints for the same code, recorded in Excel.
+/// The whole array passed by reference is not locked: the parameter is another name for the variable, and sees what a <c>ReDim</c> of either gives it. The
+/// expectations are what MS-VBA prints for the same code, recorded in Excel, except where a test's comment says otherwise.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.3 ReDim Statement")]
@@ -84,6 +85,34 @@ public sealed class ReDimArrayLockTests
             await RunAsync(
                 "Public Sub Hold(ByRef x As Long)\r\nOn Error Resume Next\r\nDim other() As Long\r\nReDim other(1 To 7)\r\narr = other\r\nDebug.Print Err.Number & \" \" & UBound(arr)\r\nEnd Sub",
                 "ReDim arr(1 To 3)", "Hold arr(1)"));
+
+    // an object element given to a parameter of its own type is the element, as a number is. One given to a parameter of another type isn't, and locks nothing:
+    // ObjectByRefArgumentTests. Excel recorded ReDim Preserve for a class, and Erase for elements of Object. The ReDim row follows the rule measured for a
+    // Long, and "end a" and "after" follow from reference counting.
+    [TestMethod]
+    [DataRow("ReDim Preserve Items(0 To 5)", DisplayName = "ReDim Preserve")]
+    [DataRow("ReDim Items(0 To 5)", DisplayName = "ReDim")]
+    [DataRow("Erase Items", DisplayName = "Erase")]
+    public async Task TheArray_WhileACalleeHoldsAnObjectElementOfItByRef_IsLocked_Error10(string statement)
+    {
+        // says when it ends: once, with the array.
+        (string Name, string Source)[] classes =
+        [
+            ("Thing", ModuleWorkspace.ClassModule("Thing", "Option Explicit", "Public Name As String",
+                "Private Sub Class_Terminate()", "    Debug.Print \"end \" & Name", "End Sub")),
+        ];
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit",
+            "Private Items() As Thing",
+            "Private Sub Hold(ByRef o As Thing)", "    On Error Resume Next", "    " + statement, "    Debug.Print Err.Number", "End Sub",
+            "Public Sub Main()", "    ReDim Items(0 To 1)", "    Set Items(1) = New Thing", "    Items(1).Name = \"a\"", "    Hold Items(1)",
+            "    Debug.Print UBound(Items) & \" \" & Items(1).Name", "    Erase Items", "    Debug.Print \"after\"", "End Sub");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual("10 | 1 a | end a | after", string.Join(" | ", await ModuleWorkspace.RunAsync(classes, program, engine)), engine.ToString());
+        }
+    }
 
     [TestMethod]
     public async Task AnArrayAVariantHolds_WhileACalleeHoldsAnElementOfItByRef_IsLocked_Error10()

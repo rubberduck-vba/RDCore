@@ -23,6 +23,10 @@ public sealed record class AnnotatedMembers(ModuleParseResult Parse, ImmutableAr
     /// <summary>
     /// The members that an annotation the catalogue declares as an entry point annotates.
     /// </summary>
+    /// <remarks>
+    /// The annotation is read by its name alone, whatever is wrong with its arguments or left over after it: a member taken for no entry point is reported as
+    /// not used, with a fix that removes it, and a stray word after <c>'@TestMethod</c> must not offer to remove a test.
+    /// </remarks>
     /// <param name="catalogue">The annotations the platform's extensions declare.</param>
     public IEnumerable<SemanticId> EntryPoints(AnnotationCatalogue catalogue)
         => Declarations

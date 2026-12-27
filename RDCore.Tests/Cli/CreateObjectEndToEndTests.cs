@@ -40,6 +40,34 @@ public sealed class CreateObjectEndToEndTests
             "Debug.Print f.Name",
             "Next"));
 
+    // a numeric field's value is a Decimal, and a currency field's a Currency: the Decimals are observed in Excel.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task ADecimalOrACurrencyFieldOfARecordset_IsReadAsTheTypeItIs()
+        => CollectionAssert.AreEqual(new[] { "Decimal 12.5", "Currency 12.5", "Decimal 100000000000000000000" }, await Run(
+            "Dim r As Object",
+            "Dim v As Variant",
+            "Set r = CreateObject(\"ADODB.Recordset\")",
+            "r.CursorLocation = 3",
+            "r.Fields.Append \"N\", 131",
+            "r.Fields(\"N\").Precision = 28",
+            "r.Fields(\"N\").NumericScale = 4",
+            "r.Fields.Append \"C\", 6",
+            "r.Open",
+            "r.AddNew",
+            "r.Fields(\"N\").Value = CDec(\"12.5\")",
+            "r.Fields(\"C\").Value = CCur(12.5)",
+            "r.Update",
+            "v = r.Fields(\"N\").Value",
+            "Debug.Print TypeName(v) & \" \" & v",
+            "v = r.Fields(\"C\").Value",
+            "Debug.Print TypeName(v) & \" \" & v",
+            "r.AddNew",
+            "r.Fields(\"N\").Value = CDec(\"100000000000000000000\")",
+            "r.Update",
+            "v = r.Fields(\"N\").Value",
+            "Debug.Print TypeName(v) & \" \" & v"));
+
     // the error numbers MS-VBA raises (observed in Excel): a class there is no server of, a member the object has not, an object assigned without Set whose
     // default member (WMI's Item) takes an argument.
     [TestMethod]

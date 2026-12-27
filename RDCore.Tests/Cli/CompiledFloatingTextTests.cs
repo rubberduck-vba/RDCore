@@ -43,12 +43,36 @@ public sealed class CompiledFloatingTextTests
         "    Debug.Print \"<\"; D; S; \">\"",
         "End Sub");
 
+    private static readonly string Held = Program(
+        "Public Sub Main()",
+        "    Dim V(1 To 3) As Variant",
+        "    V(1) = 2.5",
+        "    V(2) = -0.25!",
+        "    V(3) = 1.5E-20",
+        "    Debug.Print Texts(V)",
+        "End Sub",
+        "Private Function Texts(ByRef V() As Variant) As String",
+        "    Dim I As Long, W As Variant, T As String",
+        "    For I = 1 To 3",
+        "        W = V(I)",
+        "        T = T & V(I) & \";\" & W & \";\"",
+        "    Next",
+        "    Texts = T",
+        "End Function");
+
     // the same program in each engine, its text alike, and Joined compiled: no statement stepped by the interpreter, none recovered.
     [TestMethod]
     [DataRow(".", "| 0.25;0.3333333;0.5;0.6666667;0.75;1;", DisplayName = "a period")]
     [DataRow(",", "| 0,25;0,3333333;0,5;0,6666667;0,75;1;", DisplayName = "a comma")]
     public async Task ASingleOrADoubleJoinedToAString_IsWrittenInTheRegionalSettings(string decimalSymbol, string expected)
         => await AssertWrittenAsync(Joining, "Joined", decimalSymbol, expected);
+
+    // one an element of an array of Variants holds, and one a Variant variable does.
+    [TestMethod]
+    [DataRow(".", "| 2.5;2.5;-0.25;-0.25;1.5E-20;1.5E-20; |", DisplayName = "a period")]
+    [DataRow(",", "| 2,5;2,5;-0,25;-0,25;1,5E-20;1,5E-20; |", DisplayName = "a comma")]
+    public async Task ASingleOrADoubleAVariantHolds_IsWrittenInTheRegionalSettings(string decimalSymbol, string expected)
+        => await AssertWrittenAsync(Held, "Texts", decimalSymbol, expected);
 
     // printed, each is written as it is joined, with a space on each side: the first where a positive number's sign would be, which a negative number's
     // sign takes.

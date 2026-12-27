@@ -26,7 +26,7 @@ statement's expression in the 80-bit extended format
   with that `NPV`.
 - `SYD` keeps the depreciable amount over the sum of the digits in 80 bits.
 
-What a function returns is MS-VBA's to the last bit, recorded in Excel (grid `oracle\s43`: 30 random calls of each
+What a function returns is MS-VBA's to the last bit, recorded in Excel (30 random calls of each
 function, and the calls of the tests). Where the exact answer is another (a principal of nearly nothing, which as the
 payment less the interest is all rounding; a rate the iteration does not reach), RD-VBA answers what MS-VBA answers.
 

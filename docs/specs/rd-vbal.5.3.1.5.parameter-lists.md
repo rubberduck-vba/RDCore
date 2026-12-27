@@ -49,7 +49,7 @@ declarations are checked, whether the procedure is called or not. An event's is 
 
 > [!IMPORTANT]
 > **MS-VBAL §5.3.1.5** sets no such rule: a `ByVal` parameter "defines a local variable", and a record is a value a variable holds. **MS-VBA** refuses the
-> declaration (recorded in Excel, `oracle\s56` I10, C06, C15, D05-D07, E01, E07) and compiles an event's (E03), and so does **RD-VBA**: a module RD-VBA
+> declaration (recorded in Excel) and compiles an event's, and so does **RD-VBA**: a module RD-VBA
 > compiles is one MS-VBA compiles.
 
 What a call gives such a parameter is checked with the call ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)): a record
@@ -76,5 +76,16 @@ Set-assigned. When `DefaultValue` is `null`, it falls back to the parameter's de
 
 ### ParamArray parameters
 
+A `ParamArray` is written `name() [As Variant]`. In a `Sub`, a `Function` or a `Property Get`, `ParamArray name`, with neither `()` nor a type, is
+[VBC09391](../diagnostics/vbc09391.md) _ParamArray must be declared as an array of Variant_.
+
 How the arguments passed to a `ParamArray` parameter are collected is described in
 [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md).
+
+#### A variable a later argument changes
+
+A later argument of a call can change an object variable (declared as a class) or a fixed-length `String` variable given before it to `Array`, `VBA.Array`, `Choose`, `Switch` or a procedure with a `ParamArray` parameter.
+
+**MS-VBA** then puts the old value back in the variable, silently, so the change is lost (recorded in Excel). It does so for `Array`, `VBA.Array`, `Choose`, `Switch` and the `ParamArray` `Sub`, `Function` and `Property` of a standard module. For `Array`, this includes a module variable that the later call sets without being given it. A class's method with a `ParamArray` parameter and `CallByName` keep the change.
+
+**RD-VBA differs from MS-VBA:** it keeps the change. After `w = Array(c, Swap(c))`, where `Swap` sets `c` to another object, `c` is that other object.

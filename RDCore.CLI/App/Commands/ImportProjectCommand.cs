@@ -42,7 +42,7 @@ internal sealed class ImportProjectCommand(
     protected override async Task<int> ExecuteAsync(ImportProjectOptions args, CancellationToken token)
     {
         var path = fileSystem.Path.GetFullPath(args.Path);
-        if (fileSystem.Directory.Exists(path))
+        if (!IsProjectElsewhere(path) && fileSystem.Directory.Exists(path))
         {
             var projects = fileSystem.Directory.EnumerateFiles(path, "*.vbp").Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (projects.Count != 1)
@@ -56,13 +56,25 @@ internal sealed class ImportProjectCommand(
             path = projects[0];
         }
 
+        // the .vbp, and the project file the import would write, are not opened when they lead to another machine.
+        var folder = fileSystem.Path.GetDirectoryName(path)!;
+        try
+        {
+            ProjectFilePaths.ThrowIfRefused(fileSystem, folder, fileSystem.Path.GetFileName(path));
+            ProjectFilePaths.ThrowIfRefused(fileSystem, folder, ProjectFile.FileName);
+        }
+        catch (ProjectFileRefusedException refused)
+        {
+            writer.Message(MessageKind.Error, Title, refused.Message, string.Empty);
+            return 1;
+        }
+
         if (!fileSystem.File.Exists(path))
         {
             writer.Message(MessageKind.Error, Title, string.Format(Resources.ImportProject_NotFound, path), string.Empty);
             return 1;
         }
 
-        var folder = fileSystem.Path.GetDirectoryName(path)!;
         var rdproj = fileSystem.Path.Combine(folder, ProjectFile.FileName);
         if (fileSystem.File.Exists(rdproj) && !args.Force)
         {
@@ -87,4 +99,10 @@ internal sealed class ImportProjectCommand(
             string.Format(Resources.ImportProject_Counts, import.Project.Modules.Length, import.Project.References.Length, import.Notes.Count));
         return 0;
     }
+
+    // whether a path names a .vbp that leads to another machine. Whether it is there, or is a folder, is not asked: that asks the machine. Another path is a
+    // folder, opened wherever it is: whoever names it chose it.
+    private bool IsProjectElsewhere(string path)
+        => string.Equals(fileSystem.Path.GetExtension(path), ".vbp", StringComparison.OrdinalIgnoreCase)
+            && ProjectFilePaths.LeavesTheMachine(fileSystem, fileSystem.Path.GetDirectoryName(path) ?? path, fileSystem.Path.GetFileName(path));
 }
