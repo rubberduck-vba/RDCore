@@ -130,4 +130,40 @@ public sealed class RDFormsFormLifecycleTests
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "Font", "Font", "Font", "Font", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Debug.Print TypeName(Form2.Text1.Font)", "Dim f As RDForms.Font", "Set f = Form2.Text1.Font", "Debug.Print TypeName(f)",
                 "Dim s As stdole.StdFont", "Set s = f", "Debug.Print TypeName(s)", "Dim o As Object", "Set o = f", "Debug.Print TypeName(o)", "Unload Form2"));
+
+    private const string TextAndList =
+        "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form2\" Caption=\"Ported\">\n" +
+        "  <TextBox Name=\"Text1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"19\" Text=\"Text1\" TabIndex=\"0\" />\n" +
+        "  <ListBox Name=\"List1\" Left=\"8\" Top=\"40\" Width=\"81\" Height=\"60\" TabIndex=\"1\" />\n" +
+        "</Form>\n";
+
+    // an early-bound call gives every parameter its class declares, and RDForms' classes declare some that a form's window has none for: the Layout of a
+    // control's Move, and the column of a list's List. Left out, they change nothing.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Form2.Text1.Move 16", "16 8 81 19", DisplayName = "a control's Move, Left alone")]
+    [DataRow("Form2.Text1.Move 16, 24", "16 24 81 19", DisplayName = "a control's Move, Left and Top")]
+    [DataRow("Form2.Text1.Move 16, 24, 120, 32", "16 24 120 32", DisplayName = "a control's Move, its place and its size")]
+    [DataRow("Dim o As Object: Set o = Form2.Text1: o.Move 16, 24, 120, 32", "16 24 120 32", DisplayName = "a late-bound Move")]
+    public async Task APortedFormsControl_MovesToWhatItIsGiven(string move, string place)
+        => CollectionAssert.AreEqual(new[] { "Initialize", "Load", place, "QueryUnload 1", "Unload" },
+            await RunAsync(TextAndList, move, Where("Form2.Text1"), "Unload Form2"));
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Form2.Move 160", "160 80 400 300", DisplayName = "Left alone")]
+    [DataRow("Form2.Move 160, 120", "160 120 400 300", DisplayName = "Left and Top")]
+    [DataRow("Form2.Move 160, 120, 480, 360", "160 120 480 360", DisplayName = "its place and its size")]
+    public async Task APortedForm_MovesToWhatItIsGiven(string move, string place)
+        => CollectionAssert.AreEqual(new[] { "Initialize", "Load", place, "QueryUnload 1", "Unload" },
+            await RunAsync(FormOnly, "Form2.Move 80, 80, 400, 300", move, Where("Form2"), "Unload Form2"));
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task APortedFormsListItem_IsReadAndSet_WithNoColumn()
+        => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "first", "changed", "QueryUnload 1", "Unload" },
+            await RunAsync(TextAndList, "Form2.List1.AddItem \"first\"", "Debug.Print Form2.List1.List(0)", "Form2.List1.List(0) = \"changed\"",
+                "Debug.Print Form2.List1.List(0)", "Unload Form2"));
+
+    private static string Where(string target) => $"Debug.Print {target}.Left & \" \" & {target}.Top & \" \" & {target}.Width & \" \" & {target}.Height";
 }
