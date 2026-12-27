@@ -193,8 +193,8 @@ public sealed class FormObjectMembersTests
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow("f.StartUpPosition = \"x\"", "13", DisplayName = "no number")]
-    [DataRow("f.StartUpPosition = Null", "94", DisplayName = "Null")]
+    [DataRow("f.StartUpPosition = (\"x\")", "13", DisplayName = "no number")]
+    [DataRow("f.StartUpPosition = (Null)", "94", DisplayName = "Null")]
     [DataRow("f.StartUpPosition = 40000", "6", DisplayName = "past an Integer")]
     [DataRow("f.StartUpPosition = 4", "380", DisplayName = "past the last position")]
     [DataRow("f.StartUpPosition = -1", "380", DisplayName = "before the first")]
@@ -286,8 +286,8 @@ public sealed class FormObjectMembersTests
             "Debug.Print b.Tag & \" \" & b.HelpContextID & \" \" & b.RightToLeft",
             "o.Tag = n: o.HelpContextID = -1: CallByName a, \"RightToLeft\", VbLet, 0",
             "Debug.Print o.Tag & \" \" & TypeName(o.Tag) & \" \" & o.HelpContextID & \" \" & CallByName(a, \"RightToLeft\", VbGet)",
-            "a.Tag = Null: Debug.Print Err.Number & \" \" & a.Tag: Err.Clear",
-            "a.HelpContextID = \"x\": Debug.Print Err.Number & \" \" & a.HelpContextID");
+            "a.Tag = (Null): Debug.Print Err.Number & \" \" & a.Tag: Err.Clear",
+            "a.HelpContextID = (\"x\"): Debug.Print Err.Number & \" \" & a.HelpContextID");
 
         CollectionAssert.AreEqual(new[] { "a 12 False", "designed 7 False", "5 String -1 False", "94 5", "13 -1" }, printed, string.Join(" | ", printed));
     }
