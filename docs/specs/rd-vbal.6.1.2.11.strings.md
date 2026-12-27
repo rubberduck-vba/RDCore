@@ -688,16 +688,17 @@ then compares the two as the relational operators do, a trailing byte included, 
 a pair MS-VBAL makes "mutually exclusive": `vbUnicode` and `vbFromUnicode`, `vbWide` and `vbNarrow`, `vbKatakana` and
 `vbHiragana`. As in MS-VBA, `vbUnicode` or `vbFromUnicode` with any other conversion is error `5` too.
 
-- `vbUnicode` reads the `String`'s bytes, a trailing one included, as text in "the default code page of the system", the
-  environment's ANSI code page. `vbFromUnicode` writes the characters as that code page's bytes: `"abc"` becomes a
-  `String` of three bytes. A `LocaleID` does not change that code page.
+- `vbUnicode` reads the `String`'s bytes, a trailing one included, as text in an ANSI code page. `vbFromUnicode` writes
+  the characters as that code page's bytes: `"abc"` becomes a `String` of three bytes. The code page is that of
+  `LocaleID`'s locale, as in MS-VBA (recorded in Excel): the environment's when `LocaleID` is left out or `0`, or names a
+  locale with no ANSI code page.
 - Every other conversion reads the `String` in the ANSI code page of `LocaleID`'s locale, and writes the result back from
   it, as MS-VBA does. Left out or `0`, or naming a locale with no ANSI code page, it is the environment's code page. A
   character the code page lacks is the one its encoder maps it to, or `?`, before any conversion sees it: in Windows-1252
-  `Î±` is `a`, `Ä` is `a`, an ideographic or em space is a space, and `Î³` is `?`; in Windows-932 a no-break space is `?`,
-  `Â¥` is `\`, and `ã‚”` is `ãƒ´`.
+  `α` is `a`, `ā` is `a`, an ideographic or em space is a space, and `γ` is `?`; in Windows-932 a no-break space is `?`,
+  `¥` is `\`, and `ゔ` is `ヴ`.
 - `vbUpperCase` and `vbLowerCase` case each character to the one Unicode gives, only when that one cases back to it, in
-  any locale: the Turkish `i` is `I`, and `Ä±`, `Ä°`, `Âµ` and `Ï‚` stay as they are. That is MS-VBA's casing (recorded in
+  any locale: the Turkish `i` is `I`, and `ı`, `İ`, `µ` and `ς` stay as they are. That is MS-VBA's casing (recorded in
   Excel), not the locale's.
 - `vbProperCase` lowercases the `String`, then uppercases its first character and each one after one of MS-VBAL's seven
   word separators (`Chr$(0)`, `Chr$(9)` to `Chr$(13)`, `Chr$(32)`), and no other: `"o'neil-smith"` is `"O'neil-smith"`,
@@ -706,12 +707,12 @@ a pair MS-VBAL makes "mutually exclusive": `vbUnicode` and `vbFromUnicode`, `vbW
   Elsewhere the code page has read it as a space, which starts one too.
 - `vbWide` writes each narrow character as its wide form and `vbNarrow` the other way round, the forms being Unicode's
   compatibility mappings: ASCII `!` to `~` and the fullwidth forms, a space and the ideographic space, the halfwidth
-  katakana, Japanese punctuation and Hangul and their wide forms, and `Â¢ Â£ Â¬ Â¯ Â¦ Â¥ â‚©` and theirs. MS-VBA leaves the
+  katakana, Japanese punctuation and Hangul and their wide forms, and `¢ £ ¬ ¯ ¦ ¥ ₩` and theirs. MS-VBA leaves the
   backslash and the fullwidth backslash as they are, and so does RD-VBA. A halfwidth katakana and a halfwidth voiced or
-  semi-voiced sound mark widen to one katakana (`ï½¶ï¾ž` is `ã‚¬`), and a voiced katakana narrows to the two. A hiragana has no
+  semi-voiced sound mark widen to one katakana (`ｶﾞ` is `ガ`), and a voiced katakana narrows to the two. A hiragana has no
   narrow form and stays wide.
 - `vbKatakana` writes each hiragana as its katakana, and `vbHiragana` each katakana as its hiragana; a katakana with no
-  hiragana (`ãƒ·` to `ãƒº`, the halfwidth ones) stays.
+  hiragana (`ヷ` to `ヺ`, the halfwidth ones) stays.
 - The conversions are made in one order: the case, `vbWide`, `vbKatakana` or `vbHiragana`, then `vbNarrow`. So a halfwidth
   katakana widened is a katakana for `vbHiragana`, and a hiragana made a katakana can be narrowed.
 - A `Conversion` of `0` gives the `String` as it was given, a trailing byte and all. Every other conversion reads its
