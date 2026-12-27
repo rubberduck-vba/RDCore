@@ -287,14 +287,21 @@ internal sealed partial class ProcedureEmitter
 
             BeginKnowing(step.Offset);
 
-            // a step that may give a holder another array keeps none, from its start: whatever way it is left, no array it found is kept.
-            _keepsArrays = KeepsArrays(step);
+            // a step that may give a holder another array keeps none, from its start: whatever way it is left, no array it found is kept. A call that lends an
+            // element finds it in the array kept, and keeps that array alone once the call is over (EmitKeepLent).
+            var lends = LendsAnElement(step);
+            _keepsArrays = lends || KeepsArrays(step);
             if (!_keepsArrays)
             {
                 EmitForgetArrays();
             }
 
             EmitObjectStatement(step);
+            if (lends)
+            {
+                EmitKeepLent((CallStep)step);
+            }
+
             _keepsArrays = true;
         }
 
