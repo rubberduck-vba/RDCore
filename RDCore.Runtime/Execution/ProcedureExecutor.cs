@@ -1232,9 +1232,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // Excel). A For Each holds what it enumerates the same way while the loop runs: its enumerator, or the array whose elements it reads. The loop goes on
     // over it after a GoSub out of the loop returns, or a handler past it resumes; it is let go of when the loop is over - its Next finds no element left,
     // or an Exit For leaves it (LeaveLoops) - or is started again, which lets go of the one it held before. Another jump out leaves a loop over an object
-    // its enumerator, which then lets go of the members of a Collection or a Dictionary, and lets go of the block's hold on the array of a loop over an array. A header
-    // started again that fails leaves the loop that was left as it is, and its Next goes on over the collection before (MS-VBA, observed in Excel). The
-    // array is locked only while the loop runs (CallStackFrame.LocksArray). What is still held is let go of when the activation is (RuntimeProcedureInvoker).
+    // its enumerator, which then lets go of the members of a Collection or a Dictionary, and lets go of the block's hold on the array of a loop over an array.
+    // A header started again that fails leaves the loop that was left as it is, and its Next goes on over the collection before (MS-VBA, observed in Excel).
+    // The array is locked only while the loop runs (CallStackFrame.LocksArray). What is still held is let go of when the activation is
+    // (RuntimeProcedureInvoker).
     private static void HoldForBlock(IRuntimeSession session, CallStackFrame activation, Instruction opener, VBTypedValue value)
     {
         if (opener.End is not { } end || value is not (VBObjectValue or VBVariantValue or VBArrayValue))
