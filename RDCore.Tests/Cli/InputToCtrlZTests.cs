@@ -1,6 +1,9 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Execution.Files;
+using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.IO.Abstractions.TestingHelpers;
+using System.Text;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
 namespace RDCore.Tests.Cli;
@@ -56,6 +59,19 @@ public sealed class InputToCtrlZTests
             "    Open P For Input As #1: r = r & \"; \" & LenB(InputB(2, #1))",
             "    Err.Clear: s = InputB(1, #1): r = r & \" \" & Err.Number: Close #1",
             "    Debug.Print r");
+
+    // no byte 26: bytes that end inside a character give no character, and are a line all the same.
+    [TestMethod]
+    public void BytesThatEndInsideACharacterAreAnEmptyLine_NotTheEndOfTheFile()
+    {
+        const string path = "/ws/data.txt";
+        using var files = new SessionFileChannels(new MockFileSystem(new Dictionary<string, MockFileData> { [path] = new(new byte[] { 0xC3 }) }), Encoding.UTF8);
+        Assert.IsNull(files.TryOpen(1, path, VBFileMode.Input, VBFileAccessMode.Read, default, 0));
+        Assert.IsTrue(files.TryGet(1, out var channel));
+
+        Assert.AreEqual(string.Empty, channel!.Input.ReadLine());
+        Assert.IsNull(channel.Input.ReadLine());
+    }
 
     private static async Task AssertPrintsAsync(string expected, params string[] body)
     {
