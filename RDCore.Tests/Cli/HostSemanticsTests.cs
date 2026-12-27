@@ -7,6 +7,8 @@ using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace.Forms;
+using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Cli;
 
@@ -84,6 +86,43 @@ public sealed class HostSemanticsTests
         CollectionAssert.Contains(kept, "Unused", "the session keeps a name the module no longer declares");
         CollectionAssert.DoesNotContain(after, "Unused");
         CollectionAssert.Contains(after, "Main");
+    }
+
+    // the same, seen from another module: a fresh session refuses the caller, and one that had the name is to refuse it too once the module is defined again.
+    [TestMethod]
+    public async Task ASubAStandardModuleNoLongerHas_IsNotBoundByItsCaller_OnceBothAreDefinedAgain()
+    {
+        var caller = Program("Public Sub Main()", "End Sub", "Public Sub Calls()", "Module2.Gone", "End Sub");
+        var with = ModuleWorkspace.StandardModule("Module2", "Public Sub Gone()", "End Sub");
+        var without = ModuleWorkspace.StandardModule("Module2", "Public Sub Kept()", "End Sub");
+        var fresh = await ModuleWorkspace.LoadErrorsAsync([], [("Module2", without)], caller);
+        Assert.IsNotEmpty(fresh, "the premise: the caller of a sub nobody declares is refused");
+
+        await ModuleWorkspace.WithHostAsync([], Program("Public Sub Main()", "End Sub"), async provider =>
+        {
+            Assert.IsEmpty(await ModuleWorkspace.ReloadAsync(provider, ("Module2", ModuleType.StdModule, with), ("Program", ModuleType.StdModule, caller)));
+
+            var errors = await ModuleWorkspace.ReloadAsync(provider, ("Module2", ModuleType.StdModule, without), ("Program", ModuleType.StdModule, caller));
+
+            Assert.IsNotEmpty(errors, $"still bound; a fresh session says: {string.Join("; ", fresh)}");
+        });
+    }
+
+    [TestMethod]
+    public async Task AControlAFormNoLongerHas_IsNotBoundByAnotherModule_OnceBothAreDefinedAgain()
+    {
+        const string form = "VERSION 5.00\r\nBegin VB.Form Form1 \r\n   Begin VB.TextBox Text1 \r\n   End\r\nEnd\r\n"
+            + "Attribute VB_Name = \"Form1\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n";
+        var caller = Program("Public Sub Main()", "End Sub", "Public Sub Reads()", "Debug.Print Form1.Text1.Text", "End Sub");
+        string[] errors = [];
+
+        await ModuleWorkspace.InspectAsync([], caller, async (provider, _, _) =>
+                errors = [.. await ModuleWorkspace.ReloadAsync(provider, ("Form1", ModuleType.ClassModule, form), ("Program", ModuleType.StdModule, caller))],
+            libraries: new ModuleWorkspace.WorkspaceLibraries(["VB", "VBRUN"], ShippedLibrariesTests.Platform),
+            forms: [("Form1", form, FormDesigner.Read(form)!)]);
+
+        // defined again with no designer: the form has no Text1.
+        Assert.IsNotEmpty(errors, "still bound");
     }
 
     private static async Task<string[]> DeclaredAsync(EnvironmentSessionProvider provider)
