@@ -1166,12 +1166,11 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeObjectReference))!);
                 }
 
-                // nor a record or an array: its activation is given the cell of the variable, by the position of the parameter (AliasPositionOf). A member of
-                // an object, which has no entry known here, is given neither through its entry (CompiledCallee.GivesWhatTheEntryTakes).
+                // nor a record or an array: its activation is given the cell of the variable, in the slot of the parameter (CompiledCallee.AliasSlots).
                 else if (call.Arguments[i] is AliasReferenceNode alias)
                 {
                     _il.Emit(OpCodes.Ldloc, callee);
-                    _il.Emit(OpCodes.Ldc_I4, AliasPositionOf(call, i, direct!));
+                    _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].AliasSlots[i]);
                     LoadAliasCell(alias);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeAlias))!);
                 }
@@ -1180,7 +1179,7 @@ internal sealed partial class ProcedureEmitter
                 else if (call.Arguments[i] is ElementAliasNode element)
                 {
                     _il.Emit(OpCodes.Ldloc, callee);
-                    _il.Emit(OpCodes.Ldc_I4, AliasPositionOf(call, i, direct!));
+                    _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].AliasSlots[i]);
                     _il.Emit(OpCodes.Ldloc, _elementAliases[element].Cell);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeAlias))!);
                 }
@@ -1387,11 +1386,6 @@ internal sealed partial class ProcedureEmitter
 
         return (integral, floating);
     }
-
-    // the position, among the record and array parameters of the procedure called directly (CompiledBody.AliasSlots), of the one given the argument at index. A
-    // procedure that calls itself has no body yet: it is the one being emitted.
-    private int AliasPositionOf(CallStep call, int index, DirectCall direct)
-        => Array.IndexOf(direct.Body?.AliasSlots ?? [.. _analysis.AliasSlots], _analysis.Callees[call.Callee].AliasSlots[index]);
 
     // the object argument given, Set-coerced to the parameter's type as the call is made (CompiledActivation.SetObject), with the activation and the argument's
     // position on the stack: the object a slot holds, what a call returned or New made, in the cell compiled code took it into when the argument was

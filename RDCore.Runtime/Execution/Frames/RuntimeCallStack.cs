@@ -190,14 +190,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         {
             if (ReferenceEquals(_locks[at].Array, array))
             {
-                // the last lock taken, but of a call given elements of several arrays.
-                _lockCount--;
-                if (at < _lockCount)
-                {
-                    Array.Copy(_locks, at + 1, _locks, at, _lockCount - at);
-                }
-
-                _locks[_lockCount] = default;
+                Array.Copy(_locks, at + 1, _locks, at, _lockCount - at - 1);
+                _locks[--_lockCount] = default;
                 return;
             }
         }
