@@ -699,11 +699,12 @@ internal sealed class RenameWorkspace
             return null;
         }
 
+        // overwrite is left out: VS Code skips a rename onto a file that exists only when the edit does not say overwrite at all.
         return new RenameFile
         {
             OldUri = module.Document.Id.Uri,
             NewUri = Sibling(module.Document.Id.Uri, newName + Path.GetExtension(path)),
-            Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = true },
+            Options = new RenameFileOptions { IgnoreIfExists = true },
         };
     }
 

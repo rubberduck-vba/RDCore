@@ -227,6 +227,10 @@ public sealed class RenameServiceTests
         Assert.IsTrue(changes[^1].IsRenameFile, "the file is renamed last, once the edits of its text are made");
         Assert.AreEqual(Document("Tools.bas").AbsoluteUri, changes[^1].RenameFile!.NewUri.ToUri().AbsoluteUri);
         Assert.AreEqual(true, changes[^1].RenameFile!.Options?.IgnoreIfExists, "a file of that name is left as it is");
+
+        // VS Code skips the rename onto a file that exists only when the options it is sent have no overwrite at all.
+        var sent = Newtonsoft.Json.Linq.JObject.Parse(new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer().SerializeObject(changes[^1].RenameFile!));
+        Assert.IsNull(sent["options"]!["overwrite"], sent.ToString());
     }
 
     [TestMethod]
@@ -255,6 +259,35 @@ public sealed class RenameServiceTests
         Assert.AreEqual((new Range(3, 20, 3, 30), "Prompt.frx"), (named.Edits.Single().Range, named.Edits.Single().NewText));
         var designer = changes.First(change => change.IsTextDocumentEdit).TextDocumentEdit!;
         Assert.IsTrue(designer.Edits.Any(edit => edit.Range.Start.Line == 1 && edit.NewText == "Prompt"), "the designer's Begin line");
+    }
+
+    // VB6 cites a long text in a .frx as $"Board.frx":0000.
+    [TestMethod]
+    public async Task AVisualBasic6FormWhoseFrxHoldsOnlyALongText_IsRenamedWithIt_AndStillCitesItWithItsDollarSign()
+    {
+        const string text = "VERSION 5.00\r\nBegin VB.Form Board\r\n   Begin VB.TextBox Notes\r\n      Text            =   $\"Board.frx\":0000\r\n   End\r\nEnd\r\n"
+            + "Attribute VB_Name = \"Board\"\r\nPublic Sub Go()\r\nEnd Sub\r\n";
+        var board = new WorkspaceDocument("Board.frm", Root, text, version: 1);
+        var all = _documents.GetAllDocuments().ToList();
+        _documents.GetAllDocuments().Returns([.. all, board]);
+        var uri = board.Id.Uri.ToUri();
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = board; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(board))));
+        byte[] frx = [5, 0, 0, 0, .. "Notes"u8];
+        var files = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            [Path.Combine(Root, "Board.frm")] = new(text),
+            [Path.Combine(Root, "Board.frx")] = new(frx),
+        });
+
+        var answer = await Sut().RenameAsync(Document("Board.frm"), new Position(6, 22), "Panel", CancellationToken.None);
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var applied = await new WorkspaceEditFiles(files, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(answer.Value, _ => 1, CancellationToken.None);
+
+        Assert.IsTrue(applied.Applied, applied.FailureReason);
+        CollectionAssert.AreEquivalent(new[] { "Panel.frm", "Panel.frx" }, files.AllFiles.Select(Path.GetFileName).ToArray());
+        CollectionAssert.AreEqual(frx, files.File.ReadAllBytes(Path.Combine(Root, "Panel.frx")));
+        StringAssert.Contains(files.File.ReadAllText(Path.Combine(Root, "Panel.frm")), "Text            =   $\"Panel.frx\":0000");
     }
 
     [TestMethod]

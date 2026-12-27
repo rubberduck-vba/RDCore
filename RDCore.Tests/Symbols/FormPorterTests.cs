@@ -123,6 +123,27 @@ public sealed class FormPorterTests
         CollectionAssert.AreEqual(Names(FormDesigner.Read(Windows1252.GetString(frm), frx)!), Names(read));
     }
 
+    // VB6 cites a long text in a .frx as $"Board.frx":0000, and writes its length in 4 bytes before it.
+    [TestMethod]
+    public async Task AVisualBasic6FormWhoseFrxHoldsOnlyALongText_HasTheTextInItsXaml()
+    {
+        const string text = "First line\r\nSecond line";
+        var files = Files(
+            ("Board.frm", Windows1252.GetBytes(
+                "VERSION 5.00\r\nBegin VB.Form Board\r\n   Caption         =   \"Board\"\r\n" +
+                "   Begin VB.TextBox Notes\r\n      MultiLine       =   -1  'True\r\n      Text            =   $\"Board.frx\":0000\r\n   End\r\nEnd\r\n" +
+                "Attribute VB_Name = \"Board\"\r\nOption Explicit\r\n")),
+            ("Board.frx", [.. BitConverter.GetBytes(text.Length), .. Windows1252.GetBytes(text)]));
+
+        var port = Port(files, "Board");
+        await ApplyAsync(files, port);
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        var notes = FormXaml.Read(files.File.ReadAllText(PathOf("Board.xaml"))).Form!.Components.Single(component => component.Name == "Notes");
+        Assert.AreEqual(text.ReplaceLineEndings("\n"), notes.Get(RDCore.Forms.Model.Properties.TextValue).ReplaceLineEndings("\n"));
+        CollectionAssert.AreEquivalent(new[] { "Board.rdform", "Board.xaml" }, files.AllFiles.Select(Path.GetFileName).ToArray(), "all the .frx held is carried over");
+    }
+
     [TestMethod]
     public void TheEdit_RenamesFirst_ThenDeletesTheDesigner_ThenCreatesTheXamlAndWritesIt_ThenDeletesTheFrx()
     {

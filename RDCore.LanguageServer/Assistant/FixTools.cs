@@ -315,12 +315,9 @@ internal sealed class RenameTool(RenameService rename, FixToolEdits fixes) : Ass
         var answer = await rename.RenameAsync(document.Id.Uri.ToUri(), position, arguments.NewName, token);
         var edit = answer.Value ?? throw new AssistantToolRefusedException(answer.Refusal ?? string.Empty);
 
-        // a module is named by its VB_Name: a client that does not rename files keeps the file's name, and is sent the rest of the edit, as a rename asked
-        // of it is.
-        if (!fixes.ClientCapabilities.TakesResourceOperation(ResourceOperationKind.Rename))
-        {
-            edit = edit.WithoutFileRenames();
-        }
+        // a module is named by its VB_Name: a client that does not rename files keeps the file's name, and is sent the rest of the edit; one that does is
+        // sent the renames first, as a rename asked of it is.
+        edit = fixes.ClientCapabilities.TakesResourceOperation(ResourceOperationKind.Rename) ? edit.WithFileRenamesFirst() : edit.WithoutFileRenames();
 
         var label = string.Format(CultureInfo.CurrentUICulture, AssistantToolTexts.RenameLabel, arguments.NewName);
         return await fixes.ApplyAsync(label, edit, arguments.Accept, token);

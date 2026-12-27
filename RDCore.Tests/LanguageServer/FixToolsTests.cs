@@ -334,6 +334,60 @@ public sealed class FixToolsTests
         await _client.Received(1).ApplyAsync("Rename to userName", Arg.Any<WorkspaceEdit>(), Arg.Any<CancellationToken>());
     }
 
+    // a UserForm with its .frx, beside the program; the client has neither open.
+    private WorkspaceDocument Form()
+    {
+        const string text = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog\r\n   Caption = \"Dialog\"\r\n   OleObjectBlob = \"Dialog.frx\":0000\r\nEnd\r\n"
+            + "Attribute VB_Name = \"Dialog\"\r\nPublic Sub Go()\r\nEnd Sub\r\n";
+        var form = new WorkspaceDocument("Dialog.frm", Root, text, version: 1);
+        var uri = form.Id.Uri.ToUri();
+        var all = _documents.GetAllDocuments().ToList();
+        _documents.GetAllDocuments().Returns([.. all, form]);
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = form; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(form))));
+        return form;
+    }
+
+    // VS Code does not always undo whole a text edited before its file is renamed.
+    private static void AssertRenamesFirst(WorkspaceEdit edit)
+    {
+        var changes = edit.DocumentChanges!.ToList();
+        Assert.AreEqual(2, changes.Count(change => change.IsRenameFile), "the .frm and its .frx");
+        Assert.IsTrue(changes[0].IsRenameFile && changes[1].IsRenameFile, "both files are renamed before any text is edited");
+    }
+
+    [TestMethod]
+    public async Task AFormRenamedByTheTool_HasItsFilesRenamedFirst()
+    {
+        Form();
+        ClientApplies();
+
+        // the VB_Name, on line 6.
+        var renamed = await CallAsync(CoreAssistantTools.Rename, new JsonObject { ["path"] = "Dialog.frm", ["line"] = 6, ["column"] = 23, ["newName"] = "Prompt" });
+
+        Assert.IsFalse(renamed.IsError, renamed.Content.Single().Text);
+        AssertRenamesFirst((WorkspaceEdit)_client.ReceivedCalls().Single(call => call.GetMethodInfo().Name == nameof(IClientEdits.ApplyAsync)).GetArguments()[1]!);
+    }
+
+    [TestMethod]
+    public async Task AFormRenamedByAQuickFix_HasItsFilesRenamedFirst()
+    {
+        var form = Form();
+        var finding = new Diagnostic
+        {
+            Range = new Range(5, 21, 5, 27),
+            Code = "RDC01002",
+            Source = "RDCore",
+            Message = "Hungarian",
+            Data = new DiagnosticFixes { Rename = new RenameFix { Suggestions = ["Prompt"] } }.ToData(),
+        };
+        var fixes = Fixes(new AssistantDocuments(_documents, Substitute.For<ISymbolSyncService>()), Rename());
+
+        var actions = await fixes.ActionsAsync(form, [finding], finding.Range, CancellationToken.None);
+
+        AssertRenamesFirst(actions.Single(action => action.Edit?.DocumentChanges?.Any(change => change.IsRenameFile) == true).Edit!);
+    }
+
     // an edit of the program that asks whether its second edit is made.
     private static WorkspaceEdit Asking() => new()
     {
