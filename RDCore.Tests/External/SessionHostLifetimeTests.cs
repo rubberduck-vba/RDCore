@@ -3,6 +3,7 @@ using RDCore.External.Client;
 using RDCore.External.Forms;
 using NSubstitute;
 using RDCore.External.Protocol;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Tests.External;
@@ -145,6 +146,24 @@ public sealed class SessionHostLifetimeTests
         Collect();
         Assert.IsFalse(weak.IsAlive, "the object is held once every crossing is accounted for");
         GC.KeepAlive(server);
+    }
+
+    // a variable that holds an object of the program's, given to a member by reference: the server reads the object and lets go of it before the call returns,
+    // and what the variable holds is still the object it was given.
+    [TestMethod]
+    public void AnObjectPassedByReference_LeftWhereItWas_IsTheArgumentStill_ThoughItWasLetGoOf()
+    {
+        var servers = Substitute.For<IAutomationServer>();
+        servers.IsAvailable.Returns(true);
+        servers.CreateObject(Arg.Any<string>()).Returns(new object());
+        using var external = ExternalHosts.InThisProcess(servers, UnavailableFormHost.Instance);
+        var server = new RemoteAutomationServer(external);
+        var given = new SessionObjectReference("session-object", new Host());
+        object?[] arguments = [given];
+
+        _ = server.Invoke(server.CreateObject("Rig.Valve"), "AddItem", AutomationInvocation.Method, arguments, [true], CultureInfo.InvariantCulture);
+
+        Assert.AreSame(given, arguments[0]);
     }
 
     [TestMethod]

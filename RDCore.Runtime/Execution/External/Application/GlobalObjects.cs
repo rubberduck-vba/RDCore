@@ -1,4 +1,6 @@
-﻿using RDCore.Runtime.Execution.External.Automation;
+﻿using RDCore.External.Automation;
+using RDCore.External.Forms;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
@@ -15,7 +17,7 @@ using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Application;
 
-// what a session holds of one of the objects VB.Global hands out (App, Screen), which the platform runs itself.
+// what a session holds of one of the objects VB.Global and RDForms.Globals hand out (App, Screen, Clipboard), which the platform runs itself.
 internal interface ISessionGlobalObject
 {
     // the one object of the session, while something holds it.
@@ -51,6 +53,34 @@ internal static class GlobalObjects
         if (handle is ISessionGlobalObject state)
         {
             state.Object = null;
+        }
+    }
+
+    // whether a member is called on the session's object whose state is a TState.
+    public static bool IsOf<TState>(IRuntimeSession session, ExternalCallRequest request) where TState : ISessionGlobalObject
+        => request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..]
+            && session.ExternalObjects.TryGet(receiver, out _, out var handle) && handle is TState;
+
+    // what the form host answers, told whether the program runs unattended. It is asked with the turn given up, as for a call of a form: it can be handling
+    // an event of this session.
+    public static RuntimeSemanticsEvaluationResult AskHost(IRuntimeSession session, ExternalCallRequest request, Func<bool, VBTypedValue> ask)
+    {
+        var unattended = session.RunsUnattended;
+        try
+        {
+            using (session.Turn.Yield())
+            {
+                return Success(ask(unattended));
+            }
+        }
+        // named, so that the program has the error's own description, in its language, rather than the host's text.
+        catch (AutomationException failure) when (failure.HResult == IFormHost.ClipboardBusy)
+        {
+            return Error(VBRuntimeErrorId.CantOpenClipboard, request, failure.Message);
+        }
+        catch (AutomationException failure)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, request.CallSite, request.Describe(), creating: true));
         }
     }
 

@@ -1335,7 +1335,7 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; is named as the handler of an event of a control, and does not match the event: the event never calls it, and neither does anything else..
+        ///   Looks up a localized string similar to &apos;{0}&apos; is named as the handler of an event, and does not match the event: the event never calls it, and neither does anything else..
         /// </summary>
         public static string UnmatchedEventHandler_Message {
             get {
@@ -2741,6 +2741,24 @@ namespace RDCore.Diagnostics.Model {
             }
         }
 
+        /// <summary>
+        ///   Looks up a localized string similar to A {0} of RDForms has no &apos;{1}&apos;: its text is its &apos;{2}&apos;.
+        /// </summary>
+        public static string RenamedTextMember_Message {
+            get {
+                return ResourceManager.GetString("RenamedTextMember_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Use &apos;{0}&apos;.
+        /// </summary>
+        public static string RenamedTextMember_Fix {
+            get {
+                return ResourceManager.GetString("RenamedTextMember_Fix", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to &apos;@{0}&apos; takes {2} for its parameter {1}..
         /// </summary>

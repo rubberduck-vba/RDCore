@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 using System.Globalization;
 
@@ -24,10 +25,12 @@ internal sealed partial class FormPortCode
         var isKnown = PlacedOf(receiver) != Placed.Unknown;
         if (_bindings.Value(node) is not { } binding)
         {
-            return WarningOf(name, of: null, isKnown, read);
+            // a control of the form whose library has no description, such as ComctlLib's, says its class in the designer.
+            var named = receiver is not null && PlacedOf(receiver) == Placed.Control ? ClassOf(receiver) : null;
+            return WarningOf(name, named is not null && IsPorted(_map.MemberOf(named, name)) ? named : null, isKnown, read);
         }
 
-        var of = _described[binding].Where(each => IsPortedMemberOf(each.Class, name)).Select(each => each.Class.Name).FirstOrDefault();
+        var of = PortedClassesOf(binding, name).FirstOrDefault();
         var warning = WarningOf(name, of ?? FormClass, isKnown, read);
         // RDForms' library declares a member under its new name only, and a form's own class is closed: the compiler refuses the old one, where it leaves a
         // control's to the run.
@@ -38,7 +41,7 @@ internal sealed partial class FormPortCode
     private FormCodeWarning WarningOf(string name, string? of, bool isKnown, string? read)
     {
         MemberPort[] rows = of is null
-            ? [.. _map.Members.Where(port => string.Equals(port.LegacyName, name, StringComparison.OrdinalIgnoreCase))]
+            ? [.. _map.Members.Where(port => string.Equals(port.LegacyName, name, StringComparison.OrdinalIgnoreCase) && IsPorted(port))]
             : [_map.MemberOf(of, name)!];
         // every control has a member of the extender; one of a class says nothing of the others.
         var row = rows.FirstOrDefault(port => port.LegacyClass == FormsPortMap.ExtenderClass)
@@ -49,24 +52,40 @@ internal sealed partial class FormPortCode
             return LengthWarning(row.LegacyName, read, isKnown);
         }
 
-        FormCodeWarning warning = row switch
-        {
-            { Diagnostic.Kind: PortDiagnosticKind.AcceleratorAssignment } => new(FormCodeEffect.Fails, "Accelerator"),
-            _ when isMissing => new(FormCodeEffect.Fails, "NotInRDForms", of is null ? row.LegacyName : $"{of}.{row.LegacyName}"),
-            { IsRenamed: true, Value: { } values } => new(FormCodeEffect.Fails, "RenamedValues", row.LegacyName, row.RDFormsName, ValuesOf(values)),
-            { Value: { } values } => new(FormCodeEffect.AnotherResult, "Values", row.LegacyName, ValuesOf(values)),
-            // the inside of a form is in the unit of its scale, twips, of which a point has 20.
-            { Unit: not PortUnit.None } => new(FormCodeEffect.Fails, "Renamed", row.LegacyName, $"{row.RDFormsName} / 20"),
-            _ => new(FormCodeEffect.Fails, "Renamed", row.LegacyName, row.RDFormsName),
-        };
+        var warning = WarningOf(row, of);
         if (row.LegacyClass == FormsPortMap.ExtenderClass && warning.Reason == "Renamed")
         {
             return isKnown ? warning : warning with { Reason = "RenamedIf", IsOfAnUnknownObject = true };
         }
 
-        var classes = of ?? string.Join('/', rows.Where(port => IsMissing(port, port.LegacyClass) == isMissing).Select(port => port.LegacyClass));
-        return of is not null && isKnown ? warning : OfAClass(warning, classes) with { IsOfAnUnknownObject = !isKnown };
+        if (of is not null)
+        {
+            return isKnown ? warning : OfAClass(warning, of) with { IsOfAnUnknownObject = true };
+        }
+
+        // the classes RDForms has the same for are said together, and those it has another name for after them.
+        var said = rows.GroupBy(port => (port.RDFormsName, IsMissing(port, port.LegacyClass))).OrderByDescending(alike => alike.Contains(row))
+            .Select(alike => OfAClass(WarningOf(alike.First(), of: null), string.Join('/', alike.Select(port => port.LegacyClass)))).ToList();
+        var others = said.Skip(1).Select(other => $" {other.Text}");
+        return said[0] with { Arguments = [said[0].Arguments[0], said[0].Arguments[1] + string.Concat(others)], IsOfAnUnknownObject = !isKnown };
     }
+
+    // what a row of the map says of its member: of is the class the code uses it on, null where nothing says it.
+    private FormCodeWarning WarningOf(MemberPort row, string? of) => row switch
+    {
+        { Diagnostic.Kind: PortDiagnosticKind.AcceleratorAssignment } => new(FormCodeEffect.Fails, "Accelerator"),
+        _ when IsMissing(row, of ?? row.LegacyClass) => new(FormCodeEffect.Fails, "NotInRDForms", of is null ? row.LegacyName : $"{of}.{row.LegacyName}"),
+        { IsRenamed: true, Value: { } values } => new(FormCodeEffect.Fails, "RenamedValues", row.LegacyName, row.RDFormsName, ValuesOf(values)),
+        { Value: { } values } => new(FormCodeEffect.AnotherResult, "Values", row.LegacyName, ValuesOf(values)),
+        // the inside of a UserForm is in the unit of its scale in RDForms, pixels.
+        { Unit: not PortUnit.None } => new(FormCodeEffect.Fails, "Renamed", row.LegacyName, FormLengths.Converted(_map.LegacyUnit, row.RDFormsName).Converted),
+        _ => new(FormCodeEffect.Fails, "Renamed", row.LegacyName, row.RDFormsName),
+    };
+
+    // the map has a row too for a member that is the same in RDForms (a ComboBox's Value), where another class's of the name is not: nothing is said of it.
+    private bool IsPorted(MemberPort? port)
+        => port is { IsRenamed: true } or { Unit: not PortUnit.None } or { Value: not null } or { Diagnostic: not null }
+            || (port is not null && IsMissing(port, port.LegacyClass));
 
     // what holds only if the object is of a class, or of one of several.
     private static FormCodeWarning OfAClass(FormCodeWarning warning, string classes)
@@ -78,33 +97,41 @@ internal sealed partial class FormPortCode
 
     // RDForms' class of a control or of a form of the legacy library; none for one the model has no class of, as the extender.
     private ComponentClass? ModelOf(string legacyClass)
-        => _map.TypeOf(legacyClass) is { } type ? ComponentClasses.ByTypeName(type.RDFormsName) : null;
+        => TypeOf(legacyClass, library: null) is { } type ? ComponentClasses.ByTypeName(type.RDFormsName) : null;
 
     // 0 = False, 1 = True, 2 = Null.
     private static string ValuesOf(ValuePort port)
-    {
-        static string Written(object value) => value is DBNull ? "Null" : Convert.ToString(value, CultureInfo.InvariantCulture)!;
-        return string.Join(", ", port.Values.Select(value => $"{Written(value.Key)} = {Written(value.Value)}"));
-    }
+        => string.Join(", ", port.Values.Select(value => $"{Written(value.Key)} = {Written(value.Value)}"));
 
-    // a control the code names for its value. Where its object is not known the warning is still the ported form's own: a later port has no control of it.
-    private FormCodeUse ValueUse(SyntaxNode node, string control, bool isKnown)
+    private static string Written(object value) => value is DBNull ? "Null" : Convert.ToString(value, CultureInfo.InvariantCulture)!;
+
+    // a control the code names for its value: named is the whole access, and node what the use is at. Where its object is not known the warning is still the
+    // ported form's own: a later port has no control of it.
+    private FormCodeUse ValueUse(SyntaxNode named, SyntaxNode node, string control, bool isKnown)
     {
         var port = _valued[control];
+        if (isKnown && ValueEdits(named, port.Value!) is { } written)
+        {
+            return Use(node, control, written);
+        }
+
         var warning = new FormCodeWarning(FormCodeEffect.AnotherResult, "Values", control, ValuesOf(port.Value!));
         return Use(node, control, [], isKnown ? warning : OfAClass(warning, port.LegacyClass));
     }
 
     // a class of the library, written again where the port knows how, and otherwise as it is: no object of the ported form is of it.
     private FormCodeUse TypeUse(SyntaxNode node, string name, string? library, FormCodeEffect effect)
-        => TypeEdits(node, name) is { } edits
+        // a test of the class of one of VB's two scroll bars, which are one class of RDForms, would find the other too.
+        => effect == FormCodeEffect.AnotherResult && TypeOf(name, library) is { Orientation: { } orientation } bar
+            ? Use(node, Qualified(name, library), [], new(effect, "ScrollBarClass", Qualified(name, library), bar.RDFormsName, orientation.ToString("D")))
+            : TypeEdits(node, name, library) is { } edits
             ? Use(node, Qualified(name, library), edits)
             : Use(node, Qualified(name, library), [], TypeWarning(name, library, effect));
 
     private FormCodeWarning? TypeWarning(string name, string? library, FormCodeEffect effect)
     {
         var written = Qualified(name, library);
-        return _map.TypeOf(name) switch
+        return TypeOf(name, library) switch
         {
             // a parameter of a control's handler, where the .frx that names the controls is missing.
             { Kind: TypePortKind.Parameter } when _designer is { IsMissingState: true } => null,
@@ -146,7 +173,7 @@ internal sealed partial class FormPortCode
 
         return IsControls(callee) && arguments is [var key] && TextOf(key) is { } control && _valued.ContainsKey(control) && IsUsedForItsValue(call)
             && MayBeOfTheForm(OwnerOf(callee))
-            ? ValueUse(call, control, IsTheForm(OwnerOf(callee)))
+            ? ValueUse(call, call, control, IsTheForm(OwnerOf(callee)))
             : null;
     }
 
@@ -163,7 +190,8 @@ internal sealed partial class FormPortCode
         }
 
         var of = ClassOf(target);
-        if (!_members.Contains(member) || (of is not null && _map.MemberOf(of, member) is null))
+        if (!_members.Contains(member) || (of is not null && !IsPorted(_map.MemberOf(of, member)))
+            || (_ends.Contains(member) && IsAFramedLine(target) == false))
         {
             return null;
         }
@@ -175,8 +203,18 @@ internal sealed partial class FormPortCode
     // the class of the form, or of a control it names; none where the code does not say it.
     private string? ClassOf(ExpressionNode target)
         => IsTheForm(target) ? FormClass
-            : SymbolOf(CalleeOf(target)) is { } control && control.GetProperty(SymbolProperties.DesignerControl)
-                && control is ITypedSymbol { ResolvedType: VBClassType { Symbol: var type } } && IsOfLibrary(type) ? type.Name
+            : SymbolOf(CalleeOf(target)) is { } control && control.GetProperty(SymbolProperties.DesignerControl) && IsOfTheForm(control)
+                && ControlsNamed(control.Name).FirstOrDefault() is { Class: { Name: { } name } type } ? PortedClassOf(type.Library, name)
+            : null;
+
+    private IEnumerable<FormControlDescriptor> ControlsNamed(string name)
+        => (_designer?.AllControls() ?? []).Where(control => string.Equals(control.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    // the text is what TypeName gives for a scroll bar the form has, and gives no more: the two classes of VB's scroll bars are one in RDForms.
+    private FormCodeWarning? WarningOfAScrollBarsName(string text)
+        => _map.TypeOf(text) is { Orientation: { } orientation } bar && string.Equals(bar.LegacyName, text, StringComparison.OrdinalIgnoreCase)
+            && (_designer?.AllControls() ?? []).Any(control => control.Class.Name is { } name && PortedClassOf(control.Class.Library, name) == bar.LegacyName)
+            ? new(FormCodeEffect.AnotherResult, "ScrollBarName", bar.LegacyName, ComponentClasses.ScrollBar.ClassName, orientation.ToString("D"))
             : null;
 
     private static ExpressionNode GivenBy(ExpressionNode argument) => argument is NamedArgumentNode named ? named.Value : argument;

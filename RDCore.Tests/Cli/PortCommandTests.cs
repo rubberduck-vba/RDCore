@@ -246,26 +246,57 @@ public sealed class PortCommandTests
 
     // a UserForm's controls are in its .frx: without it the form is ported with none, and one warning says so, which does as it says.
     [TestMethod]
-    public async Task AUserFormWithoutItsFrx_IsPorted_WithOneWarning_AndIsPortedAgainAsTheWarningSays()
+    [DataRow(true, false, DisplayName = "one form")]
+    [DataRow(false, false, DisplayName = "no .rdproj before the port")]
+    [DataRow(true, true, DisplayName = "another form ported in the same run")]
+    public async Task AUserFormWithoutItsFrx_IsPorted_WithOneWarning_AndIsPortedAgainAsTheWarningSays(bool hasProject, bool hasAnother)
     {
-        var project = Project("\"ExampleView.frm\"").Replace("\"VB\"", "\"MSForms\"");
         var frm = UnattendedRunTests.ExampleView().Source;
-        var fileSystem = Files((".rdproj", project), ("ExampleView.frm", frm));
+        var fileSystem = Files(("ExampleView.frm", frm));
+        if (hasAnother)
+        {
+            AddTo(fileSystem, (".rdproj", Project("\"ExampleView.frm\", \"Board.frm\"").Replace("\"VB\"", "\"VB\", \"MSForms\"")), ("Board.frm", Form("Board")));
+        }
+        else if (hasProject)
+        {
+            AddTo(fileSystem, (".rdproj", Project("\"ExampleView.frm\"").Replace("\"VB\"", "\"MSForms\"")));
+        }
+
+        var forms = hasAnother ? 2 : 1;
 
         var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
 
         Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
         StringAssert.Contains(Assert.ContainsSingle(Of(written, MessageKind.Warning)), "ExampleView.frx");
-        Assert.AreEqual((MessageKind.Information, Done(ported: 1, forms: 1, warnings: 1)), written[^1]);
+        Assert.AreEqual((MessageKind.Information, Done(ported: forms, forms: forms, warnings: 1)), written[^1]);
 
         fileSystem.File.Delete(Path.Combine(Root, "ExampleView.rdform"));
         fileSystem.File.Delete(Path.Combine(Root, "ExampleView.xaml"));
-        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), project);
+        var listed = Path.Combine(Root, ".rdproj");
+        fileSystem.File.WriteAllText(listed, fileSystem.File.ReadAllText(listed).Replace("ExampleView.rdform", "ExampleView.frm", StringComparison.Ordinal));
         fileSystem.File.WriteAllText(Path.Combine(Root, "ExampleView.frm"), frm);
         fileSystem.File.WriteAllBytes(Path.Combine(Root, "ExampleView.frx"), UnattendedRunTests.Fixture("ExampleView.frx"));
 
         Assert.AreEqual(0, (await PortAsync(fileSystem, string.Empty)).ExitCode);
         StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "ExampleView.xaml")), "Name=\"TextBox1\"");
+    }
+
+    // the .frx is cited in a folder that is a link to another machine: whoever reads it refuses it, and the port does not ask for it after.
+    [TestMethod]
+    public async Task AFrxCitedThroughALinkToAnotherMachine_IsNeverAskedFor_AndTheWarningSaysItCannotBeRead()
+    {
+        var frm = UnattendedRunTests.ExampleView().Source.Replace("\"ExampleView.frx\"", "\"sub/ExampleView.frx\"", StringComparison.Ordinal);
+        StringAssert.Contains(frm, "sub/ExampleView.frx");
+        var fileSystem = AddTo(new GuardedFileSystem((Path.Combine(Root, "sub"), @"\\host.example\share\Linked")),
+            (".rdproj", Project("\"ExampleView.frm\"").Replace("\"VB\"", "\"MSForms\"")), ("ExampleView.frm", frm));
+        fileSystem.StartNoting();
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        Assert.AreEqual(FormPorter.Format("UnreadableCompanion", "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml"),
+            Assert.ContainsSingle(Of(written, MessageKind.Warning)));
+        fileSystem.AssertNothingLeft();
     }
 
     // Board's port does not know what a variable of Options' module is, and Options' own port does: it writes the class and the length again, and neither
@@ -277,7 +308,7 @@ public sealed class PortCommandTests
             ("Board.frm", Form("Board").Replace("VB.CommandButton cmdOK ", "VB.CheckBox cmdOK ")),
             ("Options.frm", Form("Options") + "Private Function Found() As Object\r\n    Set Found = cmdOK\r\nEnd Function\r\n"
                 + "Private Sub Place()\r\n    Dim button As VB.CommandButton\r\n    Set button = Found\r\n    button.Left = 30\r\n"
-                + "    Board.cmdOK.Value = 1\r\nEnd Sub\r\n"));
+                + "    Debug.Print Board.cmdOK.Value\r\nEnd Sub\r\n"));
 
         var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
 
@@ -286,7 +317,7 @@ public sealed class PortCommandTests
         StringAssert.Contains(options, "    Dim button As RDForms.CommandButton\r\n");
         StringAssert.Contains(options, "    button.Left = 2\r\n");
         var warning = Assert.ContainsSingle(Of(written, MessageKind.Warning));
-        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", "Board.cmdOK.Value = 1"));
+        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", "Board.cmdOK.Value"));
     }
 
     // only Board's port knows Board's Check1: what it says of the code of Options stands whichever form is ported first. A control of Options' own, named by
@@ -300,8 +331,8 @@ public sealed class PortCommandTests
     [DataRow("f.Controls(\"Check1\") = 1", "cmdOK", false)]
     [DataRow("With f | !Check1 = 1 | End With", "cmdOK", true)]
     [DataRow("With f | !Check1 = 1 | End With", "cmdOK", false)]
-    [DataRow("Me!Check1 = 1", "Check1", true)]
-    [DataRow("Me!Check1 = 1", "Check1", false)]
+    [DataRow("Debug.Print Me!Check1", "Check1", true)]
+    [DataRow("Debug.Print Me!Check1", "Check1", false)]
     public async Task AWarningAboutAControlOfAnotherForm_IsWrittenOnce_InEitherOrder(string statements, string checkBoxOfOptions, bool boardFirst)
     {
         var lines = statements.Split(" | ");
@@ -315,7 +346,7 @@ public sealed class PortCommandTests
 
         Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
         var warning = Assert.ContainsSingle(Of(written, MessageKind.Warning));
-        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", lines.Single(line => line.EndsWith(" = 1", StringComparison.Ordinal))));
+        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", lines.Single(line => line.Contains("Check1", StringComparison.Ordinal))));
         Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 1)), written[^1]);
         StringAssert.Contains(Of(written, MessageKind.Success)[0], boardFirst ? "Board.frm" : "Options.frm", "the form that is ported first");
     }

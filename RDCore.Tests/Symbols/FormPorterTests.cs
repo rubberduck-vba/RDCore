@@ -2,6 +2,8 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Forms.Import.MSForms;
+using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
@@ -37,7 +39,7 @@ public sealed class FormPorterTests
         var text = Windows1252.GetString(files.File.ReadAllBytes(PathOf(name + ".frm")));
         var frx = PathOf(name + ".frx");
         return new FormPortRequest(FormPortCodeTests.ModuleOf(name), new Uri(PathOf(name + ".frm")), text, unsaved,
-            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null);
+            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null, null);
     }
 
     // the port of the form on the files, as they are.
@@ -376,12 +378,89 @@ public sealed class FormPorterTests
         Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
         var warning = Assert.ContainsSingle(port.Findings);
         Assert.AreEqual("portForm.missingCompanion", warning.Code);
+        Assert.AreEqual(WithoutControls("MissingCompanion"), warning.Message);
         foreach (var file in new[] { "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml" })
         {
             StringAssert.Contains(warning.Message, file);
         }
 
         Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
+    }
+
+    // what the port says of ExampleView when no control of it came over.
+    private static string WithoutControls(string why)
+        => FormPorter.Format(why, "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml");
+
+    [TestMethod]
+    [DataRow(0, "portForm.missingCompanion", DisplayName = "empty")]
+    [DataRow(100, "portForm.missingCompanion", DisplayName = "cut short")]
+    [DataRow(-1, "portForm.unreadableDesignerData", DisplayName = "not a compound file")]
+    public async Task AUserFormWhoseFrxCannotBeRead_IsPorted_SaysSo_AndKeepsTheFrx(int length, string code)
+    {
+        var frx = UnattendedRunTests.Fixture("ExampleView.frx");
+        // a negative length keeps the header that says where the data is, and clears the data.
+        byte[] damaged = length >= 0 ? frx[..length] : [.. frx[..24], .. new byte[frx.Length - 24]];
+        var files = Files(("ExampleView.frm", UserForm), ("ExampleView.frx", damaged));
+
+        var port = Port(files, "ExampleView");
+        await ApplyAsync(files, port);
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        // a damaged file that was opened keeps what the reader says of it, which has why.
+        var expected = code == "portForm.unreadableDesignerData"
+            ? FormPorter.Format("UnreadableDesignerData", "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml",
+                MSFormsFormReader.Read(Windows1252.GetString(UserForm), damaged).Diagnostics
+                    .Single(each => each.Kind == MSFormsImportDiagnosticKind.UnreadableDesignerData).Message)
+            : WithoutControls("UnreadableCompanion");
+        Assert.AreEqual(expected, port.Findings.Single(finding => finding.Code == code).Message);
+        CollectionAssert.AreEqual(damaged, files.File.ReadAllBytes(PathOf("ExampleView.frx")));
+    }
+
+    // a locked .frx, or one that links to another machine: the request holds why it was not read, and the file is not asked for.
+    [TestMethod]
+    public void AUserFormWhoseFrxWasNotRead_SaysItCannotBeRead()
+    {
+        var files = Files(("ExampleView.frm", UserForm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")));
+        var (composition, modules) = FormPortCodeTests.Compose(("ExampleView.frm", Windows1252.GetString(UserForm)));
+
+        var request = Request(files, "ExampleView") with { Companion = null, CompanionProblem = new IOException("locked") };
+
+        var port = FormPorter.Port(request, composition, modules);
+
+        Assert.AreEqual(WithoutControls("UnreadableCompanion"), Assert.ContainsSingle(port.Findings).Message);
+        Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
+    }
+
+    // the advice about controls is a UserForm's: a VB6 form has its controls in its text.
+    [TestMethod]
+    public void AVisualBasic6FormWhoseFrxIsMissing_KeepsWhatItsReaderSays()
+    {
+        var frm = BoardWith("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006");
+        // the form's Caption cites the file too: the reader says one thing of each property.
+        var said = VB6FormReader.Read(Windows1252.GetString(frm), null).Diagnostics
+            .Where(each => each.Kind == VB6ImportDiagnosticKind.MissingCompanion).Select(each => each.Message).ToArray();
+        Assert.IsNotEmpty(said);
+
+        var port = Port(Files(("Board.frm", frm)), "Board");
+
+        var warnings = port.Findings.Where(finding => finding.Code == "portForm.missingCompanion").ToArray();
+        CollectionAssert.AreEqual(said, warnings.Select(warning => warning.Message).ToArray());
+        Assert.IsTrue(warnings.All(warning => warning.Location!.Value.Range.Start.Line > 0), "the line that cites the file");
+    }
+
+    [TestMethod]
+    public void AUserFormThatNamesNoFrx_SaysSo()
+    {
+        var text = Windows1252.GetString(UserForm);
+        var unnamed = string.Join("\r\n", text.Split("\r\n").Where(line => !line.Contains("OleObjectBlob", StringComparison.Ordinal)));
+        Assert.AreNotEqual(text, unnamed, "the fixture names its .frx");
+        var files = Files(("ExampleView.frm", Windows1252.GetBytes(unnamed)));
+
+        var port = Port(files, "ExampleView");
+
+        var warning = Assert.ContainsSingle(port.Findings);
+        Assert.AreEqual("portForm.missingCompanion", warning.Code);
+        Assert.AreEqual(FormPorter.Format("NoCompanionNamed", string.Empty, "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml"), warning.Message);
     }
 
     [TestMethod]
@@ -452,6 +531,23 @@ public sealed class FormPorterTests
         Assert.AreEqual(new Uri(PathOf("Grid.frm")), finding.Location!.Value.Uri);
     }
 
+    // LinkMode is for DDE, which RDForms does not have. LinkTopic is not reported: VB6 writes one in every form.
+    [TestMethod]
+    public void APropertyRDFormsDoesNotHave_IsKeptAsText_AndReportedAtItsLine()
+    {
+        var files = Files(("Grid.frm", Windows1252.GetBytes(InvalidIndex.Replace("Begin VB.Form Grid\r\n",
+            "Begin VB.Form Grid\r\n   LinkMode        =   1  'Source\r\n   LinkTopic       =   \"Form1\"\r\n", StringComparison.Ordinal))));
+
+        var port = Port(files, "Grid");
+        var finding = port.Findings.Single(each => each.Code == "portForm.unmodelledProperty");
+
+        StringAssert.Contains(finding.Message, "LinkMode");
+        Assert.AreEqual(2, finding.Location!.Value.Range.Start.Line, "the property's line, 0-based");
+        Assert.AreEqual(new Uri(PathOf("Grid.frm")), finding.Location!.Value.Uri);
+        Assert.IsTrue(port.Edit.DocumentChanges!.Where(change => change.IsTextDocumentEdit).SelectMany(change => change.TextDocumentEdit!.Edits)
+            .Any(edit => edit.NewText.Contains("LinkMode", StringComparison.Ordinal)), "the .xaml keeps it");
+    }
+
     [TestMethod]
     public void AFileThatKeepsMostOfItsText_HasNoHistoryNotice()
     {
@@ -480,17 +576,31 @@ public sealed class FormPorterTests
         StringAssert.Contains(weak.Message, "git follows a rename");
     }
 
+    [TestMethod]
+    public async Task AVB6FormsWindowState_IsCarriedOver()
+    {
+        var maximized = Windows1252.GetBytes("VERSION 5.00\r\nBegin VB.Form Board\r\n   WindowState     =   2  'Maximized\r\nEnd\r\n" +
+            "Attribute VB_Name = \"Board\"\r\n");
+        var files = Files(("Board.frm", maximized), ("ExampleView.frm", UserForm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")));
+
+        await ApplyAsync(files, Port(files, "Board"));
+        await ApplyAsync(files, Port(files, "ExampleView"));
+
+        StringAssert.Contains(files.File.ReadAllText(PathOf("Board.xaml")), "WindowState=\"Maximized\"");
+        Assert.DoesNotContain("WindowState", files.File.ReadAllText(PathOf("ExampleView.xaml")), "a UserForm has none");
+    }
+
     // a map row's NeverRaisedWhen holds for the form's control the handler's name gives, whatever its case; for no control the form does not have, and
     // for no row whose event every control raises. Which controls it holds for is the Forms map's (EventSuppression.Holds).
     [TestMethod]
     public void ARowsSuppression_HoldsForTheFormsControlOfTheHandlersName()
     {
         var root = new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.Form, "Dialog");
-        foreach (var (name, multiSelect) in new[] { ("Simple", RDCore.Forms.Model.ListBoxMultiSelect.Simple), ("Extended", RDCore.Forms.Model.ListBoxMultiSelect.Extended),
-            ("Single", RDCore.Forms.Model.ListBoxMultiSelect.None) })
+        foreach (var (name, mode) in new[] { ("Simple", RDCore.Forms.Model.SelectionMode.Multiple), ("Extended", RDCore.Forms.Model.SelectionMode.Extended),
+            ("Single", RDCore.Forms.Model.SelectionMode.Single) })
         {
             new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListBox, name)
-                .Set(RDCore.Forms.Model.Properties.MultiSelect, multiSelect).SetContainer(root);
+                .Set(RDCore.Forms.Model.Properties.SelectionMode, mode).SetContainer(root);
         }
 
         new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ComboBox, "Combo").SetContainer(root);

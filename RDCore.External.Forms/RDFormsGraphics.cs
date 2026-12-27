@@ -17,9 +17,10 @@ internal static class RDFormsGraphics
     private const int InvalidArgument = VisualBasicError | 5;
 
     // whether the member is one of a surface's, on a component that has a surface, and what it gave when it is.
-    public static bool TryInvoke(ComponentInstance component, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture,
-        out object? result)
+    public static bool TryInvoke(RDFormsAutomationServer server, RDFormsObject handle, string member, AutomationInvocation invocation, object?[] arguments,
+        CultureInfo culture, out object? result)
     {
+        var component = handle.Component;
         result = null;
         if (component.Class != ComponentClasses.Form && component.Class != ComponentClasses.PictureBox)
         {
@@ -37,7 +38,7 @@ internal static class RDFormsGraphics
 
             case "CURRENTX" or "CURRENTY" when invocation is AutomationInvocation.Let:
                 Expect(arguments, 1, member);
-                var current = RDFormsValues.SingleOf(arguments[0], culture);
+                var current = RDFormsValues.SingleOf(server.ValueOf(handle, arguments[0], culture), culture);
                 if (surface is not null && member.Equals("CurrentX", StringComparison.OrdinalIgnoreCase))
                 {
                     surface.CurrentX = current;

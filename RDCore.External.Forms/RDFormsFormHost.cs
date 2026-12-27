@@ -105,6 +105,45 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         return new(size.Width, size.Height);
     }
 
+    /// <inheritdoc/>
+    public bool ClipboardHasText(bool unattended) => OnClipboard(unattended, RDFormsClipboard.HasText);
+
+    /// <inheritdoc/>
+    public string? GetClipboardText(bool unattended) => OnClipboard(unattended, RDFormsClipboard.GetText);
+
+    /// <inheritdoc/>
+    public void SetClipboardText(string? text, bool unattended) => _ = OnClipboard(unattended, () =>
+    {
+        if (text is null)
+        {
+            RDFormsClipboard.Clear();
+        }
+        else
+        {
+            RDFormsClipboard.SetText(text);
+        }
+
+        return true;
+    });
+
+    // the headless platform's clipboard is one in memory. An unattended program is refused where the process's windows are the desktop's already, rather than
+    // given what the person copied.
+    private T OnClipboard<T>(bool unattended, Func<T> use)
+    {
+        RDFormsUI.Start(unattended ? RDFormsPlatform.Headless : Server.Platform, _applicationName);
+        return RDFormsUI.Run(Server.Program, () => RDFormsUI.KeepEvents(() =>
+        {
+            try
+            {
+                return use();
+            }
+            catch (TimeoutException busy)
+            {
+                throw new AutomationException(IFormHost.ClipboardBusy, busy.Message);
+            }
+        }));
+    }
+
     // an unattended program's windows are where no screen is needed, and never the desktop's: the process's windows would be the desktop's for good.
     private void StartWindows(bool unattended)
     {
@@ -137,6 +176,7 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             var hosted = new RDFormsForm(new Model.FormDefinition(root), visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program)
             {
                 IsVisualBasic = visualBasic,
+                IsUnattended = form.Unattended,
             };
             // in the program's theme before anything shows it.
             hosted.Window.KeepSystemTheme = _keepSystemTheme;
@@ -160,7 +200,11 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
     {
         if (form.DesignerText is not { } text)
         {
-            return new ComponentInstance(ComponentClasses.Form, form.Name).Set(Properties.Caption, form.Caption ?? form.Name);
+            // a VB6 form is in twips, and a form is VB6's by what reads its file.
+            var empty = form.Kind == FormDesignerKind.VisualBasic6
+                ? VB6FormReader.Read($"VERSION 5.00\r\nBegin VB.Form {form.Name} \r\nEnd\r\n").Form!.Root
+                : new ComponentInstance(ComponentClasses.Form, form.Name);
+            return empty.Set(Properties.Caption, form.Caption ?? form.Name);
         }
 
         Model.FormDefinition? model;

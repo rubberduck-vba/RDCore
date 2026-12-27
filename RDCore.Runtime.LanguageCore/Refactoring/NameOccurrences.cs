@@ -418,19 +418,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private static Dictionary<SyntaxNodeId, ExpressionFact> Analyze(RenameContext context, RenameModule module)
     {
         var facts = new Dictionary<SyntaxNodeId, ExpressionFact>();
-        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => declaration.MemberKind.IsProcedure()))
+        foreach (var (declaration, scope, model) in ModelsOf(context, module))
         {
-            var origin = CompletionCandidates.OriginAt(context.ScopeTree, module.Module, declaration.SourceLocation.Range.Start, module.Document);
-            var scope = context.ScopeTree.ScopeFor(origin);
-            if (scope.Kind != LexicalScopeKind.Procedure)
-            {
-                continue;
-            }
-
-            var model = StatementStaticSemanticsEvaluator.Analyze(new SemanticId(origin), new StatementBlock([.. declaration.Children]),
-                new StaticSemanticsOptions(Language: context.Language, DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(module.Designer)),
-                declaration.MemberKind,
-                new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment));
             foreach (var (node, fact) in model.Expressions)
             {
                 facts[node] = fact;
@@ -448,6 +437,49 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
 
         return facts;
+    }
+
+    // what the static pass states of each procedure of the module, with its scope. arguments, where it is given, gets the parameter each argument of a call of
+    // the module's own procedures is given.
+    private static IEnumerable<(MemberDeclarationNode Declaration, LexicalScope Scope, ProcedureSemanticModel Model)> ModelsOf(
+        RenameContext context, RenameModule module, ArgumentParameters? arguments = null)
+    {
+        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => declaration.MemberKind.IsProcedure()))
+        {
+            var origin = CompletionCandidates.OriginAt(context.ScopeTree, module.Module, declaration.SourceLocation.Range.Start, module.Document);
+            var scope = context.ScopeTree.ScopeFor(origin);
+            if (scope.Kind != LexicalScopeKind.Procedure)
+            {
+                continue;
+            }
+
+            yield return (declaration, scope, StatementStaticSemanticsEvaluator.Analyze(new SemanticId(origin), new StatementBlock([.. declaration.Children]),
+                new StaticSemanticsOptions(Language: context.Language, DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(module.Designer)),
+                declaration.MemberKind,
+                new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment) { Arguments = arguments }));
+        }
+    }
+
+    // what the code of the module does with the parameters of its procedures, by the parameter, as DeclarationUsage counts it: an argument passed on to a
+    // procedure of the module is followed there. No count is stated for a parameter of a procedure that was not fully analyzed.
+    public static IReadOnlyDictionary<SemanticId, DeclarationFact> ParametersOf(RenameContext context, RenameModule module)
+    {
+        if (!LargeStackThread.IsCurrent)
+        {
+            return LargeStackThread.Run(() => ParametersOf(context, module));
+        }
+
+        if (!context.ScopeTree.TryGetScope(module.Module, out var scope))
+        {
+            return new Dictionary<SemanticId, DeclarationFact>();
+        }
+
+        // the members go with their parameters: that is how a Declare is known to have no code to follow.
+        var declared = DeclarationUsage.DeclaredBy(scope.Declarations.OfType<VBTypeMemberSymbol>()).ToList();
+        var arguments = new ArgumentParameters();
+        var models = ModelsOf(context, module, arguments).Select(each => each.Model).ToList();
+        return DeclarationUsage.Of(declared.OfType<VBParameterSymbol>(), models, byRefArguments: DeclarationUsage.ArgumentsOf(declared, models, arguments))
+            .ToDictionary(fact => fact.Symbol);
     }
 
     // what the name refers to, the type it names, and whether that is known: a type is looked up as one and never as a value; for a value, the fact of the

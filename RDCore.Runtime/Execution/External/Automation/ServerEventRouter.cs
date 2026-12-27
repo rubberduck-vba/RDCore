@@ -1,6 +1,7 @@
 ﻿using RDCore.External.Automation;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
@@ -86,7 +87,7 @@ internal sealed class ServerEventRouter(
         {
             if (session.Symbols.TryGetInstance(subscription.Subscriber, out var subscriber)
                 && subscription.Variable is VBTypeMemberSymbol variable
-                && subscriber.ClassModule.FindEventHandler(variable, raised) is { } handler)
+                && ClassModuleEventSemantics.HandlerOf(subscriber.ClassModule, variable, raised, session.Symbols.Resolver) is { } handler)
             {
                 yield return (subscription.Subscriber, handler);
             }
@@ -162,7 +163,7 @@ internal sealed class ServerEventRouter(
         var handed = new Dictionary<VBRuntimeObjectId, IBindingHandle>();
         try
         {
-            if (route(name) is { } routed && routed.Handlers.ToList() is { Count: > 0 } handlers && !Run(callables, routed.Raised.Parameters, arguments, handlers, handed))
+            if (route(name) is { } routed && routed.Handlers.ToList() is { Count: > 0 } handlers && !RunRouted(callables, routed.Raised, arguments, handlers, handed))
             {
                 return;
             }
@@ -199,6 +200,15 @@ internal sealed class ServerEventRouter(
         => sink.Members.FirstOrDefault(member => member is VBProcedureMemberSymbol or VBReturningMemberSymbol
             && member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
             && member.TryGetProperty(SymbolProperties.UserMemId, out var identifier) && identifier == dispatchId);
+
+    // runs the procedures a route names. A handler compared by its number of parameters alone can declare other types than the event's description
+    // (ClassModuleEventSemantics.IsComparedByCount): each is then called apart, with the arguments as it declares them.
+    private bool RunRouted(
+        ICallableBindingFactory callables, VBEventMemberSymbol raised, object?[] arguments,
+        IReadOnlyList<(VBRuntimeObjectId Subscriber, VBTypeMemberSymbol Handler)> handlers, Dictionary<VBRuntimeObjectId, IBindingHandle> handed)
+        => handlers.All(called => ClassModuleEventSemantics.Matches(called.Handler, raised.Parameters))
+            ? Run(callables, raised.Parameters, arguments, handlers, handed)
+            : handlers.All(called => Run(callables, MemberParameters.WithoutMe(MemberParameters.Of(called.Handler)), arguments, [called], handed));
 
     // runs the handlers of an event with its arguments, read as `parameters` declares them: whether they all ran.
     private bool Run(

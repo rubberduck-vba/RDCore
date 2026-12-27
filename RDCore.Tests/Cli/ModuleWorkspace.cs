@@ -192,8 +192,8 @@ internal static class ModuleWorkspace
     /// <param name="libraries">The libraries the project references.</param>
     /// <param name="environment">What else the environment says, given the profile the other arguments make.</param>
     public static Task<string[]> LoadErrorsAsync(
-        string program, WorkspaceLibraries libraries, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
-        => RunCoreAsync([], program, errorsOnly: true, libraries: libraries, environment: environment);
+        string program, WorkspaceLibraries libraries, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment, SupportedLanguage? language = null)
+        => RunCoreAsync([], program, errorsOnly: true, libraries: libraries, environment: environment, language: language);
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, with document modules: <c>.doccls</c> files the

@@ -11,7 +11,7 @@ using RDCore.Tests.Cli;
 namespace RDCore.Tests.Runtime.Application;
 
 /// <summary>
-/// Visual Basic 6.0's <c>Screen</c>: the primary screen's size in twips, the pointer it keeps, and the members it refuses.
+/// Visual Basic 6.0's <c>Screen</c>, and RDForms': the primary screen's size, in twips and in pixels, the pointer they keep, and the members they refuse.
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL 6.5 VB Screen Object")]
@@ -24,8 +24,10 @@ public sealed class ScreenObjectTests
         return forms;
     }
 
-    // Main of a Visual Basic 6.0 project, under On Error Resume Next: what it printed.
-    private static async Task<string[]> RunAsync(IFormHost forms, string[] lines, bool unattended = false, bool allowAutomation = true)
+    // Main of a project, under On Error Resume Next: what it printed. The project is a Visual Basic 6.0 one, unless it is an RD-VBA one, and has RDForms where
+    // it references it.
+    private static async Task<string[]> RunAsync(
+        IFormHost forms, string[] lines, bool unattended = false, bool allowAutomation = true, bool isVB6 = true, bool referencesRDForms = false)
     {
         var source = string.Join("\r\n",
         [
@@ -37,7 +39,8 @@ public sealed class ScreenObjectTests
             "End Sub",
             "",
         ]);
-        var libraries = new ModuleWorkspace.WorkspaceLibraries([], RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform,
+        var libraries = new ModuleWorkspace.WorkspaceLibraries(referencesRDForms ? ["RDForms"] : [],
+            RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform,
             AllowAutomation: allowAutomation, Outside: MachineExternal.World with { Forms = forms });
 
         ExecuteResult? ran = null;
@@ -45,7 +48,7 @@ public sealed class ScreenObjectTests
         {
             ran = result;
             return Task.CompletedTask;
-        }, libraries: libraries, language: SupportedLanguages.VB6, unattended: unattended);
+        }, libraries: libraries, language: isVB6 ? SupportedLanguages.VB6 : SupportedLanguages.RDVBA, unattended: unattended);
 
         Assert.AreEqual(ExecutionOutcome.Completed, ran!.Outcome, $"{ran.ErrorMessage} {string.Join("; ", ran.Diagnostics)}");
         return [.. ran.Output.Select(line => line.Trim())];
@@ -70,6 +73,40 @@ public sealed class ScreenObjectTests
 
         forms.DidNotReceive().GetScreenSize(true);
     }
+
+    // the module is not an RDForms form's: its Screen is VB's in a VB6 project, whatever it references, and RDForms' where no VB is referenced before.
+    [TestMethod]
+    [DataRow(true, "RDForms.Screen", DisplayName = "in a VB6 project, by its library's name")]
+    [DataRow(false, "Screen", DisplayName = "in an RD-VBA project")]
+    public async Task RDFormsScreen_WidthAndHeight_AreInPixels(bool isVB6, string screen)
+        => Printed(
+            ["Double 1920", "Double 1080", "Single 1 1", "1920", "0"],
+            await RunAsync(HostOfAScreen(1920, 1080),
+            [
+                $"Debug.Print TypeName({screen}.Width) & \" \" & {screen}.Width",
+                $"Debug.Print TypeName({screen}.Height) & \" \" & {screen}.Height",
+                $"Debug.Print TypeName({screen}.TwipsPerPixelX) & \" \" & {screen}.TwipsPerPixelX & \" \" & {screen}.TwipsPerPixelY",
+                $"Debug.Print {screen}.Width / {screen}.TwipsPerPixelX",
+                "Debug.Print Err.Number",
+            ], isVB6: isVB6, referencesRDForms: true));
+
+    // two objects, each of its class and in its unit however it is reached, and one mouse pointer.
+    [TestMethod]
+    public async Task RDFormsScreen_AndVBs_AreTwoObjects_WithOnePointer()
+        => Printed(
+            ["28800 1920", "False True True", "11 11", "380 11"],
+            await RunAsync(HostOfAScreen(1920, 1080),
+            [
+                "Dim old As VB.Screen, own As RDForms.Screen",
+                "Set old = Screen",
+                "Set own = RDForms.Screen",
+                "Debug.Print old.Width & \" \" & own.Width",
+                "Debug.Print (old Is own) & \" \" & (old Is VB.Screen) & \" \" & (own Is RDForms.Globals.Screen)",
+                "RDForms.Screen.MousePointer = 11",
+                "Debug.Print Screen.MousePointer & \" \" & RDForms.Screen.MousePointer",
+                "RDForms.Screen.MousePointer = 16",
+                "Debug.Print Err.Number & \" \" & Screen.MousePointer",
+            ], referencesRDForms: true));
 
     [TestMethod]
     public async Task Screen_OfAProgramRunUnattended_AsksTheHostSo()
