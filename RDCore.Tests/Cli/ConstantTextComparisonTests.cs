@@ -7,7 +7,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// The strings a constant's value compares are compared under the <c>Option Compare</c> of the module that declares it (<strong>MS-VBAL §5.2.1.1</strong>),
-/// whichever module reads it and whatever runs when it is read - as Excel has it, for a <c>Const</c>, an <c>Enum</c> member and the default of an
+/// whichever module reads it and whatever runs when it is read, as Excel has it, for a <c>Const</c>, an <c>Enum</c> member and the default of an
 /// <c>Optional</c> parameter.
 /// </summary>
 [TestClass]

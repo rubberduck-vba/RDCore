@@ -442,7 +442,7 @@ public sealed class RuntimeCallStackTests
         Assert.AreEqual(OptionCompare.Binary, CompareOf(other));
     }
 
-    // a module's constants are folded on another thread while a program runs, whose comparisons stay its own.
+    // a module's constants can be folded on another thread while a program runs; the program's comparisons stay its own.
     [TestMethod]
     public void AFoldScope_IsNotSeenFromAnotherThread()
     {

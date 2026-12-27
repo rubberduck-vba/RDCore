@@ -38,8 +38,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     // how many constant folds under this stack's program are under way, on any thread: what ICallStack.Directives tests before it looks for one of its own.
     private int _folds;
 
-    // the fold under way on this thread, the innermost: a module's constants are folded on another thread while a program runs, whose comparisons it
-    // must not change.
+    // the innermost fold under way on this thread. Per thread: a module's constants can be folded on another thread while a program runs, and that fold
+    // must not change the program's comparisons.
     [ThreadStatic]
     private static Fold? t_fold;
 
@@ -470,7 +470,9 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     private SDK.Model.Symbols.ModuleDirectives? FoldingDirectives()
         => t_fold is { } fold && ReferenceEquals(fold.Stack, this) ? fold.Directives : RunningDirectives;
 
-    /// <summary>How many scopes <see cref="Under"/> opened are not disposed yet, on every thread.</summary>
+    /// <summary>
+    /// How many scopes <see cref="Under"/> opened are not disposed yet, on every thread.
+    /// </summary>
     internal int FoldsUnderWay => _folds;
 
     /// <summary>
