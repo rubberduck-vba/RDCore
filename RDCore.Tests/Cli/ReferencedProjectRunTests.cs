@@ -199,7 +199,7 @@ public sealed class ReferencedProjectRunTests
         var root = Path.Combine(Root, "NavalConsole");
         var project = await TestProjectFileLoader.Of(fileSystem).LoadAsync(root, CancellationToken.None);
 
-        var referenced = await RDCore.Runtime.Support.Host.WorkspaceProjects.OfHostAsync(
+        var referenced = await RDCore.Symbols.ProjectReferenceTree.OfHostAsync(
             fileSystem, TestProjectFileLoader.Of(fileSystem), root, project.ProjectInfo, NullLogger.Instance);
 
         CollectionAssert.AreEqual(new[] { "NavalLib", "NavalCharts" }, referenced.Select(each => each.Name).ToArray());
