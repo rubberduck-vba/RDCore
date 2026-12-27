@@ -496,9 +496,12 @@ A rename that is refused is answered with an error (`RequestFailed`) whose messa
 |The symbol is a procedure bound to an event it handles or to an interface member it implements, and the workspace declares neither part of its name (`Class_Initialize`, `UserForm_Click`, a handler of its document's host, an implementation of a library's class)|Renamed whole, it would be bound to neither. A procedure that is only named like one (`Form_Foo` in a class that is not a form) is renamed like any other.|
 |The symbol is a procedure of a document module whose host is not known, or whose host's class the project does not resolve|What the host calls it for is not known, and the rename could make that call fail.|
 |The symbol is an external procedure (`Declare`), or the workspace does not declare it: a member of a library, including one a form has from its form library (`Me.Show`, and `Show`'s `Modal` parameter)|It is named by its library.|
+|A project of the workspace that references the symbol's project, directly or through another, uses the symbol, or has a file with no syntax tree that writes its name|The rename edits the symbol's project only: the other one would keep the old name. The message names the project, the file and the place. A name that no other project can use (a local, a `Private` or `Friend` member, a member of an `Option Private Module`) is renamed whatever the other projects write.|
 
 > [!NOTE]
 > **Not implemented.** Renaming a control whose name a property of its form holds, in that property.
+>
+> **Not implemented.** Renaming a symbol in the projects that reference its own. A string that holds its name there, or a late-bound access there on an object whose class is not known, is not reported: check them by hand. Nor is a use of the project's own name.
 
 A position is said the way the document says it: its file and line, and for a program of the BASIC, the number of its line.
 

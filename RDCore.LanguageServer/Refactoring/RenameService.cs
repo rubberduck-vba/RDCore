@@ -162,10 +162,21 @@ internal sealed class RenameService(
         List<RenameWorkspace.ProjectPart> parts = [];
         if (hasWorkspace)
         {
-            parts.Add(await ComposeProjectAsync(documents.WorkspaceRoot, token));
-            foreach (var other in workspaceProjects.Projects.Skip(1))
+            string[] roots = [documents.WorkspaceRoot, .. workspaceProjects.Projects.Skip(1).Select(other => other.Root)];
+
+            // a project is bound among the projects it references as they were parsed last (ProjectModules.Collect), so with several, every document is parsed
+            // before any project is composed: a use of a name of a project parsed after it would be bound to nothing.
+            if (roots.Length > 1)
             {
-                parts.Add(await ComposeProjectAsync(other.Root, token));
+                foreach (var document in roots.SelectMany(root => documents.GetProjectDocuments(root)).ToList())
+                {
+                    await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
+                }
+            }
+
+            foreach (var root in roots)
+            {
+                parts.Add(await ComposeProjectAsync(root, token));
             }
         }
 
@@ -230,6 +241,7 @@ internal sealed class RenameService(
         var modules = new List<RenameWorkspace.DocumentModule>();
         var parts = new List<ModulePart>();
         var unread = new List<ParsedModule>();
+        var withoutTree = new List<WorkspaceDocument>();
         foreach (var document in projectDocuments)
         {
             var chosen = await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
@@ -239,6 +251,7 @@ internal sealed class RenameService(
             if (parse.SyntaxTree is null)
             {
                 unread.Add(new ParsedModule(SymbolUri.Module(workspaceRoot, document.Name), document.Name, ParsingClientService.ModuleTypeOf(document), parse));
+                withoutTree.Add(document);
                 continue;
             }
 
@@ -298,6 +311,7 @@ internal sealed class RenameService(
             Project = referencedProjects.NameOf(root),
             References = [.. referencedProjects.ProjectsReferencedBy(root).Select(each => each.Name)],
             Composed = new(composition, [.. assembled, .. unread]),
+            WithoutTree = withoutTree,
         };
     }
 }
@@ -336,6 +350,11 @@ internal sealed class RenameWorkspace
         /// What the project's names are bound in; none for a project that is composed of no documents.
         /// </summary>
         public ComposedProject? Composed { get; init; }
+
+        /// <summary>
+        /// The documents of the project that have no syntax tree: what their text names is not known.
+        /// </summary>
+        public IReadOnlyList<WorkspaceDocument> WithoutTree { get; init; } = [];
     }
 
     /// <summary>
@@ -351,6 +370,59 @@ internal sealed class RenameWorkspace
         => part.Project is { } name
             ? [.. _parts.Where(other => !ReferenceEquals(other, part) && other.References.Contains(name, StringComparer.OrdinalIgnoreCase))]
             : [];
+
+    // the projects that reference a project, directly or through another, the nearest first and each once: a project reaches the objects of one it does not
+    // reference itself (Tools.MakeChart().Title).
+    private List<ProjectPart> ReferencingAtAnyDepth(ProjectPart part)
+    {
+        List<ProjectPart> all = [part];
+        for (var index = 0; index < all.Count; index++)
+        {
+            all.AddRange([.. ReferencingPartsOf(all[index]).Where(other => !all.Any(known => ReferenceEquals(known, other)))]);
+        }
+
+        return all[1..];
+    }
+
+    // why a rename that would leave the old name in a project that references this one is refused, with the project and the place of the first such use, or of
+    // the first place that could be one. No project is composed for it. A document of no project is referenced by none. A name written in another case is
+    // the same name.
+    private string? RefusalElsewhere(ProjectPart part, DocumentModule module, RenameTarget target, string newName)
+    {
+        if (module.Document.IsLone || string.Equals(target.Name, newName, StringComparison.OrdinalIgnoreCase)
+            || ReferencingAtAnyDepth(part) is not { Count: > 0 } referencing
+            || RenameElsewhere.SharedSymbolsOf(part.Context, target) is not { Count: > 0 } symbols)
+        {
+            return null;
+        }
+
+        foreach (var other in referencing)
+        {
+            string PlaceOf(string place) => other.Project is { } project ? $"{project}, {place}" : place;
+            if (RenameElsewhere.UseIn(other.Context, symbols, target.Name) is { } use)
+            {
+                var place = PlaceOf(Locator(other)(use.Module, use.Position));
+                return use.IsKnown ? RenameElsewhere.Message(target.Name, place) : Unknown(place);
+            }
+
+            foreach (var document in other.WithoutTree)
+            {
+                if (Written(target.Name).Match(document.Text) is { Success: true } written)
+                {
+                    var before = document.Text[..written.Index];
+                    return Unknown(PlaceOf($"{document.FileName} {before.Count(character => character == '\n') + 1}:{written.Index - before.LastIndexOf('\n')}"));
+                }
+            }
+        }
+
+        return null;
+
+        string Unknown(string place) => RefactoringTitles.RenameRefusal(RenameRefusalKind.Unresolved, target.Name, where: place);
+    }
+
+    // a name as a whole word of a text.
+    private static Regex Written(string name)
+        => new($@"(?<![^\W_]){Regex.Escape(name)}(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// How a place in a module of any project of the workspace is named (<see cref="Locator(ProjectPart)"/>): by the project that has the module.
@@ -510,6 +582,11 @@ internal sealed class RenameWorkspace
             return new(null, partial.ToMessage(Locator()));
         }
 
+        if (RefusalElsewhere(part, module, target, newName) is { } elsewhere)
+        {
+            return new(null, elsewhere);
+        }
+
         // a UserForm's control is named in its form's .frx, which the edit replaces before it edits any text: the file is set aside, the new one staged beside
         // it is put in its place, and the file set aside is deleted once every other change is made (StagedFile). No step renames a file over another, so a
         // client that undoes a failed edit puts the .frx back.
@@ -624,7 +701,7 @@ internal sealed class RenameWorkspace
     // (Name_Click, IShape_Name), is not renamed.
     private RenameRefusal? PartialBlockRefusal(ProjectPart part, string name)
     {
-        var written = new Regex($@"(?<![^\W_]){Regex.Escape(name)}(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var written = Written(name);
         foreach (var module in ReferencingPartsOf(part).Prepend(part).SelectMany(each => each.Modules).Where(each => each.Range is null))
         {
             var lines = module.Source.Split('\n');
