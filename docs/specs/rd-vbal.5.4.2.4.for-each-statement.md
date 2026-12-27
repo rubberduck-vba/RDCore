@@ -81,8 +81,11 @@ A loop is over when it runs out or when `Exit For` leaves it: a jump back into i
 enumerator, which `TryGetForEachState` doesn't give out; of one over an object, none. A loop that a `GoTo`, a `GoSub` or an error handler
 leaves is not over: back in its body, it goes on with the elements it has left. MS-VBA does both (observed in Excel).
 
-**RD-VBA differs from MS-VBA:** a `GoTo` out of a loop over an object, such as a `Collection`, lets go of its enumerator,
-and the `Next` reached after coming back raises error 438. MS-VBA goes on with the elements left.
+A loop over an object that was left that way keeps its enumerator until the procedure returns or the loop starts again. The
+enumerator of a `Collection` or a `Dictionary` no longer holds the members: a member nothing else holds is destroyed and passed
+over, and destroying the collection ends the loop. Any other enumerator holds what it did. A header that fails when the loop
+would start again leaves that loop as it is, and its `Next` goes on over the collection before, as in MS-VBA (observed in
+Excel).
 
 **RD-VBA differs from MS-VBAL:** MS-VBAL §5.4.2.4 Set-assigns only when the declared type of the array is `Object`.
 MS-VBA also Set-assigns an element that is an object whatever the array is declared as, such as in a `Variant` array,

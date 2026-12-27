@@ -265,7 +265,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             return RuntimeSemanticsEvaluationResult<VBObjectValue>.InternalError();
         }
 
-        return enumerators.Create([.. members.Items.Select(member => member.Value)]) is { } enumerator
+        return enumerators.Create([.. members.Items.Select(member => member.Value)], Receiver) is { } enumerator
             ? RuntimeSemanticsEvaluationResult<VBObjectValue>.Success(enumerator)
             : RuntimeSemanticsEvaluationResult<VBObjectValue>.InternalError();
     }

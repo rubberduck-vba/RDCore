@@ -837,7 +837,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// held until the loop is over (<see cref="TakeLoopHoldersLeft"/>), started again, or the activation returns, wherever a <c>GoSub</c> or an error
     /// handler takes the program meanwhile, and which the loop runs on while the activation is in its block, or will go back into it
     /// (<see cref="LocksArray"/>); a <c>With</c>'s target, which is held until its <c>End With</c> lets go of it (<see cref="TakeBlockHolder"/>), wherever
-    /// the program jumps meanwhile; the object that is a <c>Select Case</c>'s selector, which is held until no <c>Case</c> is left to compare with it.
+    /// the program jumps meanwhile; the object that is a <c>Select Case</c>'s selector, which is held until no <c>Case</c> is left to compare with it. A
+    /// <c>For Each</c> over an object keeps its enumerator here even when a jump other than <c>Exit For</c> leaves it, as the loop goes on when the program
+    /// comes back.
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opens the block.</param>
     /// <param name="end">The offset right past the block of a <c>For Each</c> or a <c>Select Case</c>; <see langword="null"/> for a <c>With</c>'s.</param>
@@ -880,17 +882,19 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     }
 
     /// <summary>
-    /// Takes away the holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an <c>Exit For</c>, a
-    /// <c>GoTo</c>), for what they hold to be let go of. An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from
-    /// then on finds no loop running. A loop a <c>GoTo</c> leaves is not over: one over an array goes on when the program comes back, and one over an object,
-    /// whose enumerator is let go of here, is error 438 at its <c>Next</c>.
+    /// The holders of the <c>For Each</c> and <c>Select Case</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an
+    /// <c>Exit For</c>, a <c>GoTo</c>). An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from then on finds no
+    /// loop running. A loop a <c>GoTo</c> leaves is not over, and goes on when the program comes back (RD-VBAL §5.4.2.4): the holder of one over an object
+    /// stays, and is returned with its enumerator, for that to let go of what it enumerates. Every other holder is taken away, for what it holds to be let
+    /// go of.
     /// </summary>
     /// <param name="from">The offset of the jump.</param>
     /// <param name="to">The offset it goes to.</param>
-    public IReadOnlyList<ValueBindingHandle> TakeLoopHoldersLeft(int from, int to)
+    /// <returns>Each block's holder; <c>GoesOn</c> is the enumerator of a loop whose holder stays, and <see langword="null"/> for one taken away.</returns>
+    public IReadOnlyList<(ValueBindingHandle Cell, VBObjectValue? GoesOn)> TakeLoopHoldersLeft(int from, int to)
     {
         // an Exit For lands right past the Next of its loop, which says whose it is. The loop is over whether it holds something or not: a GoTo out of it
-        // before let go of what it held, and left it to go on. An Exit Do lands past no Next.
+        // before may have left it to go on. An Exit Do lands past no Next.
         if (_occasional?.ForEachState is { Count: > 0 } && Body is { } body && body.Items[from].Kind is InstructionKind.ExitLoop
             && body.Items[to - 1] is { Kind: InstructionKind.ForEachNext, Matching: { } ended })
         {
@@ -902,13 +906,18 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return [];
         }
 
-        List<ValueBindingHandle>? left = null;
+        List<(ValueBindingHandle, VBObjectValue?)>? left = null;
         foreach (var (opener, (end, cell)) in holders)
         {
             if (end is { } blockEnd && from >= opener && from < blockEnd && (to < opener || to >= blockEnd))
             {
-                (left ??= []).Add(cell);
-                holders.Remove(opener);
+                // an Exit For took its loop's state away above: what still has an enumerator goes on.
+                var goesOn = _occasional.ForEachState is { } loops && loops.TryGetValue(opener, out var state) ? state.Enumerator : null;
+                (left ??= []).Add((cell, goesOn));
+                if (goesOn is null)
+                {
+                    holders.Remove(opener);
+                }
             }
         }
 

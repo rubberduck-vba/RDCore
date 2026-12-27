@@ -274,9 +274,8 @@ public sealed class ForEachEnteredAfterItsEndTests
             "If n = 1 Then GoTo Back",
             "Debug.Print \"done \" & n"]);
 
-    // row GJ2. The GoTo out lets go of the enumerator, which only the loop holds, and the Next is error 438 (as on main).
+    // row GJ2.
     [TestMethod]
-    [Ignore("a GoTo out of a For Each over a Collection lets go of its enumerator: the Next after coming back is error 438 (row GJ2)")]
     public async Task ACollectionLoopLeftByGoTo_AndComeBackTo_GoesOn()
         => await AssertPrintsAsync("Integer 10|Integer 20|Integer 30|done 3 Empty", GoToOutAndBack("C"));
 

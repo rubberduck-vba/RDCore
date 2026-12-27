@@ -421,7 +421,7 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
                 dictionary.RemoveAll();
                 return Done();
             case ("_NEWENUM", Read):
-                return Enumerated(dictionary.KeyList());
+                return Enumerated(dictionary.KeyList(), ObjectOf(request)!.Value.Identity);
             case ("COMPAREMODE", Let):
                 return WholeNumber(call.Assigned, session.Environment.Regional) is not { } mode ? NotANumber(request, "CompareMode")
                     : Refused(dictionary.SetCompareMode(mode), request) ?? Done();
@@ -471,9 +471,10 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
         return Refused(dictionary.SetItem(key, value), request) ?? Done();
     }
 
-    // For Each over what an object enumerates: an enumerator of the session's, which holds them while it runs.
-    private RuntimeSemanticsEvaluationResult Enumerated(IReadOnlyList<VBTypedValue> members)
-        => SessionLibraryObjects.Of(session).Enumerators.Create(members) is { } enumerator
+    // For Each over what an object enumerates: an enumerator of the session's, which holds them while it runs. A Dictionary names itself: its keys are its
+    // own to hold once a jump leaves the loop (StdEnumVariant.LetGoOfMembers).
+    private RuntimeSemanticsEvaluationResult Enumerated(IReadOnlyList<VBTypedValue> members, VBRuntimeObjectId? source = null)
+        => SessionLibraryObjects.Of(session).Enumerators.Create(members, source) is { } enumerator
             ? RuntimeSemanticsEvaluationResult.Success(enumerator)
             : RuntimeSemanticsEvaluationResult.InternalError();
 
