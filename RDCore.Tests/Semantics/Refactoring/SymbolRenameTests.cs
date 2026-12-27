@@ -828,6 +828,290 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(RenameRefusalKind.Conflict, plan.Refusal?.Kind);
     }
 
+    // MS-VBAL §5.6.10: a name that two modules declare is ambiguous: it is declared, and a name is not given it anew.
+    [TestMethod]
+    [DataRow("Debug.Print Billing.Red", "Public Const Red", "Red", DisplayName = "a constant written after its project")]
+    [DataRow("Debug.Print Billing.Tint()", "Public Function Tint", "Tint", DisplayName = "a function written after its project")]
+    [DataRow("Debug.Print Tint()", "Public Function Tint", "Tint", DisplayName = "a function called with nothing before it")]
+    [DataRow("Debug.Print Tint", "Public Function Tint", "Tint", DisplayName = "a function read with no parentheses")]
+    public void ANameTwoModulesDeclare_IsNotGiven_WhereTheCodeWritesTheRenamedOne(string line, string declaration, string name)
+    {
+        var context = ComposeReferencing([],
+        [
+            ("Paints", Module("Paints", "Public Const Red As Long = 1", "Public Function Tint() As Long", "End Function")),
+            ("Ones", Module("Ones", "Public Function Blue() As Long", "End Function")),
+            ("Twos", Module("Twos", "Public Function Blue() As Long", "End Function")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Paints", declaration, name, "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Color.Green", "Public Enum Color", "Color", DisplayName = "an Enum, before its member")]
+    [DataRow("Debug.Print Paints.Red", "VB_Name = \"Paints\"", "Paints", DisplayName = "a module, before its member")]
+    public void ANameTwoModulesDeclare_IsNotGivenTo_AnEnumOrAModule_TheCodeWrites(string line, string declaration, string name)
+    {
+        var context = Compose(
+            ("Paints", Module("Paints", "Public Const Red As Long = 1", "Public Enum Color", "    Green", "End Enum")),
+            ("Ones", Module("Ones", "Public Function Blue() As Long", "End Function")),
+            ("Twos", Module("Twos", "Public Function Blue() As Long", "End Function")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")));
+
+        var plan = Rename(context, "Paints", declaration, name, "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    [TestMethod]
+    public void OneOfTwoNamesakes_IsNotGiven_ANameTheCodeWritesAfterItsProject()
+    {
+        // MS-VBAL §5.6.12: after the project's name, Red is ambiguous already, and one of them renamed to Blue would make Billing.Blue so.
+        var context = ComposeReferencing([],
+        [
+            ("Colors", Module("Colors", "Public Const Red As Long = 1")),
+            ("Wines", Module("Wines", "Public Const Red As Long = 2")),
+            ("Shades", Module("Shades", "Public Const Blue As Long = 3")),
+            ("Main", Module("Main", "Public Sub One()", "    Debug.Print Billing.Blue", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Colors", "Const Red", "Red", "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    // MS-VBAL §5.6.10, §5.6.12: an Enum's or a module's new name is one value the code writes already: it would take its place, or be ambiguous with it.
+    [TestMethod]
+    [DataRow("Debug.Print Blue", "Public Enum Color", "Color", DisplayName = "an Enum, to a constant used bare")]
+    [DataRow("Debug.Print Billing.Blue", "Public Enum Color", "Color", DisplayName = "an Enum, to a constant used after its project")]
+    [DataRow("Debug.Print Billing.Blue", "VB_Name = \"Paints\"", "Paints", DisplayName = "a module, to a constant used after its project")]
+    public void AnEnumOrAModule_IsNotGivenTheNameOfAValueTheCodeWrites(string line, string declaration, string name)
+    {
+        var context = ComposeReferencing([],
+        [
+            ("Paints", Module("Paints", "Public Enum Color", "    Green", "End Enum")),
+            ("Shades", Module("Shades", "Public Const Blue As Long = 3")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Paints", declaration, name, "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    [TestMethod]
+    public void ANameThatTwoModulesDeclarePrivately_OrThatOnlyTheRenamedOnesScopeSees_IsGiven()
+    {
+        var context = ComposeReferencing([],
+        [
+            ("Paints", Module("Paints",
+                "Private Const Red As Long = 1",
+                "Public Sub One()",
+                "    Dim Green As Long",
+                "    Green = Red",
+                "End Sub")),
+            ("Ones", Module("Ones", "Private Const Blue As Long = 1")),
+            ("Twos", Module("Twos", "Private Const Blue As Long = 2")),
+        ], projectName: "Billing");
+
+        Assert.IsTrue(Rename(context, "Paints", "Private Const Red", "Red", "Blue").IsValid);
+        Assert.IsTrue(Rename(context, "Paints", "Dim Green", "Green", "Blue").IsValid);
+    }
+
+    [TestMethod]
+    public void AnEnum_IsRenamedToTheNameOfAProcedureOfItsOwnModule()
+    {
+        // MS-VBAL §5.6.10: in a value, the name is the procedure's, and the Enum is a type only.
+        static string Paints(string type) => Module("Paints",
+            $"Public Enum {type}",
+            "    Small",
+            "End Enum",
+            $"Public Property Get Blue() As {type}",
+            "End Property");
+        var context = Compose(("Paints", Paints("Color")), ("Main", Module("Main", "Public Sub One()", "    Debug.Print Blue", "End Sub")));
+
+        var plan = Rename(context, "Paints", "Public Enum", "Color", "Blue");
+
+        Assert.AreEqual(Paints("Blue"), Renamed(context, plan, "Paints"));
+    }
+
+    [TestMethod]
+    public void AType_IsRenamedToTheNameOfAConstant()
+    {
+        var context = Compose(
+            ("Paints", Module("Paints", "Public Type Color", "    Red As Long", "End Type")),
+            ("Shades", Module("Shades", "Public Const Blue As Long = 3")),
+            ("Main", Module("Main", "Public Sub One()", "    Dim c As Color", "    Debug.Print Blue", "End Sub")));
+
+        Assert.IsTrue(Rename(context, "Paints", "Public Type", "Color", "Blue").IsValid);
+    }
+
+    // a rename refused for a name already taken: what has it, and where.
+    private static void AssertConflict(RenamePlan plan, string module, int line, string taken)
+    {
+        Assert.AreEqual(RenameRefusalKind.Conflict, plan.Refusal?.Kind, plan.Refusal?.ToString());
+        StringAssert.Contains(plan.Refusal!.Other, taken);
+        Assert.AreEqual(module, SymbolUri.ModuleNameOf(plan.Refusal.Module!));
+        Assert.AreEqual(line, plan.Refusal.Position.Line);
+    }
+
+    // MS-VBAL §5.6.10: a use of a name that several declarations claim refers to none of them, and a rename of one could miss it.
+    [TestMethod]
+    [DataRow("Public Sub Tell()", DisplayName = "asked at a declaration")]
+    [DataRow("    Tell", DisplayName = "asked at the call")]
+    public void AProcedureDeclaredTwice_IsNotRenamed_WhereTheCodeCallsIt(string line)
+    {
+        var context = Compose(("Main", Module("Main",
+            "Public Sub Tell()", "End Sub",
+            "Public Sub Tell()", "End Sub",
+            "Public Sub One()", "    Tell", "End Sub")));
+
+        var preparation = SymbolRename.Prepare(context, ModuleUri("Main"), At(context, "Main", line, "Tell"));
+        var refusal = preparation.Refusal ?? SymbolRename.Plan(context, preparation.Target!, "Say").Refusal;
+
+        AssertUnresolved(refusal, "Main", 6);
+    }
+
+    [TestMethod]
+    public void AVariableDeclaredTwice_IsNotRenamed_WhereTheCodeUsesIt()
+    {
+        var context = Compose(("Main", Module("Main", "Public Sub One()", "    Dim x As Long", "    Dim x As Long", "    x = 1", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Main", "Dim x", "x", "y").Refusal, "Main", 4);
+    }
+
+    [TestMethod]
+    public void AProcedureDeclaredTwice_IsNotRenamed_WhereAnotherModuleCallsItAsAMember()
+    {
+        var context = Compose(
+            ("Start", Module("Start", "Public Sub Tell()", "End Sub", "Public Sub Tell()", "End Sub")),
+            ("Main", Module("Main", "Public Sub One()", "    Start.Tell", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Start", "Public Sub Tell", "Tell", "Say").Refusal, "Main", 2);
+    }
+
+    [TestMethod]
+    [DataRow("    Debug.Print Red", DisplayName = "a value two modules declare")]
+    [DataRow("    Dim p As Point", DisplayName = "a type two modules declare")]
+    public void ANameTwoModulesDeclare_IsNotRenamed_WhereTheCodeWritesItAlone(string line)
+    {
+        static string Declaring(string name) => Module(name, "Public Const Red As Long = 1", "Public Type Point", "    X As Long", "End Type");
+        var context = Compose(("Colors", Declaring("Colors")), ("Wines", Declaring("Wines")),
+            ("Main", Module("Main", "Public Sub One()", line, "End Sub")));
+        var isType = line.Contains("Point", StringComparison.Ordinal);
+
+        var plan = Rename(context, "Colors", isType ? "Public Type" : "Public Const", isType ? "Point" : "Red", "Other1");
+
+        AssertUnresolved(plan.Refusal, "Main", 2);
+    }
+
+    [TestMethod]
+    public void AParameterOfAProcedureDeclaredTwice_IsNotRenamed_WhereACallNamesIt()
+    {
+        var context = Compose(("Main", Module("Main",
+            "Public Sub Tell(ByVal left As Long)", "End Sub",
+            "Public Sub Tell(ByVal left As Long)", "End Sub",
+            "Public Sub One()", "    Tell left:=1", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Main", "Public Sub Tell", "left", "x").Refusal, "Main", 6);
+    }
+
+    [TestMethod]
+    public void ANameTwoModulesDeclare_IsRenamed_WhereTheCodeSaysWhichItMeans()
+    {
+        static string Declaring(string name, string red) => Module(name, $"Public Const {red} As Long = 1");
+        static string Main(string red) => Module("Main", "Public Sub One()", $"    Debug.Print Colors.{red}; Wines.Red", "End Sub");
+        var context = Compose(("Colors", Declaring("Colors", "Red")), ("Wines", Declaring("Wines", "Red")), ("Main", Main("Red")));
+
+        var plan = Rename(context, "Colors", "Public Const", "Red", "Crimson");
+
+        Assert.AreEqual(Declaring("Colors", "Crimson"), Renamed(context, plan, "Colors"));
+        Assert.AreEqual(Declaring("Wines", "Red"), Renamed(context, plan, "Wines"));
+        Assert.AreEqual(Main("Crimson"), Renamed(context, plan, "Main"));
+    }
+
+    [TestMethod]
+    public void OneNameThatIsNotAmbiguous_IsRenamed_WhereItIsDeclaredMoreThanOnce()
+    {
+        // a property's procedures, and a procedure in each branch of an #If, are one name.
+        static string Main(string value, string tell) => Module("Main",
+            $"Public Property Get {value}() As Long", "End Property",
+            $"Public Property Let {value}(ByVal v As Long)", "End Property",
+            "#If VBA7 Then",
+            $"Public Sub {tell}()", "End Sub",
+            "#Else",
+            $"Public Sub {tell}()", "End Sub",
+            "#End If",
+            "Public Sub One()", $"    {value} = 1", $"    {tell}", "End Sub");
+        var context = Compose(("Main", Main("Total", "Tell")));
+
+        Assert.AreEqual(Main("Sum1", "Tell"), Renamed(context, Rename(context, "Main", "Property Get", "Total", "Sum1"), "Main"));
+        Assert.AreEqual(Main("Total", "Say"), Renamed(context, Rename(context, "Main", $"    Tell", "Tell", "Say"), "Main"));
+    }
+
+    private static void AssertUnresolved(RenameRefusal? refusal, string module, int line)
+    {
+        Assert.AreEqual(RenameRefusalKind.Unresolved, refusal?.Kind, refusal?.ToString());
+        Assert.AreEqual(module, SymbolUri.ModuleNameOf(refusal!.Module!));
+        Assert.AreEqual(line, refusal.Position.Line);
+    }
+
+    private static string Gadget(params string[] lines) => Lines(["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Gadget\"", .. lines]);
+
+    // MS-VBAL §5.6.12: a Private member is none of what an object of its class shows: a use of it through an object is bound to nothing, and the rename could
+    // miss it.
+    [TestMethod]
+    [DataRow("    Me.Reset", "Private Sub Reset", "Reset", DisplayName = "Me.")]
+    [DataRow("        .Reset", "Private Sub Reset", "Reset", DisplayName = "With Me")]
+    [DataRow("    Debug.Print Me.n", "Private n As Long", "n", DisplayName = "a variable")]
+    [DataRow("    Debug.Print Me.K", "Private Const K", "K", DisplayName = "a constant")]
+    public void APrivateMember_IsNotRenamed_WhereItsClassWritesItThroughAnObject(string use, string declaration, string name)
+    {
+        var context = Compose(("Gadget", Gadget(
+            "Private n As Long",
+            "Private Const K As Long = 1",
+            "Private Sub Reset()",
+            "End Sub",
+            "Public Sub Go()",
+            "    With Me",
+            use,
+            "    End With",
+            "End Sub")));
+
+        var plan = Rename(context, "Gadget", declaration, name, "Other1");
+        var prepared = SymbolRename.Prepare(context, ModuleUri("Gadget"), At(context, "Gadget", use, $".{name}"));
+
+        AssertUnresolved(plan.Refusal, "Gadget", 11);
+        Assert.AreEqual(RenameRefusalKind.Unresolved, prepared.Refusal?.Kind, "asked at the use");
+    }
+
+    [TestMethod]
+    public void APrivateMember_IsNotRenamed_WhereAnotherModuleWritesItThroughAnObject()
+    {
+        var context = Compose(
+            ("Gadget", Gadget("Private Sub Reset()", "End Sub")),
+            ("Main", Module("Main", "Public Sub One()", "    Dim other As Gadget", "    other.Reset", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Gadget", "Private Sub", "Reset", "Clear").Refusal, "Main", 3);
+    }
+
+    [TestMethod]
+    public void APrivateMember_IsRenamed_BesideUsesThatAreNotOfIt()
+    {
+        static string Declaring(string wipe) => Gadget($"Private Sub {wipe}()", "End Sub", "Public Sub Go()", $"    {wipe}", "End Sub");
+        var other = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Wipe()", "End Sub");
+        var main = Module("Main", "Public Sub One(ByVal o As Object)", "    Dim x As Other", "    x.Wipe", "    o.Wipe", "End Sub");
+        var context = Compose(("Gadget", Declaring("Wipe")), ("Other", other), ("Main", main));
+
+        var plan = Rename(context, "Gadget", "Private Sub", "Wipe", "Clear");
+
+        Assert.AreEqual(Declaring("Clear"), Renamed(context, plan, "Gadget"));
+        Assert.AreEqual(other, Renamed(context, plan, "Other"));
+        Assert.AreEqual(main, Renamed(context, plan, "Main"));
+    }
+
     [TestMethod]
     [DataRow("IShape", "Public Sub Draw", "Draw", DisplayName = "at its declaration")]
     [DataRow("Square", "Private Sub IShape_Draw", "Draw", DisplayName = "at the part of an implementation's name that is the member's")]
@@ -1359,6 +1643,61 @@ public sealed class SymbolRenameTests
         var named = Compose(("Helpers", renamed), ("Main", Renamed(context, plan, "Main")));
         var again = Rename(named, "Helpers", "VB_Name", "Helpers", "Kit");
         Assert.AreEqual(Lines([.. header, "Attribute VB_Name = \"Kit\"", "Option Explicit", "Public Sub Go()", "End Sub"]), Renamed(named, again, "Helpers"));
+    }
+
+    // a header that ends the text has no line after it for the attribute: it goes on a line of its own.
+    [TestMethod]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END", "\r\n", DisplayName = "the header, with CR LF")]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END", "\n", DisplayName = "the header, with LF")]
+    [DataRow("VERSION 1.0 CLASS", "\n", DisplayName = "the VERSION line alone, which has no line break to go by")]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END|", "\r\n", DisplayName = "the header with its line break")]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END|Option Explicit", "\r\n", DisplayName = "a line of code last, with no line break")]
+    public void AModuleThatEndsWithItsHeader_GainsItsVBNameAfterIt(string lines, string newLine)
+    {
+        var source = lines.Replace("|", newLine, StringComparison.Ordinal);
+        var context = Compose(("Tools", source), ("Main", Module("Main", "Public Sub One()", "    Dim t As Tools", "End Sub")));
+
+        var plan = Rename(context, "Main", "Dim t", "Tools", "Helpers");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var edit = plan.Edits.Single(candidate => SymbolUri.ModuleNameOf(candidate.Module) == "Tools");
+        var starts = source.Split('\n').Take(edit.Range.Start.Line).Sum(line => line.Length + 1);
+        var written = source.Insert(starts + edit.Range.Start.Character, edit.NewText);
+        var attribute = "Attribute VB_Name = \"Helpers\"" + newLine;
+        var expected = lines.EndsWith("Option Explicit", StringComparison.Ordinal)
+            ? source.Replace("Option Explicit", attribute + "Option Explicit", StringComparison.Ordinal)
+            : source.EndsWith(newLine, StringComparison.Ordinal) ? source + attribute : source + newLine + attribute;
+        Assert.AreEqual(expected, written);
+    }
+
+    [TestMethod]
+    [DataRow("VB.UserControl", DisplayName = "a UserControl")]
+    [DataRow("VB.PropertyPage", DisplayName = "a property page")]
+    public void TheFirstBeginLineOfADesigner_IsRenamedWithItsModule(string root)
+    {
+        string Designed(string name) => Lines(
+            "VERSION 5.00", $"Begin {root} {name}", "   ScaleHeight = 100", "End", $"Attribute VB_Name = \"{name}\"", "Public Sub Go()", "End Sub");
+        var context = Compose(("Gauge", Designed("Gauge")));
+
+        var plan = Rename(context, "Gauge", "VB_Name", "Gauge", "Meter");
+
+        Assert.AreEqual(Designed("Meter"), Renamed(context, plan, "Gauge"));
+    }
+
+    [TestMethod]
+    [Ignore("Not supported yet: an argument named in a late-bound call of a default member is not offered by the rename of the parameter it may name.")]
+    public void AnArgumentNamedInALateBoundCallOfADefaultMember_IsOfferedToConfirm()
+    {
+        var box = Lines(
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Box\"",
+            "Public Function Move(ByVal left As Long) As Long", "Attribute Move.VB_UserMemId = 0", "    Move = left", "End Function");
+        static string Main(string name) => Module("Main", "Public Sub Bar(ByVal late As Object)", $"    Debug.Print late({name}:=1)", "End Sub");
+        var context = Compose(("Box", box), ("Main", Main("left")));
+
+        var plan = Rename(context, "Box", "Public Function Move", "left", "x");
+
+        Assert.AreEqual(Main("x"), Renamed(context, plan, "Main"));
+        Assert.IsTrue(plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").All(edit => edit.IsLateBound));
     }
 
     [TestMethod]

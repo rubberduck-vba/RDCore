@@ -481,9 +481,10 @@ A rename that is refused is answered with an error (`RequestFailed`) whose messa
 |---|---|
 |The new name is empty, not an identifier, or a keyword (**MS-VBAL §3.3.5**, §3.3.5.2)|Code cannot declare it ([`VBIdentifier`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.VBIdentifier.html)). A letter of another script is a letter: `Données` is a name.|
 |The new name is declared where the symbol is|Two declarations would have one name.|
-|The new name means something nearer, or as near, where the code refers to the symbol|The code would refer to that instead.|
+|The new name means something nearer, or as near, where the code refers to the symbol, whether one declaration or several claim it|The code would refer to that instead, or the name would be ambiguous.|
 |The symbol would be nearer, or as near, than what the new name means where the code writes it already|The code would refer to the symbol instead.|
-|What a name written as the symbol's refers to is not known|The rename could miss it.|
+|What a name written as the symbol's refers to is not known. It may be one that several declarations claim, the symbol among them (two procedures of one name, a `Public` name of two modules), or a `Private` member written through an object of its class (`Me.Reset`)|The rename could miss it.|
+|The symbol is a module or an `Enum`, and the code writes the new name as a value it would take the place of, alone or after the project's name. A procedure of the `Enum`'s own module keeps its name|The name would mean the module or the `Enum`, or would be ambiguous.|
 |The new name is one that MS-VBAL §5.2.3.3 or §5.2.3.4 does not allow for a `Type` or an `Enum`|Two types, or a type and a module, would have one name.|
 |The symbol is a module, and the new name is one MS-VBAL §4.2 does not allow: longer than 31 characters, or the name of another module, a `Public` type or a project|Two modules, or a module and a type, would have one name.|
 |The symbol is a document module|Its document names it, and would not be renamed with it.|
