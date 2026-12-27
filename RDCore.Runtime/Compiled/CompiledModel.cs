@@ -778,7 +778,7 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public IReadOnlyList<IReadOnlyList<CallAhead>?> CallsAhead { get; init; } = [];
 
     /// <summary>
-    /// Whether the call gives a parameter a cell only a member that is VBA code is given: of a <c>String</c>, record or array that is no variable of the
+    /// Whether the call gives a parameter a cell only a member that is VBA code is given: of a <c>String</c>, record or array that is not a variable of the
     /// activation, or of an array whose declared type is not the parameter's (one of fixed bounds). Compiled code makes such a call of a member of an
     /// object only when the member the object's class invokes is one (<see cref="CompiledActivation.CanCallMember"/>).
     /// </summary>
