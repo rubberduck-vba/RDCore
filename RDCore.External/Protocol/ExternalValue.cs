@@ -10,8 +10,8 @@ namespace RDCore.External.Protocol;
 /// What a value that crosses to or from the external host is.
 /// </summary>
 /// <remarks>
-/// The neutral values of <see cref="IAutomationServer"/>, one kind each: a server tells apart what the language tells apart - a <c>Currency</c> from a <c>Decimal</c>, an
-/// <c>Error</c> from a <c>Long</c> - and so does the wire. A kind fits a byte, which is how a packed array carries it
+/// The neutral values of <see cref="IAutomationServer"/>, one kind each: a server tells apart what the language tells apart (a <c>Currency</c> from a <c>Decimal</c>, an
+/// <c>Error</c> from a <c>Long</c>), and so does the wire. A kind fits a byte, which is how a packed array carries it
 /// (<see cref="ExternalValue.ElementKinds"/>).
 /// </remarks>
 public enum ExternalValueKind : byte
