@@ -5,102 +5,71 @@ namespace RDCore.External.Forms.RDForms;
 
 // the pictures of the program's that the properties of a form's components hold. RDForms holds a picture as the bytes of its file; the program's picture is
 // held too, so that reading the property gives the program its own picture back (`Picture1.Picture Is p`), and the session holds the picture until the property
-// lets go of it: another picture, Nothing, or the form's end. A list's items hold theirs the same way (ItemIcon(i)). Used on the UI thread only.
+// lets go of it: another picture, Nothing, or the form's end. An item of a component holds its own the same way, until it is removed. Used on the UI thread only.
 internal sealed class RDFormsPictures
 {
     private const int TypeMismatch = unchecked((int)0x80020005);
 
-    private readonly Dictionary<(ComponentInstance Component, string Property), Held> _held = [];
+    private const int NotImplemented = unchecked((int)0x80004001);
 
-    // the pictures of the program's that a list's items hold (ItemIcon(i)), each by the bytes it gave its item: the bytes follow the item through AddItem and
-    // RemoveItem, and the picture is let go of once no item has them.
-    private readonly Dictionary<ComponentInstance, List<Held>> _items = [];
+    // an item holds one picture, whichever of the control's members or its own the program gives it with (List1.ItemIcon(0), List1.Items(0).Icon).
+    private const string OfItem = "";
+
+    // by a component and its property, or by the identity of an item.
+    private readonly Dictionary<(object Owner, string Property), Held> _held = [];
 
     // a picture of the program's, and the times it was given to the property: what the session is told when the property lets go of it.
     private sealed record class Held(SessionObjectReference Picture, byte[] Bytes, int Crossings);
 
     public static bool IsPicture(PropertyDefinition property) => property.ValueType == typeof(byte[]);
 
-    // a property the window answers whose value is a picture: a list's ItemIcon(i).
-    public static bool IsPicture(MethodDefinition property) => property.Value is { TypeName: "Picture" };
+    // a value a window's member or an item's takes or gives that is a picture: a list's ItemIcon(i), an item's Icon.
+    public static bool IsPicture(MethodParameter? value) => value is { TypeName: "Picture" };
 
-    // what an item's picture is given for what the program assigns, as a picture property is (Assign): the bytes of a picture of the program's, and none for
-    // Nothing or an empty picture, which the item reads back as Nothing. Anything else is a type mismatch (13).
-    public static byte[]? BytesOf(ComponentInstance component, MethodDefinition property, object? value) => value switch
+    // what a picture is given for what the program assigns: the bytes of a picture of the program's, and none for Nothing or for an empty picture
+    // (LoadPicture()). Anything else is a type mismatch (13).
+    public static byte[]? BytesOf(object? value) => value switch
     {
-        // CA1416: a wrapper of no object asks nothing of COM, whatever the platform.
-#pragma warning disable CA1416
-        null or System.Runtime.InteropServices.DispatchWrapper { WrappedObject: null } => null,
-#pragma warning restore CA1416
+        _ when value is null || RDFormsValues.IsNothing(value) => null,
         SessionObjectReference { Picture: { } picture } => picture.Bytes.Length == 0 ? null : picture.Bytes,
-        _ => throw new AutomationException(TypeMismatch, $"{component}.{property.Name}: only a picture, or Nothing, can be given to it."),
+        _ => throw new AutomationException(TypeMismatch, "Only a picture, or Nothing, can be given to a picture."),
     };
 
-    // an item was given the program's picture: it is held while an item has its bytes.
-    public void HoldItem(ComponentInstance component, object? value, byte[]? bytes)
-    {
-        if (value is SessionObjectReference reference && bytes is not null)
-        {
-            if (!_items.TryGetValue(component, out var held))
-            {
-                _items[component] = held = [];
-            }
+    // an item was given what the program assigned to its picture.
+    public void HoldItem(ComponentItem item, object? value, byte[]? bytes) => Hold((item.Identity, OfItem), value, bytes);
 
-            held.Add(new Held(reference, bytes, 1));
-        }
-    }
+    // an item's picture, as the program reads it: its own, while the item has what it was given; Nothing for none. One the item has from the form's file is not
+    // given to a program, as a picture property's is not.
+    public object ItemPictureOf(ComponentItem item, byte[]? stored, string member)
+        => stored is null ? RDFormsValues.Nothing
+            : _held.TryGetValue((item.Identity, OfItem), out var held) && ReferenceEquals(held.Bytes, stored) ? held.Picture
+            : throw new AutomationException(NotImplemented, $"{member}: a picture of the form's file cannot be given to a program.");
 
-    // the program's own picture that an item has the bytes of; null for none, or for a picture of the designer's.
-    public SessionObjectReference? ItemPictureOf(ComponentInstance component, byte[]? stored)
-        => stored is not null && _items.TryGetValue(component, out var held)
-            ? held.FirstOrDefault(item => ReferenceEquals(item.Bytes, stored))?.Picture
-            : null;
+    // an item is gone, and what the program held of it.
+    public void LetGo(ComponentItem item) => Release((item.Identity, OfItem));
 
-    // the list's items are what they are now: a picture of the program's that no item has the bytes of is let go of.
-    public void KeepItems(ComponentInstance component, IReadOnlyList<byte[]?> icons)
-    {
-        if (!_items.TryGetValue(component, out var held))
-        {
-            return;
-        }
-
-        foreach (var gone in held.Where(item => !icons.Any(icon => ReferenceEquals(icon, item.Bytes))).ToList())
-        {
-            held.Remove(gone);
-            gone.Picture.Host.Release(gone.Picture.SessionObject, gone.Crossings);
-        }
-    }
-
-    // what a picture property takes for what the program assigns: the bytes of a picture of the program's, and none for Nothing or for an empty picture
-    // (LoadPicture()). Anything else is a type mismatch (13).
+    // what a picture property takes for what the program assigns (BytesOf).
     public byte[]? Assign(ComponentInstance component, PropertyDefinition property, object? value)
     {
-        var key = (component, property.Name);
-        switch (value)
+        var bytes = BytesOf(value);
+        Hold((component, property.Name), value, bytes);
+        return bytes;
+    }
+
+    private void Hold((object, string) key, object? value, byte[]? bytes)
+    {
+        if (value is not SessionObjectReference reference)
         {
-            // Nothing, which a Set gives as a wrapper of no object. CA1416: a wrapper of no object asks nothing of COM, whatever the platform.
-#pragma warning disable CA1416
-            case null or System.Runtime.InteropServices.DispatchWrapper { WrappedObject: null }:
-#pragma warning restore CA1416
-                Release(key);
-                return null;
-
-            case SessionObjectReference { Picture: { } picture } reference:
-                var bytes = picture.Bytes.Length == 0 ? null : picture.Bytes;
-                if (_held.TryGetValue(key, out var held) && held.Picture.SessionObject == reference.SessionObject)
-                {
-                    _held[key] = held with { Bytes = bytes ?? [], Crossings = held.Crossings + 1 };
-                }
-                else
-                {
-                    Release(key);
-                    _held[key] = new Held(reference, bytes ?? [], 1);
-                }
-
-                return bytes;
-
-            default:
-                throw new AutomationException(TypeMismatch, $"{component}.{property.Name}: only a picture, or Nothing, can be given to it.");
+            Release(key);
+        }
+        else if (_held.TryGetValue(key, out var held) && held.Picture.SessionObject == reference.SessionObject)
+        {
+            _held[key] = held with { Bytes = bytes ?? [], Crossings = held.Crossings + 1 };
+        }
+        else
+        {
+            Release(key);
+            _held[key] = new Held(reference, bytes ?? [], 1);
         }
     }
 
@@ -110,21 +79,16 @@ internal sealed class RDFormsPictures
             ? held.Picture
             : null;
 
-    // the form ends: every picture its components hold is let go of.
+    // the form ends: every picture its components and their items hold is let go of.
     public void ReleaseAll()
     {
         foreach (var key in _held.Keys.ToList())
         {
             Release(key);
         }
-
-        foreach (var component in _items.Keys.ToList())
-        {
-            KeepItems(component, []);
-        }
     }
 
-    private void Release((ComponentInstance, string) key)
+    private void Release((object, string) key)
     {
         if (_held.Remove(key, out var held))
         {

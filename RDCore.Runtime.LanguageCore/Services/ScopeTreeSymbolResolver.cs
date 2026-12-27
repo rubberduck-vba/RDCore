@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Workspace;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -112,7 +113,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             var declared = referenced
                 ? DeclaredAs(tier).Concat(ReferencedProjectsDeclaredAs(tier, name).Where(symbol => isLeftOut is null || !isLeftOut(symbol)))
                 : DeclaredAs(tier);
-            var seen = declared.Where(symbol => isCandidate(symbol) && _projects.IsSeen(symbol, from));
+            var seen = SeenFrom(origin, name, declared.Where(symbol => isCandidate(symbol) && _projects.IsSeen(symbol, from)));
             if (SelectTier(tier, ValuesOverEnumsOfEachModule(seen), from) is { } result)
             {
                 return result;
@@ -126,6 +127,14 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             ?? InheritedMembersOf(origin, global, name, additions: true)
             ?? SymbolResolutionResult.Unbound;
     }
+
+    // the candidates of a name, for the code of the module the lookup is from: Screen means RDForms' in an RDForms form, a module that is written in a .rdform.
+    private static IEnumerable<Symbol> SeenFrom(LexicalScope[] origin, string name, IEnumerable<Symbol> candidates)
+        => ReferencePrecedence.IsRDFormsInItsForms(name)
+            && origin.FirstOrDefault(lexicalScope => lexicalScope.Kind == LexicalScopeKind.Module) is { } module
+            && module.Declarations.OfType<WorkspaceSymbol>().Any(symbol => ProjectModuleKinds.IsRDFormsModule(symbol.DocumentUri?.AbsolutePath))
+                ? ReferencePrecedence.SeenFromAnRDFormsForm(candidates)
+                : candidates;
 
     // a module's member that is one is looked up after every other scope: what ranks names by their scopes ranks it so too (RenameBinding.ChainIndex).
     internal static bool IsAddition(Symbol symbol) => symbol.GetProperty(SymbolProperties.LibraryAddition);
@@ -191,7 +200,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             }
 
             var declared = referenced ? tier.DeclaredAs(name).Concat(ReferencedProjectsDeclaredAs(tier, name)) : tier.DeclaredAs(name);
-            var seen = declared.Where(symbol => isCandidate(symbol) && isOfProject(symbol) && _projects.IsSeen(symbol, viewer));
+            var seen = SeenFrom(origin, name, declared.Where(symbol => isCandidate(symbol) && isOfProject(symbol) && _projects.IsSeen(symbol, viewer)));
             if (SelectTier(tier, seen, viewer) is { } result)
             {
                 return result;
@@ -478,7 +487,8 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
 
     // what a type name can resolve to, by ResolveType, ResolveQualifier and ResolveProjectType: each of them takes its candidates from these alone. A tree
     // of these symbols has the scope of every module and project the whole tree has, so a type name resolved in it as seen from a module resolves to what it
-    // does in the whole tree.
+    // does in the whole tree. The one exception is an RDForms form's Screen: the tree does not say which modules are such forms. The types the environment host
+    // is given are named after their library, so none is resolved from that name alone.
     public static bool IsTypeCandidate(Symbol symbol) => IsTypeDeclaration(symbol) || IsProjectOrModule(symbol);
 
     // MS-VBAL §5.3.1

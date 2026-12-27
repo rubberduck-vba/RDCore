@@ -417,6 +417,104 @@ public sealed class VisualBasicFormLanguageTests
     public async Task AHandlerThatDoesNotMatchItsEvent_IsUnmatched(string declaration, string name)
         => Assert.AreEqual(DeclarationRole.UnmatchedEventHandler, await RoleOfAsync(name, Form(declaration, "End Sub")));
 
+    // VB6 refuses each with one statement in it, and compiles each with nothing in it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("VB.Form", "Private Sub Text1_KeyPress(ByVal KeyAscii As Integer)", "    Debug.Print 1", DisplayName = "a control's, ByVal for ByRef")]
+    [DataRow("VB.Form", "Private Sub Text1_KeyPress(KeyAscii As Long)", "    Debug.Print 1", DisplayName = "a control's, of another type")]
+    [DataRow("VB.Form", "Private Sub Command2_Click()", "    Debug.Print 1", DisplayName = "a control array's, with no Index")]
+    [DataRow("VB.Form", "Private Sub Command2_Click(Index As Long)", "    Debug.Print 1", DisplayName = "a control array's, whose Index is a Long")]
+    [DataRow("VB.Form", "Private Sub Command1_Click(Index As Integer)", "    Debug.Print 1", DisplayName = "a control's that is no array, with an Index")]
+    [DataRow("VB.Form", "Private Sub Form_Load(x As Long)", "    Debug.Print 1", DisplayName = "the form's")]
+    [DataRow("VB.Form", "Private Sub Form_QueryUnload(ByVal Cancel As Integer, ByVal UnloadMode As Integer)", "    Debug.Print 1", DisplayName = "the form's, ByVal for ByRef")]
+    [DataRow("VB.Form", "Public Sub Command1_Click(x As Long)", "    Debug.Print 1", DisplayName = "Public")]
+    [DataRow("VB.Form", "Private Sub Command1_Click(x As Long)", "    ' later", DisplayName = "with a comment")]
+    [DataRow("VB.Form", "Private Sub Command1_Click(x As Long)", "    Rem later", DisplayName = "with a Rem")]
+    [DataRow("VB.Form", "Private Sub Command1_Click(x As Long)", "    Dim q As Long", DisplayName = "with a Dim")]
+    [DataRow("VB.MDIForm", "Private Sub MDIForm_Load(x As Long)", "    Debug.Print 1", DisplayName = "an MDI form's")]
+    public async Task AHandlerThatDoesNotMatchItsEvent_WithAnythingInIt_IsAnInvalidHandler(string designer, string declaration, string body)
+    {
+        StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsAsync(Designed(designer, declaration, body, "End Sub"))), nameof(VBCompileErrorId.InvalidEventHandler));
+        Assert.IsEmpty(await ErrorsAsync(Designed(designer, declaration, "End Sub")), "with nothing in it");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Private Sub Command1_Click(x As Long)", "    Debug.Print x", DisplayName = "Private, with code")]
+    [DataRow("Public Sub Command1_Click(x As Long)", "", DisplayName = "Public, with nothing in it")]
+    public async Task AHandlerThatDoesNotMatchItsEvent_AndThatTheFormCalls_IsAnInvalidHandler(string declaration, string body)
+        => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsAsync(
+            Form(declaration, body, "End Sub", "Public Sub CallIt()", "    Command1_Click 1", "End Sub"))), nameof(VBCompileErrorId.InvalidEventHandler));
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Private Sub Command2_Click(Index As Integer)", DisplayName = "a control array's")]
+    [DataRow("Private Sub Text1_KeyPress(K As Integer)", DisplayName = "a control's, whose parameter has another name")]
+    [DataRow("Private Sub Nothing1_Click(x As Long)", DisplayName = "named for no control")]
+    public async Task AHandlerThatMatchesItsEvent_OrIsNamedForNone_WithCode_HasNoError(string declaration)
+        => Assert.IsEmpty(await ErrorsAsync(Form(declaration, "    Debug.Print 1", "End Sub")));
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Private Sub Command1_Click(x As Long)", DisplayName = "a control's")]
+    [DataRow("Private Sub Form_Load(x As Long)", DisplayName = "the form's")]
+    public async Task AnRDFormsFormsHandlerThatDoesNotMatchItsEvent_WithCode_IsAnInvalidHandler(string declaration)
+    {
+        var designer = RDCore.Forms.Xaml.FormXamlDocumentReader.DescriptorOf(
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Form1\">\n" +
+            "  <CommandButton Name=\"Command1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"24\" TabIndex=\"0\" />\n</Form>\n");
+        var source = string.Join("\r\n", "Attribute VB_Name = \"Form1\"", "Attribute VB_PredeclaredId = True", "Option Explicit", declaration, "    Debug.Print 1", "End Sub", "");
+
+        var payload = await ModuleWorkspace.SemanticsAsync(
+            [], "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n", language: SupportedLanguages.VB6, libraries: Libraries(), forms: [("Form1", source, designer)]);
+
+        var error = Assert.ContainsSingle(payload.Modules.SelectMany(module => module.DeclarationErrors));
+        Assert.AreEqual((VBCompileErrorId.InvalidEventHandler, 3), (error.Id, error.Location.Range.Start.Line));
+    }
+
+    // ---- a control of another library: its mouse and key events are described otherwise than VB6 declares them ----
+
+    // ListView1, a common control, and a variable of its class; the header VB6 writes for the mouse events of both.
+    private static string ListViewForm(params string[] body)
+        => string.Join("\r\n", [
+            "VERSION 5.00", "Begin VB.Form Form1 ", "   Caption         =   \"Form1\"", "   Begin MSComctlLib.ListView ListView1 ", "      Height          =   375", "   End", "End",
+            "Attribute VB_Name = \"Form1\"", "Attribute VB_PredeclaredId = True", "Option Explicit", "Private WithEvents Other As MSComctlLib.ListView", .. body, string.Empty]);
+
+    private const string MouseHeader = "(Button As Integer, Shift As Integer, x As Single, y As Single)";
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("ListView1_MouseDown" + MouseHeader, true, DisplayName = "a control's mouse event, as VB6 declares it")]
+    [DataRow("Other_MouseDown" + MouseHeader, true, DisplayName = "a variable's mouse event, as VB6 declares it")]
+    [DataRow("Other_KeyDown(KeyCode As Integer, Shift As Integer)", true, DisplayName = "a variable's key event, all ByRef")]
+    [DataRow("ListView1_MouseDown(Button As Integer)", false, DisplayName = "a control's, three parameters too few")]
+    [DataRow("Other_MouseDown(Button As Integer)", false, DisplayName = "a variable's, three parameters too few")]
+    [DataRow("Other_ColumnClick(ByVal ColumnHeader As Long)", false, DisplayName = "another event of a variable, of another type")]
+    public async Task AHandlerOfAnotherLibrarysMouseOrKeyEvent_IsComparedByItsNumberOfParameters(string header, bool matches)
+    {
+        var form = ListViewForm($"Private Sub {header}", "    Debug.Print 1", "End Sub");
+        var payload = await SemanticsAsync(form, listed: "MSComctlLib");
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Form1");
+
+        CollectionAssert.AreEqual(matches ? [] : new[] { VBCompileErrorId.InvalidEventHandler }, model.DeclarationErrors.Select(error => error.Id).ToArray());
+        Assert.AreEqual(matches ? DeclarationRole.EventHandler : DeclarationRole.UnmatchedEventHandler,
+            model.Declarations.Single(declaration => declaration.Name == header[..header.IndexOf('(')]).Role);
+    }
+
+    // Excel describes the button of a Chart's mouse events as a Long, which no control's is: their types are compared.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("ByVal Button As Long, ByVal Shift As Long, ByVal x As Long, ByVal y As Long", true, DisplayName = "as Excel describes it")]
+    [DataRow("ByVal Button As Integer, ByVal Shift As Long, ByVal x As Long, ByVal y As Long", false, DisplayName = "of another type")]
+    public async Task AHandlerOfAChartsMouseEvent_IsComparedByTheTypesOfItsParameters(string parameters, bool matches)
+    {
+        var form = Form("Private WithEvents Plot As Excel.Chart", $"Private Sub Plot_MouseDown({parameters})", "    Debug.Print 1", "End Sub");
+        var payload = await SemanticsAsync(form, listed: "Excel");
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Form1");
+
+        CollectionAssert.AreEqual(matches ? [] : new[] { VBCompileErrorId.InvalidEventHandler }, model.DeclarationErrors.Select(error => error.Id).ToArray());
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub Command1_Change()", "Command1_Change", DisplayName = "an event the control's class does not have")]
@@ -664,6 +762,40 @@ public sealed class VisualBasicFormLanguageTests
             Assigned("Form1.Text1", property, sentinel) + Assigned("o", property, sentinel) + "Unload Form1");
 
         CollectionAssert.AreEqual(new[] { expected, expected }, printed, "early-bound, then late-bound");
+    }
+
+    // an object given late bound to a text or number property stands for its default member's value, as in Excel. Nothing has none, and the property stays.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Tag", "t", "0|1500", DisplayName = "a TextBox, to a String")]
+    [DataRow("Text", "t", "0|1500", DisplayName = "a TextBox, to a TextBox's Text")]
+    [DataRow("Width", "t", "0|1500", DisplayName = "a TextBox, to a Single")]
+    [DataRow("Tag", "Nothing", "13|kept", DisplayName = "Nothing is a type mismatch")]
+    public async Task AnObjectAssignedToAControlsProperty_LateBound_GivesItsDefaultMembersValue(string property, string value, string expected)
+    {
+        var printed = await RunWithRDFormsAsync(
+            "Dim o As Object, t As Object\r\nSet o = Form1.Text1\r\nSet t = Form1.Controls.Add(\"VB.TextBox\", \"Text2\")\r\nt.Text = \"1500\"\r\no.Tag = \"kept\"\r\n" +
+            $"On Error Resume Next\r\no.{property} = {value}\r\nDebug.Print Err.Number & \"|\" & o.{property}\r\nUnload Form1");
+
+        CollectionAssert.AreEqual(new[] { expected }, printed);
+    }
+
+    // the object the first assignment read is let go of by the time the second hands another over: its Class_Terminate has run.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AnObjectOfThePrograms_AssignedToAControlsProperty_IsReadOnce_AndLetGoOf()
+    {
+        var box = ModuleWorkspace.ClassModule("Box",
+            "Public Property Get Value() As String", "Attribute Value.VB_UserMemId = 0", "    Debug.Print \"read\"", "    Value = \"boxed\"", "End Property",
+            "Private Sub Class_Terminate()", "    Debug.Print \"gone\"", "End Sub");
+        var printed = await ModuleWorkspace.RunAsync([("Box", box)],
+            "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim o As Object\r\nSet o = Form1.Text1\r\no.Tag = New Box\r\nDebug.Print o.Tag\r\n" +
+            "o.Tag = New Box\r\nDebug.Print \"done\"\r\nUnload Form1\r\nEnd Sub\r\n",
+            Libraries() with { Outside = RDFormsWorld() }, [FormModule(Form())], SupportedLanguages.VB6);
+
+        var before = printed.TakeWhile(line => line != "done").ToArray();
+        CollectionAssert.AreEqual(new[] { "read", "boxed", "read" }, before.Where(line => line != "gone").ToArray(), string.Join(" | ", printed));
+        CollectionAssert.Contains(before, "gone", string.Join(" | ", printed));
     }
 
     // a Font's own properties are properties too: the early-bound assignment, which the runtime let-coerces to the property's declared type, is the oracle, and

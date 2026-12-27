@@ -8,8 +8,9 @@ namespace RDCore.External.Forms.RDForms;
 // the values of RDForms' model, as the automation servers' neutral values are: what a property holds or an event is raised with, and what a program assigns.
 internal static class RDFormsValues
 {
+    private const int NotImplemented = unchecked((int)0x80004001);
     private const int TypeMismatch = unchecked((int)0x80020005);
-    private const int Overflow = unchecked((int)0x8002000A);
+    public const int Overflow = unchecked((int)0x8002000A);
 
     // VB error 380, which a control raises for a value its property cannot take.
     public const int InvalidPropertyValue = unchecked((int)0x800A017C);
@@ -27,6 +28,7 @@ internal static class RDFormsValues
         "String" or "Boolean" when value is DBNull => FormValue.Null,
         "String" => FormValue.FromString((string)FromNeutral(value, typeof(string), culture)!),
         "Boolean" => FormValue.FromBoolean((bool)FromNeutral(value, typeof(bool), culture)!),
+        "Picture" => FormValue.FromObject(RDFormsPictures.BytesOf(value)),
         _ => VariantOf(value),
     };
 
@@ -61,6 +63,8 @@ internal static class RDFormsValues
         string text => FormValue.FromString(text),
         ErrorWrapper error => FormValue.FromError(error.ErrorCode),
         RDFormsObject held => FormValue.FromObject(held.Component),
+        RDFormsItem held => FormValue.FromObject(held.Item),
+        _ when IsNothing(value) => FormValue.FromObject(null),
         _ when Unwrapped(value) is decimal currency => FormValue.FromCurrency(currency),
         _ => FormValue.FromObject(value),
     };
@@ -131,7 +135,10 @@ internal static class RDFormsValues
         {
             if (type == typeof(string))
             {
-                return Convert.ToString(value, culture) ?? string.Empty;
+                // an object has no text of its own: a type mismatch, and never the name of its .NET class.
+                return Unwrapped(value) is var text and (null or IConvertible)
+                    ? Convert.ToString(text, culture) ?? string.Empty
+                    : throw new AutomationException(TypeMismatch, "Type mismatch");
             }
 
             // a Nullable property, such as a CheckBox's Value (True, False or Null): Null is null, and any other value is the underlying type's.
@@ -171,10 +178,25 @@ internal static class RDFormsValues
     public static object? Unwrapped(object? value) => value is CurrencyWrapper currency ? currency.WrappedObject : value;
 
     public static object CurrencyOf(decimal value) => new CurrencyWrapper(value);
+
+    // whether a value is an object a server holds: neither a value, nor an array, nor what stands for a value or for Nothing. CA1416: a wrapper's type asks
+    // nothing of COM, whatever the platform.
+#pragma warning disable CA1416
+    public static bool IsServerObject(object? value)
+        => value is not (null or Array or System.Reflection.Missing or CurrencyWrapper or ErrorWrapper or DispatchWrapper or UnknownWrapper or IConvertible);
+#pragma warning restore CA1416
 #pragma warning restore CS0618
 
-    // what an event is raised with, as the session's side of it is given it.
-    public static object? ToNeutral(FormValue value, Func<ComponentInstance, object> handleOf) => value.Kind switch
+    // a reference to no object, which is not Empty (null). CA1416: a wrapper of no object asks nothing of COM, whatever the platform.
+#pragma warning disable CA1416
+    public static object Nothing => new DispatchWrapper(null);
+
+    public static bool IsNothing(object? value) => value is DispatchWrapper { WrappedObject: null };
+#pragma warning restore CA1416
+
+    // what an event of a component is raised with, or a member of it returns, as the session's side of it is given it. An object of the model's is given as its
+    // handle, never as itself: the platform's own server would read and write a .NET object's properties by reflection.
+    public static object? ToNeutral(FormValue value, RDFormsForm form, ComponentInstance source) => value.Kind switch
     {
         FormValueKind.Empty => null,
         FormValueKind.Null => DBNull.Value,
@@ -190,7 +212,16 @@ internal static class RDFormsValues
         FormValueKind.Date => value.AsDate(),
         FormValueKind.String => value.AsString(),
         FormValueKind.Error => new ErrorWrapper(value.AsError()),
-        FormValueKind.Object => value.AsObject() is ComponentInstance component ? handleOf(component) : value.AsObject(),
+        FormValueKind.Object => value.AsObject() switch
+        {
+            ComponentInstance component => form.HandleOf(component),
+            ItemCollection items => form.Items.HandleOf(items),
+            ComponentItem item => form.Items.HandleOf(source, item),
+            // a DataGrid's ItemsSource: a copy of the program's rows.
+            Array rows => rows,
+            null => Nothing,
+            var other => throw new AutomationException(NotImplemented, $"An object of RDForms' class {other.GetType().Name} cannot be given to a program."),
+        },
         _ => null,
     };
 

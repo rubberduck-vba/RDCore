@@ -17,6 +17,10 @@ internal sealed class RDFormsObject(RDFormsForm form, ComponentInstance componen
 
     public ComponentInstance Component { get; } = component;
 
+    // the class a VB6 form's code knows the component by (VB.TextBox), a scroll bar's by its orientation; none where VB6 has no such class. It is read as the
+    // handle is made, on the UI thread: TypeName and TypeOf ask from the program's own.
+    public TypePort? VisualBasicClass { get; } = FormsPortMap.VB6.LegacyTypeOf(component);
+
     public bool IsForm => ReferenceEquals(Component, Form.Model.Root);
 
     public override string ToString() => Component.ToString();
@@ -38,9 +42,11 @@ internal sealed class RDFormsForm : IComponentEventSink
         Unit = unit;
         Program = program;
         Window = new RDFormsFormWindow(model) { UnloadRequestHandler = AskToUnload, Program = program };
+        ShowCommonDialog = Window.ShowCommonDialogAsync;
         RDFormsControl.SetEventSink(Window, this);
         Handle = HandleOf(model.Root);
         Controls = new RDFormsControls(this);
+        Items = new RDFormsItemHandles(this);
     }
 
     public Model.FormDefinition Model { get; }
@@ -52,15 +58,24 @@ internal sealed class RDFormsForm : IComponentEventSink
     // as RDForms' (RDForms.TextBox).
     public bool IsVisualBasic { get; init; }
 
+    // whether the program that made the form runs unattended: the form shows no dialog, which nobody would answer.
+    public bool IsUnattended { get; init; }
+
     // the program the form is an object of, whose calls the form's events are the answer to (RDFormsUI.IsInCallOf).
     public RDFormsProgram Program { get; }
 
     public RDFormsFormWindow Window { get; }
 
+    // what shows a CommonDialog's dialog, the system's: the window, or a test's stand-in.
+    public Func<ComponentInstance, MethodDefinition, IReadOnlyList<FormValue?>, Task<bool>> ShowCommonDialog { get; set; }
+
     public RDFormsObject Handle { get; }
 
     // the form's Controls collection.
     public RDFormsControls Controls { get; }
+
+    // the items its components hold as data, as its program has them.
+    public RDFormsItemHandles Items { get; }
 
     // the program's pictures that its components' picture properties hold.
     public RDFormsPictures Pictures { get; } = new();
@@ -199,6 +214,11 @@ internal sealed class RDFormsForm : IComponentEventSink
     // control reads back.
     public void Raise(ComponentInstance source, EventDefinition definition, FormValue[] arguments)
     {
+        if (RDFormsUI.Keep(() => RaiseKept(source, definition, arguments)))
+        {
+            return;
+        }
+
         // a VB6 form that is not ported is shown by the same controls, and hears the events VB6 raises, under VB6's names: Text1_Change, Check1_Click, and no Change
         // where VB6 has none or for a choice, and no event VB6 does not declare, such as Validated. An RDForms form hears the events its control's class declares, and
         // nothing else.
@@ -226,7 +246,7 @@ internal sealed class RDFormsForm : IComponentEventSink
             element = (short)index;
         }
 
-        object?[] raised = [.. first == 1 ? [element] : Array.Empty<object?>(), .. arguments.Select(argument => RDFormsValues.ToNeutral(argument, HandleOf))];
+        object?[] raised = [.. first == 1 ? [element] : Array.Empty<object?>(), .. arguments.Select(argument => RDFormsValues.ToNeutral(argument, this, source))];
         RDFormsUI.Raise(sink, name, raised, Program);
         for (var index = 0; index < arguments.Length; index++)
         {
@@ -234,11 +254,20 @@ internal sealed class RDFormsForm : IComponentEventSink
         }
     }
 
+    // an event kept while a call waited for the clipboard: the program can have destroyed the form since.
+    private void RaiseKept(ComponentInstance source, EventDefinition definition, FormValue[] arguments)
+    {
+        if (!IsDestroyed)
+        {
+            Raise(source, definition, arguments);
+        }
+    }
+
     // the window was asked to close, by its user, the desktop or its owner (the UnloadMode says which): closing a form is the program's to decide and to do, as Unload
     // does, so the window stays open and raises nothing, and the program is asked. A form no program listens to has nothing to ask, and closes.
     private void AskToUnload(int mode)
     {
-        if (IsDestroyed)
+        if (IsDestroyed || RDFormsUI.Keep(() => AskToUnload(mode)))
         {
             return;
         }
