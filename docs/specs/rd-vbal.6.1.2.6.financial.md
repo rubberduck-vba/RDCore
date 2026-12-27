@@ -181,7 +181,8 @@ The modified rate is the receipts, reinvested to the last flow, over the payment
 payment that is a division by zero, error `11`. With no receipt, nothing comes back, which is a return of `-1`, or
 -100 percent, and not an error.
 
-The parameters keep the specification's names, underscores included: `Finance_Rate` and `Reinvest_Rate`.
+The rates are named as MS-VBA's type library names them, `FinanceRate` and `ReinvestRate`, without the specification's
+underscores.
 
 ### 6.1.2.6.1.9 PPmt
 

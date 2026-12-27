@@ -151,9 +151,9 @@ public interface IStdInformationModule
     /// array is an array here, and an error its default member raises is raised.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="varName">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsArray(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsArray(VBVariantValue varName);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.3 IsDate</strong>
@@ -170,9 +170,9 @@ public interface IStdInformationModule
     /// 👉 An object is tested by the value of its default member, as in <see cref="IsArray"/>.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="expression">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsDate(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsDate(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.4 IsEmpty</strong>
@@ -184,9 +184,9 @@ public interface IStdInformationModule
     /// empty.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="expression">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsEmpty(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsEmpty(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.5 IsError</strong>
@@ -197,9 +197,9 @@ public interface IStdInformationModule
     /// 👉 An object is tested by the value of its default member, as in <see cref="IsArray"/>.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="expression">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsError(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsError(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.6 IsMissing</strong>
@@ -216,9 +216,9 @@ public interface IStdInformationModule
     /// array it is (<see cref="StdLibByRefAttribute"/>), and not as a <c>Variant</c> that holds one: <c>False</c> for an empty one, in MS-VBA.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="argName">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsMissing([StdLibByRef] VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsMissing([StdLibByRef] VBVariantValue argName);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.7 IsNull</strong>
@@ -229,9 +229,9 @@ public interface IStdInformationModule
     /// 👉 An object is tested by the value of its default member, as in <see cref="IsArray"/>.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="expression">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNull(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNull(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.8 IsNumeric</strong>
@@ -247,9 +247,9 @@ public interface IStdInformationModule
     /// 👉 An object is tested by the value of its default member, as in <see cref="IsArray"/>.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="expression">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNumeric(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNumeric(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.9 IsObject</strong>
@@ -258,9 +258,9 @@ public interface IStdInformationModule
     /// Tests a provided value to check if it is a <see cref="VBObjectValue"/> - <c>Nothing</c> included. Unlike the other <c>Is</c>
     /// functions, it never reads an object's default member.
     /// </remarks>
-    /// <param name="arg">The data value to be tested</param>
+    /// <param name="expression">The data value to be tested</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsObject(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBBooleanValue> IsObject(VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.10 QBColor</strong>
@@ -304,9 +304,9 @@ public interface IStdInformationModule
     /// type it is on the platform, <c>"LongLong"</c> on a 64-bit one.
     /// </para>
     /// </remarks>
-    /// <param name="arg">The data value to name the type of.</param>
+    /// <param name="varName">The data value to name the type of.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBStringValue> TypeName(VBVariantValue arg);
+    RuntimeSemanticsEvaluationResult<VBStringValue> TypeName(VBVariantValue varName);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.7.1.13 VarType</strong>

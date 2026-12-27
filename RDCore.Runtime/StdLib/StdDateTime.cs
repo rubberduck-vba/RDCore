@@ -202,10 +202,10 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> DatePart(
-        VBStringValue interval, VBVariantValue baseDate,
+        VBStringValue interval, VBVariantValue date,
         VBDayOfWeek firstDayOfWeek = VBDayOfWeek.VBSunday, VBFirstWeekOfYear firstWeekOfYear = VBFirstWeekOfYear.VBFirstJan1)
     {
-        if (!TryReadDate(baseDate, out var date, out var error))
+        if (!TryReadDate(date, out var moment, out var error))
         {
             return Fail(error);
         }
@@ -216,7 +216,7 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
         }
 
         var calendar = CurrentCalendar;
-        if (!IsOfCalendar(calendar, date))
+        if (!IsOfCalendar(calendar, moment))
         {
             return OutOfCalendar(nameof(DatePart));
         }
@@ -225,35 +225,35 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
         switch ((interval.Value ?? string.Empty).ToLowerInvariant())
         {
             case Intervals.Year:
-                part = calendar.GetYear(date);
+                part = calendar.GetYear(moment);
                 break;
             case Intervals.Quarter:
-                part = (calendar.GetMonth(date) - 1) / 3 + 1;
+                part = (calendar.GetMonth(moment) - 1) / 3 + 1;
                 break;
             case Intervals.Month:
-                part = calendar.GetMonth(date);
+                part = calendar.GetMonth(moment);
                 break;
             case Intervals.DayOfYear:
-                part = calendar.GetDayOfYear(date);
+                part = calendar.GetDayOfYear(moment);
                 break;
             case Intervals.Day:
-                part = calendar.GetDayOfMonth(date);
+                part = calendar.GetDayOfMonth(moment);
                 break;
             case Intervals.Weekday:
-                part = WeekdayOf(date, weekStart);
+                part = WeekdayOf(moment, weekStart);
                 break;
             case Intervals.Week:
                 // the week a day in the first days of January falls in can be the last of the year before, for the rules that start the year on a later week.
-                part = calendar.GetWeekOfYear(date, rule, weekStart);
+                part = calendar.GetWeekOfYear(moment, rule, weekStart);
                 break;
             case Intervals.Hour:
-                part = date.Hour;
+                part = moment.Hour;
                 break;
             case Intervals.Minute:
-                part = date.Minute;
+                part = moment.Minute;
                 break;
             case Intervals.Second:
-                part = date.Second;
+                part = moment.Second;
                 break;
             default:
                 return InvalidInterval(nameof(DatePart), interval);

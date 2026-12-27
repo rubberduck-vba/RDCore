@@ -302,8 +302,8 @@ public sealed class StdInteractionTests
         });
         var module = new StdInteraction(session, With(interaction));
 
-        _ = module.MsgBox(new VBVariantValue(new VBStringValue("x")), VBMsgBoxStyle.VBOKOnly, helpFile: new VBVariantValue(new VBStringValue("app.chm")),
-            helpContext: new VBVariantValue(new VBLongValue(42)));
+        _ = module.MsgBox(new VBVariantValue(new VBStringValue("x")), VBMsgBoxStyle.VBOKOnly, default, new VBVariantValue(new VBStringValue("app.chm")),
+            new VBVariantValue(new VBLongValue(42)));
 
         interaction.Received().ShowMessage(Arg.Is<MessageBoxRequest>(request => request.HelpFile == Path.Combine(current, "app.chm") && request.Context == 42),
             Arg.Any<CancellationToken>());

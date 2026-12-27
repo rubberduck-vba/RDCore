@@ -205,13 +205,12 @@ error `5` though a zero-length expression gives a zero-length string.
 ## Against MS-VBA
 
 RD-VBA follows MS-VBAL where it and MS-VBA's own documentation differ, and reads a sentence of MS-VBAL as an erratum
-where its literal reading contradicts the same page's declaration or table. None of this was checked against MS-VBA
-itself.
+where its literal reading contradicts the same page's declaration or table.
 
-- Parameters have MS-VBAL's names, which are not always the Office VBA reference's: `Asc`'s is `StringValue` rather than
-  `String`, `InStr`'s are `Arg1`, `Arg2` and `Arg3` rather than `Start`, `String1` and `String2`, and `StrConv`'s locale
-  is `LocaleID` rather than `LCID`. A call that names an argument by its Office name is error `448`, "Named argument not
-  found".
+- Parameters have the names MS-VBA's type library gives them where MS-VBAL's differ: `Asc`'s is `String`. `StrConv`'s
+  locale is `LocaleID`, and naming it `LCID` is "Named argument not found", as in MS-VBA.
+- `InStr` and `InStrB` keep MS-VBAL's `Arg1`, `Arg2` and `Arg3`. **RD-VBA differs from MS-VBA:** it takes named arguments
+  for both, which MS-VBA refuses (`Start:=` is a syntax error there).
 - `LTrim`, `RTrim` and `Trim` remove spaces, as MS-VBAL says, and a space is U+0020 alone: an ideographic space (U+3000)
   stays, whatever the code page.
 - `ChrW` accepts `-32768` to `65535`. MS-VBAL bounds it at `-32,767`, read here as the bottom of an `Integer`: `AscW` of

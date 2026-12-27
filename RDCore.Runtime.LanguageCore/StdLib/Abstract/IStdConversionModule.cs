@@ -290,7 +290,7 @@ public interface IStdConversionModule
     /// <remarks>
     /// Extracts a numeric value from the specified <see cref="VBStringValue"/> value.
     /// </remarks>
-    /// <param name="value">The <em>string</em> to read a number from.</param>
+    /// <param name="string">The <em>string</em> to read a number from.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBDoubleValue> Val(VBStringValue value);
+    RuntimeSemanticsEvaluationResult<VBDoubleValue> Val(VBStringValue @string);
 }
