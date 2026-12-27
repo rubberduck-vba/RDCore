@@ -202,7 +202,6 @@ public sealed class LiveBranchValuesTests
 
     // recorded in Excel.
     [TestMethod]
-    [Ignore("a name in another module's constant is looked up from the module that uses the constant: P is 10, and 14 in Excel (another-modules-constant-uses-local-name)")]
     public async Task TheValueOfAnotherModulesConstant_IsReadFromWhereItIsDeclared()
         => await AssertPrintsAsync("14 5", "Private Const K = 5 ;; Sub Main() ;; Debug.Print P; K ;; End Sub", ("Consts", "Private Const K = 7 ;; Public Const P = K * 2"));
 
