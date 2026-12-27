@@ -328,8 +328,8 @@ internal sealed class ScriptingFileSystem
 
     public VBRuntimeErrorId? DeleteFolder(string spec, bool force)
     {
-        // a path that names nothing would be the folder before it once resolved, deleted with all that is in it. . and .. are folders.
-        if (FileMask.NamesNothing(spec) && FileMask.LastPart(spec) is not ("." or ".."))
+        // a path that names nothing would be the folder before it once resolved, deleted with all that is in it. Excel refuses . and .. too.
+        if (FileMask.NamesNothing(spec))
         {
             return VBRuntimeErrorId.PathNotFound;
         }
