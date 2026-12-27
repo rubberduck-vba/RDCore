@@ -257,26 +257,6 @@ public sealed class InlineMemberServiceTests
         Assert.IsNotNull(answer.Refusal);
     }
 
-    // a module of parts (RD-VBAL §5.1): Program's plain part declares Add, and its Partial part, a block of Extra.bas, calls it.
-    private const string PlainPart
-        = "Option Explicit\r\nPrivate count As Long\r\n\r\nPrivate Sub Add(ByVal n As Long)\r\n    count = count + n\r\nEnd Sub\r\n";
-
-    private const string PartialPart = "Partial Module Program\r\nPublic Sub Main()\r\n    Add 20\r\n    Debug.Print count\r\nEnd Sub\r\nEnd Module\r\n";
-
-    [TestMethod]
-    public async Task ACallInThePartialPartOfAModule_IsInlinedWhereItIsWritten()
-    {
-        var service = ServiceOf(
-            new WorkspaceDocument("Program.bas", Root, PlainPart, version: 1), new WorkspaceDocument("Extra.bas", Root, PartialPart, version: 3));
-
-        var answer = await service.ApplyAsync(Document("Extra.bas"), new SourcePosition(2, 5), [], [], CancellationToken.None);
-
-        var text = Edited(answer, "Extra.bas", PartialPart);
-        Assert.AreEqual(3, answer.Edit!.Documents.Single().Version);
-        Assert.DoesNotContain("Add 20", text);
-        StringAssert.Contains(text, "    count = count + n\r\n    Debug.Print count\r\n");
-    }
-
     // MS-VBAL §5.4.2.20: the caller's local, which has the event's name, is what the member is given, and no meaning of the name the member raises.
     [TestMethod]
     public async Task ACallGivenALocalOfTheNameOfTheEventTheMemberRaises_IsInlined()
@@ -326,20 +306,5 @@ public sealed class InlineMemberServiceTests
 
         Assert.IsNull(answer.Edit);
         Assert.IsNotNull(answer.Refusal);
-    }
-
-    // a class of two parts (RD-VBAL §5.1): the part that calls the member has a local of the name of the event the member raises.
-    [TestMethod]
-    public async Task ACallInAnotherPartOfTheClass_WhereALocalHasTheEventsName_IsInlined()
-    {
-        const string Raiser =
-            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
-            "Public Event Changed(ByVal amount As Long)\r\nPrivate Sub Notify(ByVal x As Long)\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n";
-        const string Caller = "Partial Class Raiser\r\nPublic Sub Run()\r\n    Dim Changed As Long\r\n    Notify Changed\r\nEnd Sub\r\nEnd Class\r\n";
-        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, Raiser, version: 1), new WorkspaceDocument("Extra.bas", Root, Caller, version: 1));
-
-        var answer = await service.ApplyAsync(Document("Extra.bas"), new SourcePosition(3, 5), [], [], CancellationToken.None);
-
-        StringAssert.Contains(Edited(answer, "Extra.bas", Caller), "    RaiseEvent Changed(x)\r\n");
     }
 }

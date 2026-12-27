@@ -61,6 +61,7 @@ public sealed class VisualBasicFormLegacyMemberTests
         "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
         "  <Image Name=\"Image1\" Left=\"8\" Top=\"8\" Width=\"33\" Height=\"33\" />\n" +
         "  <CheckBox Name=\"Check1\" Left=\"8\" Top=\"48\" Width=\"81\" Height=\"17\" TabIndex=\"0\" />\n" +
+        "  <ToggleButton Name=\"Toggle1\" Left=\"8\" Top=\"72\" Width=\"81\" Height=\"25\" TabIndex=\"1\" />\n" +
         "</Form>\n";
 
     private static object? Get(RDFormsFormHost host, object target, string member, params object?[] arguments)
@@ -249,5 +250,20 @@ public sealed class VisualBasicFormLegacyMemberTests
 
         Assert.AreEqual(true, Get(host, check, "Value"));
         Assert.AreEqual(UnknownName, ErrorOf(() => Get(host, Get(host, form, "Image1")!, "Stretch")));
+    }, kind: FormDesignerKind.RDForms);
+
+    // DBNull is VBA's Null, and null its Empty: IsNull(Check1.Value) is False for an Empty, and Check1.Value = False is True.
+    [TestMethod]
+    [DataRow("Check1")]
+    [DataRow("Toggle1")]
+    public void ANullValueOfAnRDFormsControl_IsReadAsNull_NotEmpty(string name) => OnForm((host, form) =>
+    {
+        var control = Get(host, form, name)!;
+        Let(host, control, "Value", DBNull.Value);
+
+        Assert.AreEqual(DBNull.Value, Get(host, control, "Value"));
+
+        Let(host, control, "Value", false);
+        Assert.AreEqual(false, Get(host, control, "Value"));
     }, kind: FormDesignerKind.RDForms);
 }

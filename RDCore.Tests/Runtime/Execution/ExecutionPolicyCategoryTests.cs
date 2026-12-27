@@ -49,6 +49,7 @@ public sealed class ExecutionPolicyCategoryTests
     [DataRow("CurDir", ExecutionCategory.Workspace)]
     [DataRow("MacScript", ExecutionCategory.Workspace)]
     [DataRow("Beep", ExecutionCategory.Workspace)]
+    [DataRow("Reset", ExecutionCategory.Workspace)]
     [DataRow("DoEvents", ExecutionCategory.Workspace)]
     [DataRow("Mid$", ExecutionCategory.Workspace)]
     public void AMemberOfTheLibrary_IsOfTheCategoryOfWhatItReaches(string name, ExecutionCategory category)

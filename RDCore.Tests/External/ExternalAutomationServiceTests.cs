@@ -86,7 +86,14 @@ public sealed class ExternalAutomationServiceTests
 
         public void Unadvise(object source) => ((Valve)source).Raise = null;
 
-        public void Release(object handle) => Released.Add(handle);
+        // what each release waits for first.
+        public Action<object> Releasing { get; init; } = _ => { };
+
+        public void Release(object handle)
+        {
+            Releasing(handle);
+            Released.Add(handle);
+        }
     }
 
     private static long Create(ExternalAutomationService service)
@@ -299,6 +306,52 @@ public sealed class ExternalAutomationServiceTests
         {
             Arguments = [passed[0], new ExternalValue { Kind = ExternalValueKind.Boolean, Text = "neither" }],
         }));
+
+    [TestMethod]
+    public void EveryObjectStillHeld_IsLetGoOf_WhenTheHostEnds_ThoughOneOfTheirServersIsGone()
+    {
+        var gone = false;
+        var platform = new FakePlatform
+        {
+            Releasing = _ =>
+            {
+                if (gone)
+                {
+                    gone = false;
+                    throw new AutomationException(unchecked((int)0x800706BA), "The server is not available.");
+                }
+            },
+        };
+        var service = new ExternalAutomationService(platform);
+        _ = Create(service);
+        _ = Create(service);
+        var released = Create(service);
+        _ = Create(service);
+        _ = service.Release(new AutomationReleaseParams { Handle = released });
+        gone = true;
+
+        service.ReleaseAll(Timeout.InfiniteTimeSpan);
+
+        // four, less the one that was let go of already and the one whose server is gone.
+        Assert.HasCount(3, platform.Released);
+        Assert.HasCount(3, platform.Released.Distinct(ReferenceEqualityComparer.Instance));
+    }
+
+    // a server that never answers: the host stops waiting for it.
+    [TestMethod]
+    [Timeout(60_000)]
+    public void AServerThatDoesNotAnswer_DoesNotKeepTheHostFromEnding()
+    {
+        using var never = new ManualResetEventSlim();
+        var platform = new FakePlatform { Releasing = _ => never.Wait() };
+        var service = new ExternalAutomationService(platform);
+        _ = Create(service);
+
+        service.ReleaseAll(TimeSpan.Zero);
+
+        Assert.IsEmpty(platform.Released);
+        never.Set();
+    }
 
     [TestMethod]
     public void AnEventNobodyListensTo_IsNotRaised_AndTheServerFindsItsArgumentsAsItPassedThem()

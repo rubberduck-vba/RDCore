@@ -142,7 +142,7 @@ public sealed class StdFileSystem(IRuntimeSession session) : IStdFileSystemModul
     {
         var path = pathName.Value ?? string.Empty;
         var error = session.Files.TryGetLastWriteTime(path, out var modified);
-        return Answer(error, () => new VBVariantValue(new VBDateValue(modified.ToOADate())), $"FileDateTime({path})");
+        return Answer(error, () => new VBVariantValue(new VBDateValue(StdDateTime.CutToTheSecond(modified).ToOADate())), $"FileDateTime({path})");
     }
 
     /// <inheritdoc/>
@@ -244,6 +244,13 @@ public sealed class StdFileSystem(IRuntimeSession session) : IStdFileSystemModul
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult MkDir(VBStringValue path)
         => Done(session.Files.TryCreateDirectory(path.Value ?? string.Empty), $"MkDir {path.Value}");
+
+    /// <inheritdoc/>
+    public RuntimeSemanticsEvaluationResult Reset()
+    {
+        session.Files.CloseAll();
+        return RuntimeSemanticsEvaluationResult.Success(VBEmptyValue.Empty);
+    }
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult RmDir(VBStringValue path)

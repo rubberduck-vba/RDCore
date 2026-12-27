@@ -71,7 +71,7 @@ internal sealed record class InlineRemoval(InlineRemovalKind Kind, Uri Module, R
     /// <param name="analysis">The analysis of the member's module.</param>
     /// <param name="callee">The member.</param>
     /// <param name="declaration">The member's declaration.</param>
-    /// <param name="inlined">The name of the member at each call that is inlined, by the part of its module it is in (<see cref="RenameModule.Key"/>).</param>
+    /// <param name="inlined">The name of the member at each call that is inlined, by the module it is in (<see cref="RenameModule.Key"/>).</param>
     public static InlineRemoval Of(
         RenameContext context, ExtractionModuleAnalysis analysis, Symbol callee, MemberDeclarationNode declaration,
         IReadOnlyCollection<(string Part, SourceRange Name)> inlined)

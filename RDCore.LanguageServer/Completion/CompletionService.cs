@@ -614,7 +614,7 @@ internal sealed class CompletionService(
         }
 
         // a project's names are bound among what it references, libraries and projects of the workspace, as the host's analysis of it binds them: of the
-        // modules its parts assemble, the document's among them (RD-VBAL §5.1), each symbol written in its part's document.
+        // modules assembled, the document's among them, each symbol written in its module's document.
         IReadOnlyList<ModulePart> mine = [.. ParsedModules.PartsOf(address, parse, moduleName, kind)];
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, [.. isOwnProject ? [] : OtherParts(root, address, mine), .. mine]);
         var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
@@ -661,9 +661,8 @@ internal sealed class CompletionService(
         }
     }
 
-    // the parts the workspace's other documents are the text of, each block of a document one of them, as the symbol sync assembles them. A part named as
-    // one of the completed document's is a part of its module when one of the two is a Partial block (RD-VBAL §5.1); two that are not are two modules of
-    // one name, and the completed document's is the one completed.
+    // the modules the workspace's other documents are the text of, each block of a document one of them, as the symbol sync assembles them. One named as one of
+    // the completed document's is a second module of that name, and the completed document's is the one completed.
     private IEnumerable<ModulePart> OtherParts(string root, Uri completed, IReadOnlyList<ModulePart> mine)
     {
         foreach (var document in documents.GetProjectDocuments(root))
@@ -676,7 +675,7 @@ internal sealed class CompletionService(
 
             foreach (var part in ParsedModules.PartsOf(uri, parse.First ?? parse, document.Name, ParsingClientService.ModuleTypeOf(document)))
             {
-                if (mine.Where(own => string.Equals(own.Name, part.Name, StringComparison.OrdinalIgnoreCase)).All(own => own.IsPartial || part.IsPartial))
+                if (!mine.Any(own => string.Equals(own.Name, part.Name, StringComparison.OrdinalIgnoreCase)))
                 {
                     yield return part;
                 }
@@ -728,7 +727,7 @@ internal sealed class CompletionService(
 
         if (CompletionCandidates.NamespaceOf(composition.Resolver, origin, context.Qualifier, typeContext: false) is { } owner)
         {
-            return CompletionCandidates.MembersOf(composition.ScopeTree, owner, origin);
+            return [.. CompletionCandidates.MembersOf(composition.ScopeTree, owner, origin), .. ControlsThrough(composition, moduleUri, origin, owner)];
         }
 
         // Debug is written only as the Debug.Print and Debug.Assert statements, never as a value the probe could be assigned: its members are its class's.
@@ -812,12 +811,23 @@ internal sealed class CompletionService(
                 && FormClasses.ExtenderOf(designer, site.Composition.Resolver, site.ModuleUri) is { } extender
                 ? [.. CompletionCandidates.MembersOf(type).Concat(CompletionCandidates.MembersOf(VBClassType.Of(extender)))
                     .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)]
-                : CompletionCandidates.MembersOf(type);
+                : [.. CompletionCandidates.MembersOf(type),
+                    .. ControlsThrough(site.Composition, site.ModuleUri, site.Scope.Uri, (type as VBClassType)?.Symbol)];
         }
 
         return ObjectClassInference.InferredMembersOf(context, expression, site.Composition.ScopeTree, site.Project,
             library => referencedLibraries.DescribedSymbolsOf(site.WorkspaceRoot, library));
     }
+
+    // the controls of the module's designer that the name of its base class reaches besides the members of the class, as the resolver binds them
+    // (RD-VBAL §5.6.12): none through any other class.
+    private static IEnumerable<CompletionCandidate> ControlsThrough(
+        WorkspaceComposition composition, Uri moduleUri, Uri origin, SDK.Model.Symbols.Abstract.Symbol? baseClass)
+        => baseClass is not VBClassModuleSymbol ? []
+            : composition.ScopeTree.Global.DeclaredAs(SymbolUri.ModuleNameOf(moduleUri)).OfType<VBClassModuleSymbol>()
+                .SelectMany(module => CompletionCandidates.MembersOf(VBClassType.Of(module)))
+                .Where(member => composition.Resolver.ResolveMember(baseClass, member.Label, origin).Symbol
+                    ?.GetProperty(SDK.Model.Symbols.Abstract.SymbolProperties.DesignerControl) is true);
 
     // a block that the line is inside of: between its first line and its last.
     private static bool Spans(SyntaxNode node, int line) => node.SourceLocation.Range.Start.Line < line && line < node.SourceLocation.Range.End.Line;
@@ -826,7 +836,7 @@ internal sealed class CompletionService(
     private static VBType? TypeOf(MemberSite site, ExpressionNode expression, VBType? with)
     {
         var context = new StaticEvaluationContext(site.Composition.Resolver, site.Scope, EnclosingWithTargetType: with, Environment: site.Environment);
-        var result = ExpressionStaticSemanticsEvaluator.Evaluate(context, expression);
+        var result = ExpressionStaticSemanticsEvaluator.EvaluateReceiver(context, expression);
         return result.IsSuccess ? result.Result : null;
     }
 }

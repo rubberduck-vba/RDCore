@@ -29,7 +29,7 @@ bound by `ResolveValue`:
 
 |`ResolveValue` binds|`ResolveValue` never binds|
 |---|---|
-|A variable, constant, Enum type or Enum member, property, function, subroutine, procedural module or project.|A user-defined type or a class module.|
+|A variable, constant, Enum type or Enum member, property, function, subroutine, procedural module or project.|A user-defined type or a class module, other than the [base class](rd-vbal.2.3.1.3.name-resolution.md#the-base-class-of-a-usercontrol) of the module.|
 
 The name of a class that is not predeclared, used in an expression, is an undefined variable. See
 [**RD-VBAL §3.1.1.6** `VB_PredeclaredId`](rd-vbal.3.1.1.attributes.md#3116-vb_predeclaredid) and
@@ -109,10 +109,11 @@ is, as **MS-VBA** reports it (recorded in Excel), with a verbose message that sa
 |A project or a library (`VBA`)|[VBC09376](../diagnostics/vbc09376.md) _Expected variable or procedure, not project_|
 |A procedural module, of the project or of a library (`Globals`, `Strings`)|[VBC09363](../diagnostics/vbc09363.md) _Expected variable or procedure, not module_|
 |An Enum type (`Color`)|[VBC09377](../diagnostics/vbc09377.md) _Expected variable or procedure, not enum type_|
+|The [base class](rd-vbal.2.3.1.3.name-resolution.md#the-base-class-of-a-usercontrol) of the module (`UserControl`)|[VBC09394](../diagnostics/vbc09394.md) _Invalid use of base class name_|
 
 That is the error wherever the name is: a value, an argument, the target of a `Let` or a `Set`, the operand of `Not`,
-of a negation or of parentheses, a condition, a statement by itself. A few places report it as what they require of the
-name instead:
+of a negation or of parentheses, a condition, a statement by itself. A few places report the name of
+a project, a module or an Enum type as what they require of it instead:
 
 |Where|Example|Error|
 |---|---|---|
@@ -122,8 +123,13 @@ name instead:
 |What a `With` block is about|`With Strings`|[VBC09378](../diagnostics/vbc09378.md) ([**RD-VBAL §5.4.2.21**](rd-vbal.5.4.2.21.with-statement.md))|
 |What a `For Each` loop iterates|`For Each v In VBA`|[VBC09379](../diagnostics/vbc09379.md) ([**RD-VBAL §5.4.2.4**](rd-vbal.5.4.2.4.for-each-statement.md))|
 
-A user-defined type or a class is no candidate of `ResolveValue` at all: its name is an undefined variable
-(`x = Pair`), and _Method or data member not found_ qualified by its module (`Program.Pair`).
+Excel has no base class. `VBC09394` is Visual Basic 6.0's error, measured there for the value a `Set` statement assigns
+(`Set o = UserControl`, `Set o = PropertyPage`), for the object given to `CallByName` and for the argument of `TypeName`. RDCore
+reports it wherever the name is used as a value, a `Let` to a `String` (`s = UserControl`) included, which is a _Type mismatch_
+in Visual Basic 6.0. An operand of `Is` is no such use: `UserControl Is Nothing` compiles, as it does there.
+
+A user-defined type, or a class that is not the module's base class, is no candidate of `ResolveValue` at all: its name is an
+undefined variable (`x = Pair`), and _Method or data member not found_ qualified by its module (`Program.Pair`).
 
 ### Unresolved Names
 

@@ -103,21 +103,22 @@ internal sealed class DefineSymbolsHandler(
 
     // MS-VBAL §3.4: the parse a module is read from, in the session the define would use: the parse as written, or the parse of the lines that are live
     // (LiveParse) when the host's evaluation of the directives says a block is split. Where the host has no session to evaluate in, the parse stands.
-    internal ModuleParseResult Chosen(ModuleParseResult parse, string source, Func<string, ModuleParseResult> reparse)
+    // project is the referenced project the module is of, whose constants its directives read; null for a module of the project the host runs.
+    internal ModuleParseResult Chosen(ModuleParseResult parse, string source, Func<string, ModuleParseResult> reparse, string? project = null)
     {
         if (parse.PrecompilerTrivia.Length == 0)
         {
             return parse;
         }
 
-        var answer = DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) });
+        var answer = DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) }, project);
         return answer.Composed ? RDCore.Symbols.LiveParse.Of(parse, source, [.. answer.DeadBranches], reparse) : parse;
     }
 
     // MS-VBAL §3.4: the dead branches of a module's directives, asked before the module is read from its live lines (DeadBranchesParams). Evaluated in the
     // session the define would use, with the one evaluation the define shares: the run session for a module of the project the host runs, the analysis session
     // of the project the request names for another; a host that has not composed that session has no constants to evaluate with, and says so.
-    internal DeadBranchesResult DeadBranchesOf(DeadBranchesParams request)
+    internal DeadBranchesResult DeadBranchesOf(DeadBranchesParams request, string? project = null)
     {
         Target target;
         if (request.WorkspaceRoot is { } root && analyses.TryGet(root, out var analysis))
@@ -140,7 +141,7 @@ internal sealed class DefineSymbolsHandler(
             [
                 .. DeadBranchesOf(target, request.PrecompilerTriviaJson.Length == 0
                     ? []
-                    : PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson)),
+                    : PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), project: project),
             ],
         };
     }
@@ -222,9 +223,9 @@ internal sealed class DefineSymbolsHandler(
         // the module's procedures get their code now that everything they are keyed by is defined.
         var loadErrors = LoadCode(target, request);
 
-        if (logger.IsEnabled(LogLevel.Information))
+        if (logger.IsEnabled(LogLevel.Debug))
         {
-            logger.LogInformation(
+            logger.LogDebug(
                 "📥 {module}: defined {defined} symbol(s), replaced {replaced}, merged {merged}, skipped {skipped}, {unresolved} unresolved type name(s).",
                 request.ModuleName, defined, replaced, merged, skipped.Count, unresolvedTypeNames.Count);
         }
@@ -283,15 +284,23 @@ internal sealed class DefineSymbolsHandler(
     }
 
     // MS-VBAL §3.4.1: evaluated in the scope of the module that is read, whose project's constants it reads (ProjectConditionalConstants); the global scope is
-    // the session's own project's.
-    private ImmutableArray<SourceLocation> DeadBranchesOf(Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia, Uri? module = null)
-        => trivia.IsDefaultOrEmpty
-            ? []
-            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions,
-                new RDCore.Runtime.Semantics.RuntimeEvaluationContext(module ?? StaticSymbol.GlobalUri), trivia).DeadBranches;
+    // the session's own project's. A module of a referenced project that is not defined yet has no scope, and names its project.
+    private ImmutableArray<SourceLocation> DeadBranchesOf(
+        Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia, Uri? module = null, string? project = null)
+    {
+        if (trivia.IsDefaultOrEmpty)
+        {
+            return [];
+        }
 
-    // whether a declaration is in a dead branch; null when no branch is dead. A module of several files may have a dead branch of each at the same range: a
-    // dead branch is of the file it is written in.
+        var expressions = RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions;
+        var context = new RDCore.Runtime.Semantics.RuntimeEvaluationContext(module ?? StaticSymbol.GlobalUri);
+        return (project is null
+            ? PrecompilerLiveBranchEvaluator.Evaluate(target.Session, expressions, context, trivia)
+            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, expressions, context, trivia, project)).DeadBranches;
+    }
+
+    // whether a declaration is in a dead branch; null when no branch is dead. A dead branch is of the file it is written in.
     private static Func<SourceLocation, bool>? DeadTestOf(ImmutableArray<SourceLocation> dead)
         => dead.IsEmpty ? null : location => dead.Any(branch => branch.Uri == location.Uri
             && location.Range.Start.CompareTo(branch.Range.Start) >= 0 && location.Range.Start.CompareTo(branch.Range.End) <= 0);
@@ -412,6 +421,20 @@ internal sealed class DefineSymbolsHandler(
         return null;
     };
 
+    // a class defined again keeps what it was composed with until it is composed again: its members are bound after the types of every module are declared,
+    // and a type of the class is read from the class as the session has it (VBClassType).
+    private static Symbol AsComposed(IRuntimeSession session, Symbol name)
+        => name is VBClassModuleSymbol next && session.Symbols.TryGetModule(next.Uri, out var existing) && existing is VBClassModuleSymbol composed
+            ? next with
+            {
+                Members = composed.Members,
+                DefaultInterfaceMembers = composed.DefaultInterfaceMembers,
+                ImplementedInterfaces = composed.ImplementedInterfaces,
+                ImplementedInterfaceNames = composed.ImplementedInterfaceNames,
+                ImplementedInterfaceLocations = composed.ImplementedInterfaceLocations,
+            }
+            : name;
+
     // a module of a project the session's project references (DefineSymbolsParams.Library): every name it declares, under that project's root, beside the
     // session's own modules; a module of the session's own project with the same name keeps the name. Nothing is done by the module's name. Its types are
     // declared, then bound, as a module of the session's own project's are, and its code is loaded once every module is defined: the program calls into it.
@@ -506,7 +529,7 @@ internal sealed class DefineSymbolsHandler(
                 {
                     continue;
                 }
-                else if ((request.Replace || bindsTypes || name is VBModuleSymbol) && session.Symbols.TryRedefine(name, name.ScopeKind))
+                else if ((request.Replace || bindsTypes || name is VBModuleSymbol) && session.Symbols.TryRedefine(AsComposed(session, name), name.ScopeKind))
                 {
                     replaced++;
                 }
@@ -579,17 +602,24 @@ internal sealed class DefineSymbolsHandler(
         };
     }
 
-    // the declaration of the live branch among the sites of one identity (WorkspaceSymbol.LiveDeclaration) - and of a Type, the fields of the live branches.
+    // the declaration of the live branch among the sites of one identity (WorkspaceSymbol.LiveDeclaration) - and of a Type, the fields of the live branches, of an
+    // Enum, the members of the live branches.
     private static Symbol? LiveDeclarationOf(WorkspaceSymbol primary, List<Symbol> sites, Func<SourceLocation, bool> isDead)
     {
         var live = (primary with { Alternatives = [.. sites.Where(site => !ReferenceEquals(site, primary)).OfType<WorkspaceSymbol>()] }).LiveDeclaration(isDead);
-        return live is VBUserDefinedTypeMemberSymbol type
-            ? type with
-            {
-                Members = [.. type.Members.GroupBy(field => field.Uri.ToString())
-                    .Select(fields => fields.FirstOrDefault(field => field.Location is not { } written || !isDead(written))).OfType<VBTypeMemberSymbol>()],
-            }
-            : live;
+        // a member is written in the document of what it is a member of.
+        ImmutableArray<VBTypeMemberSymbol> Live(ImmutableArray<VBTypeMemberSymbol> members)
+            => live?.DocumentUri is not { } document ? members
+                : [.. members.GroupBy(member => member.Uri.ToString())
+                    .Select(sites => sites.FirstOrDefault(member => !isDead(new SourceLocation(document, member.Range)))).OfType<VBTypeMemberSymbol>()];
+
+        return live switch
+        {
+            VBUserDefinedTypeMemberSymbol type => type with { Members = Live(type.Members) },
+            VBEnumMemberSymbol { ResolvedType: VBEnumType enumeration } declared
+                => declared with { ResolvedType = (VBEnumType)enumeration.WithMembers(Live(enumeration.Members)) },
+            _ => live,
+        };
     }
 
     private ImmutableArray<string> LoadCode(Target target, DefineSymbolsParams request)

@@ -7,6 +7,7 @@ using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.Execution.External.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Values;
@@ -81,6 +82,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
             Session = Substitute.For<IRuntimeSession>();
             Session.Turn.Returns(Turn);
             Session.Halt.Returns(_halt);
+            Session.Errors.Returns(new SessionErrorState(Substitute.For<ICallStack>()));
             Forms = SessionForms.Of(Session);
             if (hasVisualBasic6Form)
             {
@@ -132,8 +134,11 @@ public sealed class LastFormLetsItsHandlerFinishTests
 
         public SessionForms Forms { get; }
 
-        // what the wait answered: the error the program ends with.
+        // what the wait answered: the error of a form left loaded.
         public RuntimeSemanticsEvaluationResult? Answered { get; private set; }
+
+        // the error a handler left, which the program ends with.
+        public IVBRaisableError? LeftByAHandler => Session.Errors.Untrappable;
 
         // whether the windows' messages are held once the wait is over, as while any code of the program runs.
         public bool HeldAsItEnds { get; private set; }
@@ -416,12 +421,13 @@ public sealed class LastFormLetsItsHandlerFinishTests
         await EndsAsync(ended);
 
         Assert.AreEqual(fails ? "a click | the program ends" : "a click | the program waits for its forms | the program ends", program.Said);
-        Assert.AreSame(fails ? error : null, program.Answered?.ErrorInfo);
+        Assert.AreSame(fails ? error : null, program.LeftByAHandler);
+        Assert.IsNull(program.Answered);
     }
 
-    // an error nothing catches ends the program with it only while a form is loaded: after the last unload it is told, and the program ends as it would have.
+    // the error ends the program whether a form is loaded or not, and is said once, by the program that ends with it.
     [TestMethod]
-    public async Task AnErrorAfterTheLastUnload_IsOnlyTold_AndTheProgramEndsAfterTheHandler()
+    public async Task AnErrorAfterTheLastUnload_EndsTheProgram_AfterTheHandler()
     {
         var program = new WaitingProgram();
         var form = program.Load();
@@ -438,8 +444,8 @@ public sealed class LastFormLetsItsHandlerFinishTests
         await EndsAsync(ended);
 
         Assert.AreEqual("the program waits | the handler fails | the program ends", program.Said);
-        Assert.IsNull(program.Answered);
-        program.Session.Output.Received(1).WriteLine();
+        Assert.AreSame(error, program.LeftByAHandler);
+        program.Session.Output.DidNotReceive().WriteLine();
     }
 
     [TestMethod]

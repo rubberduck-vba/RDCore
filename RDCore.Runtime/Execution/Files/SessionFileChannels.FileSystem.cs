@@ -337,6 +337,12 @@ internal sealed partial class SessionFileChannels
     /// <inheritdoc/>
     public RDCoreDiagnosticCode? TryDelete(string pattern)
     {
+        // a path that names nothing is refused before it is resolved: resolved, it is the folder before it, which to Kill is every file in it.
+        if (FileMask.NamesNothing(pattern))
+        {
+            return VBRuntimeErrorId.FileNotFound.ToCode();
+        }
+
         if (Resolve(ref pattern) is { } unavailable)
         {
             return unavailable;

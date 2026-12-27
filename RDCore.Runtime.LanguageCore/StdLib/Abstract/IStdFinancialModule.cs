@@ -82,16 +82,15 @@ public interface IStdFinancialModule
     /// <strong>MS-VBAL 6.1.2.6.1.5 MIRR</strong> Gets the modified internal rate of return of a series of periodic cash flows, whose payments and receipts are financed at different rates.
     /// </summary>
     /// <remarks>
-    /// 👉 The underscores are the specification's own, and a named argument has to spell them: a name matches
-    /// whatever its case, but not without them.
+    /// 👉 The rates are named as MS-VBA's type library names them, without the specification's underscores.
     /// </remarks>
     /// <param name="valueArray">The cash flows, in the order they occur: at least one payment (negative) and one receipt (positive).</param>
-    /// <param name="finance_Rate">The interest rate paid as the cost of financing.</param>
-    /// <param name="reinvest_Rate">The interest rate received on gains from reinvesting cash.</param>
+    /// <param name="financeRate">The interest rate paid as the cost of financing.</param>
+    /// <param name="reinvestRate">The interest rate received on gains from reinvesting cash.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     RuntimeSemanticsEvaluationResult<VBDoubleValue> MIRR(
         [StdLibArray(typeof(VBDoubleValue))] VBResizableArrayValue valueArray,
-        VBDoubleValue finance_Rate, VBDoubleValue reinvest_Rate);
+        VBDoubleValue financeRate, VBDoubleValue reinvestRate);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.6.1.6 NPer</strong> Gets the number of periods of an annuity of fixed periodic payments at a fixed interest rate.

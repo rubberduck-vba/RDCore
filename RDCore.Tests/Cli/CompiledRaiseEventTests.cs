@@ -1,4 +1,5 @@
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -8,7 +9,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// <strong>MS-VBAL §5.4.2.20</strong> a <c>RaiseEvent</c> of an event whose parameters are scalars or Strings passed by value is raised by compiled code:
 /// its arguments evaluated once, each handler called in the order its <c>WithEvents</c> variable was assigned, with its own copy of them, on the subscribers
-/// as the raise starts; an error a handler leaves unhandled is the <c>RaiseEvent</c>'s, and no later handler runs. A program prints what it prints in the
+/// as the raise starts; an error a handler leaves unhandled ends the program, and no later handler runs. A program prints what it prints in the
 /// interpreter.
 /// </summary>
 [TestClass]
@@ -185,22 +186,96 @@ public sealed class CompiledRaiseEventTests
                 "    Debug.Print \"after\""),
             "a1 ; b1 ; fired ; src gone ; after", ["Fire"], directs: 2);
 
-    // a handler that raises error 5: no later handler runs, and the error is the RaiseEvent's, resumed past, handled at its line (Erl counts document
-    // lines: line 27 of Src is FireNumbered's RaiseEvent), or given to the caller.
+    // a handler that raises error 5 (observed in Excel): no later handler runs, and neither does the rest of the raiser or of its caller, whatever On Error
+    // each has.
     [TestMethod]
-    public async Task AnErrorAHandlerLeaves_IsTheRaiseEventsError_AndNoLaterHandlerRuns()
+    [DataRow("", "Fire", "a2", DisplayName = "no On Error")]
+    [DataRow("On Error Resume Next", "Fire", "a2", DisplayName = "On Error Resume Next in the raiser's caller")]
+    [DataRow("On Error GoTo Failed", "Fire", "a2", DisplayName = "On Error GoTo in the raiser's caller")]
+    [DataRow("", "FireGuarded", "a3", DisplayName = "On Error Resume Next in the raiser")]
+    [DataRow("", "FireNumbered", "a4", DisplayName = "On Error GoTo in the raiser")]
+    public async Task AnErrorAHandlerLeaves_EndsTheProgram_AndNoLaterHandlerRuns(string onError, string raiser, string printed)
         => await AssertRaisedAsync(Program(
-                "    On Error GoTo Failed",
+                "    " + onError,
                 "    A.Mode = 3",
                 "    Set A.S = X",
                 "    Set B.S = X",
-                "    X.FireGuarded 1",
-                "    X.FireNumbered 1",
-                "    X.Fire 3",
+                $"    X.{raiser} 2",
+                "    Debug.Print \"after\"",
                 "    Exit Sub",
                 "Failed:",
                 "    Debug.Print \"main \" & Err.Number"),
-            "a2 ; guarded 5 ; a2 ; caught 5 at 27 ; a3 ; main 5", ["Fire", "FireGuarded", "FireNumbered"], directs: 3);
+            $"RuntimeError | {printed} | 5 ", [raiser], directs: 1);
+
+    // the same of an event compiled code leaves to the interpreter: its parameter is passed by reference.
+    [TestMethod]
+    [DataRow("", "On Error Resume Next", DisplayName = "in the raiser")]
+    [DataRow("On Error Resume Next", "", DisplayName = "in the raiser's caller")]
+    public async Task AnErrorAHandlerOfAnEventTheInterpreterRaisesLeaves_EndsTheProgram(string inMain, string inRaiser)
+    {
+        (string Name, string Source)[] classes =
+        [
+            ("Mover", ClassModule("Mover",
+                "Option Explicit",
+                "Public Event Moved(ByRef X As Long)",
+                "Public Sub Fire()",
+                "    Dim K As Long",
+                "    " + inRaiser,
+                "    RaiseEvent Moved(K)",
+                "    Debug.Print \"fired\"",
+                "End Sub")),
+            ("Hears", ClassModule("Hears",
+                "Option Explicit",
+                "Public WithEvents M As Mover",
+                "Private Sub M_Moved(ByRef X As Long)",
+                "    Debug.Print \"moved\"",
+                "    Err.Raise 5",
+                "End Sub")),
+        ];
+
+        _ = await AssertAlikeAsync(CompiledDirectCallTests.Program(
+            "Public Sub Main()",
+            "    Dim H As New Hears",
+            "    " + inMain,
+            "    Set H.M = New Mover",
+            "    H.M.Fire",
+            "    Debug.Print \"after\"",
+            "End Sub"), classes, "RuntimeError | moved | 5 ");
+    }
+
+    // a handler that handles its own error returns: the next handler and the raiser go on, and an error of the raiser's own is its On Error's again.
+    [TestMethod]
+    public async Task AfterAHandlerThatHandlesItsError_TheRaisersOwnErrorIsHandled()
+    {
+        (string Name, string Source)[] classes =
+        [
+            ("Teller", ClassModule("Teller",
+                "Option Explicit",
+                "Public Event Told(ByVal N As Long)",
+                "Public Sub Fire()",
+                "    On Error Resume Next",
+                "    RaiseEvent Told(1)",
+                "    Err.Raise 6",
+                "    Debug.Print \"raiser \" & Err.Number",
+                "End Sub")),
+            ("Hears", ClassModule("Hears",
+                "Option Explicit",
+                "Public WithEvents T As Teller",
+                "Private Sub T_Told(ByVal N As Long)",
+                "    On Error Resume Next",
+                "    Err.Raise 5",
+                "    Debug.Print \"handler \" & Err.Number",
+                "End Sub")),
+        ];
+
+        _ = await AssertAlikeAsync(CompiledDirectCallTests.Program(
+            "Public Sub Main()",
+            "    Dim H As New Hears, Other As New Hears",
+            "    Set H.T = New Teller",
+            "    Set Other.T = H.T",
+            "    H.T.Fire",
+            "End Sub"), classes, "Completed | handler 5 ; handler 5 ; raiser 6 | ");
+    }
 
     // a handler that raises the event again on the same source: each raise calls every listener, the inner ones before the outer one goes on.
     [TestMethod]
@@ -284,5 +359,59 @@ public sealed class CompiledRaiseEventTests
             "    Set H.K = New Kinds",
             "    H.K.Fire",
             "End Sub"), classes, "moved2 ; k2 ; named k2 ; held2 ; counted4");
+    }
+
+    // a raise, its handler included, makes no object: a thousand of them allocate less than one object each. The bytes are those of the thread that runs the
+    // program, which calls the probe on it. The first call of FireMany makes what is made once.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ARaisedEvent_AllocatesNothing()
+    {
+        const int Turns = 1000;
+        CompiledExecutionTests.RequirePayloads();
+        var marks = new List<long>(4);
+        var probe = new ProbeLibrary { CalledBack = () => marks.Add(GC.GetAllocatedBytesForCurrentThread()) };
+        (string Name, string Source)[] classes =
+        [
+            ("Many", ClassModule("Many",
+                "Option Explicit",
+                "Public Event Tick(ByVal N As Long)",
+                "Public Sub FireMany()",
+                "    Dim I As Long",
+                "    Probe.CallBack",
+                $"    For I = 1 To {Turns}",
+                "        RaiseEvent Tick(I)",
+                "    Next",
+                "    Probe.CallBack",
+                "End Sub")),
+            ("Adds", ClassModule("Adds",
+                "Option Explicit",
+                "Public WithEvents M As Many",
+                "Public Total As Long",
+                "Private Sub M_Tick(ByVal N As Long)",
+                "    Total = Total + N",
+                "End Sub")),
+        ];
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync(classes, CompiledDirectCallTests.Program(
+            "Public Sub Main()",
+            "    Dim A As New Adds",
+            "    Set A.M = New Many",
+            "    A.M.FireMany",
+            "    A.M.FireMany",
+            "    Debug.Print A.Total",
+            "End Sub"), (provider, result, _) =>
+        {
+            Assert.AreEqual("1001000", string.Join(" | ", result.Output.Select(line => line.Trim())));
+            var raiser = CompiledExecutionTests.ByName(provider)["FireMany"];
+            Assert.IsNotNull(raiser.Body, string.Join("; ", raiser.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+            return Task.CompletedTask;
+        }, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+
+        Assert.HasCount(4, marks, "two marks in each of two calls");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsLessThan(12L * Turns, marks[3] - marks[2], $"{Turns} raises allocated {marks[3] - marks[2]:N0} bytes");
+        }
     }
 }

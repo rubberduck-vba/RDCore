@@ -351,6 +351,257 @@ public sealed class DefineSymbolsHandlerTests
         Assert.AreEqual(board.Uri, symbols.Resolver.ResolveValue("Reset", ScopeKind.Module, board.Uri).Symbol?.ParentUri);
     }
 
+    // a declaration names its class and holds none of it (MS-VBAL §5.2.3.1), so a class sent again leaves nothing of its earlier versions held by a
+    // declaration of itself or of another class.
+    [TestMethod]
+    [DataRow("Public Sub M()|Dim x As A|End Sub", null, DisplayName = "a local")]
+    [DataRow("Public Function M() As A|End Function", null, DisplayName = "a function result")]
+    [DataRow("Public Sub M(ByVal p As A)|End Sub", null, DisplayName = "a parameter")]
+    [DataRow("Public F As A", null, DisplayName = "a field")]
+    [DataRow("Private WithEvents F As B", "Public Event E()|Public Function M() As A|End Function", DisplayName = "a WithEvents field")]
+    [DataRow("Private F(1 To 2) As A", null, DisplayName = "an array")]
+    [DataRow("Private Type T|N As A|End Type|Private R As T", null, DisplayName = "a field of a Private Type")]
+    [DataRow("Public F As B", "Public F As A", DisplayName = "two classes that name each other")]
+    [DataRow("Public Function M() As B|End Function", "Public Function M() As A|End Function", DisplayName = "two classes whose functions return each other")]
+    public async Task AClassDefinedAgain_KeepsNoOlderVersionOfItself(string a, string? b)
+    {
+        (string Name, string Source)[] modules = b is null
+            ? [("A", ModuleWorkspace.ClassModule("A", a.Split('|')))]
+            : [("A", ModuleWorkspace.ClassModule("A", a.Split('|'))), ("B", ModuleWorkspace.ClassModule("B", b.Split('|')))];
+
+        foreach (var order in new[] { modules, [.. modules.Reverse()] })
+        {
+            var (provider, handler) = WithClassModules([.. order.Select(module => module.Name)]);
+            for (var definition = 0; definition < 5; definition++)
+            {
+                Assert.AreEqual(string.Empty, string.Join("; ", await DefineAgainAsync(handler, sessionModules: false, order)));
+            }
+
+            AssertNoOtherVersionIsHeld(provider, order);
+
+            foreach (var alone in order)
+            {
+                foreach (var request in RequestsOf(order).Where(request => request.ModuleName == alone.Name))
+                {
+                    _ = await handler.Handle(request, CancellationToken.None);
+                }
+
+                AssertNoOtherVersionIsHeld(provider, order);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task AClassOfAReferencedProjectDefinedAgain_KeepsNoOlderVersionOfItself()
+    {
+        var (provider, handler) = WithOwnModules(OwnMod1);
+        var fleet = NavalLibRequest("Fleet", ModuleType.ClassModule, new ModuleDirectives(Exposed: true), Field("Next", "Fleet"), Procedure("Reset"));
+        for (var definition = 0; definition < 3; definition++)
+        {
+            _ = await handler.Handle(fleet with { Replace = true }, CancellationToken.None);
+        }
+
+        var composed = (VBClassModuleSymbol)ModuleAt(provider, SymbolUri.Member(NavalLibRoot, "Fleet"));
+        Assert.IsTrue(provider.Session.Symbols.DeclaredIn(composed.Uri).OfType<ITypedSymbol>().Any(member => member.ResolvedType is VBClassType), "premise: it names itself");
+        CollectionAssert.AreEqual(new[] { composed }, ClassesHeldBy(provider, composed).ToArray(), ReferenceComparer.Instance);
+    }
+
+    // an interface is held by the class that implements it, as it was composed: as many versions of it after ten definitions as after five.
+    [TestMethod]
+    public async Task AClassWithAnInterfaceDefinedAgain_KeepsNoMoreVersionsOfItAsItIsDefinedAgain()
+    {
+        (string Name, string Source)[] modules =
+        [
+            ("IShip", ModuleWorkspace.ClassModule("IShip", "Public Sub Sail()", "End Sub")),
+            ("Boat", ModuleWorkspace.ClassModule("Boat", "Implements IShip", "Public Other As Boat", "Public Mate As IShip",
+                "Private Sub IShip_Sail()", "End Sub")),
+        ];
+        var (provider, handler) = WithClassModules("IShip", "Boat");
+        List<int> held = [];
+        for (var definition = 1; definition <= 10; definition++)
+        {
+            Assert.IsEmpty(await DefineAgainAsync(handler, sessionModules: false, modules));
+            if (definition % 5 == 0)
+            {
+                var boat = (VBClassModuleSymbol)ModuleAt(provider, SymbolUri.Module(WorkspaceRoot, "Boat"));
+                var classes = ClassesHeldBy(provider, boat);
+                Assert.AreEqual(1, classes.Count(found => found.Uri.AbsoluteUri == boat.Uri.AbsoluteUri), "Boat");
+                held.Add(classes.Count);
+            }
+        }
+
+        Assert.AreEqual(held[0], held[1]);
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task TheFirstVersionOfAClassThatNamesItself_IsCollected_OnceItIsDefinedTwiceMore()
+    {
+        (string Name, string Source)[] modules = [("A", ModuleWorkspace.ClassModule("A", "Public Function M() As A", "Dim x As A", "End Function"))];
+        var (provider, handler) = WithClassModules("A");
+        var first = await FirstVersionAsync(provider, handler, modules);
+        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
+        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsFalse(first.IsAlive);
+        GC.KeepAlive(provider);
+    }
+
+    private static async Task<WeakReference> FirstVersionAsync(EnvironmentSessionProvider provider, DefineSymbolsHandler handler,
+        (string Name, string Source)[] modules)
+    {
+        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
+        return VersionNow(provider);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference VersionNow(EnvironmentSessionProvider provider) => new(ModuleAt(provider, SymbolUri.Module(WorkspaceRoot, "A")));
+    }
+
+    // the types of a referenced project's modules are declared before their members are bound: a class of it that was composed is still the class it was
+    // until it is composed again, for whoever reads the type of a declaration in that time.
+    [TestMethod]
+    public async Task AClassOfAReferencedProject_HasItsMembers_WhileItsTypesAloneAreDeclaredAgain()
+    {
+        var (provider, handler) = WithOwnModules(OwnMod1);
+        var fleet = NavalLibRequest("Fleet", ModuleType.ClassModule, new ModuleDirectives(Exposed: true), Field("Next", "Fleet"), Procedure("Reset"));
+        _ = await handler.Handle(fleet, CancellationToken.None);
+        var composed = (VBClassModuleSymbol)ModuleAt(provider, SymbolUri.Member(NavalLibRoot, "Fleet"));
+        var next = (VBClassType)provider.Session.Symbols.DeclaredIn(composed.Uri).OfType<ITypedSymbol>().Single(member => ((Symbol)member).Name == "Next").ResolvedType;
+        Assert.IsTrue(next.Members.Any(member => member.Name == "Reset"), "premise: composed");
+
+        _ = await handler.Handle(fleet with { Replace = true, DeclareTypesOnly = true }, CancellationToken.None);
+
+        Assert.IsTrue(next.Members.Any(member => member.Name == "Reset"));
+    }
+
+    // a declared type asks for its class by the composed classes of the session that declared it, and keeps those, not the session.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ASessionWhoseClassesNameEachOther_IsHeldByNothing_OnceItIsLetGoOf()
+    {
+        var (session, held) = await SessionLetGoOfAsync();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsFalse(session.IsAlive);
+        CollectionAssert.AreEqual(new[] { "F", "M" }, held.Members.Select(member => member.Name).ToArray(), "the type that was kept");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static async Task<(WeakReference Session, VBClassType Held)> SessionLetGoOfAsync()
+    {
+        (string Name, string Source)[] modules =
+        [
+            ("A", ModuleWorkspace.ClassModule("A", "Public F As B", "Public Function M() As A", "End Function")),
+            ("B", ModuleWorkspace.ClassModule("B", "Public F As A")),
+        ];
+        var (provider, handler) = WithClassModules("A", "B");
+        Assert.IsEmpty(await DefineAgainAsync(handler, sessionModules: false, modules));
+        var a = (VBClassModuleSymbol)ModuleAt(provider, SymbolUri.Module(WorkspaceRoot, "A"));
+        Assert.IsNotEmpty(ClassesHeldBy(provider, a), "premise: its types were read");
+        var held = provider.Session.Symbols.DeclaredIn(SymbolUri.Module(WorkspaceRoot, "B")).OfType<ITypedSymbol>().Single(member => ((Symbol)member).Name == "F");
+        return (new WeakReference(provider.Session), (VBClassType)held.ResolvedType);
+    }
+
+    private static (EnvironmentSessionProvider Provider, DefineSymbolsHandler Handler) WithClassModules(params string[] names)
+        => WithOwnModules([.. names.Select(name => ($"src/{name}.cls", name, ModuleType.ClassModule))]);
+
+    private static void AssertNoOtherVersionIsHeld(EnvironmentSessionProvider provider, (string Name, string Source)[] modules)
+    {
+        var composed = modules.Select(module => (VBClassModuleSymbol)ModuleAt(provider, SymbolUri.Module(WorkspaceRoot, module.Name))).ToArray();
+        foreach (var from in composed)
+        {
+            foreach (var held in ClassesHeldBy(provider, from))
+            {
+                Assert.IsTrue(composed.Any(current => ReferenceEquals(current, held)), $"{from.Name} holds another version of {held.Name}");
+            }
+        }
+    }
+
+    // every class module symbol that has declarations, reached from a class of the session through what its symbols hold: members, parameters, locals
+    // and the types of each.
+    private static List<VBClassModuleSymbol> ClassesHeldBy(EnvironmentSessionProvider provider, VBClassModuleSymbol from)
+    {
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var classes = new List<VBClassModuleSymbol>();
+        var pending = new Queue<object>([from]);
+        var declaring = new Queue<Uri>([from.Uri]);
+        while (declaring.TryDequeue(out var scope))
+        {
+            foreach (var declared in provider.Session.Symbols.DeclaredIn(scope))
+            {
+                pending.Enqueue(declared);
+                if (declared.Uri != scope)
+                {
+                    declaring.Enqueue(declared.Uri);
+                }
+            }
+        }
+
+        void Add(IEnumerable<object> found)
+        {
+            foreach (var item in found)
+            {
+                pending.Enqueue(item);
+            }
+        }
+
+        while (pending.TryDequeue(out var next))
+        {
+            if (!seen.Add(next))
+            {
+                continue;
+            }
+
+            switch (next)
+            {
+                case VBClassType type:
+                    Add([type.Symbol, .. type.Members]);
+                    break;
+                case VBArrayType array:
+                    Add([array.ItemType]);
+                    break;
+                case VBUserDefinedType record:
+                    Add(record.Fields());
+                    break;
+                case VBClassModuleSymbol classModule:
+                    // the lifecycle interface is the language's, the same for every class.
+                    if (classModule.Members.Length > 0 && classModule.Uri.AbsoluteUri != ClassLifecycleInterface.Interface.Uri.AbsoluteUri)
+                    {
+                        classes.Add(classModule);
+                    }
+
+                    Add([.. classModule.Members, .. classModule.DefaultInterfaceMembers, .. classModule.ImplementedInterfaces]);
+                    break;
+                case VBReturningMemberSymbol returning:
+                    Add([returning.ResolvedType, .. returning.Parameters]);
+                    break;
+                case VBProcedureMemberSymbol procedure:
+                    Add([procedure.ResolvedType, .. procedure.Parameters]);
+                    break;
+                case Symbol symbol:
+                    Add([((ITypedSymbol)symbol).ResolvedType]);
+                    break;
+            }
+        }
+
+        return classes;
+    }
+
+    private sealed class ReferenceComparer : System.Collections.IComparer
+    {
+        public static ReferenceComparer Instance { get; } = new();
+
+        public int Compare(object? x, object? y) => ReferenceEquals(x, y) ? 0 : 1;
+    }
+
+
     private static readonly (string File, string Name, ModuleType Kind) OwnMod1 = ("src/Mod1.bas", "Mod1", ModuleType.StdModule);
 
     // the session's own modules, of the kinds given: their source is not read.

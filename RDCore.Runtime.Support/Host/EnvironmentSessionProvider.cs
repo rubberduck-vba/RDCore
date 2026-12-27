@@ -224,6 +224,11 @@ public sealed class EnvironmentSessionProvider(
     private IRuntimeSession? _session;
     private ExternalWorld? _world;
 
+    // a composed program's: its sources are not where it runs, so its workspace folder need not exist, and what is said about that folder is detail.
+    internal bool ComposedElsewhere { get; init; }
+
+    private LogLevel WorkspaceFolderLogLevel => ComposedElsewhere ? LogLevel.Debug : LogLevel.Warning;
+
     // the environment the sessions are composed in: the one it was made with, until a composition says the settled one.
     private RuntimeEnvironmentProfile _environment = environment;
 
@@ -531,9 +536,9 @@ public sealed class EnvironmentSessionProvider(
             error = _session!.Files.TryChangeDirectory(root);
         }
 
-        if (error is not null && logger.IsEnabled(LogLevel.Warning))
+        if (error is not null && logger.IsEnabled(WorkspaceFolderLogLevel))
         {
-            logger.LogWarning("📂 The workspace root {root} could not be made the current directory ({error}): it is left where it was.", root, error);
+            logger.Log(WorkspaceFolderLogLevel, "📂 The workspace root {root} could not be made the current directory ({error}): it is left where it was.", root, error);
         }
     }
 
@@ -546,9 +551,9 @@ public sealed class EnvironmentSessionProvider(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            if (logger.IsEnabled(LogLevel.Warning))
+            if (logger.IsEnabled(WorkspaceFolderLogLevel))
             {
-                logger.LogWarning("📂 The workspace file above {folder} could not be read ({error}): the program starts in the project's folder.",
+                logger.Log(WorkspaceFolderLogLevel, "📂 The workspace file above {folder} could not be read ({error}): the program starts in the project's folder.",
                     projectFolder, exception.Message);
             }
 

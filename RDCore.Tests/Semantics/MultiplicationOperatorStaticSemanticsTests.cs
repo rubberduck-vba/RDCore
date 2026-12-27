@@ -33,7 +33,7 @@ public sealed class MultiplicationOperatorStaticSemanticsTests : BinaryOperatorS
             (VBDateType.TypeInfo, VBSingleType.TypeInfo, VBDoubleType.TypeInfo), 
             (VBDateType.TypeInfo, VBDoubleType.TypeInfo, VBDoubleType.TypeInfo), 
             (VBDateType.TypeInfo, VBCurrencyType.TypeInfo, VBDoubleType.TypeInfo), 
-            (VBDateType.TypeInfo, VBDecimalType.TypeInfo, VBDoubleType.TypeInfo), 
+            (VBDateType.TypeInfo, VBDecimalType.TypeInfo, VBDecimalType.TypeInfo),
             (VBByteType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo), 
             (VBStringType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo), 
             (VBIntegerType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo), 
@@ -42,7 +42,7 @@ public sealed class MultiplicationOperatorStaticSemanticsTests : BinaryOperatorS
             (VBSingleType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo), 
             (VBDoubleType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo), 
             (VBCurrencyType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo), 
-            (VBDecimalType.TypeInfo, VBDateType.TypeInfo, VBDoubleType.TypeInfo));
+            (VBDecimalType.TypeInfo, VBDateType.TypeInfo, VBDecimalType.TypeInfo));
 
     [TestMethod]
     [DynamicData(GetBinaryOperatorTypeMapName, DynamicDataDisplayName = GetTestNameMethod)]

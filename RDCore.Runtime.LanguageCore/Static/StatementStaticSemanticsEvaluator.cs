@@ -219,7 +219,8 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
-            var targetResult = WithTarget(withStatement.WithExpression, ExpressionStaticSemanticsEvaluator.Evaluate(context, withStatement.WithExpression));
+            var targetResult = WithTarget(withStatement.WithExpression,
+                ExpressionStaticSemanticsEvaluator.EvaluateReceiver(context, withStatement.WithExpression));
             CollectError(targetResult, walk);
 
             // a target that is an error is reported once: the body is still in a With block, of a target whose type is not known, and its members are
@@ -254,7 +255,8 @@ public static class StatementStaticSemanticsEvaluator
             {
                 foreach (var expression in GraphicsStatementStaticSemantics.Expressions(graphics))
                 {
-                    CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, expression), walk);
+                    CollectError(ReferenceEquals(expression, graphics.Target) ? ExpressionStaticSemanticsEvaluator.EvaluateReceiver(context, expression)
+                        : ExpressionStaticSemanticsEvaluator.Evaluate(context, expression), walk);
                 }
             }
 
@@ -278,6 +280,11 @@ public static class StatementStaticSemanticsEvaluator
             if (walk.Structural)
             {
                 return;
+            }
+
+            if (assignment.Kind is AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet)
+            {
+                context = context with { LetTarget = assignment.Target };
             }
 
             if (LetThroughArgumentsOfAMemberThatTakesNone(context, assignment) is { } refusedLet)
@@ -400,7 +407,8 @@ public static class StatementStaticSemanticsEvaluator
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType
-                || targetResult.Result is VBClassType targetClass && CurrentTypes.Of(context.Resolver, targetClass).DefaultMember is not null))
+                || targetResult.Result is VBClassType targetClass && CurrentTypes.Of(context.Resolver, targetClass) is { } assignedClass
+                    && (assignedClass.DefaultMember is not null || MemberFacts.DefaultLetOf(context, assignedClass) is not null)))
             {
                 ObjectValueStaticSemantics.MarkLetCoerced(context.Facts, assignment.Value);
             }

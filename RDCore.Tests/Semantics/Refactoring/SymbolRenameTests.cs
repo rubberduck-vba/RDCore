@@ -1,4 +1,4 @@
-using RDCore.LanguageServer.Services.Refactoring;
+﻿using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
@@ -13,6 +13,7 @@ using RDCore.Runtime.LanguageCore.References;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
+using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -406,10 +407,15 @@ public sealed class SymbolRenameTests
         var plan = Rename(context, "Main", line, "Picker", "Chooser");
 
         Assert.AreEqual(Picking("Chooser"), Renamed(context, plan, "Main"));
-        var renamed = plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").Select(edit => edit.Range).ToArray();
-        CollectionAssert.AreEqual(renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "references");
-        CollectionAssert.AreEqual(renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "highlights");
-        CollectionAssert.AreEqual(renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => reference.Range).ToArray(), "the query");
+        static (string Module, SourceRange Range) Place(Uri module, SourceRange range) => (SymbolUri.ModuleNameOf(module), range);
+        var renamed = plan.Edits.Select(edit => Place(edit.Module, edit.Range)).ToArray();
+        Assert.AreEqual(isForm ? 2 : 1, renamed.Count(edit => edit.Module == "Picker"), "its VB_Name, and the first line of a form's designer");
+        CollectionAssert.AreEqual(
+            renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => Place(site.Module, site.Range)).ToArray(), "references");
+        CollectionAssert.AreEqual(
+            renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => Place(site.Module, site.Range)).ToArray(), "highlights");
+        CollectionAssert.AreEqual(
+            renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => Place(reference.Module, reference.Range)).ToArray(), "the query");
     }
 
     [TestMethod]
@@ -1356,6 +1362,44 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Module("Main", "Public Sub One()", "    Dim c As Account", "    Set c = New Account", "End Sub"), Renamed(context, plan, "Main"));
     }
 
+    // the first line of a designer that names another form than the VB_Name does is not the module's name.
+    [TestMethod]
+    public void AForm_WhoseDesignerNamesAnother_IsRenamedInItsVBNameOnly()
+    {
+        string Picker(string name) => Lines(
+            "VERSION 5.00", "Begin VB.Form Older", "   Caption = \"Pick\"", "End", $"Attribute VB_Name = \"{name}\"", "Public Sub Go()", "End Sub");
+        var context = Compose(("Picker", Picker("Picker")));
+
+        var plan = Rename(context, "Picker", "VB_Name", "Picker", "Chooser");
+
+        Assert.AreEqual(Picker("Chooser"), Renamed(context, plan, "Picker"));
+    }
+
+    // a VB_Name that is empty names nothing: the module is named by its file until its rename writes the name there.
+    [TestMethod]
+    public void AModule_WhoseVBNameIsEmpty_IsGivenItsNewNameThere()
+    {
+        string Tools(string name) => Module(name, "Public Sub Go()", "End Sub");
+        var context = Compose(("Tools", Tools("")), ("Main", Module("Main", "Public Sub One()", "    Tools.Go", "End Sub")));
+
+        var plan = Rename(context, "Main", "Tools.Go", "Tools", "Size");
+
+        Assert.AreEqual(Tools("Size"), Renamed(context, plan, "Tools"));
+    }
+
+    // MS-VBAL §5.2.3.4: a Private Enum of a module may have the module's name, which only names the module outside of it.
+    [TestMethod]
+    public void AModule_IsRenamedToTheNameOfItsOwnPrivateEnum()
+    {
+        string Tools(string name) => Module(name, "Private Enum Size", "    Small", "End Enum", "Public Sub Go()", "End Sub");
+        var context = Compose(("Tools", Tools("Tools")), ("Main", Module("Main", "Public Sub One()", "    Tools.Go", "End Sub")));
+
+        var plan = Rename(context, "Tools", "VB_Name", "Tools", "Size");
+
+        Assert.AreEqual(Tools("Size"), Renamed(context, plan, "Tools"));
+        Assert.AreEqual(Module("Main", "Public Sub One()", "    Size.Go", "End Sub"), Renamed(context, plan, "Main"));
+    }
+
     private static readonly string Shape = Lines(
         "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"IShape\"",
         "Public Sub Draw()", "End Sub",
@@ -1868,129 +1912,6 @@ public sealed class SymbolRenameTests
         StringAssert.Contains(Renamed(context, plan, "Main"), "            Debug.Print .Title");
     }
 
-    // RD-VBAL §5.1: the workspace of the classes, and of files whose parts of one name are one module, composed as the language server does.
-    internal static RenameContext ComposeParts((string Name, string Source)[] classes, (string Name, string Source)[] files)
-    {
-        var parsed = classes.Select(module => (module.Name, Kind: ModuleType.ClassModule, File: new Uri($"file:///c:/ws/{module.Name}.cls"), module.Source))
-            .Concat(files.Select(file => (file.Name, Kind: ModuleType.StdModule, File: new Uri($"file:///c:/ws/{file.Name}.bas"), file.Source)))
-            .SelectMany(file =>
-            {
-                var parse = FileLevelStatementsOn.Parser().Parse(file.File, file.Source);
-                Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
-                return ModulePart.PartsOf(file.File, file.Name, file.Kind, parse).Select(part => (Part: part, file.Source));
-            }).ToList();
-
-        var (assembled, refused) = ModuleAssembly.Of(parsed.Select(each => each.Part));
-        Assert.IsEmpty(refused, string.Join("; ", refused.SelectMany(module => module.Errors).Select(error => error.Verbose)));
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root,
-            [.. assembled.Select(module => (ModuleUri(module.Name), module.Kind, module.Parse))], new IntrinsicSymbolResolver(), true);
-        return new RenameContext(composition.Resolver, composition.ScopeTree,
-            [.. parsed.Select(each => new RenameModule(ModuleUri(each.Part.Name), each.Part.Parse.SyntaxTree!, each.Source) { IsBlock = each.Part.IsBlock })]);
-    }
-
-    // a With of another file of the module covers the lines of the access, on a variable of a class that has not the renamed member.
-    [TestMethod]
-    public void ALateBoundAccessOfAModuleOfParts_IsRenamed_ThoughAWithOfAnotherFileCoversItsLines()
-    {
-        var context = ComposeParts(
-            [("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2"))],
-            [
-                ("Main", Module("Main",
-                    "Private other As Object",
-                    "Public Sub One()",
-                    "    Set other = New Class2",
-                    "    With other",
-                    "        Debug.Print 1",
-                    "        Debug.Print 2",
-                    "        Debug.Print 3",
-                    "        Debug.Print 4",
-                    "    End With",
-                    "End Sub")),
-                ("Extra", Module("Extra",
-                    "Partial Module Main",
-                    "Public Sub Two(ByVal o As Object)",
-                    "",
-                    "",
-                    "    With o",
-                    "        Debug.Print .Child",
-                    "    End With",
-                    "End Sub",
-                    "End Module")),
-            ]);
-
-        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
-
-        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
-        Assert.IsTrue(plan.Edits.Any(edit => edit.IsLateBound && edit.Document!.AbsoluteUri == "file:///c:/ws/Extra.bas" && edit.Range.Start.Line == 6),
-            "the use in Extra.bas is among the edits: " + string.Join("; ", plan.Edits.Select(edit => $"{edit.Document} {edit.Range}")));
-    }
-
-    // a late-bound access in the second part of a module is asked of the Sets that part writes.
-    [TestMethod]
-    [DataRow("Set o = New Class1|Debug.Print o.Child", 1, DisplayName = "a local of the second part, Set to the class")]
-    [DataRow("Set o = New Class2|With o|Debug.Print .Child|End With", 0, DisplayName = "a With of the second part, on another class only")]
-    public void ALateBoundAccess_InTheSecondPartOfAModule_IsAskedOfThatPart(string body, int expected)
-    {
-        var context = ComposeParts(
-            [("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2"))],
-            [
-                ("Main", Module("Main", "Public Sub One()", "End Sub")),
-                ("Extra", Module("Extra", ["Partial Module Main", "Public Sub Two()", "Dim o As Object", .. body.Split('|'), "End Sub", "End Module"])),
-            ]);
-
-        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
-
-        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
-        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
-        Assert.HasCount(expected, lateBound);
-        Assert.IsTrue(lateBound.All(edit => edit.IsBacked && edit.Document!.AbsoluteUri == "file:///c:/ws/Extra.bas"), "the code says what o holds");
-    }
-
-    // a variable of a module of parts may be Set in any of them: its classes are those of every part's Sets, all of them known only when every part's are.
-    [TestMethod]
-    [DataRow("Set held = New Class1", "Set held = New Class2|Debug.Print held.Child", 1, true, DisplayName = "the class in the other part")]
-    [DataRow("Set held = New Class2", "Set held = New Class1|Debug.Print held.Child", 1, true, DisplayName = "the class in the part of the access")]
-    [DataRow("Set held = New Class2|Debug.Print held.Child", "Set held = New Class1", 1, true, DisplayName = "the access in the first part")]
-    [DataRow("Set held = New Class2", "Set held = New Class2|Debug.Print held.Child", 0, false, DisplayName = "another class in both parts")]
-    [DataRow("Set held = Make()", "Set held = New Class2|Debug.Print held.Child", 1, false, DisplayName = "not known in the other part")]
-    [DataRow("Set held = New Class2", "Set held = Make()|Debug.Print held.Child", 1, false, DisplayName = "not known in the part of the access")]
-    public void ALateBoundAccess_OfAVariableSetInSeveralParts_IsAskedOfEveryPart(string first, string second, int expected, bool isBacked)
-    {
-        var context = ComposeParts(
-            [("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2"))],
-            [
-                ("Main", Module("Main",
-                    ["Private held As Object", "Public Sub One()", .. first.Split('|'), "End Sub", "Public Function Make() As Object", "End Function"])),
-                ("Extra", Module("Extra", ["Partial Module Main", "Public Sub Two()", .. second.Split('|'), "End Sub", "End Module"])),
-            ]);
-
-        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
-
-        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
-        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
-        Assert.HasCount(expected, lateBound);
-        Assert.IsTrue(lateBound.All(edit => edit.IsBacked == isBacked), isBacked ? "a part says it holds a Class1" : "not all it may hold is known");
-    }
-
-    // RD-VBAL §5.1, MS-VBAL §5.6.10: a variable Set through its module's name in one part is the one another part reads.
-    [TestMethod]
-    public void ALateBoundAccess_OfAVariableSetThroughItsModulesNameInAnotherPart_IsRenamed()
-    {
-        var context = ComposeParts(
-            [("Crate", ClassWithChild("Crate"))],
-            [
-                ("Main", Module("Main", "Private held As Object", "Public Sub One()", "    Set Main.held = New Crate", "End Sub")),
-                ("Extra", Module("Extra", "Partial Module Main", "Public Sub Two()", "    Debug.Print held.Child", "End Sub", "End Module")),
-            ]);
-
-        var plan = Rename(context, "Crate", "Public Child As Object", "Child", "Item");
-
-        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
-        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
-        Assert.HasCount(1, lateBound);
-        Assert.IsTrue(lateBound[0].IsBacked, "the other part says it holds a Crate");
-    }
-
     // a member that code outside of its class can't call - a Private one, or one of a standard module - is never what a late-bound access calls.
     [TestMethod]
     public void ALateBoundAccess_OfAPrivateMember_OrOfAStandardModulesMember_IsNotRenamed()
@@ -2009,6 +1930,66 @@ public sealed class SymbolRenameTests
 
         Assert.IsFalse(helper.Edits.Any(edit => edit.IsLateBound), "a Private member is not found late-bound");
         Assert.IsFalse(run.Edits.Any(edit => edit.IsLateBound), "an object is never a standard module");
+    }
+
+    // the value Set is itself a member of a declared class: the class the object holds is what that member is declared As.
+    [TestMethod]
+    public void ALateBoundAccess_OfAnObjectSetToAMemberDeclaredAsTheClass_IsRenamed_AsABackedEdit()
+    {
+        var context = Compose(
+            ("Gear", ModuleWorkspace.ClassModule("Gear", "Public Property Get Cog() As Cog", "End Property")),
+            ("Cog", ModuleWorkspace.ClassModule("Cog", "Public Sub Turn()", "End Sub")),
+            ("Main", Module("Main", "Public Sub Bar(ByVal g As Gear)", "    Dim o As Object", "    Set o = g.Cog", "    o.Turn", "End Sub")));
+
+        var plan = Rename(context, "Cog", "Public Sub Turn", "Turn", "Spin");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.IsTrue(Assert.ContainsSingle(plan.Edits.Where(edit => edit.IsLateBound)).IsBacked, "the code says the object holds a Cog");
+        StringAssert.Contains(Renamed(context, plan, "Main"), "    o.Spin");
+    }
+
+    // MS-VBAL §5.6.13.1: an argument named in a late-bound call names a parameter of the member the run finds, which may be the renamed one's.
+    [TestMethod]
+    [DataRow("Public Sub Bar(ByVal late As Object)", "", false, DisplayName = "on an object of any class")]
+    [DataRow("Public Sub Bar()", "    Dim late As Object|    Set late = New Box", true, DisplayName = "on an object Set to the class")]
+    public void AnArgumentNamedInALateBoundCall_IsRenamed_AsAnEditToConfirm(string header, string assigned, bool isBacked)
+    {
+        string[] Calls(string name) =>
+        [
+            header, .. assigned.Split('|', StringSplitOptions.RemoveEmptyEntries),
+            $"    late.Move {name}:=2", $"    Debug.Print late.Move({name}:=2)", "    With late", $"        .Move {name}:=2", "    End With", "End Sub",
+        ];
+        var context = Compose(("Box", Box), ("Main", Module("Main", Calls("left"))));
+
+        var plan = Rename(context, "Box", "Public Function Move", "left", "x");
+        var query = ReferenceQuery.At(context, ModuleUri("Box"), At(context, "Box", "Public Function Move", "left"))!;
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.AreEqual(Module("Main", Calls("x")), Renamed(context, plan, "Main"));
+        var calls = plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").ToArray();
+        Assert.IsTrue(calls.All(edit => edit.IsLateBound && edit.IsBacked == isBacked), string.Join("; ", calls));
+        CollectionAssert.AreEqual(calls.Select(edit => edit.Range).ToArray(), query.Unknown.Select(reference => reference.Range).ToArray(), "the query");
+    }
+
+    private static readonly string Box = Lines(
+        "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Box\"",
+        "Public Function Move(ByVal left As Long) As Long", "    Move = left", "End Function",
+        "Public Sub Grow(ByVal top As Long)", "End Sub",
+        "Private Sub Hide(ByVal height As Long)", "End Sub");
+
+    [TestMethod]
+    [DataRow("left", "Move", "Class2", DisplayName = "of an object Set to another class only")]
+    [DataRow("left", "Grow", "Box", DisplayName = "in the call of another procedure")]
+    [DataRow("height", "Hide", "Box", DisplayName = "in the call of a Private procedure")]
+    public void AnArgumentNamedInALateBoundCall_ThatCannotBeTheParameter_IsNotRenamed(string parameter, string called, string assigned)
+    {
+        var context = Compose(("Box", Box), ("Class2", Class2), ("Main", Module("Main",
+            "Public Sub Bar()", "    Dim late As Object", $"    Set late = New {assigned}", $"    late.{called} {parameter}:=2", "End Sub")));
+
+        var plan = Rename(context, "Box", $"ByVal {parameter} ", parameter, "x");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.IsFalse(plan.Edits.Any(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main"), string.Join("; ", plan.Edits));
     }
 
     // what is known of the classes an object may be of is open: a source the workspace is given says what the code does not.

@@ -121,9 +121,9 @@ public sealed class RuntimeExecutionPipeline
     /// that nothing handles is the end of the program, and not one its caller goes on after.
     /// </param>
     /// <returns>
-    /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of its forms failed
-    /// with while it waited and a form was loaded. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the
-    /// session's halt says so.
+    /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of an event left, which
+    /// ends the program whatever <c>On Error</c> its code has (<see cref="ISessionErrorState.Untrappable"/>). When a handler ends or stops the program, or
+    /// <paramref name="end"/> ends it, the session's halt says so.
     /// </returns>
     /// <remarks>
     /// Returns once every handler of the program's events is done, whatever ended the program. When <paramref name="end"/> interrupted one, wherever it was,
@@ -143,18 +143,23 @@ public sealed class RuntimeExecutionPipeline
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
-        var (succeeded, aHandlerFailed) = (false, false);
+        var succeeded = false;
+        RuntimeSemanticsEvaluationResult result;
         try
         {
-            var result = RunFrom(entryPoint, resolver, arguments, end, out aHandlerFailed);
+            result = RunFrom(entryPoint, resolver, arguments, end);
             succeeded = result.IsSuccess;
-            return result;
         }
         finally
         {
-            // an error of a handler asked for an end, so that no other handler's code runs after it (SessionForms.TryFail).
-            WaitForHandlers(failed: aHandlerFailed || (endsCalls && !succeeded && _session.Halt.Pending is null), endsCalls, end);
+            WaitForHandlers(
+                failed: _session.Halt.Pending is null && (_session.Errors.Untrappable is not null || (endsCalls && !succeeded)), endsCalls, end);
         }
+
+        // a handler can leave its error once the program's own code is done, while the program waits for its forms or its handlers.
+        return result.IsSuccess && _session.Halt.Pending is null && _session.Errors.Untrappable is { } untrappable
+            ? RuntimeSemanticsEvaluationResult.Error(untrappable)
+            : result;
     }
 
     // the one place that decides whether a stop ended the program, on the program's own thread: its handlers are done, and nothing of it changes that any more.
@@ -184,7 +189,7 @@ public sealed class RuntimeExecutionPipeline
         }
         else if (failed)
         {
-            // the end that the error asked for, or the break of a handler that was ended with the program: the program ended with its error.
+            // the break of a handler that was ended with the program: the program ended with its error.
             _session.Halt.Clear();
         }
     }
@@ -196,11 +201,9 @@ public sealed class RuntimeExecutionPipeline
         return Calls?.EndsWith(Ended);
     }
 
-    // aHandlerFailed: what is returned is the error of a handler, or of the form it left loaded, which ended the program as it waited for its forms.
     private RuntimeSemanticsEvaluationResult RunFrom(
-        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end, out bool aHandlerFailed)
+        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end)
     {
-        aHandlerFailed = false;
         if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
         {
             return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
@@ -217,7 +220,7 @@ public sealed class RuntimeExecutionPipeline
             EntryCallTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
         }
 
-        if (result.IsSuccess && _session.Halt.Pending is null)
+        if (result.IsSuccess && _session.Halt.Pending is null && _session.Errors.Untrappable is null)
         {
             var forms = External.Forms.SessionForms.Of(_session);
             if (_session.RunsUnattended && forms.LoadedVisualBasic6(_session) is { } loaded)
@@ -225,10 +228,9 @@ public sealed class RuntimeExecutionPipeline
                 return RuntimeSemanticsEvaluationResult.Error(Unattended.NobodyToUnload(_session, loaded));
             }
 
-            if (forms.WaitWhileLoaded(_session, end) is { } failed)
+            if (forms.WaitWhileLoaded(_session, end) is { } leftLoaded)
             {
-                aHandlerFailed = true;
-                return failed;
+                return leftLoaded;
             }
         }
 

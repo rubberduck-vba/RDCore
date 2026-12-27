@@ -26,7 +26,7 @@ namespace RDCore.Runtime.Semantics.Statements;
 /// </summary>
 /// <remarks>
 /// Every statement of the section, all of them through the same <see cref="IFileChannels"/> this one opens
-/// against: <c>Open</c>, <c>Close</c> and <c>Reset</c>, which associate a file number and disassociate it;
+/// against: <c>Open</c> and <c>Close</c>, which associate a file number and disassociate it;
 /// <c>Print #</c>, <c>Write #</c>, <c>Line Input #</c> and <c>Input #</c>, which move characters;
 /// <c>Put</c> and <c>Get</c>, which move records of bytes; and <c>Seek</c>, <c>Width</c>, <c>Lock</c> and
 /// <c>Unlock</c>, which position a channel or restrict it.
@@ -661,13 +661,11 @@ public sealed record class FileStatementRuntimeSemantics(
     }
 
     /// <summary>
-    /// Executes a <c>Close</c> or <c>Reset</c> statement (<strong>MS-VBAL §5.4.5.2</strong>).
+    /// Executes a <c>Close</c> statement (<strong>MS-VBAL §5.4.5.2</strong>).
     /// </summary>
     /// <remarks>
-    /// A <c>Close</c> with no file number closes every channel, which is exactly what <c>Reset</c> does — the
-    /// specification gives them one section because they are one behaviour with two spellings. Closing a file
-    /// number that is not open is <em>not</em> an error: VBA's <c>Close</c> is idempotent, which is what makes
-    /// it safe in an error handler.
+    /// A <c>Close</c> with no file number closes every channel, as the library's <c>VBA.FileSystem.Reset</c> does. Closing a file number that is not
+    /// open is <em>not</em> an error: VBA's <c>Close</c> is idempotent, which is what makes it safe in an error handler.
     /// </remarks>
     /// <param name="session">The session whose channels the statement closes.</param>
     /// <param name="context">The evaluation context of the statement.</param>
@@ -675,7 +673,7 @@ public sealed record class FileStatementRuntimeSemantics(
     public RuntimeExecutionOutcome ExecuteClose(
         IRuntimeSession session, RuntimeEvaluationContext context, KeywordStatementNode statement)
     {
-        if (statement.Inputs.IsDefaultOrEmpty || statement.Token.Equals(Tokens.Reset, StringComparison.OrdinalIgnoreCase))
+        if (statement.Inputs.IsDefaultOrEmpty)
         {
             session.Files.CloseAll();
             return RuntimeExecutionOutcome.Next;

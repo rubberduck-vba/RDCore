@@ -3,6 +3,7 @@ using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -35,6 +36,7 @@ public sealed class ExternalCallPipelineTests
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(
             Is64Bit: true, 0, 1252, false, AllowDllImports: allowDllImports));
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return session;
     }
 
@@ -118,6 +120,7 @@ public sealed class ExternalCallPipelineTests
 
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return session;
     }
 
@@ -152,6 +155,7 @@ public sealed class ExternalCallPipelineTests
         Assert.IsEmpty(issues, string.Join("; ", issues));
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         var provider = new AlwaysProvider();
         var member = LateBinding.MemberOf(LateBinding.ClassNamed(null), "Run", RDCore.External.Automation.AutomationInvocation.Method);
 
@@ -258,6 +262,7 @@ public sealed class ExternalCallPipelineTests
     {
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return session;
     }
 
@@ -431,6 +436,7 @@ public sealed class ExternalCallPipelineTests
         {
             Policy = new SdkExecutionPolicyOptions { LibraryImports = imports }.ToPolicy(),
         });
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         var world = new RDCore.External.ExternalWorld(Substitute.For<RDCore.External.Automation.IAutomationServer>(),
             Substitute.For<RDCore.External.Native.INativeLibraryHost>())
         {

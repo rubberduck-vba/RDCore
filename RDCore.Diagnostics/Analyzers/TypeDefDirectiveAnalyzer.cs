@@ -16,6 +16,7 @@ internal sealed class TypeDefDirectiveAnalyzer : SyntaxTreeAnalyzer
     protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module)
         => module.Children
             .OfType<TypeDefDirectiveNode>()
+            .Where(directive => !directive.IsExcluded)
             .Select(directive => new AnalyzerFinding(
                 RDCoreDiagnosticId.ImplicitTypeDeclarationsEnabled.ToCode(),
                 directive.SourceLocation.Range,

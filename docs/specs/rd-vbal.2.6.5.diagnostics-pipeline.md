@@ -42,10 +42,7 @@ The language server also answers `workspace/diagnostic`, and pushes diagnostics 
 
 The editor edge of the diagnostics pipeline stays plain LSP throughout. Only the language-server-to-provider hop is an RDCore request.
 
-The `rdcore/diagnostics/document` request carries the parse result ([DiagnoseDocumentPayload](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseDocumentPayload.html)) as a [PlatformJson](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Protocol.PlatformJson.html) string, because the syntax tree is polymorphic. It also carries the module's kind (`ModuleKind`), as the project and the module's text say: each module of a file of blocks has its own, and a document module is sent as one.
-
-> [!NOTE]
-> **Not implemented.** The `rdcore/diagnostics/document` request does not carry a `SemanticContext` (resolver output). It carries the parse result.
+The `rdcore/diagnostics/document` request carries the parse result ([DiagnoseDocumentPayload](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseDocumentPayload.html)) as a [PlatformJson](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Protocol.PlatformJson.html) string, because the syntax tree is polymorphic. It also carries the module's kind (`ModuleKind`), as the project and the module's text say: each module of a file of blocks has its own, and a document module is sent as one. With the parse result goes what the environment host found out about the module (`Semantics`), when it has the module and the project does not refuse it.
 
 ## rdcore/diagnostics/projectModules
 
@@ -53,10 +50,13 @@ The `rdcore/diagnostics/document` request carries the parse result ([DiagnoseDoc
 |---|---|
 |Language server → diagnostics provider|RDCore request `rdcore/diagnostics/projectModules` ([DiagnoseProjectModulesParams](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseProjectModulesParams.html), answered by a [DiagnoseProjectModulesResult](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseProjectModulesResult.html))|
 
-A provider that declares the `DiagnoseProjectModules` capability has analyzers that read every module of a project at once ([IProjectModulesAnalyzer](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.IProjectModulesAnalyzer.html)). The request carries the project file, what it declares, and every module of the project, each as `rdcore/diagnostics/document` carries it. The provider answers with the diagnostics of each module that has some, and the version of the module they were found of.
+A provider that declares the `DiagnoseProjectModules` capability has analyzers that read every module of a project at once ([IProjectModulesAnalyzer](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.IProjectModulesAnalyzer.html)). The request carries the project file, what it declares, and every module of the project, each as `rdcore/diagnostics/document` carries it; the semantics go only as described below. The provider answers with the diagnostics of each module that has some, and the version of the module they were found of.
 
 - The diagnostics of a document include what these analyzers find in it, and its `'@Ignore` annotations apply to them.
-- A project is asked again, at each phase, once any module of it changes or the workspace does. Until then, its last answer is used.
+- After any module of a project or the workspace changes, the provider is sent the project's syntax trees again, once, without semantics (`HasSemantics` is `false`). Until then, its last answer is used.
+- Semantics follow in further requests, only for analyzers that read them ([ReadsSemantics](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.IProjectModulesAnalyzer.html)). The answer to the trees names the phases wanted (`SemanticsFor`), and the provider is sent the project once for each, with the semantics.
+- A provider whose answer has no `SemanticsFor`, such as one built on an RDCore.SDK before 0.6.2-alpha, is sent the project with its semantics in each phase. It is sent the trees alone the first time, and what it finds in them is not reported.
+- When a request fails, what the provider found before stays, in the modules that did not change since, and the request is sent again the next time the project's diagnostics are asked for. A second failure in a row drops those findings. A provider whose first request for the trees fails, or fails twice in a row, is treated as one with no `SemanticsFor`.
 - A module whose findings changed while its text did not is published again to a client that is pushed diagnostics, and a client that pulls is asked to pull again. A finding that is gone is cleared from its module.
 - A module that several projects list has the findings of the project that loaded it first.
 
@@ -75,4 +75,4 @@ Diagnostic results are staleness-gated:
 Loading the workspace asks no provider for the diagnostics of its modules. What happens once it is loaded depends on the client:
 
 - A client that pulls diagnostics is asked to pull them again, if it supports `workspace/diagnostic/refresh`.
-- A client that is pushed diagnostics is sent those of the documents it has open. If a provider declares `DiagnoseProjectModules`, each project is also analyzed once at each phase, and the diagnostics of every module with a finding from that analysis are published, whether the module is open or not.
+- A client that is pushed diagnostics is sent those of the documents it has open. If a provider declares `DiagnoseProjectModules`, each project is also analyzed once, and the diagnostics of every module with a finding from that analysis are published, whether the module is open or not.

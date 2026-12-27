@@ -31,6 +31,8 @@ internal sealed partial class ProcedureEmitter
         EmitSpill();
         _il.MarkLabel(spilled);
 
+        // the object the control variable held is let go of.
+        EmitOpenElementBlocks(next.Offset);
         var at = EmitStepForEach(next.Offset, spilled: false);
         var current = _il.DefineLabel();
         _il.Emit(OpCodes.Ldarg_0);

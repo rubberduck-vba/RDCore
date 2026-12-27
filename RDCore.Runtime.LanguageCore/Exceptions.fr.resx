@@ -201,6 +201,9 @@
   <data name="VBCompileError_DeclaredTypeIsAProceduralModule_Verbose" xml:space="preserve">
     <value>Le type déclaré '{0}' est un module standard, pas un type.</value>
   </data>
+  <data name="VBCompileError_InvalidUseOfBaseClassName" xml:space="preserve">
+    <value>Utilisation incorrecte du nom de classe de base</value>
+  </data>
   <data name="VBCompileError_InvalidUseOfNull" xml:space="preserve">
     <value>Utilisation incorrecte de Null</value>
   </data>
@@ -675,21 +678,6 @@
   <data name="VBCompileError_ModuleNameTaken_Verbose" xml:space="preserve">
     <value>Un autre module du projet se nomme '{0}' : donnez un autre nom à l'un d'eux.</value>
   </data>
-  <data name="VBCompileError_ModulePartTwiceInAFile_Verbose" xml:space="preserve">
-    <value>Le fichier contient une autre partie du module '{0}' : écrivez ce code dans ce bloc-là.</value>
-  </data>
-  <data name="VBCompileError_ModulePartOfAnotherKind" xml:space="preserve">
-    <value>Partie de module d&apos;un autre type</value>
-  </data>
-  <data name="VBCompileError_ModulePartOfAnotherKind_Verbose" xml:space="preserve">
-    <value>Cette partie du module '{0}' n&apos;est pas du type du module : les parties d&apos;un module de classe sont des parties Class, et celles d&apos;un module standard, des parties Module.</value>
-  </data>
-  <data name="VBCompileError_ModuleDirectiveStatedDifferently" xml:space="preserve">
-    <value>Directive de module énoncée autrement</value>
-  </data>
-  <data name="VBCompileError_ModuleDirectiveStatedDifferently_Verbose" xml:space="preserve">
-    <value>'{1}' dit autre chose qu&apos;une autre partie du module '{0}' : énoncez-le dans une seule partie, ou de la même façon dans chacune.</value>
-  </data>
   <data name="VBCompileError_ForEachControlVariableMustBeVariantOrObject" xml:space="preserve">
     <value>La variable de contrôle For Each doit être de type Variant ou Object</value>
   </data>
@@ -707,6 +695,9 @@
   </data>
   <data name="VBCompileError_NameIsAModule_Verbose" xml:space="preserve">
     <value>'{0}' est un module de ce projet : il qualifie les noms de ses membres, et n'est pas une valeur en soi.</value>
+  </data>
+  <data name="VBCompileError_NameIsTheBaseClass_Verbose" xml:space="preserve">
+    <value>'{0}' est la classe de base de ce module : ce nom qualifie ceux des membres de la classe, et n'est pas une valeur en soi.</value>
   </data>
   <data name="VBCompileError_NameIsAnEnumType_Verbose" xml:space="preserve">
     <value>'{0}' est une énumération : chacun de ses membres est une valeur, écrite après son nom et un point, et elle n'en est pas une.</value>

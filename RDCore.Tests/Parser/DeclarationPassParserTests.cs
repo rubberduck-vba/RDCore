@@ -2084,10 +2084,14 @@ End Sub
     }
 
     [TestMethod]
-    public void ResetStatement_HasNoInputs()
+    public void Reset_IsACallOfTheName()
     {
         var result = ParseInProcedure("Reset");
-        Assert.IsEmpty(KeywordStatement(result, Tokens.Reset).Inputs);
+        var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
+        var call = member.Children.OfType<CallStatementNode>().Single();
+
+        Assert.AreEqual("Reset", ((SimpleNameExpressionNode)call.Callee).IdentifierName);
+        Assert.IsEmpty(call.Arguments);
     }
 
     [TestMethod]

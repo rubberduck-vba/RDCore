@@ -24,23 +24,25 @@ internal static class ConstantFlow
     /// </summary>
     public static bool? OutcomeOf(Instruction instruction)
     {
-        var (condition, negated) = instruction.Node switch
-        {
-            IfBlockStatementNode node => (node.ConditionExpression, false),
-            ElseIfBlockStatementNode node => (node.ConditionExpression, false),
-            InlineIfStatementNode node => (node.ConditionExpression, false),
-            WhileWendStatementNode node => (node.ConditionExpression, false),
-            DoWhileLoopStatementNode node => (node.ConditionExpression, false),
-            DoLoopWhileStatementNode node => (node.ConditionExpression, false),
-            DoUntilLoopStatementNode node => (node.ConditionExpression, true),
-            DoLoopUntilStatementNode node => (node.ConditionExpression, true),
-            _ => (null, false),
-        };
-
+        var (condition, negated) = ConditionOf(instruction.Node);
         return condition is LiteralExpressionNode { StaticValue: VBBooleanValue literal }
             ? (literal.Value.StoredValue != 0) != negated
             : null;
     }
+
+    // the condition a statement tests, and whether its branch is taken when it is false; none for a statement that tests none.
+    internal static (ExpressionNode? Condition, bool Negated) ConditionOf(SyntaxNode? statement) => statement switch
+    {
+        IfBlockStatementNode node => (node.ConditionExpression, false),
+        ElseIfBlockStatementNode node => (node.ConditionExpression, false),
+        InlineIfStatementNode node => (node.ConditionExpression, false),
+        WhileWendStatementNode node => (node.ConditionExpression, false),
+        DoWhileLoopStatementNode node => (node.ConditionExpression, false),
+        DoLoopWhileStatementNode node => (node.ConditionExpression, false),
+        DoUntilLoopStatementNode node => (node.ConditionExpression, true),
+        DoLoopUntilStatementNode node => (node.ConditionExpression, true),
+        _ => (null, false),
+    };
 
     /// <summary>
     /// Whether the body of a <c>For</c> loop certainly runs at least once (<see langword="true"/>) or certainly never runs (<see langword="false"/>), when its bounds say

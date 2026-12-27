@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -69,7 +70,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
                 string.Format(Exceptions.VBCompileError_UserDefinedTypeNotCoercibleToVariant_Verbose, record)));
         }
 
-        return !IsLetCoercionInvalid(sourceType, destinationType)
+        return !IsLetCoercionInvalid(context.Resolver, sourceType, destinationType)
             ? StaticSemanticsEvaluationResult.Success(destinationType)
             : StaticSemanticsEvaluationResult.Error(GetStaticCoercionTypeMismatchErrorInfo(expression, operandDeclaredTypes));
     }
@@ -82,7 +83,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
     };
 
     // the double negatives follow the specification's own wording, deliberately.
-    private static bool IsLetCoercionInvalid(VBType source, VBType destination, System.Collections.Immutable.ImmutableHashSet<string>? followed = null) => source switch
+    private static bool IsLetCoercionInvalid(ISymbolResolver resolver, VBType source, VBType destination, System.Collections.Immutable.ImmutableHashSet<string>? followed = null) => source switch
     {
         VBType when destination is VBFixedSizeArrayType => true,
         INumericType or VBBooleanType or VBDateType when destination is VBResizableByteArrayType => true,
@@ -90,7 +91,8 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         VBType and not VBUserDefinedType and not VBVariantType when destination is VBUserDefinedType => true,
         VBType and not VBVariantType when destination is VBObjectType or VBClassType => true,
         // a class to a value type is its default member's value, which ObjectValueStaticSemantics checks first, saying what MS-VBA does where it differs.
-        VBClassType type when type.DefaultMember is null || IsDefaultMemberInvalid(type, destination, followed) => true,
+        VBClassType declared when CurrentTypes.Of(resolver, declared) is var type
+            && (type.DefaultMember is null || IsDefaultMemberInvalid(resolver, type, destination, followed)) => true,
         VBFixedSizeArrayType or VBResizableArrayType and not VBResizableByteArrayType
             when destination is not VBVariantType && (destination is not VBArrayType
                 || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray
@@ -113,22 +115,19 @@ public record class LetCoercionStaticSemantics : StaticSemantics
     };
 
     // whether the value a class's default member gives is one the destination cannot take. A class of a library holds itself - its default member's type is the
-    // class - so one that leads back to a class already followed gives what that class gives, which this is already asking: it is not what refuses. The classes of
-    // the workspace are followed as they always were: a type of one holds the copy of it made before its default member was known, which has none.
-    private static bool IsDefaultMemberInvalid(VBClassType type, VBType destination, System.Collections.Immutable.ImmutableHashSet<string>? followed)
+    // class - so one that leads back to a class already followed gives what that class gives, which this is already asking: it is not what refuses. A class of
+    // the workspace that leads back to itself gives no value.
+    private static bool IsDefaultMemberInvalid(ISymbolResolver resolver, VBClassType type, VBType destination, System.Collections.Immutable.ImmutableHashSet<string>? followed)
     {
-        if (SymbolProperties.IsOfALibraryProject(type.Symbol))
+        var address = type.Symbol.Uri.AbsoluteUri;
+        if (followed?.Contains(address) == true)
         {
-            var address = type.Symbol.Uri.AbsoluteUri;
-            if (followed?.Contains(address) == true)
-            {
-                return false;
-            }
-
-            followed = (followed ?? []).Add(address);
+            return !SymbolProperties.IsOfALibraryProject(type.Symbol);
         }
 
-        return IsLetCoercionInvalid(type.DefaultMember!.ResolvedType, destination, followed);
+        followed = (followed ?? []).Add(address);
+
+        return IsLetCoercionInvalid(resolver, type.DefaultMember!.ResolvedType, destination, followed);
     }
 
     // the element types of two arrays are the same type when they are: a class is the same class when it is the same class module, whichever of

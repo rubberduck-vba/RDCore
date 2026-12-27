@@ -194,11 +194,10 @@ public static class CompileErrors
         [VBCompileErrorId.NotALegalObjectName] = Exceptions.VBCompileError_NotALegalObjectName,
         [VBCompileErrorId.NameConflictsWithModuleProjectOrLibrary] = Exceptions.VBCompileError_NameConflictsWithModuleProjectOrLibrary,
         [VBCompileErrorId.DuplicateOptionStatement] = Exceptions.VBCompileError_DuplicateOptionStatement,
-        [VBCompileErrorId.ModulePartOfAnotherKind] = Exceptions.VBCompileError_ModulePartOfAnotherKind,
-        [VBCompileErrorId.ModuleDirectiveStatedDifferently] = Exceptions.VBCompileError_ModuleDirectiveStatedDifferently,
         [VBCompileErrorId.ParamArrayMustBeAnArrayOfVariant] = Exceptions.VBCompileError_ParamArrayMustBeAnArrayOfVariant,
         [VBCompileErrorId.ForEachControlVariableMustBeVariantOrObject] = Exceptions.VBCompileError_ForEachControlVariableMustBeVariantOrObject,
         [VBCompileErrorId.InvalidUseOfNull] = Exceptions.VBCompileError_InvalidUseOfNull,
+        [VBCompileErrorId.InvalidUseOfBaseClassName] = Exceptions.VBCompileError_InvalidUseOfBaseClassName,
         [VBCompileErrorId.BlockedByExecutionPolicy] = Exceptions.VBCompileError_BlockedByExecutionPolicy,
     };
 }

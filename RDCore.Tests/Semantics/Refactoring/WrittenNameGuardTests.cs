@@ -6,6 +6,7 @@ using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
 using RDCore.Symbols;
 using System.Collections;
 using System.Reflection;
@@ -253,6 +254,33 @@ public sealed class WrittenNameGuardTests
         Assert.AreEqual("zz", NameOccurrences.NameAt(module, position));
         var found = NameOccurrences.Find(context, "zz", context.Modules);
         Assert.AreEqual(kind, found.Occurrences.Concat(found.Unknown).Single(occurrence => occurrence.Range.Start == position).Kind.ToString());
+    }
+
+    // a module's own name is written where no node of the tree holds it.
+    [TestMethod]
+    [DataRow("Attribute VB_Name = \"|Class1\"", DisplayName = "in its VB_Name")]
+    [DataRow("Begin VB.Form |Class1", DisplayName = "on the first line of a form's designer")]
+    [DataRow("Class |Class1", DisplayName = "in the header of a block")]
+    public void AModulesOwnName_IsFoundWhereItIsWritten(string written)
+    {
+        var isBlock = written.StartsWith("Class ", StringComparison.Ordinal);
+        string[] lines = isBlock ? [written, "End Class"]
+            : written.StartsWith("Begin ", StringComparison.Ordinal) ? ["VERSION 5.00", written, "   Caption = \"x\"", "End", "Attribute VB_Name = \"Class1\""]
+            : ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", written];
+        var line = Array.FindIndex(lines, each => each.Contains('|'));
+        var position = new SourcePosition(line, lines[line].IndexOf('|'));
+        var name = new SourceRange(position, new SourcePosition(line, position.Character + "Class1".Length));
+        var source = string.Join("\r\n", lines).Replace("|", string.Empty) + "\r\n";
+
+        // the block's header is not a line of the block's own module: the module here is an empty class at the block's address, with the header's text.
+        var composed = Compose(isBlock ? "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\n" : source);
+        var module = composed.Modules.Single() with { Source = source, IsBlock = isBlock, HeaderName = isBlock ? name : null };
+        var context = composed with { Modules = [module] };
+
+        Assert.AreEqual("Class1", NameOccurrences.NameAt(module, position));
+        var found = NameOccurrences.Find(context, "class1", context.Modules).Occurrences.Single(occurrence => occurrence.Range == name);
+        Assert.AreEqual(OccurrenceKind.ModuleName, found.Kind);
+        Assert.IsInstanceOfType<VBClassModuleSymbol>(NameOccurrences.SymbolOf(context, found.Meaning!.Value));
     }
 
     private static bool HoldsTheName(SyntaxNode node, string place, SourcePosition position)

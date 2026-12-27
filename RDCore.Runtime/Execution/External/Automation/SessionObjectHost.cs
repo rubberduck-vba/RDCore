@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.StdLib;
@@ -11,6 +12,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
@@ -223,7 +225,13 @@ internal sealed class SessionObjectHost : ISessionObjectHost
             callType = VBCallType.VBMethod;
         }
 
-        var answered = new StdInteraction(_session).CallByName(new VBObjectValue(exported.Identity), new VBStringValue(name), callType, arguments);
+        // the member's error is the server's answer, also when the handler of an event made the call the server is in: the event doesn't end with it.
+        RuntimeSemanticsEvaluationResult answered;
+        using (RuntimeCallStack.Begins(_session.CallStack, StackFloorKind.ServerCall))
+        {
+            answered = new StdInteraction(_session).CallByName(new VBObjectValue(exported.Identity), new VBStringValue(name), callType, arguments);
+        }
+
         if (!answered.IsSuccess)
         {
             var error = answered.ErrorInfo?.AsErrorInfo;

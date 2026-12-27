@@ -1,4 +1,10 @@
 using System.IO.Abstractions.TestingHelpers;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using RDCore.External.Forms.RDForms;
+using RDCore.Forms.Avalonia.Rendering;
 using RDCore.Forms.Porting;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Client;
@@ -8,14 +14,15 @@ using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Symbols;
 using RDCore.Tests.Workspace.Forms;
+using Window = Avalonia.Controls.Window;
 
 namespace RDCore.Tests.External;
 
 /// <summary>
 /// A VB6 form's Change and Click handlers run where they ran before the form was ported to RDForms: the same program prints the same lines with the
 /// <c>.frm</c>, which hears VB6's events, and with the <c>.rdform</c> and <c>.xaml</c> the port makes, which hear RDForms' Changed and SelectionChanged. Both are
-/// hosted by RDForms, headless. The port reads the form alone: the program's own code is not the subject. A UserForm's ListBox Click handler runs as often
-/// as Excel raises it, after the port.
+/// hosted by RDForms, headless. The port reads the form alone: the program's own code is not the subject. After the port of a UserForm, its ListBox Click handler
+/// runs as often as Excel raises it, and the handlers of its own events and of its controls' keys and mouse run.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
@@ -191,16 +198,22 @@ public sealed class PortedHandlersTests
         "    Debug.Print \"L1 Click \"; List1.ListIndex",
         "End Sub");
 
-    // the port of UserForm1's code, whose List1 selects one item or more than one, as an .rdform: the code the port writes, from the module's first line.
-    private static string PortedUserForm(bool multiSelect)
+    // UserForm1 with other code, after its Option Explicit.
+    internal static string UserForm1With(params string[] code)
+        => UserForm1[..(UserForm1.IndexOf("Option Explicit", StringComparison.Ordinal) + "Option Explicit\r\n".Length)] + Lines(code);
+
+    // the port of the code of UserForm1, or of another form of its name, whose List1 selects one item or more than one, as an .rdform: the code the port writes,
+    // from the module's first line.
+    internal static string PortedUserForm(bool multiSelect, string? form = null)
     {
+        var source = form ?? UserForm1;
         var designer = new FormDescriptor("UserForm1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
             [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
-        var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", UserForm1, ReadOnlyMemory<byte>.Empty)], _ => designer);
-        var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, UserForm1, FormScale.Twips, modules, composition,
+        var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
+        var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, source, FormScale.Twips, modules, composition,
             FormPortCodeTests.SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
 
-        var lines = UserForm1.Split("\r\n").ToList();
+        var lines = source.Split("\r\n").ToList();
         var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits)).Values.SelectMany(each => each)
             .OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character);
         foreach (var edit in edits)
@@ -216,7 +229,7 @@ public sealed class PortedHandlersTests
 
     private static int Offset(List<string> lines, int line, int character) => lines.Take(line).Sum(each => each.Length + 2) + character;
 
-    private static FormDescriptor RDFormsUserForm1(bool multiSelect) => FormXamlDocumentReader.DescriptorOf(
+    internal static FormDescriptor RDFormsUserForm1(bool multiSelect) => FormXamlDocumentReader.DescriptorOf(
         "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"UserForm1\" Caption=\"UserForm1\">\n" +
         $"  <ListBox Name=\"List1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"60\" TabIndex=\"0\"{(multiSelect ? " MultiSelect=\"Simple\"" : "")} />\n" +
         "</Form>\n");
@@ -229,11 +242,103 @@ public sealed class PortedHandlersTests
     [DataRow(true, "UserForm1.List1.ListIndex = 1", new string[0], DisplayName = "a multi-select list's current item set")]
     [DataRow(true, "UserForm1.List1.Selected(1) = True", new string[0], DisplayName = "a multi-select list's item selected")]
     public async Task AUserFormsListBoxClick_RunsAsOftenAsExcelRaisesIt_AfterThePort(bool multiSelect, string main, string[] expected)
+        => await AssertPrinted(expected, main, multiSelect);
+
+    // as Excel runs it: Initialize as the form loads and where the code calls it, each adding an item beside the program's two, and QueryClose as the program
+    // unloads the form, with vbFormCode.
+    [TestMethod]
+    public async Task AUserFormsOwnHandlers_Run_AfterThePort()
+        => await AssertPrinted(["Initialize 1", "Initialize 4", "QueryClose 1"], "UserForm1.Reset", multiSelect: false, UserForm1With(
+            "Private Sub UserForm_Initialize()", "    List1.AddItem \"x\"", "    Debug.Print \"Initialize \" & List1.ListCount", "End Sub",
+            "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "    Debug.Print \"QueryClose \" & CloseMode", "End Sub",
+            "Public Sub Reset()", "    UserForm_Initialize", "End Sub"));
+
+    [TestMethod]
+    public async Task AUserFormsTerminate_RunsAsNothingRefersToTheFormAnyMore_AfterThePort()
+    {
+        var code = PortedUserForm(multiSelect: false, UserForm1With("Private Sub UserForm_Terminate()", "    Debug.Print \"Terminate\"", "End Sub"));
+        var program = Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Dim f As UserForm1", "    Set f = New UserForm1", "    Load f",
+            "    Unload f", "    Set f = Nothing", "    Debug.Print \"released\"", "End Sub");
+
+        var printed = await ModuleWorkspace.RunAsync([], program, Libraries, [("UserForm1", code, RDFormsUserForm1(multiSelect: false))], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(new[] { "Terminate", "released" }, printed, string.Join(" | ", printed));
+    }
+
+    // the mouse is pressed at 200 pixels of the form's window, or at 28 of the list, which is 8 from the form's left, and released 8 pixels further right: 150 and
+    // 15 points, and 6 more. A click of the form is its own; the key goes to the list, which the user clicks first. The keyboard's focus is the UI thread's, which
+    // every RDForms window of the process shares: another test's form shown between the click and the key would take the key. The test runs alone.
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow("UserForm", 200, new[] { "down 150", "move 156", "up 156", "click", "key 46", "closed" }, DisplayName = "the form")]
+    [DataRow("List1", 28, new[] { "down 15", "move 21", "up 21", "key 46", "closed" }, DisplayName = "a control")]
+    public async Task WhatTheUserDoes_RunsTheHandlers_AfterThePort(string source, int pressed, string[] expected)
+    {
+        const string parameters = "(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)";
+        var code = PortedUserForm(multiSelect: false, UserForm1With(
+            $"Private Sub {source}_MouseDown{parameters}", "    Debug.Print \"down \" & X", "End Sub",
+            $"Private Sub {source}_MouseMove{parameters}", "    If Button = 1 Then Debug.Print \"move \" & X", "End Sub",
+            $"Private Sub {source}_MouseUp{parameters}", "    Debug.Print \"up \" & X", "End Sub",
+            "Private Sub UserForm_Click()", "    Debug.Print \"click\"", "End Sub",
+            "Private Sub List1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)", "    Debug.Print \"key \" & KeyCode.Value", "End Sub"));
+        var caption = $"The user and {source}";
+        var designer = FormXamlDocumentReader.DescriptorOf(
+            $"<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"UserForm1\" Caption=\"{caption}\" Width=\"320\" Height=\"240\">\n" +
+            "  <ListBox Name=\"List1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"60\" TabIndex=\"0\" />\n" +
+            "</Form>\n");
+
+        // the user acts once the modal form is shown, then closes it, whatever the handlers did: the program does not wait for ever.
+        RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
+        var user = new RDFormsProgram();
+        var acting = RDFormsUI.Run(user, () => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            if (window.Title == caption)
+            {
+                Dispatcher.UIThread.Post(() => Act(window, new Point(pressed, 28), source == "UserForm" ? new Point(28, 28) : null), DispatcherPriority.Background);
+            }
+        }));
+        string[] printed;
+        try
+        {
+            printed = await ModuleWorkspace.RunAsync([], Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    UserForm1.Show vbModal",
+                "    Debug.Print \"closed\"", "End Sub"), Libraries, [("UserForm1", code, designer)], SupportedLanguages.VB6).WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            RDFormsUI.Run(user, acting.Dispose);
+        }
+
+        CollectionAssert.AreEqual(expected, printed, string.Join(" | ", printed));
+    }
+
+    private static void Act(Window window, Point from, Point? list)
+    {
+        try
+        {
+            window.MouseDown(from, MouseButton.Left);
+            window.MouseMove(from + new Point(8, 0), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(from + new Point(8, 0), MouseButton.Left);
+            if (list is { } point)
+            {
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+
+            window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        }
+        finally
+        {
+            // as a user closes it: Window.Close raises nothing and leaves the modal Show waiting.
+            ((RDFormsFormWindow)window).UnloadRequestHandler!(0);
+        }
+    }
+
+    private static async Task AssertPrinted(string[] expected, string main, bool multiSelect, string? form = null)
     {
         var program = Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Load UserForm1",
             "    UserForm1.List1.AddItem \"a\"", "    UserForm1.List1.AddItem \"b\"", $"    {main}", "    Unload UserForm1", "End Sub");
 
-        var after = await ModuleWorkspace.RunAsync([], program, Libraries, [("UserForm1", PortedUserForm(multiSelect), RDFormsUserForm1(multiSelect))], SupportedLanguages.VB6);
+        var after = await ModuleWorkspace.RunAsync([], program, Libraries, [("UserForm1", PortedUserForm(multiSelect, form), RDFormsUserForm1(multiSelect))], SupportedLanguages.VB6);
 
         CollectionAssert.AreEqual(expected, after, "the port: " + string.Join(" | ", after));
     }

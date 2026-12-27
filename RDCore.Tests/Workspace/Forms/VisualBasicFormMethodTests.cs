@@ -97,6 +97,17 @@ public sealed class VisualBasicFormMethodTests
     }
 
     [TestMethod]
+    [DataRow("Form2.Text1.Move 600", new[] { "600 300 1500 450" }, DisplayName = "a control's Left alone")]
+    [DataRow("Form2.Text1.Move 600, 900", new[] { "600 900 1500 450" }, DisplayName = "a control's Left and Top")]
+    [DataRow("Form2.Text1.Move 600, 900, 1200, 600", new[] { "600 900 1200 600" }, DisplayName = "a control's place and size")]
+    public async Task AControlsMove_SetsWhatItIsGiven(string move, string[] printed)
+    {
+        var (after, all) = await AfterTheBaseMoveAsync("Form2.Text1.Move 300, 300, 1500, 450", move, Where("Form2.Text1"));
+
+        CollectionAssert.AreEqual(printed, after, all);
+    }
+
+    [TestMethod]
     [DataRow("Form2.Move 600, 900, 4800, -10", "5", DisplayName = "a negative size is 5")]
     [DataRow("Form2.Move 3E+9", "6", DisplayName = "a Left past a Long in twips is 6")]
     [DataRow("Form2.Move 600, 900, 3E+9", "6", DisplayName = "a Width past a Long in twips is 6")]

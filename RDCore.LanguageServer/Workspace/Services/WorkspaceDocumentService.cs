@@ -657,14 +657,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 return DocumentChangeOutcome.OutOfDate;
             }
 
-            var text = document.Text;
-            foreach (var change in changes)
-            {
-                // a change with no range is the whole text.
-                text = change.Range is { } range ? DocumentText.Apply(text, range, change.Text) : change.Text;
-            }
-
-            _documents[id] = document.WithText(text, version);
+            _documents[id] = document.WithText(DocumentText.Apply(document.Text, changes), version);
             return DocumentChangeOutcome.Applied;
         }
     }

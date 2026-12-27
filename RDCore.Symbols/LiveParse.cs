@@ -14,26 +14,35 @@ namespace RDCore.Symbols;
 /// The one chooser of a module's parse: the parse of the text as written, or of the lines that are live (<strong>MS-VBAL §3.4</strong>).
 /// </summary>
 /// <remarks>
-/// A module whose blocks no branch splits (<see cref="SplitBlocks.Straddles"/>) is read the same either way, and the first parse stands. Any other is read
+/// A module whose blocks no branch splits (<see cref="SplitBlocks.Straddles"/>) is read the same either way, and the first parse stands, with the
+/// directives of its dead branches marked and those branches as its <see cref="ModuleParseResult.DeadBranches"/>
+/// (<see cref="ModuleParseResult.WithExcludedDirectives"/>). Any other is read
 /// again from its text with the dead branches and every directive line blanked, which keeps every position; the chosen parse is that one, with the
-/// directives and the designer of the first, and the first as <see cref="ModuleParseResult.First"/>. A host of a composed program is given the live lines
+/// directives, the dead branches and the designer of the first, and the first as <see cref="ModuleParseResult.First"/>. A host of a composed program is given the live lines
 /// alone (<see cref="OfLiveLines"/>), whether or not a branch splits a block.
 /// </remarks>
 public static class LiveParse
 {
     /// <summary>
-    /// The parse to derive findings, symbols and the program from: <paramref name="first"/> itself when it stands; else the parse of the live lines.
+    /// The parse to derive findings, symbols and the program from: <paramref name="first"/> when it stands, the same instance unless its dead branches
+    /// change; else the parse of the live lines.
     /// </summary>
     public static async Task<ModuleParseResult> OfAsync(
         ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead, Func<string, CancellationToken, Task<ModuleParseResult>> reparse,
         CancellationToken token = default)
-        => LiveText(first, text, dead) is { } live ? Merged(first, await reparse(live, token).ConfigureAwait(false)) : first;
+    {
+        first = Marked(first, dead);
+        return LiveText(first, text, dead) is { } live ? Merged(first, await reparse(live, token).ConfigureAwait(false)) : first;
+    }
 
     /// <summary>
     /// <see cref="OfAsync"/> where the parser answers at once (the host that loads a program in process).
     /// </summary>
     public static ModuleParseResult Of(ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead, Func<string, ModuleParseResult> reparse)
-        => LiveText(first, text, dead) is { } live ? Merged(first, reparse(live)) : first;
+    {
+        first = Marked(first, dead);
+        return LiveText(first, text, dead) is { } live ? Merged(first, reparse(live)) : first;
+    }
 
     /// <summary>
     /// The parse of the live lines of a file: <paramref name="first"/> itself when no branch of the file is dead; else, whether or not a branch splits a
@@ -49,6 +58,10 @@ public static class LiveParse
         => first.SyntaxTree is { } tree && dead.Any(branch => branch.Uri == tree.SourceLocation.Uri)
             ? Merged(first, reparse(Blanked(text, tree, dead, ConditionalCompilationBlocks.DirectiveRangesOf(first.PrecompilerTrivia))))
             : first;
+
+    // MS-VBAL §3.4: the parse with its dead branches, and each module directive saying whether one holds it.
+    private static ModuleParseResult Marked(ModuleParseResult first, ImmutableArray<SourceLocation> dead)
+        => first.WithExcludedDirectives(dead.IsDefault ? [] : dead);
 
     // the text with the dead branches of its file and every directive line blanked, in place.
     private static string Blanked(string text, ModuleNode tree, ImmutableArray<SourceLocation> dead, IReadOnlyList<SourceRange> directives)
@@ -75,7 +88,7 @@ public static class LiveParse
         return SplitBlocks.Straddles(tree, grammarErrors, dead) ? Blanked(text, tree, dead, directives) : null;
     }
 
-    // the chosen parse: the second's tree, with the directives and the designer of the first, the first as First, and every directive error once. A second
+    // the chosen parse: the second's tree, with the directives, the dead branches and the designer of the first, the first as First, and every directive error once. A second
     // that has no tree is no parse of the live lines, and the first stands.
     private static ModuleParseResult Merged(ModuleParseResult first, ModuleParseResult second)
     {
@@ -91,6 +104,7 @@ public static class LiveParse
         return second with
         {
             PrecompilerTrivia = first.PrecompilerTrivia,
+            DeadBranches = first.DeadBranches,
             Designer = first.Designer,
             First = first,
             SyntaxErrors = [.. second.SyntaxErrors, .. directiveErrors],

@@ -75,19 +75,23 @@ internal interface IReferencedProjectService
 
     /// <summary>
     /// A project composed of its modules, as every service that binds its names composes it: among what it references (<see cref="LibrariesOf"/>), under its
-    /// name, each document module with the host document it is the code of, and each module of parts with the directives its parts state.
+    /// name, each document module with the host document it is the code of, and each module with the directives it states.
     /// </summary>
     /// <param name="workspaceRoot">The root the project's symbols are addressed under.</param>
     /// <param name="projectRoot">The folder of the project; empty for a document of no project's, which references what the server's project does.</param>
-    /// <param name="modules">The project's modules, each assembled from its parts (<see cref="ParsedModule.Assemble"/>).</param>
+    /// <param name="modules">The project's modules, each assembled (<see cref="ParsedModule.Assemble"/>).</param>
     /// <param name="compositions">Where the composition is taken from when it is made of the very same; none composes it anew.</param>
     /// <param name="token">Stops the collecting of the modules of a project referenced.</param>
     /// <param name="referenced">
     /// The symbols of projects it references, by the name of each, that an edit would compose them of, in place of their modules as they are parsed; none
     /// composes each as it is.
     /// </param>
+    /// <param name="asItIs">
+    /// Whether <paramref name="modules"/> are the project as it is, with nothing changed for a request (such as a line taken out):
+    /// <paramref name="compositions"/> then keeps this composition in place of the previous such one of the same project.
+    /// </param>
     WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
-        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null);
+        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null, bool asItIs = false);
 }
 
 /// <summary>
@@ -223,12 +227,13 @@ internal sealed class ReferencedProjectService(
 
     public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules,
         WorkspaceCompositionCache? compositions = null, CancellationToken token = default,
-        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null)
+        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null, bool asItIs = false)
         => Compose(workspaceRoot, projectRoot, modules,
-            LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions);
+            LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions, asItIs);
 
     private WorkspaceComposition Compose(
-        Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, IReadOnlyList<Symbol> symbols, WorkspaceCompositionCache? compositions)
+        Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, IReadOnlyList<Symbol> symbols, WorkspaceCompositionCache? compositions,
+        bool asItIs = false)
     {
         IReadOnlyList<(Uri, ModuleType, ModuleParseResult)> parsed = [.. modules.Select(module => (module.Uri, module.Kind, module.Parse))];
         var name = NameOf(projectRoot);
@@ -236,8 +241,8 @@ internal sealed class ReferencedProjectService(
         var is64Bit = options.Value.Environment.Is64Bit;
         var hosts = HostsOf(modules);
         var directives = ParsedModule.DirectivesOf(modules);
-        return compositions is null
-            ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
+        return compositions is null ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
+            : asItIs ? compositions.GetOrComposeAsItIs(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
             : compositions.GetOrCompose(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives);
     }
 

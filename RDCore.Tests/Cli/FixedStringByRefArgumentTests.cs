@@ -110,4 +110,54 @@ public sealed class FixedStringByRefArgumentTests
             "    Inner M.X\r\n" +
             "    Debug.Print \"main \" & M.X\r\n" +
             "End Sub\r\n", engine);
+
+    // the parameter is a String variable like any other: what is read of it into a Select Case selector or a Variant is what it held then (MS-VBAL §5.4.2.10).
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, DisplayName = "Interpreter")]
+    [DataRow(VBExecutionEngine.Compiled, DisplayName = "Compiled")]
+    public async Task WhatIsReadOfTheParameter_DoesNotChangeWithIt(VBExecutionEngine engine)
+        => await Expect(["old one two", "old one two", "old one two", "[two] [two] [two]"],
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n" +
+            "Private Type TF\r\n    F As String * 3\r\nEnd Type\r\n" +
+            "Private Function Change(ByRef V As String) As String\r\n    V = \"two\"\r\n    Change = \"zzz\"\r\nEnd Function\r\n" +
+            "Private Sub Pick(ByRef S As String)\r\n" +
+            "    Dim V As Variant, R As String\r\n" +
+            "    V = S\r\n" +
+            "    Select Case S\r\n" +
+            "        Case Change(S): R = \"function\"\r\n" +
+            "        Case \"one\": R = \"old\"\r\n" +
+            "        Case \"two\": R = \"new\"\r\n" +
+            "    End Select\r\n" +
+            "    Debug.Print R & \" \" & V & \" \" & S\r\n" +
+            "End Sub\r\n" +
+            "Public Sub Main()\r\n" +
+            "    Dim F As String * 3, T As TF, E(1 To 2) As String * 3\r\n" +
+            "    F = \"one\": T.F = \"one\": E(2) = \"one\"\r\n" +
+            "    Pick F\r\n" +
+            "    Pick T.F\r\n" +
+            "    Pick E(2)\r\n" +
+            "    Debug.Print \"[\" & F & \"] [\" & T.F & \"] [\" & E(2) & \"]\"\r\n" +
+            "End Sub\r\n", engine);
+
+    // compiled code writes what it appends to the parameter, and the characters it changes, into the parameter's cell at once: the last statement's append is
+    // there when the call is over, and in what the variable is let.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, DisplayName = "Interpreter")]
+    [DataRow(VBExecutionEngine.Compiled, DisplayName = "Compiled")]
+    public async Task WhatWasLastAppendedToTheParameter_IsWrittenBack(VBExecutionEngine engine)
+        => await Expect(["in [Xbcde]", "[XbcdeF  ]"],
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n" +
+            "Private Sub Build(ByRef S As String)\r\n" +
+            "    S = \"ab\"\r\n" +
+            "    S = S & \"cd\"\r\n" +
+            "    Mid$(S, 1, 1) = \"X\"\r\n" +
+            "    S = S & \"e\"\r\n" +
+            "    Debug.Print \"in [\" & S & \"]\"\r\n" +
+            "    S = S & \"F\"\r\n" +
+            "End Sub\r\n" +
+            "Public Sub Main()\r\n" +
+            "    Dim F As String * 8\r\n" +
+            "    Build F\r\n" +
+            "    Debug.Print \"[\" & F & \"]\"\r\n" +
+            "End Sub\r\n", engine);
 }

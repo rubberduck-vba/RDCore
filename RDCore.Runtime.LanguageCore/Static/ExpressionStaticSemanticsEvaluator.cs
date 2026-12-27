@@ -19,6 +19,7 @@ using RDCore.Runtime.LanguageCore.Services;
 using RDCore.SDK.Semantics;
 using RDCore.SDK;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Binding;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -53,6 +54,20 @@ public static class ExpressionStaticSemanticsEvaluator
         return result;
     }
 
+    // the object a With block is about, a Print prints on or a graphics statement draws on, whose default member an argument list or a `!` is given to, or an
+    // operand of Is. The base class's name is one, where it is no value anywhere else:
+    // the object is the current instance, declared as its base class (RD-VBAL §5.4.2.21).
+    public static StaticSemanticsEvaluationResult EvaluateReceiver(StaticEvaluationContext context, ExpressionNode receiver)
+    {
+        if (receiver is not SimpleNameExpressionNode || context.NamespaceOf(receiver) is not VBClassModuleSymbol baseClass)
+        {
+            return Evaluate(context, receiver);
+        }
+
+        DescribeQualifier(context, receiver, baseClass);
+        return StaticSemanticsEvaluationResult.Success(VBClassType.Of(baseClass));
+    }
+
     private static StaticSemanticsEvaluationResult EvaluateCore(StaticEvaluationContext context, ExpressionNode expression)
         => expression switch
         {
@@ -79,7 +94,8 @@ public static class ExpressionStaticSemanticsEvaluator
             PrintOutputItemNode item => EvaluatePrintItem(context, item),
             PrintSpcClauseNode spc => EvaluateOperands(context, spc.Count),
             PrintTabClauseNode tab => EvaluateOperands(context, tab.Column),
-            ObjectPrintExpressionNode print => EvaluateOperands(context, [print.Owner, .. print.Items]),
+            ObjectPrintExpressionNode print => EvaluateReceiver(context, print.Owner) is { IsError: true } error ? error
+                : EvaluateOperands(context, [.. print.Items]),
             // MS-VBAL §3.3.5.3: an intrinsic type is no value, wherever an expression is written with one (MS-VBA: "Syntax error", Excel-verified).
             BuiltInTypeExpressionNode builtInType => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError,
                 builtInType.SourceLocation,
@@ -237,7 +253,7 @@ public static class ExpressionStaticSemanticsEvaluator
     private static StaticSemanticsEvaluationResult EvaluateIndexExpression(
         StaticEvaluationContext context, ExpressionNode expression, IndexExpressionNode indexExpression)
     {
-        var calleeResult = Evaluate(context, indexExpression.Callee);
+        var calleeResult = EvaluateReceiver(context, indexExpression.Callee);
         if (calleeResult.IsError)
         {
             return calleeResult;
@@ -389,6 +405,10 @@ public static class ExpressionStaticSemanticsEvaluator
             if (parameter is not null)
             {
                 context.ArgumentFacts?.Record(ArgumentFactOf(context, passed, parameter, isExternal, isLibrary));
+                if (isExternal && FilledBuffer(facts, parameter, passed) is { } filled)
+                {
+                    context.Arguments?.FilledByDeclares.Add(filled.SourceLocation.Range);
+                }
             }
 
             if (passed is ByValArgumentExpressionNode or AddressOfExpressionNode)
@@ -418,6 +438,16 @@ public static class ExpressionStaticSemanticsEvaluator
                 }
             }
         }
+    }
+
+    // RD-VBAL §5.2.3.5: the fixed-length String (or the array of the element) a Declare fills though it is given it by value: for a ByVal String, in parentheses
+    // or not, or written ByVal for As Any. Null for any other argument.
+    private static ExpressionNode? FilledBuffer(IExpressionFactSink facts, VBParameterSymbol parameter, ExpressionNode passed)
+    {
+        var given = passed is ByValArgumentExpressionNode byVal ? parameter.ResolvedType is VBUnknownType ? byVal.Operand : null
+            : DeclareStringArgument.IsGivenBack(parameter) ? passed : null;
+        return given?.WithoutParentheses() is { } buffer && facts.TryGet(buffer.Identity, out var fact) && fact.DeclaredType is VBFixedStringType
+            ? buffer is IndexExpressionNode { Callee: var array } ? array : buffer : null;
     }
 
     // what the procedure called declares of the parameter an argument is mapped to. A library's procedure takes an argument by reference where its type
@@ -535,7 +565,7 @@ public static class ExpressionStaticSemanticsEvaluator
         VBType ownerType;
         if (dictionaryAccess.Owner is { } owner)
         {
-            var ownerResult = Evaluate(context, owner);
+            var ownerResult = EvaluateReceiver(context, owner);
             if (ownerResult.IsError)
             {
                 return ownerResult;
@@ -663,12 +693,13 @@ public static class ExpressionStaticSemanticsEvaluator
     private static StaticSemanticsEvaluationResult EvaluateBinaryOperator(
         StaticEvaluationContext context, ExpressionNode expression, VBBinaryOperatorExpressionNode binaryOperator)
     {
-        var leftResult = Evaluate(context, binaryOperator.Left);
+        var isIs = binaryOperator.Token == Tokens.CompareIsOp;
+        var leftResult = isIs ? EvaluateReceiver(context, binaryOperator.Left) : Evaluate(context, binaryOperator.Left);
         if (leftResult.IsError)
         {
             return NoOperand(binaryOperator.Left, leftResult);
         }
-        var rightResult = Evaluate(context, binaryOperator.Right);
+        var rightResult = isIs ? EvaluateReceiver(context, binaryOperator.Right) : Evaluate(context, binaryOperator.Right);
         if (rightResult.IsError)
         {
             return NoOperand(binaryOperator.Right, rightResult);
@@ -684,7 +715,7 @@ public static class ExpressionStaticSemanticsEvaluator
         // an operand of any operator but Is is a value: an object stands for its default member's (MS-VBAL §5.5.1.1, as MS-VBA compiles it).
         var left = leftResult.Result!;
         var right = rightResult.Result!;
-        if (binaryOperator.Token != Tokens.CompareIsOp)
+        if (!isIs)
         {
             var leftValue = ObjectValueStaticSemantics.ValueOf(context, binaryOperator.Left, left, ValueDestination.TypedValue);
             if (leftValue.IsError)

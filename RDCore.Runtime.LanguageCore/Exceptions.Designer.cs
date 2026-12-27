@@ -214,6 +214,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Invalid use of base class name.
+        /// </summary>
+        internal static string VBCompileError_InvalidUseOfBaseClassName {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidUseOfBaseClassName", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Invalid use of Null.
         /// </summary>
         internal static string VBCompileError_InvalidUseOfNull {
@@ -1370,53 +1379,6 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The file holds another part of module &apos;{0}&apos;: write this code in that block..
-        /// </summary>
-        internal static string VBCompileError_ModulePartTwiceInAFile_Verbose {
-            get {
-                return ResourceManager.GetString("VBCompileError_ModulePartTwiceInAFile_Verbose", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Module part of another kind.
-        /// </summary>
-        internal static string VBCompileError_ModulePartOfAnotherKind {
-            get {
-                return ResourceManager.GetString("VBCompileError_ModulePartOfAnotherKind", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to This part of module &apos;{0}&apos; is not of the module&apos;s kind: the parts of a class
-        ///   module are Class parts, and the parts of a standard module are Module parts..
-        /// </summary>
-        internal static string VBCompileError_ModulePartOfAnotherKind_Verbose {
-            get {
-                return ResourceManager.GetString("VBCompileError_ModulePartOfAnotherKind_Verbose", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Module directive stated differently.
-        /// </summary>
-        internal static string VBCompileError_ModuleDirectiveStatedDifferently {
-            get {
-                return ResourceManager.GetString("VBCompileError_ModuleDirectiveStatedDifferently", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to &apos;{1}&apos; says otherwise than another part of module &apos;{0}&apos;: state it in one
-        ///   part, or the same way in each..
-        /// </summary>
-        internal static string VBCompileError_ModuleDirectiveStatedDifferently_Verbose {
-            get {
-                return ResourceManager.GetString("VBCompileError_ModuleDirectiveStatedDifferently_Verbose", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to For Each control variable must be Variant or Object.
         /// </summary>
         internal static string VBCompileError_ForEachControlVariableMustBeVariantOrObject {
@@ -1458,6 +1420,15 @@ namespace RDCore.Runtime.LanguageCore {
         internal static string VBCompileError_NameIsAModule_Verbose {
             get {
                 return ResourceManager.GetString("VBCompileError_NameIsAModule_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is the base class of this module: it qualifies the names of that class&apos;s members, and is no value of its own..
+        /// </summary>
+        internal static string VBCompileError_NameIsTheBaseClass_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_NameIsTheBaseClass_Verbose", resourceCulture);
             }
         }
 

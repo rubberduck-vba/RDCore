@@ -21,8 +21,9 @@ namespace RDCore.Symbols;
 /// Produces the member symbols a module declares, resolved from its parsed declaration AST. The tree
 /// carries every conditional-compilation branch, so a name declared in more than one branch
 /// (<c>#If VBA7 Then … #Else … #End If</c>) is collapsed into a single symbol whose
-/// <see cref="WorkspaceSymbol.Definitions"/> lists each branch's declaration site; a later pass marks
-/// the sites live or dead from the resolved <c>#Const</c> values.
+/// <see cref="WorkspaceSymbol.Definitions"/> lists each branch's declaration site. The symbol is what the
+/// live branch declares when the parse says which branches are dead (<see cref="ModuleParseResult.DeadBranches"/>),
+/// and what the first one written declares when it does not.
 /// </summary>
 /// <remarks>
 /// The containing module symbol is the project symbol provider's responsibility; library reference
@@ -52,7 +53,7 @@ public sealed class SyntaxTreeSymbolProvider(
         => LargeStackThread.Run(() => ProvideDeclaredSymbols().Select(WithUserMemId).Select(WithDescription).ToList());
 
     // what a member's or a module variable's own module says it is (its VB_Description or VB_VarDescription attribute, else its '@Description or
-    // '@VariableDescription annotation, in its own part's file): what a hover, a completion list and a signature help show of it.
+    // '@VariableDescription annotation, in its own file): what a hover, a completion list and a signature help show of it.
     private Symbol WithDescription(Symbol member)
         => member is VBTypeMemberSymbol typeMember && parseResult.GetMemberDescription(typeMember.Name) is { } description
             ? typeMember.With(SymbolProperties.DocString, description)
@@ -68,7 +69,7 @@ public sealed class SyntaxTreeSymbolProvider(
 
     private IEnumerable<Symbol> ProvideDeclaredSymbols()
     {
-        // one identity (same uri) can be declared once per #If branch — such sites are alternatives of one another, and fuse into the first, carrying every
+        // one identity (same uri) can be declared once per #If branch — such sites are alternatives of one another, and fuse into one, carrying every
         // site in Definitions and what each other declares in Alternatives. a site that is not an alternative of the others is not another branch of the same
         // declaration but a second declaration of the name, which is an error for whoever reads the symbols to find, and not one to hide in a fusion.
         // the accessors of one property, and an Enum, a Type or an Event beside a namesake of the module, have identities of their own (Symbol.UriSuffix),
@@ -97,25 +98,47 @@ public sealed class SyntaxTreeSymbolProvider(
 
             foreach (var alternatives in ClusterAlternatives(bound, blocks))
             {
-                // the fused symbol is the first site's, and keeps what each other site declares: whoever knows which branch is live defines that one.
-                yield return alternatives.Count == 1
-                    ? alternatives[0]
-                    : alternatives[0] with
-                    {
-                        Definitions = [.. alternatives.Select(symbol => new SymbolDefinition(symbol.Range, symbol.SelectionRange, DefinitionState.Unknown))],
-                        Alternatives = [.. alternatives.Skip(1)],
-                    };
+                yield return alternatives.Count == 1 ? alternatives[0] : Fused(alternatives);
             }
         }
     }
 
-    // where a symbol starts, in the file it is written in: the #If blocks are keyed by file and range, and a module of several files may have a declaration
-    // of each at the same range.
+    // MS-VBAL §3.4: the one symbol of the sites of a declaration written once per branch, in source order: the live site's, when the parse says which it is,
+    // with what each other site declares beside it. It is the first site's when no branch is known to be dead, and when every one is.
+    private WorkspaceSymbol Fused(List<WorkspaceSymbol> sites)
+    {
+        var first = sites[0] with
+        {
+            Definitions = [.. sites.Select(site => new SymbolDefinition(site.Range, site.SelectionRange, DefinitionState.Unknown))],
+            Alternatives = [.. sites.Skip(1)],
+        };
+        if (!sites.Exists(IsDead))
+        {
+            return first;
+        }
+
+        return first.LiveDeclaration(IsDead) is { } live
+            ? live with { Alternatives = [.. sites.Where(site => site.Range != live.Range)] }
+            : first with { Definitions = [.. first.Definitions.Select(site => site with { State = DefinitionState.Dead })] };
+    }
+
+    // whether a symbol, or what is written at a location, is of a dead branch of the module.
+    private bool IsDead(WorkspaceSymbol symbol) => !parseResult.DeadBranches.IsEmpty && IsDead(StartOf(symbol));
+
+    private bool IsDead(SourceLocation location) => parseResult.DeadBranchAt(location) is not null;
+
+    // the members a type is given: the live ones first, so that a name written in two branches finds the live one's. Those of the dead branches stay, for the
+    // editor to bind what the dead code names.
+    private IReadOnlyList<T> LiveFirst<T>(IReadOnlyList<T> members) where T : WorkspaceSymbol
+        => parseResult.DeadBranches.IsEmpty ? members : [.. members.OrderBy(IsDead)];
+
+    // where a symbol starts, in the file it is written in: the #If blocks are keyed by file and range.
     private SourceLocation StartOf(WorkspaceSymbol symbol)
         => new(symbol.DocumentUri ?? parseResult.SyntaxTree?.SourceLocation.Uri ?? moduleUri, new SourceRange(symbol.Range.Start, symbol.Range.Start));
 
     // The sites of one declaration, in source order, in groups of sites that are each alternatives of every other site in the group: a site joins the first group
     // whose every site is in another branch than it, and begins a group of its own when none is - which is what a second declaration in the same branch is.
+    // A site of a branch known to be dead declares nothing beside another, whichever block it is in: #If A ... #End If, then #If Not A ... #End If.
     // A name that every procedure of a module declares by mentioning it (the implicit variable of a module-scoped environment) is declared by none of
     // them in particular, and is the one variable however many sites there are.
     private List<List<WorkspaceSymbol>> ClusterAlternatives(List<WorkspaceSymbol> sites, ConditionalCompilationBlocks blocks)
@@ -124,7 +147,7 @@ public sealed class SyntaxTreeSymbolProvider(
         foreach (var site in sites)
         {
             var group = groups.FirstOrDefault(candidate => candidate.All(other
-                => (IsImplicit(other) && IsImplicit(site)) || blocks.AreAlternatives(StartOf(other), StartOf(site))));
+                => (IsImplicit(other) && IsImplicit(site)) || IsDead(other) || IsDead(site) || blocks.AreAlternatives(StartOf(other), StartOf(site))));
             if (group is null)
             {
                 groups.Add([site]);
@@ -151,7 +174,7 @@ public sealed class SyntaxTreeSymbolProvider(
         var memberScope = moduleType.IsClass() ? ScopeKind.Instance : ScopeKind.Module;
         // MS-VBAL 5.2.3.1.5: a declaration that names no type is implicitly a Variant, unless a
         // Def<Type> directive covers the first letter of its name (MS-VBAL 5.2.2).
-        var builder = new SymbolBuilder(workspaceRoot, moduleUri, memberScope, resolver, VBVariantType.TypeInfo, [.. module.Children.OfType<TypeDefDirectiveNode>()]);
+        var builder = new SymbolBuilder(workspaceRoot, moduleUri, memberScope, resolver, VBVariantType.TypeInfo, [.. module.Children.OfType<TypeDefDirectiveNode>()], parseResult);
 
         // MS-VBAL 5.2.1.3: Option Explicit sets the module's variable declaration mode. Without it the
         // module is in implicit mode, where a reference to an undeclared name declares it (5.6.10).
@@ -225,7 +248,7 @@ public sealed class SyntaxTreeSymbolProvider(
         moduleScopeNames.UnionWith(scriptSymbols.Where(symbol => symbol is VBModuleFieldVariableMemberSymbol or VBConstantMemberSymbol)
             .Select(symbol => symbol.Name));
 
-        // a symbol is written in the file of the node that declares it, with what it holds (WorkspaceSymbol.DocumentUri): a module of parts has several.
+        // a symbol is written in the file of the node that declares it, with what it holds (WorkspaceSymbol.DocumentUri).
         foreach (var child in module.Children)
         {
             var document = child.SourceLocation.Uri;
@@ -293,7 +316,7 @@ public sealed class SyntaxTreeSymbolProvider(
     private static bool IsScript(MemberDeclarationNode member)
         => member.MemberKind == MemberKind.Procedure && member.Name == ProgramEntryPoint.ScriptName;
 
-    private static IEnumerable<Symbol> FromMember(
+    private IEnumerable<Symbol> FromMember(
         SymbolBuilder builder, MemberDeclarationNode member, IReadOnlySet<string> moduleScopeNames,
         IReadOnlyDictionary<string, ImmutableArray<SourceLocation>> conditional, Func<SourceLocation, bool> isConditional,
         ModuleDirectives directives, bool withImplicitDeclarations, ImplicitDeclarationScope implicitScope, IReadOnlySet<string> formMemberNames,
@@ -350,7 +373,7 @@ public sealed class SyntaxTreeSymbolProvider(
                     .ToArray();
                 // the fields ride on the type symbol (so a resolver returns a whole VBUserDefinedType)
                 // and are also yielded on their own, parented to it.
-                yield return userDefinedType with { Members = [.. udtFields.Cast<VBTypeMemberSymbol>()] };
+                yield return userDefinedType with { Members = [.. LiveFirst([.. udtFields.Cast<VBTypeMemberSymbol>()])] };
                 foreach (var udtField in udtFields)
                 {
                     yield return udtField;
@@ -360,7 +383,7 @@ public sealed class SyntaxTreeSymbolProvider(
                 var enumSymbol = (VBEnumMemberSymbol)builder.BuildEnum(member);
                 var enumConsts = builder.BuildEnumMembers(member, enumSymbol.Uri).Cast<VBEnumConstMemberSymbol>().ToArray();
                 // the type carries its members, as a library's and the environment host's do: the name of the Enum qualifies them (MS-VBAL §5.6.12).
-                yield return enumSymbol with { ResolvedType = new VBEnumType(enumSymbol, enumConsts) };
+                yield return enumSymbol with { ResolvedType = new VBEnumType(enumSymbol, LiveFirst(enumConsts)) };
                 foreach (var enumConst in enumConsts)
                 {
                     yield return enumConst;

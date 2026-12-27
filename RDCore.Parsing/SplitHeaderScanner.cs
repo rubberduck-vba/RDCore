@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.Parsing;
 
@@ -281,7 +282,7 @@ internal static partial class SplitHeaderScanner
 
     // a procedure's header: its access, Static, then Sub, Function or Property Get/Let/Set and a name - a line number or a label before it allowed. A Declare is
     // no header: it is a statement of one line.
-    [GeneratedRegex(@"^[ \t]*(?:\w+:[ \t]*|\d+[ \t]+)?(?:(?:Public|Private|Friend|Global)[ \t]+)?(?:Static[ \t]+)?(?<kind>Sub|Function|Property[ \t]+(?:Get|Let|Set))[ \t]+[A-Za-z_\[]",
+    [GeneratedRegex(@"^[ \t]*(?:\w+:[ \t]*|\d+[ \t]+)?(?:(?:Public|Private|Friend|Global)[ \t]+)?(?:Static[ \t]+)?(?<kind>Sub|Function|Property[ \t]+(?:Get|Let|Set))[ \t]+(?:\[|" + ModuleHeader.NamePattern + ")",
         RegexOptions.IgnoreCase)]
     private static partial Regex HeaderPattern();
 

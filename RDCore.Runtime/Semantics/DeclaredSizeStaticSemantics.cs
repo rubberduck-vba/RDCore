@@ -2,6 +2,7 @@ using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
@@ -47,16 +48,21 @@ public static class DeclaredSizeStaticSemantics
     /// <param name="regions">Each part of the module's syntax tree, and the scope its names resolve from: a declaration of the module, from the module;
     /// a procedure, from the procedure.</param>
     /// <param name="members">The members the module declares.</param>
+    /// <param name="deadRanges">The excluded branches of the module, whose declarations are not code (<strong>MS-VBAL §3.4</strong>).</param>
     public static ImmutableArray<VBCompileErrorInfo> Check(
-        IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol module, IEnumerable<(SyntaxNode Region, Uri Scope)> regions, IReadOnlyList<VBTypeMemberSymbol> members)
+        IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol module, IEnumerable<(SyntaxNode Region, Uri Scope)> regions, IReadOnlyList<VBTypeMemberSymbol> members,
+        ImmutableArray<SourceLocation> deadRanges)
     {
         var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
         var isExplicit = module is VBModuleSymbol { Directives.Explicit: true };
+        var options = new StaticSemanticsOptions(deadRanges);
         foreach (var (region, scope) in regions)
         {
+            var inProcedure = region is MemberDeclarationNode { MemberKind: var kind } && kind.IsProcedure();
             foreach (var asType in SelfAndDescendants(region).OfType<AsTypeExpressionNode>())
             {
-                if (asType.FixedLength is { } length && LengthError(session, bounds, asType, length, scope, isExplicit) is { } error)
+                if (asType.FixedLength is { } length && !options.IsDead(asType.SourceLocation)
+                    && LengthError(session, bounds, asType, length, scope, isExplicit, inProcedure) is { } error)
                 {
                     errors.Add(error);
                 }
@@ -99,7 +105,7 @@ public static class DeclaredSizeStaticSemantics
     }
 
     private static VBCompileErrorInfo? LengthError(
-        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit)
+        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit, bool inProcedure)
     {
         var location = asType.SourceLocation;
         if (char.IsAsciiDigit(length[0]) || length[0] == '&')
@@ -120,6 +126,22 @@ public static class DeclaredSizeStaticSemantics
         }
 
         if (named is not (VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol))
+        {
+            return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location,
+                string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
+        }
+
+        // a length of the module's declarations names a constant declared above it, or in another module, as every constant expression does (RD-VBAL
+        // §5.2.3.2). One of a procedure is asked as a bound of a procedure is: only a Const of the procedure declared further down is refused, an
+        // undeclared name under Option Explicit, unless the name means another constant without that Const.
+        if (named is VBLocalConstantSymbol)
+        {
+            if (ConstantExpressionStaticSemantics.IsLaterLocal(session.Symbols.Resolver, named, scope, location.Range))
+            {
+                return VBCompileErrorInfo.For(ConstantExpressionStaticSemantics.LaterLocalId(isExplicit), location, length);
+            }
+        }
+        else if (!inProcedure && !ConstantExpressionStaticSemantics.IsDeclaredAbove(named, scope, location.Range))
         {
             return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location,
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));

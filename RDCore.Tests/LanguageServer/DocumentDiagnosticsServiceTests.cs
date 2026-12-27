@@ -26,6 +26,7 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -40,8 +41,8 @@ public sealed class DocumentDiagnosticsServiceTests
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
     private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
 
-    private DocumentDiagnosticsService Sut(IEditStatusMonitor? editStatus = null, IDisabledDiagnostics? disabled = null)
-        => new(_documents, _parsing, _orchestration, _symbols, _refresh, NullLogger<DocumentDiagnosticsService>.Instance, editStatus, disabled, annotations: CoreAnnotationsOfThePlatform());
+    private DocumentDiagnosticsService Sut(IEditStatusMonitor? editStatus = null, IDisabledDiagnostics? disabled = null, IWorkspaceProjects? projects = null)
+        => new(_documents, _parsing, _orchestration, _symbols, _refresh, NullLogger<DocumentDiagnosticsService>.Instance, editStatus, disabled, projects: projects, annotations: CoreAnnotationsOfThePlatform());
 
     // the annotations the platform declares, as the core extension brings them: what '@IgnoreModule is read against.
     private static PlatformAnnotations CoreAnnotationsOfThePlatform()
@@ -1097,6 +1098,35 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.IsTrue(PayloadSentTo(provider).BelongsToNoProject);
     }
 
+    // a document of no project has no root, and the workspace has a project, which has one: the document is none of the project's, and its findings are told.
+    // The project references nothing, which a form of it would be told (RDC01007).
+    [TestMethod]
+    [DataRow("untitled:Untitled-1", false, DisplayName = "an untitled buffer")]
+    [DataRow("file:///rdcore-lone/Other.bas", false, DisplayName = "a file no project lists")]
+    [DataRow("untitled:Untitled-1", true, DisplayName = "an untitled buffer with a form's designer")]
+    public async Task ADocumentOfNoProject_IsToldItsFindings_InAWorkspaceThatHasAProject(string address, bool isForm)
+    {
+        var lone = Lone(new Uri(address));
+        Assert.AreEqual(string.Empty, lone.WorkspaceRoot);
+        WorkspaceHas(lone);
+        _documents.WorkspaceRoot.Returns(Root);
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), lone.Text) with
+        {
+            Designer = isForm
+                ? new FormDescriptor("Other", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm", null), new Dictionary<string, string>(), [])
+                : null,
+        };
+        _parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(parse);
+        _parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parse; return true; });
+        var projects = Substitute.For<IWorkspaceProjects>();
+        projects.Projects.Returns([new WorkspaceProject(Root, new ProjectFile(Root, new RDCoreProject()))]);
+        ProvidersAre(Provider("RDCore.Diagnostics", 1, Diag(1)));
+
+        var result = await Sut(projects: projects).GetAsync(lone.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "VBC01027" }, result.Diagnostics.Select(diagnostic => diagnostic.Code?.String).ToArray());
+    }
+
     // what an analysis reports of its progress, as it reports it.
     private sealed class Steps : IProgress<WorkProgressStep>
     {
@@ -1412,49 +1442,5 @@ public sealed class DocumentDiagnosticsServiceTests
 
         var told = Assert.ContainsSingle(result.Diagnostics.Where(diagnostic => diagnostic.Code?.String == "RDC20001"));
         Assert.AreEqual(new Range(new Position(2, 0), new Position(2, 13)), told.Range);
-    }
-
-    // a module file, and a document whose Partial block is a part of the file's module.
-    private static (WorkspaceDocument Plain, WorkspaceDocument Block) PartsOfHelpers(string kind)
-        => (StandardModule("A", "Helpers"),
-            new WorkspaceDocument(
-                "src/B.bas", Root, $"Attribute VB_Name = \"B\"\r\nPartial {kind} Helpers\r\nPublic Sub More()\r\nEnd Sub\r\nEnd {kind}\r\n"));
-
-    // RD-VBAL §5.1: a Partial block of a module's name is a part of that module, and no second module of that name: neither document is in conflict, and
-    // what the host has of the module is asked for.
-    [TestMethod]
-    public async Task APartialBlockOfAModulesName_IsInNoConflict_AndTheHostIsAskedOfTheModule()
-    {
-        var (plain, block) = PartsOfHelpers("Module");
-        ModulesAre(plain, block);
-        var host = HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([])));
-        ProvidersAre(Provider("RDCore.Diagnostics", 1));
-
-        Assert.IsEmpty(ConflictsIn(await Sut().GetAsync(plain.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None)));
-        Assert.IsEmpty(ConflictsIn(await Sut().GetAsync(block.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None)));
-        await host.Received().SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(
-            Arg.Is<HostSemanticsParams>(request => request.ModuleName == "Helpers"), Arg.Any<CancellationToken>());
-    }
-
-    // RD-VBAL §5.1: a part of another kind than the module's is VBC09388, at the kind its header writes, in the part's own document; the module is refused,
-    // so what the host has of it is not asked for.
-    [TestMethod]
-    public async Task APartOfAnotherKind_IsAnErrorAtItsHeader_AndTheHostIsNotAskedOfTheModule()
-    {
-        var (plain, block) = PartsOfHelpers("Class");
-        ModulesAre(plain, block);
-        var host = HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([])));
-        ProvidersAre(Provider("RDCore.Diagnostics", 1));
-        var code = VBCompileErrorId.ModulePartOfAnotherKind.ToCode().ToString();
-
-        var inPlain = await Sut().GetAsync(plain.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
-        var inBlock = await Sut().GetAsync(block.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
-
-        Assert.IsFalse(inPlain.Diagnostics.Any(diagnostic => diagnostic.Code?.String == code));
-        var error = Assert.ContainsSingle(inBlock.Diagnostics.Where(diagnostic => diagnostic.Code?.String == code));
-        Assert.AreEqual(DiagnosticSeverity.Error, error.Severity);
-        Assert.AreEqual((1, 8), (error.Range.Start.Line, error.Range.Start.Character), "the header's Class");
-        await host.DidNotReceive().SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(
-            Arg.Is<HostSemanticsParams>(request => request.ModuleName == "Helpers"), Arg.Any<CancellationToken>());
     }
 }

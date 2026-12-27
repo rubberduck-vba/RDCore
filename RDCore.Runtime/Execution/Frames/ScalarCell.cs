@@ -226,6 +226,17 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
     public bool TryWriteElement(VBArrayValue array, int flatIndex) => array.TryWriteElementAt(flatIndex, array.ElementEncoding, Integral, Floating);
 
     /// <summary>
+    /// The payload of <paramref name="value"/>, when it is of a scalar type (<see cref="IsScalar"/>). Its type is asked before its value is read: an array
+    /// with no elements has no value to read.
+    /// </summary>
+    /// <returns><see langword="false"/> when the value is not of a scalar type, or not of the representation of its type.</returns>
+    public static bool TryOf(VBTypedValue value, out ScalarPayload payload)
+    {
+        payload = default;
+        return IsScalar(value.TypeInfo) && TryOf(value.TypeInfo, value.RuntimeValue, out payload);
+    }
+
+    /// <summary>
     /// The payload of <paramref name="value"/>, a runtime value of <paramref name="type"/>.
     /// </summary>
     /// <returns><see langword="false"/> when the value is not of the representation of the type.</returns>

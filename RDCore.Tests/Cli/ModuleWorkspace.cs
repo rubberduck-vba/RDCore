@@ -336,14 +336,26 @@ internal static class ModuleWorkspace
         SemanticsPayload? payload = null;
         var errors = await RunCoreAsync(classes, program, errorsOnly: true, afterLoading: async sessionProvider =>
         {
-            var result = await new HostSemanticsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
-                extensionAnnotations).Handle(new HostSemanticsParams { ModuleName = moduleName }, CancellationToken.None);
-            payload = PlatformJson.Deserialize<SemanticsPayload>(result.Json);
+            payload = await SemanticsAsync(sessionProvider, moduleName, extensionAnnotations);
         }, language: language, libraries: libraries, forms: forms, modules: modules, documents: documents, environment: environment, constants: constants,
             build: build);
 
         loadErrors?.Invoke(errors);
         return payload!;
+    }
+
+    /// <summary>
+    /// Asks the host of a loaded session for the semantics of its modules, as the language server does after an edit.
+    /// </summary>
+    /// <param name="provider">The session's provider, as a test that inspects a session is given it.</param>
+    /// <param name="moduleName">The module asked about; every module when empty.</param>
+    /// <param name="extensionAnnotations">The annotations the installed extensions declare; none when omitted.</param>
+    public static async Task<SemanticsPayload> SemanticsAsync(EnvironmentSessionProvider provider, string moduleName = "",
+        RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue? extensionAnnotations = null)
+    {
+        var result = await new HostSemanticsHandler(provider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
+            extensionAnnotations).Handle(new HostSemanticsParams { ModuleName = moduleName }, CancellationToken.None);
+        return PlatformJson.Deserialize<SemanticsPayload>(result.Json)!;
     }
 
     /// <summary>
@@ -401,11 +413,13 @@ internal static class ModuleWorkspace
     /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
     /// <param name="classes">The class modules of the workspace; none when omitted.</param>
     /// <param name="environment">What else the environment says, given the profile the workspace has; that profile when omitted.</param>
+    /// <param name="engine">What runs the program, whatever engine the suite runs with; the suite's when omitted.</param>
     public static Task WithRunSessionsAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
         WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null,
-        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null)
-        => RunCoreAsync(classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment);
+        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, VBExecutionEngine? engine = null)
+        => RunCoreAsync(
+            classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment, engine: engine);
 
     /// <summary>
     /// The project file of the workspace every run loads, which a client names the project by.
@@ -538,7 +552,7 @@ internal static class ModuleWorkspace
     /// <param name="forms">The name, the source and the designer of each form module of the workspace; none when omitted.</param>
     /// <param name="unattended">Whether the program runs unattended, with nobody to answer a dialog; attended when omitted.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
-    /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
+    /// <param name="blocks">Whether a module file may hold blocks, each a module (RD-VBAL §5.1); it may not when omitted.</param>
     /// <param name="sessionFileSystem">The file system the program's file statements act on; the real disk when omitted.</param>
     /// <param name="afterLoading">Given the session before the program starts, once its code is loaded; nothing when omitted.</param>
     public static Task InspectAsync(
@@ -859,7 +873,7 @@ internal static class ModuleWorkspace
             return (Module: module, Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, Parse: parse);
         }).ToArray();
 
-        // as the language server does in a workspace that allows blocks in a module file (RD-VBAL §5.1): the parts of one name are one module.
+        // as the language server does in a workspace that allows blocks in a module file (RD-VBAL §5.1): the modules are assembled.
         if (blocks)
         {
             var (assembled, refused) = ModuleAssembly.Of(parsed.SelectMany(file

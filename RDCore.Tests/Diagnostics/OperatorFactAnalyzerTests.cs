@@ -3,6 +3,9 @@ using RDCore.Diagnostics.Analyzers;
 using RDCore.Parsing;
 using RDCore.Tests.Cli;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.Diagnostics;
 
 namespace RDCore.Tests.Diagnostics;
@@ -13,13 +16,19 @@ namespace RDCore.Tests.Diagnostics;
 [TestClass]
 public sealed class OperatorFactAnalyzerTests
 {
-    private static async Task<AnalyzerFinding[]> FindAsync(IModuleAnalyzer analyzer, string parameters, params string[] body)
-    {
-        var uri = TestUri.TestModuleUri();
-        var source = $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main({parameters})\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n";
-        var payload = await ModuleWorkspace.SemanticsAsync([], source);
+    private static Task<AnalyzerFinding[]> FindAsync(IModuleAnalyzer analyzer, string parameters, params string[] body)
+        => FindInAsync(analyzer, $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main({parameters})\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n");
 
-        return [.. analyzer.Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source), payload.Modules.Single()))];
+    private static async Task<AnalyzerFinding[]> FindInAsync(IModuleAnalyzer analyzer, string source, params (string Name, string Source)[] classes)
+        => FindIn(analyzer, await ModuleWorkspace.SemanticsAsync(classes, source), "Program.bas", source);
+
+    private static AnalyzerFinding[] FindIn(IModuleAnalyzer analyzer, SemanticsPayload payload, string file, string source)
+    {
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, file));
+        var module = payload.Modules.Single(module => SymbolUri.ModuleNameOf(module.Module) == Path.GetFileNameWithoutExtension(file));
+        Assert.IsTrue(module.Procedures.All(procedure => procedure.Runtime is not null), "the code compiles, and was evaluated");
+
+        return [.. analyzer.Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source), module))];
     }
 
     [TestMethod]
@@ -40,17 +49,233 @@ public sealed class OperatorFactAnalyzerTests
         Assert.IsEmpty(await FindAsync(new AmbiguousConcatenationAnalyzer(), parameters, "Dim r As Variant", "r = a + b"));
     }
 
-    // Empty + "abc" is "abc", and only one of the operands is a String; the addition of two Strings after it is reported.
+    // Empty + "abc" is "abc" in MS-VBA.
     [TestMethod]
     [DataRow("r = Empty + \"abc\"", DisplayName = "Empty first")]
     [DataRow("r = \"abc\" + Empty", DisplayName = "Empty second")]
     [DataRow("r = v + \"abc\"", DisplayName = "a Variant that was assigned nothing")]
-    public async Task AStringPlusEmpty_IsNotReported_AndTwoStringsAre(string withEmpty)
+    public async Task AStringPlusEmpty_IsAConcatenation(string withEmpty)
     {
-        var finding = (await FindAsync(new AmbiguousConcatenationAnalyzer(), "ByVal s As String, ByVal t As String",
-            "Dim r As Variant, v As Variant", withEmpty, "r = s + t")).Single();
+        var finding = (await FindAsync(new AmbiguousConcatenationAnalyzer(), "", "Dim r As Variant, v As Variant", withEmpty)).Single();
 
-        Assert.AreEqual(5, finding.Range.Start.Line);
+        Assert.AreEqual(RDCoreDiagnosticId.AmbiguousConcatenation, finding.Id);
+        Assert.AreEqual(4, finding.Range.Start.Line);
+    }
+
+    [TestMethod]
+    [DataRow("r = \"5\" - Empty", DisplayName = "a String less Empty")]
+    [DataRow("r = Empty + Empty", DisplayName = "Empty twice")]
+    [DataRow("r = 1 + Empty", DisplayName = "a number and Empty")]
+    public async Task AnyOtherOperationOfEmpty_IsNotAConcatenation(string operation)
+    {
+        Assert.IsEmpty(await FindAsync(new AmbiguousConcatenationAnalyzer(), "", "Dim r As Variant", operation));
+    }
+
+    // every + of the statements joins, whatever path the code takes to it.
+    [TestMethod]
+    [DataRow("v = \"a\" ;; r = v + text", DisplayName = "a local given a text")]
+    [DataRow("undeclared = \"a\" ;; r = undeclared + text", DisplayName = "an undeclared variable given a text")]
+    [DataRow("held = \"a\" ;; r = held + text", DisplayName = "a module variable given a text")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; r = kept + text", DisplayName = "a Static given a text")]
+    [DataRow("lent = \"a\" ;; r = lent + text", DisplayName = "a parameter given a text")]
+    [DataRow("Main = \"a\" ;; r = Main + text", DisplayName = "the function's result given a text")]
+    [DataRow("held = \"a\" ;; Main = held + text", DisplayName = "a module variable, in the function's result")]
+    [DataRow("held = \"a\" ;; i = Len(text) ;; r = held + text", DisplayName = "a module variable, after a function of the library")]
+    [DataRow("v = \"a\" ;; i = Len(v) ;; r = v + text", DisplayName = "a local, after its Len")]
+    [DataRow("totals(1) = \"a\" ;; r = totals(1) + text", DisplayName = "an array element")]
+    [DataRow("totals(1) = \"a\" ;; totals(2) = i ;; r = totals(1) + text", DisplayName = "an array element, another given a number")]
+    [DataRow("pair.Value = \"a\" ;; r = pair.Value + text", DisplayName = "a member of a Type")]
+    [DataRow("With pair ;; .Value = \"a\" ;; r = .Value + text ;; End With", DisplayName = "a member of a With block's Type")]
+    [DataRow("If i = 1 Then v = \"a\" ;; r = v + text", DisplayName = "a text on one path, Empty on the other")]
+    [DataRow("v = \"a\" ;; copied = v ;; r = copied + text", DisplayName = "a copy of a text")]
+    [DataRow("other.Value = \"a\" ;; pair = other ;; r = pair.Value + text", DisplayName = "a copy of a Type")]
+    [DataRow("v = \"a\" ;; r = v + text + text", DisplayName = "a chain")]
+    [DataRow("v = \"a\" ;; r = (v + text) + text", DisplayName = "a sum in parentheses")]
+    [DataRow("v = \"a\" ;; r = (v) + text", DisplayName = "a variable in parentheses")]
+    [DataRow("For i = 1 To 3 ;; v = v + text ;; Next", DisplayName = "a text built up in a loop")]
+    [DataRow("r = (given & \" \") + text", DisplayName = "a text joined with &")]
+    [DataRow("On Error GoTo Failed ;; v = \"a\" ;; i = 1 / i ;; r = v + text ;; Exit Function ;; Failed: ;; Resume Next", DisplayName = "a handler that resumes")]
+    [DataRow("v = \"a\" ;; GoSub Reading ;; r = v + text ;; Exit Function ;; Reading: ;; i = 1 ;; Return", DisplayName = "a GoSub that leaves it")]
+    [DataRow("r = Format(i, \"0\") + text", DisplayName = "Format of a number")]
+    [DataRow("r = Format(CDbl(text), \"0\") + text", DisplayName = "Format of a value that is not known")]
+    [DataRow("r = Format(Now, \"yyyy\") + text", DisplayName = "Format of the date")]
+    [DataRow("v = CDbl(text) + i ;; r = Format(v, \"0\") + text", DisplayName = "Format of a sum")]
+    [DataRow("v = \"a\" ;; r = Trim(v) + text", DisplayName = "Trim of a text")]
+    [DataRow("r = Left(text, i - 1) + text", DisplayName = "Left of a text")]
+    [DataRow("r = IIf(i = 1, \"a\", \"b\") + text", DisplayName = "IIf of two texts")]
+    [DataRow("r = Split(text, \",\")(0) + text", DisplayName = "an element of a Split")]
+    [DataRow("v = Split(text, \",\") ;; r = v(i) + text", DisplayName = "an element of a variable given a Split")]
+    [DataRow("ReDim v(2) ;; v(0) = \"a\" ;; r = v(0) + text", DisplayName = "an element of an array a variable holds")]
+    [DataRow("For i = 1 To 3 ;; ReDim v(2) ;; v(0) = \"a\" ;; r = v(0) + text ;; Next", DisplayName = "an element of an array a loop makes again")]
+    [DataRow("v = Array(\"a\", 5) ;; r = v(0) + text", DisplayName = "an element of an Array that is a text")]
+    [DataRow("told = \"a\" ;; Set person = Nothing ;; r = told + text", DisplayName = "a Private variable the module gives texts, after a Set")]
+    [DataRow("told = \"a\" ;; MsgBox text ;; r = told + text", DisplayName = "a Private variable the module gives texts, after a MsgBox")]
+    [DataRow("told = \"a\" ;; r = CStr(ReadTotal(i)) & (told + text)", DisplayName = "a Private variable the module gives texts, after a call")]
+    [DataRow("told = \"a\" ;; person = \"x\" ;; r = told + text", DisplayName = "a Private variable the module gives texts, after a default Property Let")]
+    [DataRow("r = told + text", DisplayName = "a Private variable another procedure gives texts")]
+    [DataRow("labels(1) = \"a\" ;; MsgBox text ;; r = labels(1) + text", DisplayName = "an element of a Private array the module gives texts")]
+    [DataRow("shown = \"a\" ;; i = Err ;; r = shown + text", DisplayName = "a Public variable, after the default member of an object of the library")]
+    [DataRow("r = Format(given, \"0.00\") + text", DisplayName = "Format of a value that may be Null")]
+    [DataRow("r = blank + text ;; MsgBox text ;; r = blank + text", DisplayName = "a Private variable nothing writes")]
+    [DataRow("label.Value = \"a\" ;; MsgBox text ;; r = label.Value + text", DisplayName = "a member of a Private Type variable a With block gives a text")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; MsgBox text ;; r = kept + text", DisplayName = "a Static the procedure gives a text, after a MsgBox")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; Set person = Nothing ;; r = kept + text", DisplayName = "a Static the procedure gives a text, after a Set")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; r = CStr(ReadTotal(i)) & (kept + text)", DisplayName = "a Static the procedure gives a text, after a call")]
+    [DataRow("Static kept As Variant ;; r = kept + text ;; kept = \"a\"", DisplayName = "a Static that holds what the call before gave it")]
+    [DataRow("v = \"a\" ;; copied = Array(v) ;; r = v + text", DisplayName = "a variable given to Array, which only reads it")]
+    [DataRow("told = \"a\" ;; copied = Choose(1, told) ;; r = told + text", DisplayName = "a Private variable given to Choose, which only reads it")]
+    public async Task AVariantThatCanOnlyHoldAStringOrEmpty_PlusAString_IsAConcatenation(string statements)
+    {
+        var findings = await FindAsync(statements);
+
+        Assert.HasCount(statements.Split(" + text").Length - 1, findings);
+        Assert.IsTrue(findings.All(finding => finding.Id == RDCoreDiagnosticId.AmbiguousConcatenation));
+    }
+
+    // a Variant that may hold a number adds: "12" and "5" give 17, where & gives "125"; one that may be Null gives Null, where & gives the text. The analysis has
+    // no text to convert, so an assignment of CDbl(text) fails in it, and leaves the variable as it was.
+    [TestMethod]
+    [DataRow("v = CDbl(text) ;; r = v + text", DisplayName = "CDbl of a text")]
+    [DataRow("v = \"0\" ;; v = CDbl(text) ;; r = v + text", DisplayName = "CDbl of a text, after a text")]
+    [DataRow("held = \"0\" ;; held = CDbl(text) ;; r = held + text", DisplayName = "a module variable, after a text")]
+    [DataRow("Static kept As Variant ;; kept = \"0\" ;; kept = CDbl(text) ;; r = kept + text", DisplayName = "a Static, after a text")]
+    [DataRow("lent = \"0\" ;; lent = CDbl(text) ;; r = lent + text", DisplayName = "a parameter, after a text")]
+    [DataRow("undeclared = \"0\" ;; undeclared = CDbl(text) ;; r = undeclared + text", DisplayName = "an undeclared variable, after a text")]
+    [DataRow("Main = \"0\" ;; Main = CDbl(text) ;; r = Main + text", DisplayName = "the function's result, after a text")]
+    [DataRow("totals(1) = \"0\" ;; totals(1) = CDbl(text) ;; r = totals(1) + text", DisplayName = "an array element, after a text")]
+    [DataRow("pair.Value = \"0\" ;; pair.Value = CDbl(text) ;; r = pair.Value + text", DisplayName = "a member of a Type, after a text")]
+    [DataRow("With pair ;; .Value = \"0\" ;; .Value = CDbl(text) ;; r = .Value + text ;; End With", DisplayName = "a member of a With block's Type, after a text")]
+    [DataRow("totals(2) = i ;; totals(1) = \"a\" ;; r = totals(i) + text", DisplayName = "any element, one of them given a number")]
+    [DataRow("other.Value = i ;; pair.Value = \"a\" ;; pair = other ;; r = pair.Value + text", DisplayName = "a copy of a Type that holds a number")]
+    [DataRow("Dim amounts(1) As Long ;; v = amounts ;; v(0) = \"5\" ;; r = v(0) + text", DisplayName = "a text given to an element of an array of numbers")]
+    [DataRow("Dim amounts(1) As Long ;; v = amounts ;; ReDim v(2) ;; v(0) = \"5\" ;; r = v(0) + text", DisplayName = "a text given to an element of an array of numbers, after a ReDim")]
+    [DataRow("copied = \"a\" ;; v = CDbl(text) ;; copied = v ;; r = copied + text", DisplayName = "a copy of a number")]
+    [DataRow("v = \"0\" ;; v = CDbl(text) ;; r = v + text + text", DisplayName = "a chain")]
+    [DataRow("v = \"0\" ;; v = CDbl(text) ;; r = text + (v + text)", DisplayName = "a sum in parentheses")]
+    [DataRow("v = \"0\" ;; v = CDbl(text) ;; r = (v) + text", DisplayName = "a variable in parentheses")]
+    [DataRow("If i = 1 Then held = 1 Else held = \"a\" ;; r = held + text", DisplayName = "a number on one path, a text on the other")]
+    [DataRow("v = i ;; On Error Resume Next ;; v = CStr(given) ;; r = v + text", DisplayName = "a number, then a text by a line that may fail")]
+    [DataRow("v = \"a\" ;; ReadTotal v ;; r = v + text", DisplayName = "a ByRef call, after a text")]
+    [DataRow("v = \"a\" ;; r = CStr(ReadTotal(v)) & (v + text)", DisplayName = "a ByRef call on the same line")]
+    [DataRow("held = \"0\" ;; ReadHeld ;; r = held + text", DisplayName = "a module variable a call assigns")]
+    [DataRow("r = held + text", DisplayName = "a module variable this procedure never assigns")]
+    [DataRow("r = given + text", DisplayName = "a parameter")]
+    [DataRow("For Each v In numbers ;; r = v + text ;; Next", DisplayName = "a For Each element")]
+    [DataRow("v = \"a\" ;; Input #1, v ;; r = v + text", DisplayName = "Input #")]
+    [DataRow("v = \"a\" ;; Get #1, , v ;; r = v + text", DisplayName = "Get #")]
+    [DataRow("For i = 1 To 3 ;; r = v + text ;; v = i ;; Next", DisplayName = "a loop that assigns it later")]
+    [DataRow("On Error GoTo Failed ;; ReadTotal v ;; v = \"a\" ;; Exit Function ;; Failed: ;; r = v + text ;; Resume Next", DisplayName = "a handler that resumes")]
+    [DataRow("v = \"a\" ;; GoSub Reading ;; r = v + text ;; Exit Function ;; Reading: ;; v = i ;; Return", DisplayName = "a GoSub that assigns it")]
+    [DataRow("v = \"a\" ;; v = Null ;; r = v + text", DisplayName = "Null")]
+    [DataRow("r = Trim(given) + text", DisplayName = "Trim of a Variant that may be Null")]
+    [DataRow("r = IIf(i = 1, 1, \"a\") + text", DisplayName = "IIf of a number and a text")]
+    [DataRow("r = Choose(i, \"a\", \"b\") + text", DisplayName = "Choose, which gives Null past its last")]
+    [DataRow("v = Array(\"a\", 5) ;; r = v(i) + text", DisplayName = "any element of an Array, one of them a number")]
+    [DataRow("held = \"a\" ;; Set person = Nothing ;; r = held + text", DisplayName = "a Private variable another procedure gives a number, after a Set")]
+    [DataRow("passed = \"a\" ;; MsgBox text ;; r = passed + text", DisplayName = "a Private variable another procedure passes ByRef")]
+    [DataRow("labels(1) = \"a\" ;; MsgBox text ;; r = labels(2) + text", DisplayName = "an element of a Private array another procedure gives a number")]
+    [DataRow("shown = \"a\" ;; person = \"x\" ;; r = shown + text", DisplayName = "a Public variable, after a default Property Let that assigns it")]
+    [DataRow("shown = \"a\" ;; person.Caption = \"x\" ;; r = shown + text", DisplayName = "a Public variable, after a Property Let that assigns it")]
+    [DataRow("shown = \"a\" ;; i = person ;; r = shown + text", DisplayName = "a Public variable, after a default Property Get")]
+    [DataRow("r = Format(i, given) + text", DisplayName = "Format, by a format that may be Null")]
+    [DataRow("amount.Value = \"a\" ;; MsgBox text ;; r = amount.Value + text", DisplayName = "a member of a Private Type variable a With block gives a number")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; MsgBox text ;; r = kept + text ;; kept = i", DisplayName = "a Static the procedure also gives a number, after a MsgBox")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; ReadTotal kept ;; r = kept + text", DisplayName = "a Static, after a ByRef call")]
+    [DataRow("lent = \"a\" ;; MsgBox text ;; r = lent + text", DisplayName = "a ByRef parameter, after a MsgBox")]
+    [DataRow("v = \"a\" ;; CallByName person, \"Take\", VbMethod, v ;; r = v + text", DisplayName = "a variable CallByName passes ByRef")]
+    [DataRow("told = \"a\" ;; CallByName person, \"Take\", VbMethod, told ;; r = told + text", DisplayName = "a Private variable CallByName passes ByRef")]
+    [DataRow("Static kept As Variant ;; kept = \"a\" ;; CallByName person, \"Take\", VbMethod, kept ;; r = kept + text", DisplayName = "a Static CallByName passes ByRef")]
+    public async Task AVariantThatMayHoldANumberOrNull_PlusAString_IsNotReported(string statements)
+        => Assert.IsEmpty(await FindAsync(statements));
+
+    // what the module may leave in a Private variable is several subtypes: the evaluation keeps the number the procedure gave it.
+    [TestMethod]
+    public async Task APrivateVariableGivenANumber_KeepsItsSubtypeAfterACall()
+        => Assert.AreEqual(RDCoreDiagnosticId.VariantComparedWithStringAsText,
+            (await FindAsync("held = 5 ;; MsgBox text ;; r = (held = \"5\")", new VariantComparedWithStringAsTextAnalyzer())).Single().Id);
+
+    private static Task<AnalyzerFinding[]> FindAsync(string statements, IModuleAnalyzer? analyzer = null)
+        => FindInAsync(analyzer ?? new AmbiguousConcatenationAnalyzer(), string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"", "Private Type Pair", "Value As Variant", "End Type", "Private held As Variant",
+            "Private told As Variant, passed As Variant, labels(3) As Variant, blank As Variant, label As Pair, amount As Pair", "Public shown As Variant",
+            "Public Function Main(ByVal text As String, ByVal given As Variant, ByRef lent As Variant, ByVal numbers As Collection) As Variant",
+            "Dim r As Variant, v As Variant, copied As Variant, i As Long, totals(3) As Variant, pair As Pair, other As Pair, person As Person",
+            statements.Replace(" ;; ", "\r\n"), "End Function",
+            "Private Function ReadTotal(ByRef total As Variant) As Long", "total = 12", "End Function",
+            "Private Sub ReadHeld()", "held = 12", "labels(2) = 12", "ReadTotal passed", "With amount", ".Value = 12", "End With", "End Sub",
+            "Private Sub Tell()", "told = told & \"b\"", "labels(1) = told", "With label", ".Value = \"b\"", "End With", "End Sub", ""),
+            ("Person", ModuleWorkspace.ClassModule("Person", "Public Property Get Caption() As String", "Attribute Caption.VB_UserMemId = 0",
+                "Program.shown = 12", "End Property", "Public Property Let Caption(ByVal value As String)", "Program.shown = 12", "End Property",
+                "Public Sub Take(ByRef taken As Variant)", "taken = 12", "End Sub")));
+
+    // a String * n whose length is a constant leaves its procedure analyzed: the hint on a Variant is there with it, and on what the module holds after a call.
+    [TestMethod]
+    [DataRow("Private Const SIZE As Long = 8", "Dim buffer As String * SIZE", DisplayName = "a constant of the module")]
+    [DataRow("", "Dim buffer As String * LIMIT", DisplayName = "a Public constant of another module")]
+    [DataRow("", "Const SIZE As Long = 8 ;; If text = \"\" Then ;; Dim buffer As String * SIZE ;; End If", DisplayName = "a constant of the procedure, in a block")]
+    [DataRow("Private Const SIZE As Long = 8 ;; Private Type Entry ;; Label As String * SIZE ;; End Type", "Dim buffer As Entry", DisplayName = "a constant in a Type's field")]
+    [DataRow("Private Const SIZE As Long = 8", "Dim buffer As Variant ;; ReDim buffer(1) As String * SIZE", DisplayName = "a constant in a ReDim")]
+    public async Task AFixedLengthNamedByAConstant_LeavesTheHintsOfItsProcedure(string declarations, string buffer)
+    {
+        var findings = await FindInModuleAsync(declarations, $"{buffer} ;; v = \"a\" ;; r = v + text ;; told = \"a\" ;; MsgBox text ;; r = told + text", "told = \"b\"");
+
+        Assert.HasCount(2, findings);
+    }
+
+    // what a procedure that could not be read whole writes is not known: it may give the variable a number.
+    [TestMethod]
+    [DataRow("told = \"b\"", 1, DisplayName = "every procedure is analyzed")]
+    [DataRow("told = \"b\" ;; missing = 1", 0, DisplayName = "one of them has an error")]
+    public async Task AProcedureNotFullyAnalyzed_LeavesNoHintOnWhatTheModuleHoldsAfterACall(string other, int expected)
+        => Assert.HasCount(expected, await FindInModuleAsync("Option Explicit", "told = \"a\" ;; MsgBox text ;; r = told + text", other));
+
+    private static async Task<AnalyzerFinding[]> FindInModuleAsync(string declarations, string statements, string other)
+    {
+        var source = string.Join("\r\n", "Attribute VB_Name = \"Program\"", $"{declarations} ;; Private told As Variant".Replace(" ;; ", "\r\n"),
+            "Public Sub Main(ByVal text As String)", "Dim r As Variant, v As Variant", statements.Replace(" ;; ", "\r\n"), "End Sub",
+            "Private Sub Tell()", other.Replace(" ;; ", "\r\n"), "End Sub", "");
+        var payload = await ModuleWorkspace.SemanticsAsync([], source, modules: [("Sizes", ModuleWorkspace.StandardModule("Sizes", "Public Const LIMIT As Long = 8"))]);
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Program.bas"));
+
+        return [.. new AmbiguousConcatenationAnalyzer().Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source),
+            payload.Modules.Single(module => SymbolUri.ModuleNameOf(module.Module) == "Program")))];
+    }
+
+    // the handler of an event is a procedure of the class as any other, which runs whenever the source raises it.
+    [TestMethod]
+    [DataRow("\"b\"", 1, DisplayName = "a text")]
+    [DataRow("12", 0, DisplayName = "a number")]
+    public async Task APrivateVariableAnEventHandlerWrites_HoldsWhatTheHandlerGivesItAfterAMsgBox(string given, int expected)
+    {
+        var listener = ModuleWorkspace.ClassModule("Listener", "Private WithEvents source As Person", "Private heard As Variant",
+            "Public Function Listen(ByVal text As String) As Variant", "heard = \"a\"", "MsgBox text", "Listen = heard + text", "End Function",
+            "Private Sub source_Told()", $"heard = {given}", "End Sub");
+        var payload = await ModuleWorkspace.SemanticsAsync(
+            [("Person", ModuleWorkspace.ClassModule("Person", "Public Event Told()")), ("Listener", listener)], "Attribute VB_Name = \"Program\"\r\n");
+
+        Assert.HasCount(expected, FindIn(new AmbiguousConcatenationAnalyzer(), payload, "Listener.cls", listener));
+    }
+
+    // an edit of one procedure is what another's hint is about: the hint goes when a number is given, and comes back with the text.
+    [TestMethod]
+    public async Task AnEditOfOneProcedure_RefreshesTheHintsOfAnother()
+    {
+        static string Edited(string given) => ModuleWorkspace.StandardModule("Program", "Private told As Variant",
+            "Public Function Main(ByVal text As String) As Variant", "Main = told + text", "End Function", "Private Sub Tell()", $"told = {given}", "End Sub");
+
+        await ModuleWorkspace.WithHostAsync([], Edited("\"b\""), async provider =>
+        {
+            Assert.HasCount(1, await Hints("\"b\""));
+
+            foreach (var (given, expected) in new[] { ("12", 0), ("\"c\"", 1) })
+            {
+                Assert.IsEmpty(await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, Edited(given))));
+                Assert.HasCount(expected, await Hints(given));
+            }
+
+            async Task<AnalyzerFinding[]> Hints(string given) => FindIn(new AmbiguousConcatenationAnalyzer(),
+                await ModuleWorkspace.SemanticsAsync(provider), "Program.bas", Edited(given));
+        });
     }
 
     [TestMethod]

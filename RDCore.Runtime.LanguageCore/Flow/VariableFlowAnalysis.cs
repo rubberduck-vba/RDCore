@@ -2,6 +2,7 @@
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Semantics;
@@ -38,9 +39,12 @@ public static class VariableFlowAnalysis
     /// <param name="automaticLocals">
     /// The automatic local variables of the procedure: those declared with <c>Dim</c>, in a procedure that is not <c>Static</c>.
     /// </param>
+    /// <param name="filledByDeclares">Where the body names each fixed-length <c>String</c> that a <c>Declare</c> fills though it is given it by value.</param>
+    /// <param name="accesses">The definitions and uses of its variables, when they are already known.</param>
     /// <returns>Both lists, each in the order it is written in; empty when nothing could be established.</returns>
     public static (ImmutableArray<InitialValueReadFact> Reads, ImmutableArray<UnreadAssignmentFact> Assignments) Of(
-        ProcedureSemanticModel model, InstructionList instructions, ScopeTree scopes, IReadOnlySet<SemanticId> automaticLocals)
+        ProcedureSemanticModel model, InstructionList instructions, ScopeTree scopes, IReadOnlySet<SemanticId> automaticLocals,
+        IReadOnlySet<SourceRange> filledByDeclares, DefinitionsAndUses? accesses = null)
     {
         if (!model.IsFullyAnalyzed)
         {
@@ -53,9 +57,11 @@ public static class VariableFlowAnalysis
             return ([], []);
         }
 
-        var accesses = DefinitionsAndUses.Of(instructions, model, scopes);
+        accesses ??= DefinitionsAndUses.Of(instructions, model, scopes);
         var states = ErrorHandlingStates.Of(graph);
-        return (ReadsOf(graph, accesses, ReachingDefinitions.Of(graph, accesses, states), automaticLocals),
+        // the reads alone are told what a Declare fills: it may be how the variable is given a value.
+        var filled = accesses.WithFilled(filledByDeclares);
+        return (ReadsOf(graph, filled, ReachingDefinitions.Of(graph, filled, states), automaticLocals),
             AssignmentsOf(graph, accesses, LiveVariables.Of(graph, accesses, states)));
     }
 

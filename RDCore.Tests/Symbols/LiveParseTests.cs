@@ -1,5 +1,6 @@
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
@@ -34,12 +35,20 @@ public sealed class LiveParseTests
         return (chosen, first, reparsed);
     }
 
+    // the first parse as it is, with the dead branch it is read with.
+    private static void AssertFirstStands(ModuleParseResult first, ModuleParseResult chosen, string text, string deadText)
+    {
+        Assert.AreSame(first.SyntaxTree, chosen.SyntaxTree);
+        Assert.IsNull(chosen.First);
+        CollectionAssert.AreEqual(TestDeadBranches.HoldingLine(first, text, deadText).ToArray(), chosen.DeadBranches.ToArray());
+    }
+
     [TestMethod]
     public async Task AModuleWithNoSplitBlock_IsNotParsedAgain()
     {
         var (chosen, first, reparsed) = await ChooseAsync(Plain, "x = 1");
 
-        Assert.AreSame(first, chosen);
+        AssertFirstStands(first, chosen, Plain, "x = 1");
         Assert.IsEmpty(reparsed);
     }
 
@@ -48,6 +57,29 @@ public sealed class LiveParseTests
     {
         var first = new ModuleParser().Parse(File, Plain);
         var chosen = await LiveParse.OfAsync(first, Plain, [], (_, _) => throw new AssertFailedException("parsed again"));
+
+        Assert.AreSame(first, chosen);
+    }
+
+    // MS-VBAL §3.4: the parse the language server keeps of a module that no branch splits says which of its directives a dead branch holds.
+    [TestMethod]
+    public async Task ADirectiveOfADeadBranch_IsExcluded_FromAModuleWithNoSplitBlock()
+    {
+        const string text = "#If False Then\r\nOption Base 1\r\n#End If\r\nSub M()\r\nEnd Sub\r\n";
+
+        var (chosen, _, reparsed) = await ChooseAsync(text, "Option Base 1");
+
+        Assert.AreEqual(0, chosen.SyntaxTree!.GetOptionBase());
+        Assert.IsEmpty(reparsed);
+    }
+
+    // no branch is known to be dead: an array that was never filled is as an empty one.
+    [TestMethod]
+    public async Task AnUnfilledListOfDeadBranches_LeavesTheModuleAsWritten()
+    {
+        var first = new ModuleParser().Parse(File, Plain);
+
+        var chosen = await LiveParse.OfAsync(first, Plain, default, (_, _) => throw new AssertFailedException("parsed again"));
 
         Assert.AreSame(first, chosen);
     }
@@ -78,7 +110,8 @@ public sealed class LiveParseTests
         Assert.HasCount(1, reparsed);
         Assert.IsFalse(first.IsSuccess, "the text as written has the block closed in no branch");
         Assert.IsTrue(chosen.IsSuccess, string.Join("; ", chosen.SyntaxErrors.Select(error => error.Description)));
-        Assert.AreSame(first, chosen.First);
+        Assert.AreSame(first.SyntaxTree, chosen.First!.SyntaxTree);
+        CollectionAssert.AreEqual(TestDeadBranches.HoldingLine(first, Split, "If a Then").ToArray(), chosen.DeadBranches.ToArray());
         CollectionAssert.AreEqual(first.PrecompilerTrivia.ToArray(), chosen.PrecompilerTrivia.ToArray(), "the directives are the first parse's");
         Assert.IsNotNull(chosen.SyntaxTree!.Descendants().OfType<IfBlockStatementNode>().SingleOrDefault(), "the live If is the block");
     }
@@ -151,7 +184,7 @@ public sealed class LiveParseTests
 
         var chosen = await LiveParse.OfAsync(first, Split, dead, (_, _) => Task.FromResult(new ModuleParseResult()));
 
-        Assert.AreSame(first, chosen);
+        AssertFirstStands(first, chosen, Split, "If a Then");
     }
 
     [TestMethod]
@@ -162,7 +195,7 @@ public sealed class LiveParseTests
 
         var (chosen, first, reparsed) = await ChooseAsync(text, "x = 1");
 
-        Assert.AreSame(first, chosen);
+        AssertFirstStands(first, chosen, text, "x = 1");
         Assert.IsEmpty(reparsed);
     }
 }

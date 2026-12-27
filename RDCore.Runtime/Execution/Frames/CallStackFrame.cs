@@ -18,6 +18,8 @@ using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.Semantics.Operators;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.Execution.Frames;
@@ -317,30 +319,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             occasional.SelectorPayloads = Rekeyed(occasional.SelectorPayloads, rebased.Offsets);
             occasional.ForLoopState = Rekeyed(occasional.ForLoopState, rebased.Offsets);
             occasional.ForEachState = Rekeyed(occasional.ForEachState, rebased.Offsets);
-            // a With's target is held until its End With, and has no end; a For Each's until the loop is over, and the end of its block says whether it still
-            // runs (LocksArray). What a For Each made of its collection expression is held until the activation returns. One whose block the edit did not keep
-            // is held apart, and let go of when the activation returns, as a retired local is.
-            if (occasional.BlockHolders is { } holders)
-            {
-                foreach (var (_, (_, cell)) in holders.Where(holder => !rebased.Offsets.ContainsKey(holder.Key)))
-                {
-                    (occasional.RetiredCells ??= []).Add(cell);
-                }
-
-                occasional.BlockHolders = holders.Where(holder => rebased.Offsets.ContainsKey(holder.Key)).ToDictionary(holder => rebased.Offsets[holder.Key],
-                    holder => (holder.Value.End is null ? null : body.Items[rebased.Offsets[holder.Key]].End, holder.Value.Cell));
-            }
-
-            if (occasional.SourceHolders is { } sources)
-            {
-                foreach (var (_, cell) in sources.Where(source => !rebased.Offsets.ContainsKey(source.Key)))
-                {
-                    (occasional.RetiredCells ??= []).Add(cell);
-                }
-
-                occasional.SourceHolders = sources.Where(source => rebased.Offsets.ContainsKey(source.Key))
-                    .ToDictionary(source => rebased.Offsets[source.Key], source => source.Value);
-            }
+            MoveHolders(occasional, body, (opener, _) => rebased.Offsets.TryGetValue(opener, out var to) ? to : null);
 
             if (occasional.GoSubReturns is { } returns)
             {
@@ -355,6 +334,56 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // what a block the activation has left behind kept, and that can't be moved, is let go of.
     private static Dictionary<int, T>? Rekeyed<T>(Dictionary<int, T>? state, IReadOnlyDictionary<int, int> offsets)
         => state?.Where(entry => offsets.ContainsKey(entry.Key)).ToDictionary(entry => offsets[entry.Key], entry => entry.Value);
+
+    // what the blocks hold, kept by the offset of the statement that opened each, goes where those statements went, in body: movedTo is given the offset, and
+    // whether the block is a With's, which has no end. A With's target is held until its End With; a For Each's until the loop is over, and the end of its
+    // block says whether it still runs (LocksArray). What a For Each made of its collection expression is held until the activation returns. What a block the
+    // edit did not keep holds is held apart, and let go of when the activation returns, as a retired local is.
+    private static void MoveHolders(Occasional occasional, InstructionList body, Func<int, bool, int?> movedTo)
+    {
+        void Retire(ValueBindingHandle cell) => (occasional.RetiredCells ??= []).Add(cell);
+
+        if (occasional.BlockHolders is { } holders)
+        {
+            var moved = new Dictionary<int, (int? End, ValueBindingHandle Cell)>(holders.Count);
+            // a With's first: one that stays where it was gives its place to a block that moves to it.
+            foreach (var (opener, (end, cell)) in holders.OrderBy(holder => holder.Value.End is not null))
+            {
+                if (movedTo(opener, end is null) is not { } to)
+                {
+                    Retire(cell);
+                    continue;
+                }
+
+                if (moved.TryGetValue(to, out var displaced))
+                {
+                    Retire(displaced.Cell);
+                }
+
+                moved[to] = (end is null ? null : body.Items[to].End, cell);
+            }
+
+            occasional.BlockHolders = moved;
+        }
+
+        if (occasional.SourceHolders is { } sources)
+        {
+            var moved = new Dictionary<int, ValueBindingHandle>(sources.Count);
+            foreach (var (opener, cell) in sources)
+            {
+                if (movedTo(opener, false) is { } to)
+                {
+                    moved[to] = cell;
+                }
+                else
+                {
+                    Retire(cell);
+                }
+            }
+
+            occasional.SourceHolders = moved;
+        }
+    }
 
     private sealed record class Rebasing(int Pc, bool Moved, int WaitedAt, ErrorHandlerState ErrorHandler, IReadOnlyDictionary<int, int> Offsets)
     {
@@ -400,6 +429,10 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 occasional.ForLoopState = loops.Where(loop => alignment[loop.Key] is not null).ToDictionary(loop => alignment[loop.Key]!.Value, loop => loop.Value);
             }
+
+            occasional.ForEachState = occasional.ForEachState?.Where(loop => alignment[loop.Key] is not null).ToDictionary(loop => alignment[loop.Key]!.Value, loop => loop.Value);
+            // a With's stays where it was.
+            MoveHolders(occasional, body, (opener, isWith) => isWith ? opener : alignment[opener]);
 
             if (occasional.GoSubReturns is { } returns)
             {
@@ -638,9 +671,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 // what a With holds is let go of only at its End With, so it moves with the block, or the edit is refused. What a For Each the activation has
                 // left holds is kept until the loop is over or the activation returns: it moves with the block when it can, and is held apart when it cannot
-                // (Rebase).
+                // (Rebase). A For Each that ended over an array runs no more: its entry moves or goes as that of a block left behind does, and refuses no edit.
                 var holds = occasional.BlockHolders?.TryGetValue(opener, out var held) == true && held.End is null;
-                if (!holds && !IsIn(opener))
+                if (!holds && (!IsIn(opener) || HasEndedOverAnArray(opener)))
                 {
                     if (alignment[opener] is { } left)
                     {
@@ -848,12 +881,22 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Takes away the holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an <c>Exit For</c>, a
-    /// <c>GoTo</c>), for what they hold to be let go of: the loop is over.
+    /// <c>GoTo</c>), for what they hold to be let go of. An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from
+    /// then on finds no loop running. A loop a <c>GoTo</c> leaves is not over: one over an array goes on when the program comes back, and one over an object,
+    /// whose enumerator is let go of here, is error 438 at its <c>Next</c>.
     /// </summary>
     /// <param name="from">The offset of the jump.</param>
     /// <param name="to">The offset it goes to.</param>
     public IReadOnlyList<ValueBindingHandle> TakeLoopHoldersLeft(int from, int to)
     {
+        // an Exit For lands right past the Next of its loop, which says whose it is. The loop is over whether it holds something or not: a GoTo out of it
+        // before let go of what it held, and left it to go on. An Exit Do lands past no Next.
+        if (_occasional?.ForEachState is { Count: > 0 } && Body is { } body && body.Items[from].Kind is InstructionKind.ExitLoop
+            && body.Items[to - 1] is { Kind: InstructionKind.ForEachNext, Matching: { } ended })
+        {
+            EndForEach(ended);
+        }
+
         if (_occasional?.BlockHolders is not { Count: > 0 } holders)
         {
             return [];
@@ -912,11 +955,49 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <summary>
     /// Takes away the holder of the block opened at <paramref name="openerOffset"/>, for what it holds to be let go of: a <c>With</c>'s, at its
     /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left; a <c>Select Case</c>'s, when no <c>Case</c> is left to compare.
+    /// A <c>For Each</c>'s loop is over: its state goes too, so a <c>Next</c> reached from then on finds no loop running (MS-VBAL §5.4.2.4).
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opened the block.</param>
     /// <returns>The holder; <see langword="null"/> when the block holds nothing.</returns>
     public ValueBindingHandle? TakeBlockHolder(int openerOffset)
-        => _occasional?.BlockHolders is { } holders && holders.Remove(openerOffset, out var holder) ? holder.Cell : null;
+    {
+        EndForEach(openerOffset);
+        return _occasional?.BlockHolders is { } holders && holders.Remove(openerOffset, out var holder) ? holder.Cell : null;
+    }
+
+    // the loop of the For Each at opener is over, run out or left by Exit For: a Next reached from then on finds no loop running. One that went over an array
+    // keeps an entry that says so, with neither array nor enumerator, for that Next to leave its control variable as it is (RD-VBAL §5.4.2.4); starting the
+    // loop again replaces it. One over an object keeps none. Nothing for a With or a Select Case, which have no loop state.
+    private void EndForEach(int opener)
+    {
+        if (_occasional?.ForEachState is not { } loops)
+        {
+            return;
+        }
+
+        // looked at, and marked, where it is: a short loop ends often, and its state is wide to copy.
+        ref var state = ref CollectionsMarshal.GetValueRefOrNullRef(loops, opener);
+        if (Unsafe.IsNullRef(ref state))
+        {
+            return;
+        }
+
+        if (state.Array is not null)
+        {
+            state = default;
+        }
+        else if (state.Enumerator is not null)
+        {
+            _ = loops.Remove(opener);
+        }
+    }
+
+    // a running loop has an array or an enumerator: an entry with neither is of one that ended over an array (EndForEach).
+    private static bool HasEnded(in ForEachState state) => state is { Array: null, Enumerator: null };
+
+    // whether the For Each at openerOffset is over, having gone over an array: asked by a Next that finds no loop running.
+    internal bool HasEndedOverAnArray(int openerOffset)
+        => _occasional?.ForEachState is { } loops && loops.TryGetValue(openerOffset, out var state) && HasEnded(state);
 
     /// <summary>
     /// The holder of the block opened at <paramref name="openerOffset"/>, left where it is: what <see cref="TakeBlockHolder"/> would take away.
@@ -1012,7 +1093,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     public bool TryGetForEachState(int openerOffset, out ForEachState state)
     {
         state = default;
-        return _occasional?.ForEachState is { } loops && loops.TryGetValue(openerOffset, out state);
+        return _occasional?.ForEachState is { } loops && loops.TryGetValue(openerOffset, out state) && !HasEnded(state);
     }
 
     /// <inheritdoc/>

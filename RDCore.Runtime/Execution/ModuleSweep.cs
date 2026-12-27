@@ -45,11 +45,12 @@ public sealed class ModuleSweep
     private readonly Uri _module;
     private readonly IReadOnlyDictionary<SyntaxNodeId, VBType>? _readSubtypes;
     private readonly IReadOnlyList<ProcedureSemanticModel> _models;
+    private readonly IReadOnlyDictionary<SemanticId, ImmutableDictionary<SyntaxNodeId, bool>>? _concatenations;
 
     private ModuleSweep(
         IRuntimeSession analysis, Uri document, IReadOnlyList<(VBTypeMemberSymbol Procedure, InstructionList Body)> procedures,
         IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes,
-        IReadOnlyList<ProcedureSemanticModel> models)
+        IReadOnlyList<ProcedureSemanticModel> models, IReadOnlyDictionary<SemanticId, ImmutableDictionary<SyntaxNodeId, bool>>? concatenations)
     {
         _analysis = analysis;
         _document = document;
@@ -59,6 +60,7 @@ public sealed class ModuleSweep
         _module = module;
         _readSubtypes = readSubtypes;
         _models = models;
+        _concatenations = concatenations;
     }
 
     /// <summary>
@@ -79,11 +81,17 @@ public sealed class ModuleSweep
     /// What the static pass found out about the procedures. A conversion names the type its source is declared as, <c>LongPtr</c> (<strong>MS-VBAL
     /// §2.2</strong>) included, where the value alone says the type it is an alias of. It names that type when this is <see langword="null"/>.
     /// </param>
+    /// <param name="concatenations">
+    /// By procedure, the additions that may concatenate and whether each does on every path to it (<see cref="VariantSubtypeAnalysis.Result.Concatenations"/>).
+    /// When this is <see langword="null"/>, an addition is what the operands the evaluation holds make it.
+    /// </param>
     public static ModuleSweep Prepare(
         IRuntimeSession session, Uri document, IReadOnlyList<(VBTypeMemberSymbol Procedure, InstructionList Body)> procedures,
         IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes = null,
-        IReadOnlyList<ProcedureSemanticModel>? models = null)
-        => new(RuntimeSessionComposer.ComposeForAnalysis(session), document, procedures, errorDetails, syntaxTree, module, readSubtypes, models ?? []);
+        IReadOnlyList<ProcedureSemanticModel>? models = null,
+        IReadOnlyDictionary<SemanticId, ImmutableDictionary<SyntaxNodeId, bool>>? concatenations = null)
+        => new(RuntimeSessionComposer.ComposeForAnalysis(session), document, procedures, errorDetails, syntaxTree, module, readSubtypes, models ?? [],
+            concatenations);
 
     /// <summary>
     /// Evaluates the procedures.
@@ -133,7 +141,10 @@ public sealed class ModuleSweep
             cancellation.ThrowIfCancellationRequested();
 
             // the sweep follows no path, and says nothing of the classes the code may give the object of a late-bound access: the module's Set statements do.
-            facts[procedure.SemanticId] = LateBoundCandidateFacts.Fill(collector.Take(complete), _analysis, _module, _syntaxTree, nodes);
+            var stated = LateBoundCandidateFacts.Fill(collector.Take(complete), _analysis, _module, _syntaxTree, nodes);
+            facts[procedure.SemanticId] = _concatenations?.GetValueOrDefault(procedure.SemanticId) is { IsEmpty: false } concatenations
+                ? ConcatenationFacts.Fill(stated, concatenations, nodes)
+                : stated;
         }
 
         return facts.ToImmutable();

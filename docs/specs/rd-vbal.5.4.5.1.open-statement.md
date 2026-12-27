@@ -22,6 +22,15 @@ The statement/mode/access table of **MS-VBAL §5.4.5.1** is held once, for every
 A `Random` channel whose `Open` statement declares no `Len` clause counts positions in 128-byte records
 (**MS-VBAL §5.4.5.1**); see [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md).
 
+### The End of an `Input` File
+
+A file open `For Input` ends at its first byte 26 (Ctrl+Z), if it has one, as in **MS-VBA**. `EOF` is
+`True` there, and `Line Input #`, `Input #`, `Input` and `InputB` read nothing from the byte on: a read past it is error
+[62](../diagnostics/vbr00062.md), _Input past end of file_ (recorded in Excel, but for `InputB`).
+
+`LOF` still counts the whole file. `Binary` reads the byte as any other, and `Append` writes after the whole file, the byte
+kept.
+
 ### Errors
 
 |`Open`|Run-time error|

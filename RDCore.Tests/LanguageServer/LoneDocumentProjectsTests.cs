@@ -129,6 +129,22 @@ public sealed class LoneDocumentProjectsTests
         Assert.AreEqual(1, _compositions.Composed);
     }
 
+    [TestMethod]
+    public async Task ADocumentNoProjectLists_HoldsOneComposition_HoweverOftenItIsSynced()
+    {
+        _documents.Initialize(string.Empty);
+        Opened(OneFile);
+
+        for (var sync = 0; sync < 3; sync++)
+        {
+            // each sync is of another parse (Parsed), as it is after an edit.
+            await _sync.SyncDocumentAsync(OneFile, CancellationToken.None);
+        }
+
+        Assert.AreEqual(3, _compositions.Composed);
+        Assert.AreEqual(1, _compositions.Held);
+    }
+
     // each path of a document of no project: a file in a folder-less server, an untitled buffer, a file outside the workspace's folders.
     [TestMethod]
     public async Task AFileNoProjectLists_NoFolderGiven_IsAProjectOfItsOwn_AndTheHostIsToldAnImplicitProject()

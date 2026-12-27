@@ -22,8 +22,9 @@ namespace RDCore.Runtime.Compiled;
 /// <remarks>
 /// A <c>ReDim</c> stores another array in the same cell, and an element is found in the array the variable holds now. Compiled code keeps the array a
 /// variable holds, with its shape (<see cref="KeptArray"/>), only while nothing it runs can give the variable another array, and finds an element in it
-/// by the operations whose names start with Kept. After anything else (the interpreter running an instruction, a call, a statement that stores an
-/// array), it finds the array in the cell again.
+/// by the operations whose names start with Kept. After a call given an element of it by reference, with no call or <c>New</c> among its arguments, it
+/// keeps the array if the variable holds it still (<see cref="KeepHeld"/>). After anything else (the interpreter running an instruction, any other call, a
+/// statement that stores an array), it finds the array in the cell again.
 /// </remarks>
 public static class ArrayOperations
 {
@@ -131,6 +132,15 @@ public static class ArrayOperations
     /// <param name="kept">The array compiled code keeps, with its shape; none until an element is found in it.</param>
     public static object? KeptHeldElement(ref KeptArray kept, object? holder, int rank, long first, long second, long third, out int index)
         => kept.ElementAt(holder, rank, first, second, third, out index);
+
+    /// <summary>
+    /// Lets go of the array compiled code keeps unless <paramref name="holder"/> still holds it. For use after a call given an element of it: the call
+    /// locks the array (MS-VBAL §5.4.3.3) only until the callee is over, so the <c>Class_Terminate</c> of an object the call's result replaces can
+    /// <c>ReDim</c> it.
+    /// </summary>
+    /// <param name="kept">The array compiled code keeps; none is left as none.</param>
+    /// <param name="holder">The cell of the array variable it was found in.</param>
+    public static void KeepHeld(ref KeptArray kept, object? holder) => kept.KeepHeld(holder);
 
     /// <summary>
     /// The value of the element <see cref="HeldElement"/> found, as a <c>Variant</c> holds it: the one the array holds in place

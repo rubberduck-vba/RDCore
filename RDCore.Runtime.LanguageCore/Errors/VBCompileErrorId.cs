@@ -255,10 +255,7 @@ public enum VBCompileErrorId
     NameConflictsWithModuleProjectOrLibrary = 9386,
     // MS-VBAL §5.2.1 Option Directives: a module states each option directive at most once.
     DuplicateOptionStatement = 9387,
-    // RD-VBAL §5.1: every part of a module is of the module's kind.
-    ModulePartOfAnotherKind = 9388,
-    // RD-VBAL §5.1: a directive of a module is stated by one of its parts, or the same by each part that states it.
-    ModuleDirectiveStatedDifferently = 9389,
+    // 9388, 9389: retired, never reused.
     // MS-VBAL §5.3.1.5 Parameter Lists: a ParamArray is an array of Variant.
     ParamArrayMustBeAnArrayOfVariant = 9391,
     // MS-VBAL §5.4.2.4 For Each Statement, which asks a Variant of a loop over an array only; MS-VBA
@@ -266,6 +263,8 @@ public enum VBCompileErrorId
     ForEachControlVariableMustBeVariantOrObject = 9392,
     // MS-VBAL §3.4.2 Conditional Compilation If Directives: the condition of a #If or a #ElseIf is Null.
     InvalidUseOfNull = 9393,
+    // RD-VBAL §2.3.1.3, §5.6.10 Simple Name Expressions: the base class of a VB6 UserControl, which MS-VBAL has none of, by its name as a value.
+    InvalidUseOfBaseClassName = 9394,
 
 
     /***********************************************************************************************

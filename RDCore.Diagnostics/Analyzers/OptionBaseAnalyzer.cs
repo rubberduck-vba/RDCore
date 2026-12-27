@@ -19,7 +19,7 @@ internal sealed class OptionBaseAnalyzer : SyntaxTreeAnalyzer
     protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module)
         => module.Children
             .OfType<ModuleOptionDirectiveNode>()
-            .Where(directive => directive.ModuleOption == ModuleOptions.OptionBase1)
+            .Where(directive => directive.ModuleOption == ModuleOptions.OptionBase1 && !directive.IsExcluded)
             .Select(directive => new AnalyzerFinding(
                 RDCoreDiagnosticId.ImplicitNonDefaultArrayBase.ToCode(), directive.SourceLocation.Range, DiagnosticSeverity.Hint,
                     RDCoreDiagnosticsResources.ImplicitNonDefaultArrayBase_Message));

@@ -72,22 +72,45 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// <summary>How many activations are on the stack, with those compiled code made without a frame.</summary>
     public new int Depth => base.Depth + _lightCount;
 
-    // how deep the stack was when each event of a server's object that is being handled began, outermost first: the activation at that depth is its handler's.
-    private readonly List<int> _eventFloors = [];
+    // how deep the stack was when each thing that is in progress and that an error does not leave as it leaves a call began, outermost first: the activation at
+    // that depth is the first of it. Locked: a debugger reads it on a thread of its own.
+    private readonly List<(int Depth, StackFloorKind Kind)> _floors = [];
 
     /// <summary>
-    /// Says that the handlers of an event a server's object raised run from now on, above the activations on the stack, until the returned scope is disposed.
+    /// Says that the activations pushed on <paramref name="stack"/> from now on are of <paramref name="kind"/>, until the returned scope is disposed.
     /// </summary>
-    /// <returns>The scope of the event.</returns>
-    internal IDisposable EventBegins()
+    /// <param name="stack">The call stack of the session. Nothing is said of one that is not a <see cref="RuntimeCallStack"/>.</param>
+    /// <param name="kind">What begins.</param>
+    /// <returns>The scope, to dispose of once.</returns>
+    internal static FloorScope Begins(ICallStack stack, StackFloorKind kind)
     {
-        var floor = Depth;
-        lock (_eventFloors)
+        if (stack is not RuntimeCallStack runtime)
         {
-            _eventFloors.Add(floor);
+            return default;
         }
 
-        return new EventScope(this, floor);
+        var floor = runtime.Depth;
+        lock (runtime._floors)
+        {
+            runtime._floors.Add((floor, kind));
+        }
+
+        return new FloorScope(runtime, floor);
+    }
+
+    /// <summary>
+    /// How deep the stack was when the innermost event being handled began: only the activations above it handle an error of the event's handlers.
+    /// <see langword="null"/> when no event is being handled, or when a server called a member of an object since, whose error is the server's.
+    /// </summary>
+    internal int? EventFloor
+    {
+        get
+        {
+            lock (_floors)
+            {
+                return _floors is [.., (var depth, not StackFloorKind.ServerCall)] ? depth : null;
+            }
+        }
     }
 
     /// <summary>
@@ -97,38 +120,53 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// <param name="depth">The activation's place, from the bottom.</param>
     public bool BeginsAnEvent(int depth)
     {
-        lock (_eventFloors)
+        lock (_floors)
         {
-            return _eventFloors.Contains(depth);
+            return _floors.Contains((depth, StackFloorKind.ServerEvent));
         }
     }
 
-    private sealed class EventScope(RuntimeCallStack stack, int floor) : IDisposable
+    // the last one that began at the depth: the events of two threads can be over in another order than they began in. None is left of what the stack was
+    // unwound under (AbandonTo), or cleared of. A loop, since a lambda that is given the floor is an object made at each raise.
+    private void Ends(int floor)
     {
-        private int _disposed;
-
-        public void Dispose()
+        lock (_floors)
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            var at = _floors.Count - 1;
+            while (at >= 0 && _floors[at].Depth != floor)
             {
-                lock (stack._eventFloors)
-                {
-                    _ = stack._eventFloors.Remove(floor);
-                }
+                at--;
+            }
+
+            if (at >= 0)
+            {
+                _floors.RemoveAt(at);
             }
         }
     }
 
-    // the arrays compiled code gave an element of by reference to a call it made, each locked while the call runs (Lock, Unlock), with the depth of the stack
-    // it was locked at: a callee without a frame, or one the invoker gave the element's cell to, holds no address of it that its frame would lock the array by
-    // (CallStackFrame.LocksArray).
+    /// <summary>
+    /// What <see cref="Begins"/> began, until it is disposed. A struct, so that raising an event allocates nothing for it.
+    /// </summary>
+    /// <param name="stack">The stack; <see langword="null"/> for the scope of nothing.</param>
+    /// <param name="floor">How deep it was.</param>
+    internal readonly struct FloorScope(RuntimeCallStack? stack, int floor) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose() => stack?.Ends(floor);
+    }
+
+    // the arrays compiled code gave an element of by reference to a call it made, each locked until the callee is off the stack (UnlockAbove, Unlock), with
+    // the depth of the stack it was locked at: a callee without a frame, or one the invoker gave the element's cell to, holds no address of it that
+    // its frame would lock the array by (CallStackFrame.LocksArray).
     private (VBArrayValue Array, int Depth)[] _locks = [];
     private int _lockCount;
 
     /// <summary>
-    /// Locks <paramref name="array"/> for the call compiled code is making, which is given an element of it by reference (MS-VBAL §5.4.3.3): until
-    /// <see cref="Unlock"/>, or until the activations above the caller's are taken off the stack (<see cref="AbandonTo"/>), a <c>ReDim</c> or an
-    /// <c>Erase</c> of it, or an array assigned to it, raises error 10 (<see cref="IsLocked"/>).
+    /// Locks <paramref name="array"/> for the call compiled code is making, which is given an element of it by reference (MS-VBAL §5.4.3.3): a <c>ReDim</c> or
+    /// an <c>Erase</c> of it, or an array assigned to it, raises error 10 (<see cref="IsLocked"/>) until the callee has let go of what its variables hold, whose
+    /// <c>Class_Terminate</c> finds the array locked (MS-VBA, observed in Excel). Taken with the callee on the stack, the lock ends as the callee is taken off
+    /// it; taken before the invoker puts the callee there, it ends with <see cref="Unlock"/>.
     /// </summary>
     /// <param name="array">The array the element is in.</param>
     internal void Lock(VBArrayValue array)
@@ -142,19 +180,15 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     /// <summary>
-    /// Lets go of the lock <see cref="Lock"/> took on <paramref name="array"/> last, as the call it was taken for returns, whether it raised an error or not.
+    /// Lets go of the last <paramref name="count"/> locks <see cref="Lock"/> took, which are those of the call the invoker just returned from, whether the
+    /// callee raised an error or not: those taken while it ran ended with its activations.
     /// </summary>
-    /// <param name="array">The array the element given to the call is in.</param>
-    internal void Unlock(VBArrayValue array)
+    /// <param name="count">How many arrays were locked for the call.</param>
+    internal void Unlock(int count)
     {
-        for (var at = _lockCount - 1; at >= 0; at--)
+        while (count-- > 0)
         {
-            if (ReferenceEquals(_locks[at].Array, array))
-            {
-                Array.Copy(_locks, at + 1, _locks, at, _lockCount - at - 1);
-                _locks[--_lockCount] = default;
-                return;
-            }
+            _locks[--_lockCount] = default;
         }
     }
 
@@ -188,7 +222,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         return count;
     }
 
-    // the locks taken for the calls made above depth, whose activations a CLR exception took off the stack (AbandonTo), or all of them (OnStackCleared).
+    // the locks taken above depth: for the calls whose activations are off the stack since (PopLight, OnFramePopped, AbandonTo), or all of them
+    // (OnStackCleared).
     private void UnlockAbove(int depth)
     {
         while (_lockCount > 0 && _locks[_lockCount - 1].Depth > depth)
@@ -287,6 +322,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         }
 
         light.Activation = null!;
+        UnlockAbove(Depth);
     }
 
     /// <summary>
@@ -338,6 +374,10 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         }
 
         UnlockAbove(depth);
+        lock (_floors)
+        {
+            _ = _floors.RemoveAll(begun => begun.Depth > depth);
+        }
     }
 
     /// <summary>
@@ -386,6 +426,10 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         _lightCount = 0;
         Array.Clear(_spares);
         UnlockAbove(-1);
+        lock (_floors)
+        {
+            _floors.Clear();
+        }
     }
 
     /// <inheritdoc cref="ICallStack.Current"/>
@@ -460,6 +504,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     protected override void OnFramePopped(CallStackFrame? frame)
     {
         frame?.ReleaseAll();
+        UnlockAbove(Depth);
 
         // the program ended: what it made of its compiled code is let go of with it, which a body loaded again since would otherwise keep.
         if (base.Depth == 0 && _lightCount == 0)
@@ -483,4 +528,25 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         frame = concrete;
         return result;
     }
+}
+
+/// <summary>
+/// What begins above the activations on a <see cref="RuntimeCallStack"/> that an error does not leave as it leaves a call.
+/// </summary>
+internal enum StackFloorKind
+{
+    /// <summary>
+    /// The handlers of an event a server's object raised: a debugger shows the server's code beneath them.
+    /// </summary>
+    ServerEvent,
+
+    /// <summary>
+    /// The handlers of an event the session raises itself: a form's, a font's, or that of a <c>RaiseEvent</c>.
+    /// </summary>
+    Event,
+
+    /// <summary>
+    /// A member of an object of the session that a server calls: an error that leaves it is given to the server.
+    /// </summary>
+    ServerCall,
 }

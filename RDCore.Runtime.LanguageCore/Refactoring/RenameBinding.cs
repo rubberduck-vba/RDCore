@@ -25,7 +25,7 @@ namespace RDCore.Runtime.LanguageCore.Refactoring;
 // how a rename binds a name: the reference index binds names the same way, so it finds what a rename renames.
 public static class RenameBinding
 {
-    // the document names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address.
+    // the document names the module the position is in; null for the first module at the address.
     public static (SourceRange Origin, Symbol Symbol)? SymbolAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
     {
         if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source)
@@ -151,13 +151,35 @@ public static class RenameBinding
     internal static bool IsLateBound(NameOccurrence occurrence)
         => occurrence is { Binding: null, Kind: OccurrenceKind.Member, Fact: { } fact } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.LateBound);
 
+    // MS-VBAL §5.6.13.1: an argument named in a late-bound call names a parameter of the member the run finds: the call's member, as Find has it where its own
+    // name is searched; null for any other name.
+    private static NameOccurrence? LateBoundCallOf(NameOccurrence argument)
+        => argument is { Binding: null, Kind: OccurrenceKind.NamedArgument, Callee: { Expression: MemberAccessExpressionNode access, Fact: var fact } }
+            && argument with { Kind = OccurrenceKind.Member, Node = access, Fact = fact, Callee = null } is var member && IsLateBound(member)
+            ? member
+            : null;
+
+    // whether what a name refers to is found when the code runs: a member accessed late-bound, or an argument named in a call of one.
+    internal static bool IsBoundByTheRun(NameOccurrence occurrence) => IsLateBound(occurrence) || LateBoundCallOf(occurrence) is not null;
+
     // whether a late-bound access may call one of the symbols: a member of a class that code outside of it can call, on an object that may be of that class.
     internal static bool MayBeCalledLateBound(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrence occurrence)
         => LateBoundMatchOf(context, symbols, occurrence) != LateBoundMatch.None;
 
-    // whether a late-bound access may call one of the symbols, and whether what is known of the object says it may hold the symbol's class.
+    // whether a late-bound access may call one of the symbols, and whether what is known of the object says it may hold the symbol's class. An argument named in
+    // a late-bound call may name a parameter of a procedure the call may call.
     internal static LateBoundMatch LateBoundMatchOf(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrence occurrence)
     {
+        if (LateBoundCallOf(occurrence) is { Node: MemberAccessExpressionNode called } call)
+        {
+            return LateBoundMatchOf(context,
+                [.. symbols.OfType<VBParameterSymbol>()
+                    .Select(parameter => NameOccurrences.SymbolOf(context, new SemanticId(parameter.ParentUri)))
+                    .OfType<Symbol>()
+                    .Where(procedure => string.Equals(procedure.Name, called.Member.IdentifierName, StringComparison.OrdinalIgnoreCase))],
+                call);
+        }
+
         if (!IsLateBound(occurrence))
         {
             return LateBoundMatch.None;
@@ -201,21 +223,9 @@ public static class RenameBinding
         var query = new PossibleClassesQuery(new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment), receiver,
             context.ScopeTree, module.Module, module.Syntax);
         return PossibleClasses.Combine(
-            new[] { AssignedInEveryPart(context, query) }
+            new[] { AssignedClasses.Instance.ClassesOf(query) }
                 .Concat((context.ClassSources ?? []).Select(source => source.ClassesOf(query)))
                 .OfType<PossibleClasses>());
-    }
-
-    // AssignedClasses reads the Set statements of the one tree it is given, and a module of parts (RD-VBAL §5.1) has one for each part: the classes are those of
-    // every part, and are every class the object may be of only when each part's are.
-    private static PossibleClasses? AssignedInEveryPart(RenameContext context, PossibleClassesQuery query)
-    {
-        var answers = context.Modules.Where(part => part.Is(query.ModuleUri, null))
-            .Select(part => AssignedClasses.Instance.ClassesOf(query with { Module = part.Syntax }))
-            .ToList();
-        return answers.All(answer => answer is not null)
-            ? PossibleClasses.Combine(answers.OfType<PossibleClasses>()) with { IsComplete = answers.All(answer => answer!.IsComplete) }
-            : null;
     }
 
     // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.

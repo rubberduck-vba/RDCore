@@ -36,6 +36,25 @@ MS-VBA defers argument-type validation to run time: it never rejects an omitted 
 > **Not implemented.** No diagnostic flags `IsMissing` used on a non-`Variant` parameter, for which `IsMissing` always
 > returns `False` (see [Omitted Arguments and IsMissing](#omitted-arguments-and-ismissing)).
 
+### Object parameters
+
+MS-VBA refuses a number or a `String` given to a parameter declared as a class or as `Object` at compile time, and so does RD-VBA for a procedure of the
+workspace. Each row was observed in Excel (64-bit).
+
+|Argument|Parameter|MS-VBA|
+|---|---|---|
+|A literal `Integer`, `Long` or `String` (`5`, `"x"`)|`ByVal` or `ByRef`|Compile error: Type mismatch|
+|A `Long` variable|`ByVal`|Compile error: Type mismatch|
+|A `Long` variable|`ByRef`|Compile error: ByRef argument type mismatch|
+|A `Variant` variable or an element of a `Variant` array (a `ParamArray` included), whatever it holds|`ByRef`|Compile error: ByRef argument type mismatch|
+|A `Variant` variable|`ByVal`|Compiles|
+|`Empty`, `Null`, `Nothing`, what a function returns as `Variant`, an object of any class|`ByVal` or `ByRef`|Compiles|
+
+A value that compiles and is neither `Nothing` nor an object of the parameter's type is a run-time error (424 or 13).
+
+RD-VBA accepts other numbers, constants and expressions. Of a library member's object parameter, it refuses only a `Variant` variable given `ByRef` to a
+parameter declared as a class.
+
 ### Array parameters
 
 An array parameter (`ByRef a() As Long`) is a second name for an array of its element type, which it must be given. MS-VBA refuses anything else at compile

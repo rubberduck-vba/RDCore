@@ -5,19 +5,36 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Server;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.LanguageServer.Server.Handlers.Document;
 
 // The handlers of the document lifecycle (LSP 3.17 §Text Document Synchronization). Each only says what the client said: what the server does about it is the
-// lifecycle service's, which keeps the protocol out of what it decides.
+// lifecycle service's, which keeps the protocol out of what it decides. An RDForms form's document (.xaml) is not a module: what is said of it goes to
+// OpenFormDocuments.
+
+// open, change and close also ask for the .xaml files of RDForms forms; a save says nothing the server reads of them.
+internal static class FormDocumentSelector
+{
+    public static TextDocumentSelector With(TextDocumentSelector selector)
+        => new(selector.Append(new TextDocumentFilter { Pattern = "**/*" + FormDesigner.RDFormsDocumentExtension }));
+}
 
 /// <summary>
 /// <c>textDocument/didOpen</c>: the client opened a document, and from now on its text is the client's.
 /// </summary>
-internal sealed class DidOpenTextDocumentHandler(IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming) : DidOpenTextDocumentHandlerBase
+internal sealed class DidOpenTextDocumentHandler(
+    IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms)
+    : DidOpenTextDocumentHandlerBase
 {
     public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
+        if (OpenFormDocuments.Is(request.TextDocument.Uri))
+        {
+            openForms.Opened(request.TextDocument.Uri, request.TextDocument.Text, request.TextDocument.Version ?? 0);
+            return Unit.Task; // never the lifecycle service's, which would parse it as a module
+        }
+
         var document = request.TextDocument.Uri.ToUri();
         try
         {
@@ -31,16 +48,24 @@ internal sealed class DidOpenTextDocumentHandler(IDocumentLifecycleService lifec
     }
 
     protected override TextDocumentOpenRegistrationOptions CreateRegistrationOptions(TextSynchronizationCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = selector };
+        => new() { DocumentSelector = FormDocumentSelector.With(selector) };
 }
 
 /// <summary>
 /// <c>textDocument/didChange</c>: the client edited a document it has open.
 /// </summary>
-internal sealed class DidChangeTextDocumentHandler(IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming) : DidChangeTextDocumentHandlerBase
+internal sealed class DidChangeTextDocumentHandler(
+    IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms)
+    : DidChangeTextDocumentHandlerBase
 {
     public override Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken cancellationToken)
     {
+        if (OpenFormDocuments.Is(request.TextDocument.Uri))
+        {
+            openForms.Changed(request.TextDocument.Uri, request.TextDocument.Version ?? 0, request.ContentChanges);
+            return Unit.Task;
+        }
+
         var document = request.TextDocument.Uri.ToUri();
         try
         {
@@ -55,7 +80,7 @@ internal sealed class DidChangeTextDocumentHandler(IDocumentLifecycleService lif
 
     // incremental, which is what an editor sends so that it need not send the whole text with every key: the server applies both kinds all the same.
     protected override TextDocumentChangeRegistrationOptions CreateRegistrationOptions(TextSynchronizationCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = selector, SyncKind = TextDocumentSyncKind.Incremental };
+        => new() { DocumentSelector = FormDocumentSelector.With(selector), SyncKind = TextDocumentSyncKind.Incremental };
 }
 
 /// <summary>
@@ -103,10 +128,18 @@ internal sealed class DidSaveTextDocumentHandler(IDocumentLifecycleService lifec
 /// <summary>
 /// <c>textDocument/didClose</c>: the client closed a document, and its text is no longer the client's.
 /// </summary>
-internal sealed class DidCloseTextDocumentHandler(IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming) : DidCloseTextDocumentHandlerBase
+internal sealed class DidCloseTextDocumentHandler(
+    IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms)
+    : DidCloseTextDocumentHandlerBase
 {
     public override async Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
     {
+        if (OpenFormDocuments.Is(request.TextDocument.Uri))
+        {
+            openForms.Closed(request.TextDocument.Uri);
+            return Unit.Value;
+        }
+
         var document = request.TextDocument.Uri.ToUri();
         try
         {
@@ -120,5 +153,5 @@ internal sealed class DidCloseTextDocumentHandler(IDocumentLifecycleService life
     }
 
     protected override TextDocumentCloseRegistrationOptions CreateRegistrationOptions(TextSynchronizationCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = selector };
+        => new() { DocumentSelector = FormDocumentSelector.With(selector) };
 }

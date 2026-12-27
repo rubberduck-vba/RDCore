@@ -70,8 +70,8 @@ internal sealed class LetThroughAVariantGetOrFunctionAnalyzer : IModuleAnalyzer
 /// <strong>MS-VBAL §5.4.3.8</strong> let-assigns the default property of the object the target holds, or that a <c>Property Get</c> or a function the target
 /// names returns, and raises 438 when its class has none; MS-VBA does the same, and 91 when the target holds <c>Nothing</c> (observed in Excel). A warning,
 /// because the statement fails every time it runs. The analyzer finds the <c>Let</c> in the syntax tree, and reads the target's <c>ExpressionFactDto</c>:
-/// a class, not an array, that has no <c>DefaultMember</c>, and no <c>Property Let</c> of its own (<c>Accessors</c>), bound to a member other than the
-/// procedure the statement is in.
+/// a class, not an array, that has no <c>DefaultMember</c> (a default property with only a <c>Property Let</c> is one), and no <c>Property Let</c> of its own
+/// (<c>Accessors</c>), bound to a member other than the procedure the statement is in.
 /// </remarks>
 internal sealed class LetToAnObjectWithNoDefaultMemberAnalyzer : IModuleAnalyzer
 {

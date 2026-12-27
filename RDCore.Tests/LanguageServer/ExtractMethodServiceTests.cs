@@ -379,33 +379,6 @@ public sealed class ExtractMethodServiceTests
         return actions!.Select(action => action.CodeAction!).SingleOrDefault(action => action.Kind == CodeActionHandler.RefactorExtractMethod);
     }
 
-    // a module of parts (RD-VBAL §5.1): Program's plain part declares count, and its Partial part, a block of Extra.bas, writes it.
-    private const string PlainPart = "Option Explicit\r\nPrivate count As Long\r\n\r\nPublic Sub Reset()\r\n    count = 0\r\nEnd Sub\r\n";
-
-    private const string PartialPart =
-        "Partial Module Program\r\nPublic Sub Bump()\r\n    count = count + 1\r\n    Debug.Print count\r\nEnd Sub\r\nEnd Module\r\n";
-
-    [TestMethod]
-    public async Task StatementsOfThePartialPartOfAModule_AreExtractedIntoThatPart_AsAnEditOfItsDocument()
-    {
-        var service = new ExtractMethodService(
-            RenameOf(new WorkspaceDocument("Program.bas", Root, PlainPart, version: 2), new WorkspaceDocument("Extra.bas", Root, PartialPart, version: 5)),
-            _parsing, _options, NoEditorDiagnostics.Service());
-
-        var answer = await service.ApplyAsync(
-            DocumentUri.From(Path.Combine(Root, "Extra.bas")).ToUri(), Lines(2, 2), [Answer(ExtractMethodService.NameChoice, "Increment")], [],
-            CancellationToken.None);
-
-        Assert.IsNull(answer.Refusal, answer.Refusal);
-        var document = answer.Edit!.Documents.Single();
-        Assert.AreEqual(DocumentUri.From(Path.Combine(Root, "Extra.bas")).ToUri(), document.Uri);
-        Assert.AreEqual(5, document.Version);
-        var text = DeclarationEdits.ApplyTo(PartialPart, document.Edits);
-        StringAssert.Contains(text, "Public Sub Bump()\r\n    Increment\r\n    Debug.Print count\r\nEnd Sub\r\n");
-        var written = text.IndexOf("Private Sub Increment()\r\n    count = count + 1\r\nEnd Sub\r\n", StringComparison.Ordinal);
-        Assert.IsTrue(written > 0 && written < text.LastIndexOf("End Module", StringComparison.Ordinal), text);
-    }
-
     // Run, the first procedure, has a comment and an annotation above it, and a comment after its End Sub; lines 8 and 9 leave the loop and the procedure.
     private const string Commented =
         "Option Explicit\r\n" +

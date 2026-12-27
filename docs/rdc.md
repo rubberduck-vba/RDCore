@@ -78,8 +78,8 @@ another session that holds one gets error 462 at its next use. A call another se
 as Excel, is left running, and may stay open with no window.
 
 A call that an event handler makes is ended the same way, also while the program waits at a stop, or for its forms once its own code is over. So is one in
-progress when another handler ends the program, with an `End` statement or with an error nothing handles while the program waits for its forms. The program is
-over once its handlers are.
+progress when another handler ends the program, with an `End` statement or with an error it doesn't handle itself. The program is over once its
+handlers are.
 
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:
@@ -257,8 +257,10 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 |`Board.frx`|Deleted when `Board.xaml` holds all the data that the form and its controls have in it, and no other form of the project uses it. Otherwise it stays, and a warning says whose data it still holds, or which form uses it. A `.frx` whose name is not the form's stays too.|
 |`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
 
-A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
-What such a control has in the `.frx`, such as the text of a RichTextBox or a chart's data, is not in the `.xaml`: keep the `.frx` for as long as you need it.
+A VB6 form or a UserForm that holds a control RDForms cannot show, such as an ActiveX control, a VB6 `OLE` control or a UserControl of your project, is not
+ported, and the message names each such control with its class, but not the controls inside it, such as those on the tabs of an `SSTab`. For an ActiveX
+control of a UserForm, that class is its class id. A property RDForms does not have does not stop the port: it is kept in the `.xaml` as text.
+What such a property has in the `.frx` is not in the `.xaml`, so the `.frx` stays.
 
 An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
 code for both, in its module and in the others that use it, and lists the lines it changed:
@@ -289,6 +291,35 @@ and BeforeUpdate before Exit, which is not called once `Cancel` is True. A UserF
 Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: Excel never
 raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
+The handlers of an RDForms form's own events start with `Form_`. The port renames a UserForm's handlers of the events that RDForms raises, with each call of
+them: `UserForm_Initialize` becomes `Form_Initialize`, and `UserForm_QueryClose` becomes `Form_QueryUnload`. The key, mouse and `DblClick` handlers, of the
+form or of a control, get the parameters RDForms gives them, and `KeyCode.Value` becomes `KeyCode`. RDForms gives a mouse handler `X` and `Y` in twips, 20 to
+a point, so the port divides them by 20 where the code reads them:
+
+|Code of a UserForm|Rewritten|
+|---|---|
+|`UserForm_Click()`|`Form_Click()`|
+|`UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)`|`Form_DblClick()`|
+|`TextBox1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)`|`TextBox1_KeyDown(KeyCode As Integer, Shift As Integer)`|
+|`startX = X`|`startX = X / 20`|
+
+A handler stays as it is, with a warning, in these cases:
+
+- RDForms does not raise the event: any `Error`, `BeforeDragOver`, `BeforeDropOrPaste`, `Layout`, `Zoom`, `AddControl`, `RemoveControl` or `DropButtonClick`,
+  the `Scroll` of the form or of a MultiPage, the `DblClick` of a CommandButton or a CheckBox, a ComboBox's mouse events, a Frame's key events, and the `Click`
+  of a MultiPage or a TabStrip.
+- It is the `Scroll` handler of a Frame, whose parameters have types of RDForms' own.
+- A key or double-click handler uses `KeyCode`, `KeyAscii` or `Cancel` as an object, as in a `With` block, or passes it to a parameter that is neither another
+  handler's nor a `ByVal` number, String, Boolean or Date. So does one that the code calls and gives anything but such a parameter of another handler.
+- `UserForm_DblClick` uses `Cancel`, which RDForms does not give a form's handler.
+- A mouse handler assigns `X` or `Y`, or passes one to a parameter that is not `ByVal`. So does one that reads `X` or `Y` and that the code calls with
+  anything but the `X` or `Y` of another handler: those calls give points.
+
+Three things differ once these handlers run in RDForms. Setting `KeyCode` to 0 in a control's `KeyDown` handler does not stop the key: the control still gets it,
+though a `KeyAscii` of 0 in its `KeyPress` handler still types nothing. `Form_Activate` does not run again when a hidden form is shown again.
+`Unload` does not end an instance of the form: `Form_Terminate` runs when no variable refers to it any more, and `Form_Initialize` runs once for each instance. A
+form shown from an explicit instance, `With New Board`, runs both each time.
+
 The port rewrites the use of a member only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does
 differently as it is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the
 form's description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
@@ -298,7 +329,7 @@ form's description gives a line of the `.frm`, as it was before the port. The fi
 |`Does not compile`|`Me.InsideWidth` in a UserForm.|
 |`Fails when it runs`|`Image1.Stretch = True`: the property is `PictureSizeMode` in RDForms.|
 |`Runs, but gives another result`|`x.Left = 120`, where `x` is an `Object` that may be a control of the form: RDForms takes pixels.|
-|`Never runs`|`UserForm_Initialize`: the handler is `Form_Initialize` in RDForms.|
+|`Never runs`|`ComboBox1_DropButtonClick`: RDForms raises no such event.|
 
 An RDForms form has members that the old form does not, such as `Zoom` in a VB6 form and `Refresh` in a UserForm. Where the form's code uses one of these
 names for something that is not the form's, such as a procedure of a module, the port writes the name of what declares it in front, as in `Module1.Refresh`.
@@ -309,13 +340,15 @@ named `Form_Load`.
 These lines are the ones to look for in a VB6 form:
 
 - The `Value` of a CheckBox is True, False or Null, where VB6 has 1, 0 and 2. `If Check1.Value = 1` is never true.
-- A `DblClick` handler of a control takes `Cancel As Boolean`.
+- A `DblClick` handler of a control takes `Cancel As Boolean`. The port adds it, unless the handler is not `Private`, the code calls it, or `Cancel` is already
+  a name there: the handler then has a warning.
 - The position and the size of a control stay as they are written when the form or its code sets a `ScaleMode` other than twips. They are right when every
   scale is in pixels and no code changes it, and have a warning otherwise.
 - A class such as `VB.TextBox` in another module does not take a control of the ported form. Write `RDForms.TextBox`.
 
-In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers as described above. It warns about lengths, which were in
-points, about `UserForm_` handlers, about key and mouse handlers, and about members and classes that RDForms does differently.
+In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers, the form's own, and the key, mouse and double-click ones,
+as described above. It warns about lengths, which were in points, about the handlers it leaves as they are, and about members and classes that RDForms does
+differently.
 
 A UserForm's `Show` waits until the form closes or hides, unless its `ShowModal` is False. An RDForms form's `Show` does not wait. So that the code still waits,
 the port writes `Board.Show` as `Board.Show vbModal`. A `Show` with an argument stays as it is, as does the `Show` of a UserForm whose `ShowModal` is False. A
@@ -332,6 +365,19 @@ form cannot be read. An `MDIForm`, a `UserControl` and a `PropertyPage` are not 
 
 A refused form does not keep the others from being ported. The last line gives the number of forms ported and of warnings. The exit code is 0 when every form
 was ported, with or without warnings, and 1 otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.
+
+#### From the editor
+
+In an editor connected to RDCore, open the `.frm` and choose the source action **Port to RDForms**. It ports that one form as `rdc port` does. Save the form
+first: a form with unsaved changes is refused.
+
+A message gives the number of warnings, and the RDCore output has each one, with its file and line when it has a line. The changes are made in the editor,
+which may save the files itself: save any file that is still unsaved.
+
+A form is also refused when its text in the editor is not the text of its file. This happens when the editor reads the file in another encoding: accented
+letters look wrong. Reopen the file with the encoding the message names, without saving it, then port it.
+
+If the editor makes only a part of the changes, a message says so: undo that part.
 
 ### Installing the platform
 

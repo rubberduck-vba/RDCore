@@ -3,6 +3,7 @@ using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
 using RDCore.External.Hosting;
 using RDCore.External.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace.Forms;
 using System.Globalization;
 using System.Reflection;
@@ -110,6 +111,62 @@ public sealed class RDFormsFormHostTests
             host.Destroy(form);
         }
     }
+
+    // a Visual Basic 6.0 form whose texts are in its .frx, in a code page: a long text, a short one, and a list of two items, each where its citation says.
+    private static FormDefinition FormWithTextsInItsFrx(string written, int codePage)
+    {
+        var text = CodePageEncoding.Of(codePage).GetBytes(written);
+        byte[] longText = [(byte)text.Length, 0, 0, 0, .. text];
+        byte[] shortText = [(byte)text.Length, .. text];
+        byte[] list = [2, 0, 0, 0, (byte)text.Length, 0, .. text, 1, 0, (byte)'Z'];
+        var designer = string.Join("\r\n",
+            "VERSION 5.00",
+            "Begin VB.Form Form1 ",
+            "   Begin VB.TextBox Text1 ",
+            "      MultiLine       =   -1  'True",
+            "      Text            =   $\"Form1.frx\":0000",
+            $"      ToolTipText     =   \"Form1.frx\":{longText.Length:X4}",
+            "   End",
+            "   Begin VB.ListBox List1 ",
+            $"      List            =   \"Form1.frx\":{longText.Length + shortText.Length:X4}",
+            "   End",
+            "End",
+            string.Empty);
+        return new("Form1", (byte[])[.. longText, .. shortText, .. list]) { Kind = FormDesignerKind.VisualBasic6, DesignerText = designer };
+    }
+
+    private static void AssertTextsOfTheFrx(string written, FormDefinition definition)
+    {
+        var host = Host();
+        var form = host.Create(definition);
+        try
+        {
+            var text = Get(host, form, "Text1")!;
+            var list = Get(host, form, "List1")!;
+            object? Item(int index) => host.Server.Invoke(list, "List", AutomationInvocation.Get, [index], [false], CultureInfo.InvariantCulture);
+
+            Assert.AreEqual(written, Get(host, text, "Text"), "a long text");
+            Assert.AreEqual(written, Get(host, text, "ToolTipText"), "a short text");
+            Assert.AreEqual(written, Item(0), "a list's first item");
+            Assert.AreEqual("Z", Item(1), "the item after it");
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1251, "Привет")]
+    [DataRow(1250, "Zażółć")]
+    [DataRow(932, "日本語ソ")]
+    [DataRow(1252, "Café")]
+    public void AVisualBasicForm_ReadsTheTextsOfItsFrx_InItsCodePage(int codePage, string written)
+        => AssertTextsOfTheFrx(written, FormWithTextsInItsFrx(written, codePage) with { AnsiCodePage = codePage });
+
+    [TestMethod]
+    public void AVisualBasicForm_ThatSaysNoCodePage_IsReadInWindows1252()
+        => AssertTextsOfTheFrx("Café", FormWithTextsInItsFrx("Café", 1252));
 
     private const string Document =
         "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\">\n" +

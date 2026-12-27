@@ -201,4 +201,152 @@ public sealed class CompiledRecordArrayArgumentTests
         StringAssert.Contains(run.Observed, "| 50 2500 |");
         AssertDirect(50, run);
     }
+
+    private const string Line = "Private Type TLine\r\n    Quantity As Long\r\n    Total As Long\r\nEnd Type\r\n";
+
+    // the loop reads the last element and the bound of an array on each pass, after a call that lends it an element of another one and gives the first
+    // variable a longer array, two calls down from the callee, in one row before an error the loop resumes past. The element lent is of a
+    // module's array, or of an array a record holds.
+    [TestMethod]
+    [DataRow("Lines(I)", "Grow N", "", DisplayName = "a call down")]
+    [DataRow("Order.Items(I)", "Grow N", "", DisplayName = "an element of an array field")]
+    [DataRow("Lines(I)", "Grow N: Err.Raise 5", "On Error Resume Next", DisplayName = "then an error")]
+    public async Task AnArrayTheCalleeReDims_WhileItIsLentAnElementOfAnother_IsTheNewOneAfterTheCall(string lent, string further, string handler)
+    {
+        var run = await AssertAlikeAsync(Line + Program(
+            "Private Type TOrder",
+            "    Items() As TLine",
+            "End Type",
+            "Private Lines() As TLine",
+            "Private Other() As Long",
+            "Public Sub Main()",
+            "    ReDim Lines(1 To 3)",
+            "    ReDim Other(1 To 1)",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As Long",
+            "    Dim I As Long, Order As TOrder",
+            "    ReDim Order.Items(1 To 3)",
+            "    " + handler,
+            "    For I = 1 To 3",
+            $"        {lent}.Quantity = I",
+            $"        Price {lent}, I",
+            $"        Go = Go * 1000 + {lent}.Total * 100 + Other(UBound(Other)) * 10 + UBound(Other)",
+            "    Next",
+            "End Function",
+            "Private Sub Price(Line As TLine, ByVal N As Long)",
+            "    Line.Total = Line.Quantity * 2",
+            "    Further N",
+            "End Sub",
+            "Private Sub Further(ByVal N As Long)",
+            "    " + further,
+            "End Sub",
+            "Private Sub Grow(ByVal N As Long)",
+            "    ReDim Other(1 To N + 1)",
+            "    Other(N + 1) = N + 5",
+            "End Sub"), "Go", "Price");
+
+        StringAssert.Contains(run.Observed, "| 262473684 |");
+        AssertCalls(3, (run.Direct, 0));
+    }
+
+    // what a statement assigns the result of a call to held an object, which is let go of once the call returned, when the array the call was lent an element
+    // of is no longer locked: its Class_Terminate gives the variable another array, which the loop reads and writes from there on. The array is named as the
+    // module's variable, or as a parameter that is a second name for it.
+    [TestMethod]
+    [DataRow("Lines", DisplayName = "the module's variable")]
+    [DataRow("A", DisplayName = "an array parameter")]
+    public async Task TheArrayLent_WhichWhatTheResultReplacesReDims_IsTheNewOneAfterTheCall(string array)
+    {
+        var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(GrowsLines(
+            "    Dim V As Variant",
+            "    For I = 1 To 3",
+            "        Set V = New Last",
+            $"        V = Price({array}(I))",
+            $"        {array}(I).Quantity = I",
+            $"        Go = Go * 10 + UBound({array})",
+            "    Next",
+            "End Function",
+            "Private Function Price(Line As TLine) As Variant",
+            "    Line.Total = 1",
+            "    Price = 5",
+            "End Function"), Growing, expected: "| 456 1 2 3  1 1 1 |");
+
+        // the premise: compiled code makes the calls, and finds the elements they are lent.
+        AssertCalls(3, (compiled["Go"].Body!.DirectCalls, 0));
+    }
+
+    // an argument evaluated before the element is found gives the variable another array: the element lent is the new array's, which has what the callee writes.
+    [TestMethod]
+    [DataRow("New First", "ByVal X As Object", DisplayName = "New, whose Class_Initialize does")]
+    [DataRow("Grown()", "ByVal X As Long", DisplayName = "a function that does")]
+    public async Task TheArrayLent_WhichAnotherArgumentReDims_IsTheNewOneInTheCall(string argument, string parameter)
+        => await CompiledErrorHandlingTests.AssertAlikeAsync(GrowsLines(
+            "    For I = 1 To 3",
+            "        Lines(I).Quantity = I",
+            $"        Price Lines(I), {argument}",
+            "        Go = Go * 10 + UBound(Lines)",
+            "    Next",
+            "End Function",
+            "Private Function Grown() As Long",
+            "    Grow",
+            "End Function",
+            $"Private Sub Price(Line As TLine, {parameter})",
+            "    Line.Total = Line.Quantity",
+            "End Sub"), Growing, expected: "| 456 1 2 3  1 2 3 |");
+
+    // the lines of Go, which loops over the module's Lines, given to it as A too: what it returns, and each line's fields. Grow makes Lines one longer.
+    private static string GrowsLines(params string[] go) => Line + Program([
+        "Private Lines() As TLine",
+        "Public Sub Main()",
+        "    ReDim Lines(1 To 3)",
+        "    Debug.Print Go(Lines) & \" \" & Lines(1).Quantity & \" \" & Lines(2).Quantity & \" \" & Lines(3).Quantity & \"  \" & Lines(1).Total & \" \" & Lines(2).Total & \" \" & Lines(3).Total",
+        "End Sub",
+        "Public Sub Grow()",
+        "    ReDim Preserve Lines(1 To UBound(Lines) + 1)",
+        "End Sub",
+        "Private Function Go(A() As TLine) As Long",
+        "    Dim I As Long",
+        .. go]);
+
+    private static readonly (string Name, string Source)[] Growing =
+    [
+        ("First", ModuleWorkspace.ClassModule("First", ["Option Explicit", "Private Sub Class_Initialize()", "    Grow", "End Sub"])),
+        ("Last", ModuleWorkspace.ClassModule("Last", ["Option Explicit", "Private Sub Class_Terminate()", "    Grow", "End Sub"])),
+    ];
+
+    // elements of two arrays lent at each level of a recursion, after a number: each parameter is its own element, each level's array stays locked until its
+    // call returns (error 10, MS-VBAL §5.4.3.3), and neither is locked once all have.
+    [TestMethod]
+    public async Task ElementsOfTwoArraysLentDownARecursion_AreEachItsOwnParameter_AndLockTheirArraysUntilTheirCallReturns()
+    {
+        var run = await AssertAlikeAsync(Line + Program(
+            "Private A() As TLine",
+            "Private B() As TLine",
+            "Private Errors As Long",
+            "Public Sub Main()",
+            "    ReDim A(1 To 3)",
+            "    ReDim B(1 To 3)",
+            "    Down 3, A(3), B(3)",
+            "    Down 1, A(1), A(2)",
+            "    Debug.Print Errors & \" \" & A(1).Total & \" \" & A(2).Total & \" \" & A(3).Total & \" \" & B(1).Total & \" \" & B(2).Total & \" \" & B(3).Total",
+            "    ReDim A(1 To 4)",
+            "    ReDim B(1 To 5)",
+            "    Debug.Print UBound(A) & \" \" & UBound(B)",
+            "End Sub",
+            "Private Sub Down(ByVal N As Long, P As TLine, Q As TLine)",
+            "    P.Total = P.Total + N",
+            "    Q.Total = Q.Total + 10 * N",
+            "    If N > 1 Then Down N - 1, A(N - 1), B(N - 1)",
+            "    Errors = Errors + Refused()",
+            "End Sub",
+            "Private Function Refused() As Long",
+            "    On Error Resume Next",
+            "    ReDim A(1 To 9)",
+            "    Refused = Err.Number",
+            "End Function"), "Down", "Down");
+
+        StringAssert.Contains(run.Observed, "| 40 2 12 3 10 20 30 ; 4 5 |");
+        AssertCalls(6, (run.Direct, 0));
+    }
 }

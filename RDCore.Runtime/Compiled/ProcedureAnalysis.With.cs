@@ -194,14 +194,14 @@ internal sealed record class WithStep(int Offset, ObjectOperand? Source) : Compi
     /// (<c>CompiledActivation.TryWithRecord</c>), which compiled code opens only when the interpreter or a debugger is given the activation before its
     /// <c>End With</c> (<c>CompiledActivation.DefersRecordBlock</c>); a member of the block is that field of the subject, bound as the analysis binds it
     /// (<c>ProcedureAnalysis.RecordFieldOf</c>). For an element, or a path through one (<see cref="FieldPath.IsBlock"/>), the holder is the record of the
-    /// block the statement opened: compiled code opens it for an <see cref="Element"/>, and the interpreter runs the statement as a support call for any
-    /// other.
+    /// block the statement opened: compiled code runs the statement for an <see cref="Element"/>, and the interpreter runs it as a support call
+    /// for any other.
     /// </summary>
     public FieldPath? Record { get; init; }
 
     /// <summary>
     /// The element of an array variable a record block is of (<c>With a(i)</c>), as a path from the array with its subscripts: compiled code finds it, and
-    /// opens the block of it in the frame, which locks the array (<c>CompiledActivation.TryWithElement</c>).
+    /// opens the block of it in the frame, locking the array, only when something needs it (<c>CompiledActivation.DefersElementBlock</c>).
     /// </summary>
     public FieldPath? Element { get; init; }
 }

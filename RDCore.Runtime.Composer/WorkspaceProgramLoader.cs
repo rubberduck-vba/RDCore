@@ -195,7 +195,7 @@ internal sealed class WorkspaceProgramLoader(
             provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),
             errorDetails,
             loggers.CreateLogger<DefineSymbolsHandler>());
-        var own = Parsed(workspace, root, problems, string.Empty, documents, define);
+        var own = Parsed(workspace, root, problems, project: null, documents, define);
         var parseTime = stopwatch.Elapsed;
 
         // they are bound in the environment the session was composed for: the profile's language and pointer width, which need not be the runner's.
@@ -238,7 +238,7 @@ internal sealed class WorkspaceProgramLoader(
             var projectRoot = each.Workspace.RootUri;
 
             // what keeps a module from parsing is a problem of the run, said once however many projects reference the project.
-            var modules = Parsed(each.Workspace, projectRoot, parsedOnce.Add(each.Name) ? problems : [], $"{each.Name}.", documents: null, define);
+            var modules = Parsed(each.Workspace, projectRoot, parsedOnce.Add(each.Name) ? problems : [], each.Name, documents: null, define);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
             var thoseOf = Walk(each.Name, each.Workspace.ReferencedProjects, ownLibraries.Priorities, direct: false);
             var composition = WorkspaceSymbolResolver.ComposeWithScopes(
@@ -268,16 +268,16 @@ internal sealed class WorkspaceProgramLoader(
         return new ComposedWorkspace(own, projects, referenced, composition, scope, define, parseTime, stopwatch.Elapsed);
     }
 
-    // the modules of a workspace that parse, addressed under root; what keeps one from parsing is a problem, named with the prefix (its project's, for a
-    // referenced one). A module with a syntax error is defined and loaded as the language server does it: its load refuses it, unless the error is in a
-    // branch of a #If that is excluded, which only the host knows. The parser reads text alone: a form's designer is set on its parse from its text and its
-    // companion file, as the language server sets it. A file of several modules is parsed once, and each of its modules is a part with its own part of the
-    // parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. The parts of one name are one module
-    // (ModuleAssembly); a module its parts make invalid is a problem, and none of its parts is defined. Each file that parses is a document, in documents
-    // when it is given.
+    // the modules of a workspace that parse, addressed under root; what keeps one from parsing is a problem, named with the project of a referenced one
+    // (project is null for the workspace's own). A module with a syntax error is defined and loaded as the language server does it: its load refuses it,
+    // unless the error is in a branch of a #If that is excluded, which only the host knows. The parser reads text alone: a form's designer is set on its parse
+    // from its text and its companion file, as the language server sets it. A file of several modules is parsed once, and each of its modules is a part with
+    // its own part of the parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. A module that is
+    // invalid (ModuleAssembly) is a problem, and is not defined. Each file that parses is a document, in documents when it is given.
     private IReadOnlyList<ParsedModule> Parsed(
-        ProgramWorkspace workspace, Uri root, List<string> problems, string prefix, List<RDCoreDocument>? documents, DefineSymbolsHandler define)
+        ProgramWorkspace workspace, Uri root, List<string> problems, string? project, List<RDCoreDocument>? documents, DefineSymbolsHandler define)
     {
+        var prefix = project is null ? string.Empty : $"{project}.";
         var parts = new List<ModulePart>();
         foreach (var module in workspace.Modules)
         {
@@ -288,9 +288,8 @@ internal sealed class WorkspaceProgramLoader(
             };
 
             // MS-VBAL §3.4: a module whose blocks a #If branch splits is read from its live lines, as the host evaluates the directives with the
-            // project's constants.
-            // a referenced project's module is loaded in the run session, with its constants, as the loader evaluates it: so is its choice.
-            parse = define.Chosen(parse, module.Source, text => new ModuleParser(workspaceOptions: _workspace).Parse(file, text));
+            // constants of the project the module is of (§3.4.1).
+            parse = define.Chosen(parse, module.Source, text => new ModuleParser(workspaceOptions: _workspace).Parse(file, text), project);
 
             if ((module.CompanionProblem ?? designerProblem) is { } problem)
             {

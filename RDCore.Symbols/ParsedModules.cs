@@ -20,11 +20,10 @@ public static class ParsedModules
         var name = NameOf(own, fallbackName);
         return
         [
-            new ParsedModule(SymbolUri.Module(root, name), name, ownKind, own) { Document = file, Documents = [file] },
+            new ParsedModule(SymbolUri.Module(root, name), name, ownKind, own) { Document = file },
             .. parse.BlockModules.Select(block => new ParsedModule(SymbolUri.Module(root, block.Name), block.Name, block.Kind, document.ParseOf(block.Uri)!)
             {
                 Document = file,
-                Documents = [file],
                 Range = block.Range,
             }),
         ];

@@ -59,11 +59,11 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
     private DateTime SystemNow => SystemNowOf(session);
 
     // the session's clock, to the second: a date of the system has no fraction of a second.
-    private static DateTime SystemNowOf(IRuntimeSession session)
-    {
-        var now = session.Clock.Now;
-        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
-    }
+    private static DateTime SystemNowOf(IRuntimeSession session) => CutToTheSecond(session.Clock.Now);
+
+    // a time of the system, the clock's or a file's, with its fraction of a second cut, never rounded (recorded in Excel). Ticks count up from year 1, so
+    // it is the earlier second before 1899-12-30 too, where the serial of a Date counts down.
+    internal static DateTime CutToTheSecond(DateTime moment) => moment.AddTicks(-(moment.Ticks % TimeSpan.TicksPerSecond));
 
     #region 6.1.2.4.1 Public Functions
 
@@ -202,10 +202,10 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> DatePart(
-        VBStringValue interval, VBVariantValue baseDate,
+        VBStringValue interval, VBVariantValue date,
         VBDayOfWeek firstDayOfWeek = VBDayOfWeek.VBSunday, VBFirstWeekOfYear firstWeekOfYear = VBFirstWeekOfYear.VBFirstJan1)
     {
-        if (!TryReadDate(baseDate, out var date, out var error))
+        if (!TryReadDate(date, out var moment, out var error))
         {
             return Fail(error);
         }
@@ -216,7 +216,7 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
         }
 
         var calendar = CurrentCalendar;
-        if (!IsOfCalendar(calendar, date))
+        if (!IsOfCalendar(calendar, moment))
         {
             return OutOfCalendar(nameof(DatePart));
         }
@@ -225,35 +225,35 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
         switch ((interval.Value ?? string.Empty).ToLowerInvariant())
         {
             case Intervals.Year:
-                part = calendar.GetYear(date);
+                part = calendar.GetYear(moment);
                 break;
             case Intervals.Quarter:
-                part = (calendar.GetMonth(date) - 1) / 3 + 1;
+                part = (calendar.GetMonth(moment) - 1) / 3 + 1;
                 break;
             case Intervals.Month:
-                part = calendar.GetMonth(date);
+                part = calendar.GetMonth(moment);
                 break;
             case Intervals.DayOfYear:
-                part = calendar.GetDayOfYear(date);
+                part = calendar.GetDayOfYear(moment);
                 break;
             case Intervals.Day:
-                part = calendar.GetDayOfMonth(date);
+                part = calendar.GetDayOfMonth(moment);
                 break;
             case Intervals.Weekday:
-                part = WeekdayOf(date, weekStart);
+                part = WeekdayOf(moment, weekStart);
                 break;
             case Intervals.Week:
                 // the week a day in the first days of January falls in can be the last of the year before, for the rules that start the year on a later week.
-                part = calendar.GetWeekOfYear(date, rule, weekStart);
+                part = calendar.GetWeekOfYear(moment, rule, weekStart);
                 break;
             case Intervals.Hour:
-                part = date.Hour;
+                part = moment.Hour;
                 break;
             case Intervals.Minute:
-                part = date.Minute;
+                part = moment.Minute;
                 break;
             case Intervals.Second:
-                part = date.Second;
+                part = moment.Second;
                 break;
             default:
                 return InvalidInterval(nameof(DatePart), interval);

@@ -194,7 +194,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     {
         foreach (var (legacy, model) in values.Values)
         {
-            if (Equals(model, result ?? DBNull.Value))
+            if (Equals(model, result))
             {
                 result = legacy;
                 break;
@@ -431,8 +431,15 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
     }
 
+    // the arguments a call or an assignment gives. The last ones, left out, are none: an early-bound call gives each parameter of the class, and RDForms' library
+    // declares some that the window has none for, the Layout of a control's Move and the column of a list's List.
     private static FormValue?[] ArgumentsOf(MethodDefinition method, object?[] arguments, int count, CultureInfo culture)
     {
+        while (count > 0 && arguments[count - 1] is System.Reflection.Missing)
+        {
+            count--;
+        }
+
         var given = new FormValue?[count];
         for (var index = 0; index < count; index++)
         {
@@ -530,6 +537,12 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             stored = ReferenceEquals(component, form.Model.Root)
                 ? form.Window.ExtentOf((PropertyDefinition<double>)property, form.Unit)
                 : CodeUnits.ToCode(component, property, (double)stored!, form.Unit);
+        }
+
+        // a property that takes Null (a CheckBox's or a ToggleButton's Value) holds it as no value, and no value is Empty to a program.
+        if (stored is null && Nullable.GetUnderlyingType(property.ValueType) is not null)
+        {
+            return DBNull.Value;
         }
 
         return RDFormsValues.TryToNeutral(stored, out var value)

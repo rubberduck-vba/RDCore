@@ -25,6 +25,10 @@ it (recorded in Excel): a variable of an intrinsic type (`With n`), a literal or
 `With n + 1`), a project, a module or an Enum type (`With VBA`, `With Strings`, `With Color`). `With Nothing` compiles.
 The error is reported once: the body is still in a `With` block, of a target whose type is not known.
 
+In the code of a Visual Basic 6.0 UserControl, `With UserControl` is about the control, through the members of its
+[base class](rd-vbal.2.3.1.3.name-resolution.md#the-base-class-of-a-usercontrol): `.BackColor` is the base class's, even where
+the control declares a `BackColor` of its own, and `.Text1` is the control `Text1` of its designer.
+
 Lowering records the enclosing `With` block on every instruction inside it
 ([**RD-VBAL §3.5.3** Lowering Block Statements](rd-vbal.3.5.3.lowering-block-statements.md)):
 

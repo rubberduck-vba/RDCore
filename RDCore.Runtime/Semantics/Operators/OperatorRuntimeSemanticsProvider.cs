@@ -181,11 +181,15 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
             // MS-VBAL 5.6.6: a pair of parentheses around an expression is an operator - the precedence one around an operand of an operator, the
             // let-coercion one anywhere else (RD-VBAL §5.6.6) - and either evaluates to the simple data value of what it encloses: an object's default
             // member, read once (`(o) Is Nothing` tests what it returns, `Set x = (o)` is set to it; MS-VBA, Excel-verified), and a value's conversion.
+            // A Variant's object that a call is given as it is, is not read: the call does not evaluate the operator (EvaluateArgument).
             // "the declared type of a parenthesized expression is that of the enclosed expression": a Variant's value is still a Variant's, which `(v + 1)`
             // compared with a String is (MS-VBA, observed in Excel).
             OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp => operand switch
             {
                 VBObjectValue enclosed => Execution.ObjectDefaultMember.EnclosedValueOf(session, enclosed),
+                // an object a Variant holds is read the same way (MS-VBA, observed in Excel); one an analysis assumes is not one to call.
+                VBVariantValue { IsIndeterminate: false, Unwrapped: VBObjectValue held }
+                    => AsVariant(Execution.ObjectDefaultMember.EnclosedValueOf(session, held)),
                 VBVariantValue => AsVariant(_letCoerce.Evaluate(session, new(), expression, operand)),
                 _ => _letCoerce.Evaluate(session, new(), expression, operand),
             },
@@ -317,7 +321,8 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
 
         var type = member.ResolvedType;
         for (var depth = 0; depth < ObjectDefaultMember.DeepestDefaultMember
-            && type is VBClassType { Symbol: VBClassModuleSymbol next } && ObjectDefaultMember.TryFind(next, out var returned); depth++)
+            && type is VBClassType declared && CurrentTypes.Of(session.Symbols.Resolver, declared).Symbol is var next
+            && ObjectDefaultMember.TryFind(next, out var returned); depth++)
         {
             type = returned.ResolvedType;
         }

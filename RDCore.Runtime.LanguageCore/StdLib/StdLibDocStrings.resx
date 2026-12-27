@@ -387,7 +387,7 @@
   <data name="Interaction_CreateObject" xml:space="preserve">
     <value>Creates an object of a class, by its programmatic identifier.</value>
   </data>
-  <data name="Interaction_CreateObject_ObjectClass" xml:space="preserve">
+  <data name="Interaction_CreateObject_Class" xml:space="preserve">
     <value>The programmatic identifier: Scripting.Dictionary.</value>
   </data>
   <data name="Interaction_CreateObject_ServerName" xml:space="preserve">
@@ -426,7 +426,7 @@
   <data name="Interaction_GetObject_PathName" xml:space="preserve">
     <value>The path of a file.</value>
   </data>
-  <data name="Interaction_GetObject_ClassName" xml:space="preserve">
+  <data name="Interaction_GetObject_Class" xml:space="preserve">
     <value>The class of the object.</value>
   </data>
   <data name="Interaction_GetSetting" xml:space="preserve">
@@ -441,7 +441,7 @@
   <data name="Interaction_GetSetting_Key" xml:space="preserve">
     <value>The setting.</value>
   </data>
-  <data name="Interaction_GetSetting_DefaultValue" xml:space="preserve">
+  <data name="Interaction_GetSetting_Default" xml:space="preserve">
     <value>What it is when there is no such setting.</value>
   </data>
   <data name="Interaction_GetJsonSetting" xml:space="preserve">
@@ -477,7 +477,7 @@
   <data name="Interaction_InputBox_Title" xml:space="preserve">
     <value>The title of the dialog.</value>
   </data>
-  <data name="Interaction_InputBox_DefaultValue" xml:space="preserve">
+  <data name="Interaction_InputBox_Default" xml:space="preserve">
     <value>The text the dialog starts with.</value>
   </data>
   <data name="Interaction_InputBox_Xpos" xml:space="preserve">
@@ -489,7 +489,7 @@
   <data name="Interaction_InputBox_HelpFile" xml:space="preserve">
     <value>The help file.</value>
   </data>
-  <data name="Interaction_InputBox_HelpContext" xml:space="preserve">
+  <data name="Interaction_InputBox_Context" xml:space="preserve">
     <value>The topic of the help file.</value>
   </data>
   <data name="Interaction_MsgBox" xml:space="preserve">
@@ -507,7 +507,7 @@
   <data name="Interaction_MsgBox_HelpFile" xml:space="preserve">
     <value>The help file.</value>
   </data>
-  <data name="Interaction_MsgBox_HelpContext" xml:space="preserve">
+  <data name="Interaction_MsgBox_Context" xml:space="preserve">
     <value>The topic of the help file.</value>
   </data>
   <data name="Interaction_Partition" xml:space="preserve">
@@ -528,7 +528,7 @@
   <data name="Interaction_Shell" xml:space="preserve">
     <value>Runs a program.</value>
   </data>
-  <data name="Interaction_Shell_Path" xml:space="preserve">
+  <data name="Interaction_Shell_PathName" xml:space="preserve">
     <value>The program, and its arguments.</value>
   </data>
   <data name="Interaction_Shell_WindowStyle" xml:space="preserve">
@@ -708,6 +708,9 @@
   <data name="Math_Randomize" xml:space="preserve">
     <value>Seeds the random number generator.</value>
   </data>
+  <data name="FileSystem_Reset" xml:space="preserve">
+    <value>Closes every open file.</value>
+  </data>
   <data name="Information_Err" xml:space="preserve">
     <value>The object of the last run-time error.</value>
   </data>
@@ -798,7 +801,7 @@
   <data name="DateTime_DatePart_Interval" xml:space="preserve">
     <value>The part: yyyy, q, m, d, ww, h, n, s, ...</value>
   </data>
-  <data name="DateTime_DatePart_BaseDate" xml:space="preserve">
+  <data name="DateTime_DatePart_Date" xml:space="preserve">
     <value>The date.</value>
   </data>
   <data name="DateTime_DatePart_FirstDayOfWeek" xml:space="preserve">

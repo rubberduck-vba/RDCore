@@ -118,6 +118,8 @@ internal static class LanguageServerServices
             .AddSingleton<ProjectFileDiagnostics>()
             .AddSingleton<IWorkspaceRefresh>(_ => new WorkspaceRefresh(WorkspaceRefresh.Burst))
             .AddSingleton<IDocumentLifecycleService, DocumentLifecycleService>()
+            // the text of the open form documents (.xaml): one for the handlers that keep it, the rename and the assistant's tools that read it.
+            .AddSingleton<OpenFormDocuments>()
             // intrinsic-only type resolution until project/library symbols can be composed.
             .AddSingleton<RDCore.SDK.Runtime.Abstract.Execution.ISymbolResolver>(provider => new IntrinsicSymbolResolver(
                 provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions>>().Value.Environment.Is64Bit))

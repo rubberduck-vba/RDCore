@@ -114,6 +114,12 @@ public sealed class SuspendableExecution(IRuntimeSession session) : IExecutionGa
     }
 
     /// <summary>
+    /// Whether the program of <paramref name="session"/> waits at a stop: what runs then is a statement or an expression evaluated there, and not the program.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    internal static bool WaitsAtAStop(IRuntimeSession session) => session.Halt.Gate is SuspendableExecution { IsSuspended: true };
+
+    /// <summary>
     /// Whether the program waits to be resumed.
     /// </summary>
     public bool IsSuspended

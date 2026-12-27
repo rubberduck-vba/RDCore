@@ -126,9 +126,33 @@ In the default binding context (`ResolveValue`), a class is a value only through
 |The name of a class that is not predeclared, used in an expression|Default (`ResolveValue`)|Nothing: it is an undefined variable.|
 |A class name|Type (`ResolveType`: an `As` clause or `New`)|The class.|
 
-Other than through its predeclared instance, a class module is never a name in the default binding context. A local
-variable or field that is itself named `Widget` hides the default instance of class `Widget`, and is an ordinary
-`Set` target.
+Other than through its predeclared instance, a class module is a name in the default binding context in one place only, the
+code of a module [built on that class](#the-base-class-of-a-usercontrol). A local variable or field that is itself named
+`Widget` hides the default instance of class `Widget`, and is an ordinary `Set` target.
+
+### The base class of a UserControl
+
+The class of a Visual Basic 6.0 `UserControl`, `PropertyPage` or `UserDocument` is built on the `VB` library's class that its
+designer block names, its _base class_. **MS-VBAL** has no base class: what this says of one is Visual Basic 6.0's, and
+RD-VBA's. The base class's members are names in the module's code, and none of them is a member of the module's own class:
+`Me` has no `BackColor`. In the code of a UserControl, as in Visual Basic 6.0:
+
+|Written|Means|
+|---|---|
+|`BackColor`|What the procedure or the module declares by that name, or else the member of the base class.|
+|`UserControl.BackColor`|The member of the base class, whatever the module declares.|
+|`UserControl.Text1`|The control `Text1` of the module's designer, where the base class has no member of that name.|
+|`Me.BackColor`|The member that the module declares. It is a compile error where the module declares none.|
+|`UserControl` before a dot, or as the object of a `With` block, a `Print` or a graphics statement|The control, through the members of its base class and the controls of its designer.|
+|`UserControl!Text1`, `UserControl("Text1")`|The default member of the base class, given the name.|
+|`UserControl` as an operand of `Is`|The control, which is not `Nothing`.|
+|`UserControl` anywhere else, such as `Set o = UserControl`|[VBC09394](../diagnostics/vbc09394.md) _Invalid use of base class name_. [**RD-VBAL §5.6.10**](rd-vbal.5.6.10.simple-name-expressions.md#a-name-that-is-no-value) says which uses are measured in Visual Basic 6.0.|
+
+The name of the base class ranks with its members: a variable that the procedure declares by that name hides it, as in Visual
+Basic 6.0. So does a variable of the module in RDCore, which is not measured in Visual Basic 6.0. Of what the module declares,
+the name of the base class reaches the controls of its designer only, not a `Property` or a variable. The base class's events
+are not among its members, and neither are the members that a container gives a control, such as `Left`. In any other module,
+the name is not defined.
 
 ## Resolution results
 

@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Directives;
@@ -40,9 +41,12 @@ namespace RDCore.Symbols;
 /// declaration names none (<strong>MS-VBAL §5.2.3.1.5</strong>) and that no <c>Def&lt;Type&gt;</c> directive
 /// of the module covers, which is <see cref="VBVariantType"/>. Omitted, it is <see cref="VBUnknownType"/> — not yet determined, never a wrong answer.
 /// <paramref name="typeDefs"/> are the module's <c>Def&lt;Type&gt;</c> directives (<strong>MS-VBAL §5.2.2</strong>): the first letter of the name decides.
+/// <paramref name="parse"/> is the parse the nodes are of, which says the dead branches of its <c>#If</c> blocks (<strong>MS-VBAL §3.4</strong>): what they
+/// declare gives no live declaration its value. Omitted, nothing is dead.
 /// </para>
 /// </remarks>
-public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind memberScope, ISymbolResolver resolver, VBType? implicitType = null, ImmutableArray<TypeDefDirectiveNode> typeDefs = default)
+public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind memberScope, ISymbolResolver resolver, VBType? implicitType = null, ImmutableArray<TypeDefDirectiveNode> typeDefs = default,
+    ModuleParseResult? parse = null)
 {
     // MS-VBAL 3.3.2 type-declaration characters name a reserved type the resolver can bind.
     private static readonly ImmutableDictionary<string, string> _typeHintNames = new Dictionary<string, string>
@@ -152,23 +156,29 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     }
 
     // Enum members parent to the enum symbol, not the module. MS-VBAL 5.2.3.4: a member without an expression is 1 greater than the one
-    // before it, and the first is 0 - so each carries the nearest expression at or before it and how far it is past that one.
+    // before it, and the first is 0 - so each carries the nearest expression at or before it and how far it is past that one. The one before a live member is
+    // the live one before it (§3.4); a dead branch counts on from the live member before the branch, as it would if it were the live one.
     public IEnumerable<Symbol> BuildEnumMembers(MemberDeclarationNode enumNode, Uri enumUri)
     {
-        ExpressionNode? baseValue = null;
-        var offset = 0;
+        var nextLive = new EnumMemberValue(null, 0);
+        var nextDead = nextLive;
+        SourceLocation? branch = null;
         foreach (var member in enumNode.Children.OfType<ConstantDeclarationNode>())
         {
-            if (ConstantExpressionOf(member) is { } expression)
+            var dead = parse?.DeadBranchAt(member.SourceLocation);
+            if (dead is not null && dead != branch)
             {
-                baseValue = expression;
-                offset = 0;
+                nextDead = nextLive;
             }
 
+            branch = dead;
+            var value = ConstantExpressionOf(member) is { } expression ? new EnumMemberValue(expression, 0) : dead is null ? nextLive : nextDead;
             var range = RangeOf(member);
             yield return new VBEnumConstMemberSymbol(
-                workspaceRoot, enumUri, member.Name, memberScope, SymbolKindExt.EnumMember, range, range, new EnumMemberValue(baseValue, offset));
-            offset++;
+                workspaceRoot, enumUri, member.Name, memberScope, SymbolKindExt.EnumMember, range, range, value);
+
+            var next = value with { Offset = value.Offset + 1 };
+            (nextLive, nextDead) = dead is null ? (next, nextDead) : (nextLive, next);
         }
     }
 
@@ -478,7 +488,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
 
     private long? ConstantLengthOf(string length, Uri handle)
     {
-        var value = ValueOfConstant(resolver.ResolveValue(length, ScopeKind.Local, handle).Symbol, handle, depth: 0);
+        var value = ValueOfConstant(ConstantNamed(length, handle), depth: 0);
 
         // Let-coerced to Long: a fraction rounds half to even (Const K = 2.5 is 2), and a String that reads as a number is that number (Const K = "3" is 3),
         // as MS-VBA has it (observed in Excel).
@@ -491,17 +501,28 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         };
     }
 
+    // what a name means where a length is worked out: a declaration of a dead branch of the module is not there (MS-VBAL §3.4), and the name means what it would
+    // without it.
+    private Symbol? ConstantNamed(string name, Uri handle)
+    {
+        var found = resolver.ResolveValue(name, ScopeKind.Local, handle).Symbol;
+        return found is WorkspaceSymbol { Location: { } written } && parse?.DeadBranchAt(written) is not null
+            ? resolver.ResolveValueWithout(found, handle).Symbol
+            : found;
+    }
+
     // the value of a constant, as far as the length of a fixed-length string needs it - before the constants are folded, which the host does once the
     // module is loaded: a constant whose value is a literal, a member of an enumeration, or an expression of them - parentheses, a negation and arithmetic
-    // - which MS-VBA folds (Const K = 1 + 2: Dim s As String * K is a String * 3). null for anything else, whose length the host's checks report.
-    private object? ValueOfConstant(Symbol? constant, Uri handle, int depth) => constant switch
+    // - which MS-VBA folds (Const K = 1 + 2: Dim s As String * K is a String * 3). null for anything else, whose length the host's checks report. A name in
+    // its value is looked up from where the constant is declared, whose names it was written with (§5.6.10), and not from where it is used.
+    private object? ValueOfConstant(Symbol? constant, int depth) => constant switch
     {
-        VBConstantMemberSymbol { Value: var expression } => ValueOfExpression(expression, handle, depth + 1),
-        VBLocalConstantSymbol { Value: var expression } => ValueOfExpression(expression, handle, depth + 1),
+        VBConstantMemberSymbol { Value: var expression } => ValueOfExpression(expression, constant.Uri, depth + 1),
+        VBLocalConstantSymbol { Value: var expression } => ValueOfExpression(expression, constant.Uri, depth + 1),
         VBEnumConstMemberSymbol { DeclaredValue: null } => 0,
         VBEnumConstMemberSymbol { DeclaredValue: { BaseValue: null, Offset: var offset } } => offset,
         VBEnumConstMemberSymbol { DeclaredValue: { BaseValue: { } baseValue, Offset: var offset } }
-            when NumberOf(ValueOfExpression(baseValue, handle, depth + 1)) is { } number
+            when NumberOf(ValueOfExpression(baseValue, constant.Uri, depth + 1)) is { } number
             => number + offset,
         _ => null,
     };
@@ -519,7 +540,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             case LiteralExpressionNode literal:
                 return literal.StaticValue.RuntimeValue.BoxedValue;
             case SimpleNameExpressionNode name:
-                return ValueOfConstant(resolver.ResolveValue(name.IdentifierName, ScopeKind.Local, handle).Symbol, handle, depth);
+                return ValueOfConstant(ConstantNamed(name.IdentifierName, handle), depth);
             case VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp } enclosed:
                 return ValueOfExpression(enclosed.Operand, handle, depth + 1);
             case VBUnaryOperatorExpressionNode { Token: Tokens.NegationOp } negation:

@@ -22,28 +22,19 @@ namespace RDCore.LanguageServer.Services.Refactoring.ExtractMethod;
 internal sealed record class ExtractionDuplicate(Uri Module, ExtractionSource Source, ExtractionPlan Plan, ImmutableDictionary<SemanticId, SemanticId> Variables)
 {
     /// <summary>
-    /// What identifies the duplicate among the others: its module, and the line and the column it starts at, from 1 (<c>Main:12:5</c>). In a module of parts
-    /// (<see cref="IsInAPart"/>), the name of its part's file comes after its module's (<c>Main:Extra.bas:12:5</c>), since two parts can each have a
-    /// duplicate at the same line and column.
+    /// What identifies the duplicate among the others: its module, and the line and the column it starts at, from 1 (<c>Main:12:5</c>).
     /// </summary>
-    public string Id => IsInAPart
-        ? $"{SymbolUri.ModuleNameOf(Module)}:{Uri.UnescapeDataString(Document.Segments[^1])}:{Start.Line + 1}:{Start.Character + 1}"
-        : $"{SymbolUri.ModuleNameOf(Module)}:{Start.Line + 1}:{Start.Character + 1}";
+    public string Id => $"{SymbolUri.ModuleNameOf(Module)}:{Start.Line + 1}:{Start.Character + 1}";
 
     private SourcePosition Start => Plan.Selection.Range.Start;
 
     /// <summary>
-    /// Whether its module is written in several parts (<strong>RD-VBAL §5.1</strong>), each in a document of its own.
-    /// </summary>
-    public bool IsInAPart { get; init; }
-
-    /// <summary>
-    /// The document it is written in: the one its part's tree is of.
+    /// The document it is written in: the one its module's tree is of.
     /// </summary>
     public Uri Document => Source.Module.SourceLocation.Uri;
 
     /// <summary>
-    /// What names its part among the parts of every module (<see cref="RenameModule.Key"/>).
+    /// What names its module among every module (<see cref="RenameModule.Key"/>).
     /// </summary>
     public string Key => RenameModule.KeyOf(Module, Document);
 
@@ -97,8 +88,7 @@ internal sealed record class ExtractionDuplicate(Uri Module, ExtractionSource So
 internal static class ExtractionDuplicates
 {
     /// <summary>
-    /// The duplicates of a selection, in the modules searched, in the order they are written: none overlaps the selection, or another. A module of parts
-    /// (<strong>RD-VBAL §5.1</strong>) is searched in each of its parts.
+    /// The duplicates of a selection, in the modules searched, in the order they are written: none overlaps the selection, or another.
     /// </summary>
     /// <param name="plan">The plan of the selection.</param>
     /// <param name="source">Its module, and the procedure it is in.</param>
@@ -106,7 +96,7 @@ internal static class ExtractionDuplicates
     /// <param name="context">The workspace, whose modules are bound.</param>
     /// <param name="module">The address of the selection's module in <paramref name="context"/>.</param>
     /// <param name="searched">The modules searched, the selection's among them when it is.</param>
-    /// <param name="analysisOf">The analysis of a part of a module of the workspace.</param>
+    /// <param name="analysisOf">The analysis of a module of the workspace.</param>
     public static ImmutableArray<ExtractionDuplicate> Find(
         ExtractionPlan plan, ExtractionSource source, ExtractionChoices choices, RenameContext context, Uri module, IEnumerable<Uri> searched,
         Func<RenameModule, ExtractionModuleAnalysis?> analysisOf)
@@ -127,8 +117,6 @@ internal static class ExtractionDuplicates
             {
                 continue;
             }
-
-            var isInAPart = context.Modules.Count(each => each.Is(uri, null)) > 1;
 
             var bindings = NameOccurrences.BindingsOf(context, syntax);
             var text = TextLines.Of(analysis.Text);
@@ -157,7 +145,7 @@ internal static class ExtractionDuplicates
                             continue;
                         }
 
-                        found.Add(duplicate with { IsInAPart = isInAPart });
+                        found.Add(duplicate);
                         index += run.Length - 1;
                     }
                 }

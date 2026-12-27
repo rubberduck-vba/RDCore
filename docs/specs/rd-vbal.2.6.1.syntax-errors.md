@@ -188,13 +188,14 @@ How RD-VBA reads it:
 
 ### The live declaration
 
-The language server fuses a declaration written once in each branch of a `#If` block into one symbol. The symbol is the first branch's, with every site in
-`Definitions` and what each other branch declares in `Alternatives`. The cases are:
+The language server fuses a declaration written once in each branch of a `#If` block into one symbol, with every site in `Definitions` and what each other
+branch declares in `Alternatives`. The symbol is the live branch's once the host has said which branches are dead, and the first branch's until then. The
+cases are:
 
 - a procedure written whole in each branch;
 - a procedure header split across branches;
 - a `Declare` with and without `PtrSafe`;
-- a field of a `Type` that each branch declares.
+- a field of a `Type`, or a member of an `Enum`, that each branch declares.
 
 Each alternative travels beside the symbol to the environment host, and the module's directives travel with them (`DefineSymbolsParams.PrecompilerTriviaJson`).
 The host evaluates the directives with the session's constants (`PrecompilerLiveBranchEvaluator`), as **MS-VBA** compiles a module (recorded in Excel):
@@ -205,12 +206,14 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 |A declaration in dead branches only|Nothing, nor anything its body declares: a call of it with an argument list is "Sub or Function not defined" (`VBC09331`), as in **MS-VBA**.|
 |A procedure header in dead branches only, around a body that is not|"Invalid outside procedure" (`VBC00054`), at the first statement of the body, as in **MS-VBA**.|
 |A field of a `Type` in each branch, or in a dead branch only|The type with the fields of its live branches.|
+|A member of an `Enum` in each branch, or in a dead branch only|The `Enum` with the members of its live branches ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)).|
 |A procedure written whole in each branch|The live branch's procedure, whose body is the live branch's: the dead copy is not loaded.|
 
 > [!NOTE]
 > **Not implemented.**
 > - Where the live header is of another kind than its closing statement, RD-VBA reports only a `Sub` closed by `End Function` ("Expected End Sub").
-> - The language server's own analysis - completion, diagnostics, navigation - still reads a fused symbol as its first branch declares it.
+> - In a workspace just opened, and under the debugger (F5), a module of a referenced project is read as its first branch declares it.
+> - In the editor, a name declared in a dead branch still hides a `Public` name of another module for Rename and Go to Definition.
 
 ## Published Codes
 

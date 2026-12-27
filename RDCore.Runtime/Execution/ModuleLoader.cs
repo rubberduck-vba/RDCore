@@ -121,7 +121,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // the sizes the declarations are written with - a String * n's length, a bound that names a constant - are reduced now that the constants are.
         var sizeErrors = DeclaredSizeStaticSemantics.Check(session, new ArrayBoundEvaluator(pipeline.Expressions, pipeline.LetCoercion), module,
             syntaxTree.Children.Select(node => (node, node is MemberDeclarationNode declaration && FindMember(members, declaration) is { } member ? member.Uri : module.Uri)),
-            members);
+            members, deadRanges);
 
         // the structure of the #If blocks, whatever they evaluated to: what says that a name declared in each branch of one is declared once.
         var blocks = ConditionalCompilationBlocks.Of(parseResult.PrecompilerTrivia);
@@ -143,6 +143,9 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // those the writes of each give it.
         var readSubtypes = ImmutableDictionary.CreateBuilder<SyntaxNodeId, VBType>();
         var assignedSubtypes = ImmutableDictionary.CreateBuilder<SemanticId, VariantSubtypes>();
+        // which additions of each procedure concatenate on every path the code takes to them.
+        var concatenations = new Dictionary<SemanticId, ImmutableDictionary<SyntaxNodeId, bool>>();
+        var analyzed = new List<VariantSubtypeAnalysis.Procedure>();
         foreach (var member in written.Children.OfType<MemberDeclarationNode>())
         {
             // a procedure written once in each #If branch is the one of the live branch, and a header written once in each around one body is the live
@@ -178,10 +181,11 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             // the static pass is told what the session defines, so what is wrong with an expression is found out along with what is wrong with the
             // structure of the body.
             var scope = session.Symbols.ScopeOf(procedure.Uri);
-            var model = StatementStaticSemanticsEvaluator.Analyze(
-                procedure.SemanticId, body, options.StaticSemantics(blocks), declaration.MemberKind,
-                scope is null ? null : new StaticEvaluationContext(session.Symbols.Resolver, scope,
-                    Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries }) { Arguments = arguments });
+            StaticEvaluationContext? context = scope is null ? null : new StaticEvaluationContext(session.Symbols.Resolver, scope,
+                Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries }) { Arguments = arguments };
+            var semantics = options.StaticSemantics(blocks);
+            var model = FixedLengthStaticSemantics.WithLengths(
+                StatementStaticSemanticsEvaluator.Analyze(procedure.SemanticId, body, semantics, declaration.MemberKind, context), body, context, semantics);
 
             // a declaration of the module that a procedure not fully analyzed does not name is referred to by the rest of the module alone. The procedure is
             // taken as it is written, each of its #If branches with it.
@@ -196,26 +200,26 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 ? new HashSet<SemanticId>()
                 : scope.Declarations.OfType<VBLocalVariableSymbol>().Where(local => local is { IsStatic: false } and not VBParameterSymbol)
                     .Select(local => local.SemanticId).ToHashSet();
-            var (initialValueReads, unreadAssignments) = VariableFlowAnalysis.Of(model, lowering.InstructionList, session.Symbols.Scopes, automaticLocals);
+            var accesses = DefinitionsAndUses.Of(lowering.InstructionList, model, session.Symbols.Scopes);
+            var (initialValueReads, unreadAssignments) = VariableFlowAnalysis.Of(
+                model, lowering.InstructionList, session.Symbols.Scopes, automaticLocals, arguments.FilledByDeclares, accesses);
             IReadOnlySet<SemanticId> variantLocals = scope is null
                 ? new HashSet<SemanticId>()
                 : scope.Declarations.OfType<VBLocalVariableSymbol>()
                     .Where(local => automaticLocals.Contains(local.SemanticId) && local.ResolvedType is VBVariantType)
                     .Select(local => local.SemanticId).ToHashSet();
-            var variants = VariantSubtypeAnalysis.Of(model, lowering.InstructionList, session.Symbols.Scopes, variantLocals);
-            readSubtypes.AddRange(variants.ReadSubtypes);
-            assignedSubtypes.AddRange(variants.Assigned);
+            analyzed.Add(new(model, accesses, variantLocals, automaticLocals));
             procedureModels.Add(model with
             {
                 InitialValueReads = initialValueReads,
                 UnreadAssignments = unreadAssignments,
-                VariantReads = variants.Reads,
                 // a body that has no statement has its End statement all the same.
                 ReturnValue = ReturnValueAnalysis.Of(declaration, model, lowering.InstructionList) is { } returned
                     ? returned with { IsEmpty = lowering.InstructionList.Items.Length == 1 }
                     : null,
                 EmptiedControlReads = ForEachControlAnalysis.Of(model, lowering.InstructionList, automaticLocals),
                 JumpsIntoLoops = JumpIntoLoopAnalysis.Of(lowering.InstructionList),
+                LeavesErrorsUnhandled = UnhandledErrorsAnalysis.Of(lowering.InstructionList, model),
             });
             haltedErrors.AddRange(HaltedIn(lowering.InstructionList, model, halted));
             // a declaration that repeats another resolves to the symbol of the first, whose code is the one the session has: the repeat is an error of
@@ -229,6 +233,18 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         if (!Checks)
         {
             return Loaded(module, procedures, [.. precompiled.Errors, .. headerErrors, .. constantErrors, .. sizeErrors], parseResult, deadRanges);
+        }
+
+        // what a Private variable of the module may hold is what every procedure of it gives it.
+        foreach (var (index, variants) in VariantSubtypeAnalysis.OfModule(analyzed, session.Symbols.Scopes).Index())
+        {
+            procedureModels[index] = procedureModels[index] with { VariantReads = variants.Reads };
+            readSubtypes.AddRange(variants.ReadSubtypes);
+            assignedSubtypes.AddRange(variants.Assigned);
+            if (analyzed[index].Model is { IsValid: true, Procedure: var procedure })
+            {
+                concatenations.TryAdd(procedure, variants.Concatenations);
+            }
         }
 
         // what the expressions of the module's own declarations refer to: a constant of the module is referred to by those as well as by its procedures.
@@ -256,17 +272,29 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var declared = DeclarationUsage.DeclaredBy(members).ToList();
         var document = module is VBClassModuleSymbol documentClass ? DocumentModuleFact.Of(documentClass, session.Symbols.Resolver) : null;
         var excludedBranchNames = ExcludedBranchNames.Of(asWritten, deadRanges);
+        // MS-VBAL §3.4, §5.2.4.2: the classes named by an Implements directive of a branch that is not compiled: interfaces still, whose members are not
+        // taken for those of a class nothing implements.
+        var excludedImplements = asWritten.GetExcludedImplementedInterfaceNames();
+        var implementedInExcludedBranches = excludedImplements
+            .Select(name => VBProjectSymbol.ResolveWrittenType(session.Symbols.Resolver, name, module.Uri).Symbol)
+            .OfType<VBClassModuleSymbol>()
+            .Select(found => found.Uri.AbsoluteUri)
+            .ToHashSet(StringComparer.Ordinal);
         var byRefArguments = DeclarationUsage.ArgumentsOf(declared, procedureModels, arguments);
         var moduleModel = new ModuleSemanticModel(module.Uri, declarationErrors, procedureModels.ToImmutable())
         {
             Is64Bit = session.Environment.Is64Bit,
             // a language that has no such directive has no fact to state about it.
             OptionExplicit = session.Environment.Language is { HasOptionExplicit: false } ? null : module is VBModuleSymbol { Directives.Explicit: true },
-            // the module's, as its parts make them (ModuleAssembly): an option that one part states holds in the code of every part.
+            // the module's, as ModuleAssembly gave them to its symbol.
             Directives = module is VBModuleSymbol { Directives: var directives } ? directives : null,
             Declarations = DeclarationUsage.Of(
                 declared, procedureModels,
-                module is VBClassModuleSymbol classModule ? MemberRoles.BindingsOf(classModule, session.Symbols.Resolver, parseResult.Designer, document) : null,
+                // the roles of a class read its Implements as written: a procedure for a directive of a branch that is not compiled is still an implementation.
+                module is VBClassModuleSymbol classModule
+                    ? MemberRoles.BindingsOf(classModule with { ExcludedImplementedInterfaceNames = excludedImplements }, session.Symbols.Resolver,
+                        parseResult.Designer, document)
+                    : null,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
                 symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
@@ -290,12 +318,12 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var sweep = sweepable.Count == 0
             ? null
             : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri,
-                readSubtypes.ToImmutable(), moduleModel.Procedures);
+                readSubtypes.ToImmutable(), moduleModel.Procedures, concatenations);
         // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
         // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
             LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments,
-            AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members));
+            AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members), implementedInExcludedBranches);
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
     }
@@ -517,7 +545,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             : null;
     }
 
-    // what starts at a location is dead when a dead branch of its own file contains it: a module of several files may have a branch of each at one range.
+    // what starts at a location is dead when a dead branch of its own file contains it.
     private static bool IsDead(SDK.Model.Source.SourceLocation location, ImmutableArray<SDK.Model.Source.SourceLocation> deadRanges)
         => deadRanges.Any(dead => dead.Uri == location.Uri
             && location.Range.Start.CompareTo(dead.Range.Start) >= 0 && location.Range.Start.CompareTo(dead.Range.End) <= 0);
@@ -555,7 +583,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         _ => null,
     };
 
-    // every Const this module declares, module-level and procedure-local, as the session knows them.
+    // every Const this module declares, module-level and procedure-local, and every Enum member whose value is written, as the session knows them.
     // The AST names them; the session symbols are what carry the expression to reduce and the identity
     // the folded value is keyed by. A constant declared by another module is not here — it is folded on
     // first use instead, and still only once.
@@ -572,6 +600,11 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         foreach (var member in members)
         {
+            foreach (var enumMember in ConstantExpressionStaticSemantics.EnumMembersWithAValue(session.Symbols.Resolver, member))
+            {
+                yield return enumMember;
+            }
+
             foreach (var local in MemberLocals.Of(member).OfType<VBLocalConstantSymbol>())
             {
                 yield return local;

@@ -23,6 +23,7 @@ using RDCore.SDK.Workspace;
 using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Symbols;
 using System.Reflection;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -112,6 +113,10 @@ public sealed class FactoryMethodServiceTests
     private static readonly string Ticket = Implementing("Ticket", "IPrintable");
     private static readonly string Parcel = Implementing("Parcel", "IPrintable", "ISized");
 
+    // IPrintable is written in a dead branch: ISized is the one interface the class implements.
+    private static readonly string Badge = Predeclared("Badge",
+        "#If False Then\r\nImplements IPrintable\r\n#End If\r\nImplements ISized\r\nPublic Label As String\r\n\r\nPrivate Function ISized_Size() As Long\r\nEnd Function\r\n");
+
     // Label's parameter would be LabelValue, which the class declares.
     private static readonly string Crowded = Predeclared("Crowded", "Public Label As String\r\nPublic labelValue As Long\r\n");
 
@@ -144,15 +149,25 @@ public sealed class FactoryMethodServiceTests
             new("Order.cls", Root, Order, version: Version), new("IPrintable.cls", Root, IPrintable, version: 1), new("ISized.cls", Root, ISized, version: 1),
             new("Ticket.cls", Root, Ticket, version: 1), new("Parcel.cls", Root, Parcel, version: 1), new("Factory.cls", Root, Factory, version: 1),
             new("Plain.cls", Root, Plain, version: 1), new("Helpers.bas", Root, Helpers, version: 1), new("Crowded.cls", Root, Crowded, version: 1),
-            new("Holder.cls", Root, Holder, version: 1),
+            new("Holder.cls", Root, Holder, version: 1), new("Badge.cls", Root, Badge, version: 1),
         ];
         _documents.GetAllDocuments().Returns(documents);
         // the client has them open, so their edits name the version it has.
         _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
+        var liveBranches = new ModuleLiveBranches(_documents, _parsing);
+        (ModuleParseResult Parse, IReadOnlyList<SourceLocation> Dead) badge = default;
         foreach (var document in documents)
         {
             var uri = document.Id.Uri.ToUri();
             var parse = new ModuleParser().Parse(uri, document.Text);
+            if (document.Text == Badge)
+            {
+                // as the parsing service keeps it once the host has said which branch is dead.
+                var dead = TestDeadBranches.HoldingLine(parse, document.Text, "Implements IPrintable");
+                parse = parse.WithExcludedDirectives(dead);
+                badge = (parse, dead);
+            }
+
             _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = document; return true; });
             _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
             _parsing.TryGetCached(uri, document.Version, out Arg.Any<ModuleParseResult>()).Returns(call => { call[2] = parse; return true; });
@@ -167,7 +182,9 @@ public sealed class FactoryMethodServiceTests
         _rename = new RenameService(
             _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, _options, NullLogger<RenameService>.Instance,
             OneProject.Registry(),
-            liveBranches: new ModuleLiveBranches(_documents, _parsing));
+            liveBranches: liveBranches);
+        // as the symbol sync records what the host said of the parse it defined.
+        liveBranches.Record(badge.Parse!, badge.Dead!);
         _service = new FactoryMethodService(_rename, _parsing, _options);
     }
 
@@ -210,9 +227,10 @@ public sealed class FactoryMethodServiceTests
     [TestMethod]
     [DataRow("Ticket", "Public Function Create(ByVal LabelValue As String) As IPrintable", DisplayName = "one interface")]
     [DataRow("Parcel", "Public Function Create(ByVal LabelValue As String) As Parcel", DisplayName = "two interfaces")]
+    [DataRow("Badge", "Public Function Create(ByVal LabelValue As String) As ISized", DisplayName = "one live and one dead")]
     public async Task TheFactory_ReturnsTheOneInterfaceTheClassImplements_OrTheClass(string name, string signature)
     {
-        var source = name == "Ticket" ? Ticket : Parcel;
+        var source = name switch { "Ticket" => Ticket, "Badge" => Badge, _ => Parcel };
 
         var answer = await _service.AddAsync(Document(name + ".cls"), At(4, 0), CancellationToken.None);
 

@@ -71,6 +71,7 @@ public enum RDCoreDiagnosticId
     UnreachableCase = 219, // [RD2:UnreachableCaseInspection] a Case block, or the Case Else, that the Cases before it leave no value of the selector for
     ParamArrayIgnoresOptionBase = 220, // [RD2:InconsistentParamArrayBaseInspection] a ParamArray parameter in a module with Option Base 1: it is 0-based
     QualifiedArrayIgnoresOptionBase = 221, // [RD2:InconsistentArrayBaseInspection] a call of VBA.Array in a module with Option Base 1: it is 0-based
+    UnhandledErrorInEventHandler = 222, // an event handler with no On Error statement that handles errors: an error that leaves it ends the program
 
     ObsoleteCallingConvention = 301,
     ObsoleteCallStatement = 302,
@@ -152,7 +153,7 @@ public enum RDCoreDiagnosticId
     SuspiciousValueAssignment,
     TypeCastConversion,
     BitwiseOperator = 11005, // a logical operator over numbers works on their bits
-    AmbiguousConcatenation = 11006, // + of two String values concatenates them, which & says
+    AmbiguousConcatenation = 11006, // + of two String values, or of a String and Empty, concatenates them, which & says
     PreferErrRaiseOverErrorStatement,
     EnumerationOverArray,
     LateBoundMemberAccess,

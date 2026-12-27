@@ -503,8 +503,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     /// first character it can't recognize as part of a number … Blanks, tabs, and linefeed characters are
     /// stripped from the argument" (<strong>MS-VBAL §6.1.2.3.1.21</strong>).
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBDoubleValue> Val(VBStringValue value)
-        => ValueOf(value.Value, out var number, out var overflow)
+    public RuntimeSemanticsEvaluationResult<VBDoubleValue> Val(VBStringValue @string)
+        => ValueOf(@string.Value, out var number, out var overflow)
             ? Succeed(new VBDoubleValue(number))
             : Fail<VBDoubleValue>(VBRuntimeErrorId.Overflow, overflow!);
 

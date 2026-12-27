@@ -1,3 +1,4 @@
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -121,13 +122,19 @@ public sealed class RaiseEventArgumentOrderTests
         "    If Mode = \"fail\" Then Err.Raise 1234",
         "End Sub"));
 
-    // Go run with as many listeners as there are modes, each doing what its mode says; "" prints alone.
+    // runs Go with as many listeners as there are modes, each doing what its mode says; "" prints alone.
+    private static string ProgramOf(params string[] modes)
+    {
+        var listeners = modes.SelectMany((mode, i) => new[] { $"    Set k({i}) = New Sink", $"    k({i}).Mode = \"{mode}\"", $"    Set k({i}).O = Source" });
+        return StandardModule("Program", ["Option Explicit", "Public Source As Src", "Public Sub Main()", "    Dim k(2) As Sink",
+            "    Set Source = New Src", .. listeners, "    Source.Go", "    Debug.Print \"over\"", "    Source.Drop", "End Sub"]);
+    }
+
+    // what the program prints before it is over, with each engine.
     private static async Task AssertPrintsAsync(string expected, string body, params string[] modes)
     {
         CompiledExecutionTests.RequirePayloads();
-        var listeners = modes.SelectMany((mode, i) => new[] { $"    Set k({i}) = New Sink", $"    k({i}).Mode = \"{mode}\"", $"    Set k({i}).O = Source" });
-        var program = StandardModule("Program", ["Option Explicit", "Public Source As Src", "Public Sub Main()", "    Dim k(2) As Sink",
-            "    Set Source = New Src", .. listeners, "    Source.Go", "    Debug.Print \"over\"", "    Source.Drop", "End Sub"]);
+        var program = ProgramOf(modes);
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
             var printed = await RunAsync([Thing, Dropper, Source(body), Sink], program, engine);
@@ -236,10 +243,24 @@ public sealed class RaiseEventArgumentOrderTests
         DisplayName = "a default member lets go of it")]
     [DataRow("RaiseEvent VO(mO, 1)", new[] { "drop", "" }, "old | old | end old", DisplayName = "the first of two handlers lets go of it")]
     [DataRow("RaiseEvent RO(Me.mO, 1)", new[] { "drop" }, "old | end old", DisplayName = "the handler lets go of it, a member of Me given to a ByRef parameter")]
-    [DataRow("On Error Resume Next ;; RaiseEvent VO(mO, Dropped()) ;; Debug.Print \"after\"", new[] { "fail", "" }, "old | end old | after",
-        DisplayName = "a handler raises an error")]
     public Task AnObjectGivenToAnEvent_EndsAfterTheLastHandler(string raise, string[] modes, string expected)
         => AssertPrintsAsync(expected, "Hold \"old\" ;; " + raise, modes);
+
+    // a handler's error ends the program: no Class_Terminate runs, the object's included.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnObjectGivenToAnEvent_IsNotTerminated_WhenAHandlersErrorEndsTheProgram(VBExecutionEngine engine)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var source = Source("Hold \"old\" ;; On Error Resume Next ;; RaiseEvent VO(mO, Dropped()) ;; Debug.Print \"after\"");
+        await InspectAsync([Thing, Dropper, source, Sink], ProgramOf("fail", ""), (_, result, _) =>
+        {
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 1234), (result.Outcome, result.ErrorNumber), result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "old" }, result.Output.Select(line => line.Trim()).ToArray());
+            return Task.CompletedTask;
+        }, engine: engine);
+    }
 
     // the inner event gives its own object, which ends with it; the outer one's is still read after it.
     [TestMethod]

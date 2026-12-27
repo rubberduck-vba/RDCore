@@ -225,4 +225,7 @@
   <data name="VBCompileError_ExpectedBaseOrCompareOrExplicitOrPrivate_Verbose" xml:space="preserve">
     <value>Attendu : Base ou Compare ou Explicit ou Private</value>
   </data>
+  <data name="VBCompileError_PartialNotSupported_Verbose" xml:space="preserve">
+    <value>`Partial` n'est plus pris en charge : réunissez les parties d'un module au même endroit.</value>
+  </data>
 </root>

@@ -526,8 +526,11 @@ public sealed class StdLibSymbolReader
             // MS-VBAL §5.3.1.5: a param array is declared with no parameter mechanism, and its elements are ByRef.
             if (paramArray)
             {
-                builder.Add(new ParamArrayParameterSymbol(
-                    _workspaceRoot, memberUri, name, SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef));
+                var elements = new ParamArrayParameterSymbol(
+                    _workspaceRoot, memberUri, name, SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef);
+                // only the member that passes its elements on as variables may write them: any other reads their values.
+                builder.Add(parameter.GetCustomAttribute<StdLibParamArrayOfVariablesAttribute>() is null ? elements
+                    : (VBParameterSymbol)elements.With(SymbolProperties.TypeLibraryByRef, true));
                 continue;
             }
 
