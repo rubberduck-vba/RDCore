@@ -36,7 +36,7 @@ public sealed class ConstantTextComparisonTests
             "    Dim a As String, b As String",
             "    a = \"a\"",
             "    b = \"B\"",
-            "    Debug.Print X; Y; (a = \"A\"); (b > a)",
+            "    Debug.Print X & \" \" & Y & \" \" & (a = \"A\") & \" \" & (b > a)",
             "End Sub"));
 
     [TestMethod]
@@ -48,7 +48,7 @@ public sealed class ConstantTextComparisonTests
                 TextCompare,
                 "Public Const Z = (\"a\" = \"A\")",
                 "Public Sub Main()",
-                "    Debug.Print Other.X; Z; Third.W",
+                "    Debug.Print Other.X & \" \" & Z & \" \" & Third.W",
                 "End Sub"),
             Module("Other", "Public Const X = (\"a\" = \"A\")"),
             Module("Third", TextCompare, "Public Const W = (\"a\" = \"A\")"));
@@ -81,7 +81,7 @@ public sealed class ConstantTextComparisonTests
                 "Const Z = (Other.X Or (\"a\" = \"A\"))",
                 "Const Z2 = (Other.Y = (\"a\" = \"A\"))",
                 "Public Sub Main()",
-                "    Debug.Print Z; Z2",
+                "    Debug.Print Z & \" \" & Z2",
                 "End Sub"),
             Module("Other", "Public Const X = (\"a\" = \"A\")", "Public Const Y = (\"a\" = \"A\")"));
 
@@ -95,7 +95,7 @@ public sealed class ConstantTextComparisonTests
             "Const L = (\"ABC\" Like \"a*\")",
             "Public Sub Main()",
             "    Const X = (\"a\" = \"A\")",
-            "    Debug.Print X; L",
+            "    Debug.Print X & \" \" & L",
             "End Sub"));
 
     [TestMethod]
@@ -107,7 +107,7 @@ public sealed class ConstantTextComparisonTests
                 "Public Sub Main()",
                 "    Dim a As String",
                 "    a = \"a\"",
-                "    Debug.Print Other.W; (a = \"A\")",
+                "    Debug.Print Other.W & \" \" & (a = \"A\")",
                 "End Sub"),
             Module("Other", TextCompare, "Public Const W = (\"a\" = \"A\")"));
 
