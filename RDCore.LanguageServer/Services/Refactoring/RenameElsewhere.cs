@@ -56,9 +56,10 @@ internal static class RenameElsewhere
         var procedures = symbols.OfType<VBParameterSymbol>().Select(parameter => new SemanticId(parameter.ParentUri)).ToHashSet();
 
         var found = NameOccurrences.Find(context, name, context.Modules);
-        foreach (var occurrence in found.Occurrences)
+        foreach (var occurrence in found.Occurrences.Concat(found.LikelyKeys))
         {
-            // MS-VBAL §5.6.13.1: a named argument is of the procedure called. A late-bound access is a use when what is known of the object says so.
+            // MS-VBAL §5.6.13.1: a named argument is of the procedure called. A late-bound access, or a key that may be a control's
+            // (f!Text1), is a use when what is known of the object says so.
             if (occurrence.Meaning is { } meaning && ids.Contains(meaning)
                 || occurrence.Kind is OccurrenceKind.Name && IsDefaultInstance(context, ids, occurrence, name)
                 || occurrence is { Kind: OccurrenceKind.NamedArgument, Callee: { Fact: { Binding: { } called } } } && procedures.Contains(called)
