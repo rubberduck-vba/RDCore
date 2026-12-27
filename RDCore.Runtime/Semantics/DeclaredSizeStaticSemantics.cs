@@ -2,6 +2,7 @@ using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
@@ -57,10 +58,11 @@ public static class DeclaredSizeStaticSemantics
         var options = new StaticSemanticsOptions(deadRanges);
         foreach (var (region, scope) in regions)
         {
+            var inProcedure = region is MemberDeclarationNode { MemberKind: var kind } && kind.IsProcedure();
             foreach (var asType in SelfAndDescendants(region).OfType<AsTypeExpressionNode>())
             {
                 if (asType.FixedLength is { } length && !options.IsDead(asType.SourceLocation)
-                    && LengthError(session, bounds, asType, length, scope, isExplicit) is { } error)
+                    && LengthError(session, bounds, asType, length, scope, isExplicit, inProcedure) is { } error)
                 {
                     errors.Add(error);
                 }
@@ -103,7 +105,7 @@ public static class DeclaredSizeStaticSemantics
     }
 
     private static VBCompileErrorInfo? LengthError(
-        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit)
+        IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit, bool inProcedure)
     {
         var location = asType.SourceLocation;
         if (char.IsAsciiDigit(length[0]) || length[0] == '&')
@@ -129,9 +131,9 @@ public static class DeclaredSizeStaticSemantics
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));
         }
 
-        // a length names a constant declared above it, or in another module, as every constant expression does (RD-VBAL §5.2.3.2). One that names a Const
-        // of its own procedure declared further down is refused as a bound that does is: an undeclared name under Option Explicit, unless the name means
-        // another constant without that Const.
+        // a length of the module's declarations names a constant declared above it, or in another module, as every constant expression does (RD-VBAL
+        // §5.2.3.2). One of a procedure is asked as a bound of a procedure is: only a Const of the procedure declared further down is refused, an
+        // undeclared name under Option Explicit, unless the name means another constant without that Const.
         if (named is VBLocalConstantSymbol)
         {
             if (ConstantExpressionStaticSemantics.IsLaterLocal(session.Symbols.Resolver, named, scope, location.Range))
@@ -139,7 +141,7 @@ public static class DeclaredSizeStaticSemantics
                 return VBCompileErrorInfo.For(ConstantExpressionStaticSemantics.LaterLocalId(isExplicit), location, length);
             }
         }
-        else if (!ConstantExpressionStaticSemantics.IsDeclaredAbove(named, scope, location.Range))
+        else if (!inProcedure && !ConstantExpressionStaticSemantics.IsDeclaredAbove(named, scope, location.Range))
         {
             return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, location,
                 string.Format(Exceptions.VBCompileError_FixedLengthNotAConstant_Verbose, length));

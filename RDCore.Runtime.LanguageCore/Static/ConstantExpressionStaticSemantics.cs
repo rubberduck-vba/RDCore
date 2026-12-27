@@ -111,8 +111,9 @@ public static class ConstantExpressionStaticSemantics
     /// <param name="place">Where the declaration that holds the expression is named.</param>
     public static bool IsDeclaredAbove(Symbol named, Uri scope, SourceRange place)
         // a library's is written in no document; the modules of one file (RD-VBAL §5.1) are each other's other modules.
-        => named is not WorkspaceSymbol written || written.DocumentUri is null || !IsOfTheSameModule(named.Uri, scope)
-            || written.AllDefinitions.Any(site => site.State != DefinitionState.Dead && site.SelectionRange.Start < place.Start);
+        => named is not WorkspaceSymbol written || written.DocumentUri is null
+            || written.AllDefinitions.Any(site => site.State != DefinitionState.Dead && site.SelectionRange.Start < place.Start)
+            || !IsOfTheSameModule(named.Uri, scope);
 
     // an address starts with its project's root and the path of its module, whatever is declared there.
     private static bool IsOfTheSameModule(Uri left, Uri right)

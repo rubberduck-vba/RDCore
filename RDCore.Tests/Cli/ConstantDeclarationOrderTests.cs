@@ -135,20 +135,20 @@ public sealed class ConstantDeclarationOrderTests
     public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue() // EP5
         => CollectionAssert.AreEqual(new[] { "260  260" }, await ModuleWorkspace.RunAsync([], Program(ConstantInEachBranch)));
 
-    // a program of one file that holds blocks, as `rdc run` runs it in a workspace that allows them.
-    private static async Task<(int Exit, string Output, string Error)> RunFileWithBlocksAsync(string source)
+    // a program of one file, as `rdc run` runs it in a workspace that allows blocks in a module file; a script is run by its path.
+    private static async Task<(int Exit, string Output, string Error)> RunFileWithBlocksAsync(string source, string file = "Program.bas")
     {
         var root = Path.Combine(Path.GetTempPath(), "rdcore-const-order-ws");
         var fileSystem = new MockFileSystem();
         fileSystem.Directory.CreateDirectory(root);
-        fileSystem.File.WriteAllText(Path.Combine(root, "Program.bas"), source);
+        fileSystem.File.WriteAllText(Path.Combine(root, file), source);
         var output = new StringWriter();
         var error = new StringWriter();
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new DirectoryLibrarySource(fileSystem, string.Empty), Options.Create(new SdkAppOptions { Workspace = FileLevelStatementsOn.Options() }));
         var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
-        var exit = await command.ExecuteAsync([root], CancellationToken.None);
+        var exit = await command.ExecuteAsync([file.EndsWith(".vbs", StringComparison.Ordinal) ? Path.Combine(root, file) : root], CancellationToken.None);
         return (exit, output.ToString().Trim(), error.ToString());
     }
 
@@ -165,6 +165,19 @@ public sealed class ConstantDeclarationOrderTests
 
         Assert.AreEqual(ProgramRunner.Completed, exit, error);
         Assert.AreEqual("12  10  10  10", output);
+    }
+
+    // a procedure's length is asked what its bound is: not where a constant of the module is declared.
+    [TestMethod]
+    public async Task AProceduresString_SizedByAConstantOfTheModuleBelowIt_HasThatLength()
+    {
+        // only a script can write a declaration of the module below a procedure.
+        var script = "Public Sub Show()\r\nDim s As String * K\r\nDebug.Print Len(s)\r\nEnd Sub\r\nConst K = 3\r\nShow\r\n";
+
+        var (exit, output, error) = await RunFileWithBlocksAsync(script, "Backup.vbs");
+
+        Assert.AreEqual(ProgramRunner.Completed, exit, error);
+        Assert.AreEqual("3", output);
     }
 
     [TestMethod]
