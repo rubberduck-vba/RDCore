@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -41,6 +42,28 @@ public sealed class RaiseEventLookupTests
 
         CollectionAssert.AreEqual(new[] { "V1 3", "V2 3" }, await RunAsync(classes,
             "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim s As New Src, k As New Sink\r\nSet k.V1 = s\r\nSet k.V2 = s\r\ns.Fire\r\nEnd Sub\r\n"));
+    }
+
+    // MS-VBA and VB6 compile a handler with the wrong parameters that has nothing in it, and the event does not call it.
+    [TestMethod]
+    [DataRow("Private Sub S_Changed()", "End Sub", VBExecutionEngine.Interpreter, DisplayName = "too few parameters, interpreted")]
+    [DataRow("Private Sub S_Changed()", "End Sub", VBExecutionEngine.Compiled, DisplayName = "too few parameters, compiled")]
+    [DataRow("Private Sub S_Changed(ByVal n As String)", "End Sub", VBExecutionEngine.Interpreter, DisplayName = "another type, interpreted")]
+    [DataRow("Private Sub S_Changed(ByVal n As String)", "End Sub", VBExecutionEngine.Compiled, DisplayName = "another type, compiled")]
+    [DataRow("Private Function S_Changed(ByVal n As Long)", "End Function", VBExecutionEngine.Interpreter, DisplayName = "a Function, interpreted")]
+    [DataRow("Private Function S_Changed(ByVal n As Long)", "End Function", VBExecutionEngine.Compiled, DisplayName = "a Function, compiled")]
+    public async Task AnEmptyHandlerWithTheWrongParameters_IsNotCalled_AndTheProgramGoesOn(string header, string end, VBExecutionEngine engine)
+    {
+        (string, string)[] classes =
+        [
+            ("Src", ClassModule("Src", "Public Event Changed(ByVal n As Long)", "Public Sub Fire()", "RaiseEvent Changed(3)", "Debug.Print \"raised\"", "End Sub")),
+            ("Sink", ClassModule("Sink", "Public WithEvents S As Src", header, end)),
+            ("Other", ClassModule("Other", "Public WithEvents S As Src", "Private Sub S_Changed(ByVal n As Long)", "Debug.Print \"other \" & n", "End Sub")),
+        ];
+
+        CollectionAssert.AreEqual(new[] { "other 3", "raised", "done" }, await RunAsync(classes,
+            "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim s As New Src, k As New Sink, o As New Other\r\nSet k.S = s\r\nSet o.S = s\r\ns.Fire\r\nDebug.Print \"done\"\r\nEnd Sub\r\n",
+            engine));
     }
 
     // two events of one source, with the same parameters, handled by one sink: each raise runs the handler of its own event.

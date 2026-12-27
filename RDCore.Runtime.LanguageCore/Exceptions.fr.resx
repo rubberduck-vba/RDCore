@@ -1023,6 +1023,9 @@
   <data name="RuntimeError_PrinterError" xml:space="preserve">
     <value>Erreur d&apos;imprimante</value>
   </data>
+  <data name="RuntimeError_CantOpenClipboard" xml:space="preserve">
+    <value>Impossible d&apos;ouvrir le Presse-papiers</value>
+  </data>
   <data name="RuntimeError_CantSaveFileToTemp" xml:space="preserve">
     <value>Impossible d&apos;enregistrer le fichier dans TEMP</value>
   </data>

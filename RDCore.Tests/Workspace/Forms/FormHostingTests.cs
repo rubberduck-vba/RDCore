@@ -997,16 +997,84 @@ public sealed class FormHostingTests
         }
     }
 
+    // Move moves and sizes the form's window; a side it is not given stays as it is. The sides are multiples of 3 points, a whole number of pixels at the
+    // usual DPIs.
     [TestMethod]
-    public async Task AMemberOfTheFormObject_ThatIsNotHostedYet_SaysSo()
+    [TestCategory(TestCategories.Slow)]
+    public Task Move_MovesAndSizesTheFormsWindow() => Move_MovesAndSizesTheFormsWindowAsync(false);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task Move_MovesAndSizesTheFormsWindow_ThroughAnExternalHost() => Move_MovesAndSizesTheFormsWindowAsync(true);
+
+    private async Task Move_MovesAndSizesTheFormsWindowAsync(bool external)
     {
         RequireMicrosoftForms();
         var (world, apartment) = InProcess();
         using var _ = apartment;
+        using var host = ExternalHosts.New();
+        const string Bounds = "Debug.Print ExampleView.Left & \" \" & ExampleView.Top & \" \" & ExampleView.Width & \" \" & ExampleView.Height";
 
-        var printed = await RunAsync(world, "On Error Resume Next", "ExampleView.Move 10", "Debug.Print Err.Number");
+        var printed = await RunAsync(external ? ExternalHosts.WorldOf(host) : world,
+            "ExampleView.Move 90, 60, 300, 210",
+            Bounds,
+            "ExampleView.Move 93",
+            Bounds);
 
-        CollectionAssert.AreEqual(new[] { "438" }, printed);
+        CollectionAssert.AreEqual(new[] { "90 60 300 210", "93 60 300 210" }, printed, string.Join(" | ", printed));
+    }
+
+    // Move gives the window its place and its size at once: one Resize for a new size, whose handler reads all four as given, inside the call; none for a new
+    // place alone.
+    [TestMethod]
+    public Task Move_RunsUserFormResizeOnce_ForANewSizeOnly() => Move_RunsUserFormResizeOnceAsync(false);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task Move_RunsUserFormResizeOnce_ForANewSizeOnly_ThroughAnExternalHost() => Move_RunsUserFormResizeOnceAsync(true);
+
+    private async Task Move_RunsUserFormResizeOnceAsync(bool external)
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        using var host = ExternalHosts.New();
+        string[] code =
+        [
+            "Private Sub UserForm_Resize()", "    Debug.Print \"Resize \" & Me.Left & \" \" & Me.Top & \" \" & Me.Width & \" \" & Me.Height", "End Sub",
+        ];
+
+        var printed = await RunWithCodeAsync(external ? ExternalHosts.WorldOf(host) : world, code,
+            "ExampleView.Move 90, 60, 300, 210", "Debug.Print \"sized\"", "ExampleView.Move 93", "Debug.Print \"moved\"");
+
+        CollectionAssert.AreEqual(new[] { "Resize 90 60 300 210", "sized", "moved" }, printed, string.Join(" | ", printed));
+    }
+
+    // a form that places and sizes itself, as programs written for Excel do: it is shown there, and Resize runs for the size alone.
+    [TestMethod]
+    public Task AFormThatPlacesAndSizesItselfInInitialize_IsShownThere_AfterOneResize() => AFormThatPlacesAndSizesItselfInInitializeAsync(false);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AFormThatPlacesAndSizesItselfInInitialize_IsShownThere_AfterOneResize_ThroughAnExternalHost()
+        => AFormThatPlacesAndSizesItselfInInitializeAsync(true);
+
+    private async Task AFormThatPlacesAndSizesItselfInInitializeAsync(bool external)
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        using var host = ExternalHosts.New();
+        string[] code =
+        [
+            "Private Sub UserForm_Initialize()", "    Me.StartUpPosition = 0", "    Me.Left = 99", "    Me.Top = 51", "    Me.Width = 300", "    Debug.Print \"set\"", "End Sub",
+            "Private Sub UserForm_Resize()", "    Debug.Print \"Resize \" & Me.StartUpPosition & \" \" & Me.Left & \" \" & Me.Top & \" \" & Me.Width", "End Sub",
+        ];
+
+        var printed = await RunWithCodeAsync(external ? ExternalHosts.WorldOf(host) : world, code,
+            "ExampleView.Show vbModeless", "DoEvents", "Debug.Print \"shown \" & ExampleView.Left & \" \" & ExampleView.Top & \" \" & ExampleView.Width", "Unload ExampleView");
+
+        CollectionAssert.AreEqual(new[] { "Resize 0 99 51 300", "set", "shown 99 51 300" }, printed, string.Join(" | ", printed));
     }
 
     // the host's window of the form, once Windows says it is shown: the cap only keeps a form that is never shown from hanging the run.

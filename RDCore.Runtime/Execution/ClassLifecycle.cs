@@ -66,17 +66,17 @@ public sealed class ClassLifecycle(IRuntimeSession session, ICallableBindingFact
         if (traits.IsForm)
         {
             // what the form listened to goes with it; one that was unloaded stopped listening then.
-            External.Forms.SessionForms.Of(session).StopListening(instance);
+            var forms = External.Forms.SessionForms.Of(session);
+            forms.StopListening(instance);
 
             // a Visual Basic 6.0 form's Terminate runs when its instance goes, whether it was ever loaded: the loaded forms hold a loaded one until its unload.
-            if (External.Forms.SessionForms.Of(session).IsVisualBasic6(session, instance))
-            {
-                return External.Forms.FormHandlers.Raise(session, bindings, instance, "Terminate");
-            }
-
-            return External.Forms.SessionForms.Of(session).Release(instance)
+            forms.BeginTerminate(instance);
+            var terminated = forms.IsVisualBasic6(session, instance) || forms.Release(instance)
                 ? External.Forms.FormHandlers.Raise(session, bindings, instance, "Terminate")
                 : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+
+            forms.EndTerminate(instance);
+            return terminated;
         }
 
         return Raise(instance, traits.Terminate);

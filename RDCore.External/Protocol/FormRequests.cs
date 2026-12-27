@@ -143,9 +143,10 @@ public sealed record class FormApplicationNameParams : AutomationRequest
 }
 
 /// <summary>
-/// Request for <see cref="ExternalProtocol.FormScreen"/>.
+/// Request for <see cref="ExternalProtocol.FormScreen"/>, <see cref="ExternalProtocol.FormClipboardHasText"/> and
+/// <see cref="ExternalProtocol.FormClipboardText"/>.
 /// </summary>
-public sealed record class FormScreenParams : AutomationRequest
+public sealed record class FormUnattendedParams : AutomationRequest
 {
     /// <summary>
     /// Whether the program that asks runs unattended.
@@ -167,6 +168,44 @@ public sealed record class FormScreenResult : ExternalResult
     /// The screen's height, in pixels of 1/96 inch.
     /// </summary>
     public double Height { get; init; }
+}
+
+/// <summary>
+/// Response for <see cref="ExternalProtocol.FormClipboardHasText"/>.
+/// </summary>
+public sealed record class FormClipboardHasTextResult : ExternalResult
+{
+    /// <summary>
+    /// Whether the clipboard holds a text.
+    /// </summary>
+    public bool HasText { get; init; }
+}
+
+/// <summary>
+/// Response for <see cref="ExternalProtocol.FormClipboardText"/>.
+/// </summary>
+public sealed record class FormClipboardTextResult : ExternalResult
+{
+    /// <summary>
+    /// The clipboard's text, or <see langword="null"/> when it holds none.
+    /// </summary>
+    public string? Text { get; init; }
+}
+
+/// <summary>
+/// Request for <see cref="ExternalProtocol.FormSetClipboardText"/>.
+/// </summary>
+public sealed record class FormSetClipboardTextParams : AutomationRequest
+{
+    /// <summary>
+    /// The text to put on the clipboard, or <see langword="null"/> to empty it.
+    /// </summary>
+    public string? Text { get; init; }
+
+    /// <summary>
+    /// Whether the program that asks runs unattended.
+    /// </summary>
+    public bool Unattended { get; init; }
 }
 
 /// <summary>Request for <see cref="ExternalProtocol.FormHide"/> and <see cref="ExternalProtocol.FormIsShown"/>.</summary>
@@ -214,6 +253,22 @@ public sealed record class FormBoundsParams : AutomationRequest
     /// Where the window goes and its size, in points; <see langword="null"/> asks where it is.
     /// </summary>
     public FormBounds? Bounds { get; init; }
+}
+
+/// <summary>
+/// Request for <see cref="ExternalProtocol.FormStartUpPosition"/>: <see cref="IFormHost.SetStartUpPosition"/>.
+/// </summary>
+public sealed record class FormStartUpPositionParams : AutomationRequest
+{
+    /// <summary>
+    /// The handle of the form.
+    /// </summary>
+    public long Target { get; init; }
+
+    /// <summary>
+    /// Where the form starts up.
+    /// </summary>
+    public FormStartUpPosition Position { get; init; }
 }
 
 /// <summary>

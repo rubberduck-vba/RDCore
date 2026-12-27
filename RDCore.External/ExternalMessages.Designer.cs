@@ -151,6 +151,15 @@ namespace RDCore.External {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The clipboard cannot be used: RDForms, which reads and writes it, is not part of this program or this installation..
+        /// </summary>
+        internal static string ClipboardUnavailable {
+            get {
+                return ResourceManager.GetString("ClipboardUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The object is not a form of this host, or it was destroyed..
         /// </summary>
         internal static string NotAForm {

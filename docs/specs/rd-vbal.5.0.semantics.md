@@ -258,8 +258,8 @@ and are `null` otherwise, which says the references are not known, and not that 
 1. Nothing outside the code analyzed can refer to it: a local, a parameter, or a variable or a constant that is not `Public`,
    `Global` or `Friend`. A procedure, a property and an event are also called through what they are bound to (an event handler,
    a member that implements an interface) or by name at run time: they have no references, except a `Private` procedure named
-   as the handler of an event of a control that it does not match (`DeclarationRole.UnmatchedEventHandler`), which only the
-   form's own code can call. The others are counted over the project, below.
+   as the handler of an event that it does not match (`DeclarationRole.UnmatchedEventHandler`), which only the
+   module's own code can call. The others are counted over the project, below.
 2. The code that could refer to it was analyzed completely (`ProcedureSemanticModel.IsFullyAnalyzed`): the procedure has no
    error, and the body was looked at again, apart from the pass, for each place a name is written that refers to something,
    and every one has a fact. For a local or a parameter that is its procedure; for a variable or a constant of the module,
