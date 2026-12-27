@@ -1349,12 +1349,15 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetArgument))!);
         }
 
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, call.Offset);
-        _il.Emit(OpCodes.Ldc_I4, call.Callee);
         // what the call returned is written to locals of its own, which the calls of the body share: one whose address is taken is never held in a register.
         _returnedIntegral ??= _il.DeclareLocal(typeof(long));
         _returnedFloating ??= _il.DeclareLocal(typeof(double));
+        // a call given a copy of an element is made in its two halves (CompiledActivation.Invoke, Invoked): it is written back before what the call returned
+        // is assigned, which may end an object whose Class_Terminate reads or writes the array. A member of an object is given none.
+        var givesElements = call.Arguments.Any(static argument => argument is ElementReferenceNode);
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, call.Offset);
+        _il.Emit(OpCodes.Ldc_I4, call.Callee);
         // the arrays of the elements given by reference are locked, and the call is told how many, to let go of them as soon as the invoker returns. A member of
         // an object is given none (CompiledCallee.IsOfAModule).
         if (!call.IsOfAMember)
@@ -1363,17 +1366,18 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4, call.Arguments.Count(static argument => argument is ElementAliasNode));
         }
 
-        _il.Emit(OpCodes.Ldloca, _returnedIntegral);
-        _il.Emit(OpCodes.Ldloca, _returnedFloating);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(call.IsOfAMember ? nameof(CompiledActivation.CallMember) : nameof(CompiledActivation.Call))!);
-        if (call.Arguments.Any(static argument => argument is ElementReferenceNode))
+        if (givesElements)
         {
-            var made = _il.DeclareLocal(typeof(bool));
-            _il.Emit(OpCodes.Stloc, made);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Invoke))!);
             EmitElementWriteBacks(call);
-            _il.Emit(OpCodes.Ldloc, made);
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, call.Callee);
         }
 
+        _il.Emit(OpCodes.Ldloca, _returnedIntegral);
+        _il.Emit(OpCodes.Ldloca, _returnedFloating);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(givesElements ? nameof(CompiledActivation.Invoked)
+            : call.IsOfAMember ? nameof(CompiledActivation.CallMember) : nameof(CompiledActivation.Call))!);
         _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
         if (_analysis.Callees[call.Callee].Result is { } returnedKind)
         {

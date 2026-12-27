@@ -853,7 +853,23 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <returns>Whether the call returned: what it returned is then a payload of its kind. When not, the interpreter is given the call (<see cref="AfterFailedCall"/>).</returns>
     public bool Call(int pc, int callee, int locks, out long integral, out double floating)
     {
-        (integral, floating) = (0, 0);
+        Invoke(pc, callee, locks);
+        return Invoked(callee, out integral, out floating);
+    }
+
+    // what the invoker returned, from Invoke until Invoked takes it: none when there is no invoker for the callee.
+    private RuntimeSemanticsEvaluationResult? _invoked;
+
+    /// <summary>
+    /// The first half of <see cref="Call"/>: makes the call and lets go of the locks, and keeps what the callee returned, unassigned, for
+    /// <see cref="Invoked"/>. A call given a copy of an element of an array writes it back between the two, since assigning what was returned may end an
+    /// object whose <c>Class_Terminate</c> reads or writes the array.
+    /// </summary>
+    /// <param name="pc">The offset of the instruction that makes the call.</param>
+    /// <param name="callee">The number of the call among the body's callees.</param>
+    /// <param name="locks">How many arrays were locked for the call, as for <see cref="Call"/>.</param>
+    public void Invoke(int pc, int callee, int locks)
+    {
         SetCall(pc, callee);
         _failed = null;
         _body.CountIndirectCall();
@@ -862,14 +878,32 @@ public sealed partial class CompiledActivation : ILightActivation
         {
             ForgetReferences(called);
             _stack?.Unlock(locks);
-            return false;
+            return;
         }
 
         _suspensionsBeforeCall = Suspensions;
-        var result = called.TakesReferences ? invoker.Invoke(called.Procedure, _session.Symbols.Resolver, ArgumentsOf(called, 0)) : invoker.InvokeScalars(called.Procedure, PayloadsOf(called));
+        _invoked = called.TakesReferences ? invoker.Invoke(called.Procedure, _session.Symbols.Resolver, ArgumentsOf(called, 0)) : invoker.InvokeScalars(called.Procedure, PayloadsOf(called));
         // before what it returned is assigned, which may end an object whose Class_Terminate re-dimensions the array (MS-VBA, observed in Excel).
         _stack?.Unlock(locks);
-        return Returned(called, result, out integral, out floating);
+    }
+
+    /// <summary>
+    /// The second half of <see cref="Call"/>: ends the call <see cref="Invoke"/> made with what the callee returned, which the activation keeps no longer.
+    /// </summary>
+    /// <param name="callee">The number of the call among the body's callees.</param>
+    /// <param name="integral">What the callee returned, when it is of an integral kind.</param>
+    /// <param name="floating">What the callee returned, when it is of a floating-point kind.</param>
+    /// <returns>Whether the call returned, as <see cref="Call"/> says.</returns>
+    public bool Invoked(int callee, out long integral, out double floating)
+    {
+        (integral, floating) = (0, 0);
+        if (_invoked is not { } result)
+        {
+            return false;
+        }
+
+        _invoked = null;
+        return Returned(_body.Callees[callee], result, out integral, out floating);
     }
 
     // the member a call of a member of an object invokes, and the object it invokes it on: found before the call (CanCallMember), and

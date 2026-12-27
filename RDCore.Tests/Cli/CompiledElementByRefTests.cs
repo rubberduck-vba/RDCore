@@ -187,6 +187,77 @@ public sealed class CompiledElementByRefTests
         AssertCalls(1, (run.Direct, 0));
     }
 
+    // a callee that has a frame, for a declaration it never uses, is called through the invoker: the element is written back before what it returned is
+    // assigned, which ends the object the variable held, so what that object's Class_Terminate reads is what the callee wrote, and what it writes is kept.
+    [TestMethod]
+    [DataRow("Seen = Seen & \" t\" & Numbers(2): Numbers(2) = 7", "| t5 | 3 7 |", DisplayName = "Class_Terminate reads the element and writes it, recorded in Excel")]
+    [DataRow("ReDim Preserve Numbers(1 To 9): Seen = Seen & \" e\" & Err.Number", "| e0 | 9 5 |", DisplayName = "Class_Terminate ReDims the array, recorded in Excel")]
+    public async Task AnElement_IsWrittenBack_BeforeTheResultOfACallThroughTheInvokerIsAssigned(string ending, string expected)
+    {
+        var classes = new (string Name, string Source)[]
+        {
+            ("Ending", ModuleWorkspace.ClassModule("Ending", "Option Explicit", "Private Sub Class_Terminate()", "    On Error Resume Next", $"    {ending}", "End Sub")),
+        };
+        var result = await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Public Numbers() As Long",
+            "Public Seen As String",
+            "Public Sub Main()",
+            "    ReDim Numbers(1 To 3)",
+            "    Numbers(2) = 4",
+            "    Go",
+            "    Debug.Print Seen & \" | \" & UBound(Numbers) & \" \" & Numbers(2)",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim V As Variant",
+            "    Set V = New Ending",
+            "    V = F(Numbers(2))",
+            "End Sub",
+            "Private Function F(ByRef X As Long) As Long",
+            "    Dim T As Variant",
+            "    X = 5",
+            "    F = 1",
+            "End Function"), "Go", recoveries: 0, classes: classes, expected: expected);
+
+        AssertCalls(1, (result.Body!.DirectCalls, result.Body.IndirectCalls), indirect: 1);
+    }
+
+    // the same call, of a callee that fails after it wrote its parameter.
+    [TestMethod]
+    public async Task AnElement_IsWrittenBack_WhenACallThroughTheInvokerFails()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var program = Program(
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim A(1 To 2) As Long",
+            "    On Error Resume Next",
+            "    F A(2)",
+            "    Debug.Print Err.Number; A(1); A(2)",
+            "End Sub",
+            "Private Function F(ByRef X As Long) As Long",
+            "    Dim T As Variant, Z As Long",
+            "    X = 5",
+            "    X = X \\ Z",
+            "End Function");
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, []);
+        long indirect = 0, direct = 0;
+        using (CompiledExecution.Running(VBExecutionEngine.Compiled))
+        {
+            await ModuleWorkspace.InspectAsync([], program, (provider, run, _) =>
+            {
+                Assert.AreEqual(interpreted.Observed, Observed(run));
+                var body = BodyOf(provider, "Go");
+                (direct, indirect) = (body.DirectCalls, body.IndirectCalls);
+                return Task.CompletedTask;
+            }, engine: VBExecutionEngine.Compiled);
+        }
+
+        StringAssert.Contains(interpreted.Observed, "| 11  0  5 |");
+        AssertCalls(1, (direct, indirect), indirect: 1);
+    }
+
     // a callee that does anything but arithmetic on its own variables is given the element where it is: it reads the array, calls, takes an address, ReDims.
     [TestMethod]
     [DataRow("Private Sub Bump(ByRef X As Long)\r\n    X = 9\r\n    M(1) = M(1) + X\r\nEnd Sub", "Private M(1 To 3) As Long", "", "| 18  0  0 |",
