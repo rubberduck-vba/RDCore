@@ -56,10 +56,11 @@ file statement or a `FileSystem` member raise error `76` (RD-VBA addition). A fu
 |`a?.txt`, `c??`|`a.txt` and `ab.txt`; `cd`: a `?` before a dot or at the end of a name may stand for no character|
 |`a*.*`, `report.*`|a name with no extension too: `report.*` matches `report` and `report.txt`|
 |`*.xls?`|names ending in `.xls` too, as well as in `.xlsx`|
-|`*.?`, `*.??`|names whose extension is no longer than that, and names with none|
-|`*.`, `a*.`|names with no extension|
+|`*.?`, `*.??`, `*.???`|names whose extension is no longer than that, and names with none|
+|`*.`, `a*.`|names with no extension; with `a*.`, those that start with `a`|
 |`a.txt.`|`a.txt`: a pattern with no wildcard loses the dots at its end, unless a file has exactly that name (possible on Linux and macOS)|
-|`*.txt.`, `*a.`|`*.txt`, `*a`: a pattern with a wildcard loses the dots at its end, so `*..` is `*.`, the names with no extension|
+|`*.txt.`, `a?.txt.`|`*.txt`, `a?.txt`: a pattern with a wildcard loses the dots at its end|
+|`*..`|`*.`: where that leaves a `*` at the end (`*.*` apart), one dot stays|
 |`...`|nothing|
 
 `Kill` matches the same way, except that it first drops a dot at the end of a pattern: `Kill "*."` deletes every file, and `Kill "a*."` every file that starts
