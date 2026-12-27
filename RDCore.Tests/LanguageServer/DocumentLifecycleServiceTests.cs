@@ -13,8 +13,10 @@ using RDCore.LanguageServer.Workspace.States;
 using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Progress;
 using RDCore.Symbols;
@@ -444,6 +446,75 @@ public sealed class DocumentLifecycleServiceTests
         Assert.IsFalse(loaded.IsCompleted, "the newer edit's others are being defined again");
         release[1].SetResult();
         await loaded.WaitAsync(Patience);
+    }
+
+    // a client's request to an extension, over this lifecycle: the request is sent to the extension only once the host has what the editor shows.
+    private (IRDCorePlatformChannel Channel, Func<Task> Request) RelayedRequest(DocumentLifecycleService sut)
+    {
+        var extension = Substitute.For<IRDCoreClientApp>();
+        extension.ExtensionInfo.Returns(new RDCore.SDK.Extensibility.ExtensionInfo
+        {
+            Name = "Tests.exe",
+            Title = "Tests",
+            Version = new Version(1, 0),
+            Publisher = "",
+            PublisherWebUrl = "",
+            Description = "",
+            FileHash = "",
+            Capabilities = [],
+            ClientRequests = [new RDCore.SDK.Extensibility.ExtensionClientRequests { Prefix = "rdcore/test/", Requests = ["rdcore/test/run"] }],
+        });
+        var channel = Substitute.For<IRDCorePlatformChannel>();
+        extension.Channel.Returns(channel);
+        var orchestration = Substitute.For<RDCore.LanguageServer.IPlatformOrchestrationService>();
+        orchestration.Extensions.Returns([extension]);
+        var builder = Substitute.For<IRDCoreLSPHandlerConfigurationBuilder>();
+        Func<System.Text.Json.JsonElement?, CancellationToken, Task<System.Text.Json.JsonElement?>>? handler = null;
+        builder.WithJsonRequest("rdcore/test/run", Arg.Do<Func<System.Text.Json.JsonElement?, CancellationToken, Task<System.Text.Json.JsonElement?>>>(given => handler = given));
+        new RDCore.LanguageServer.Runtime.ExtensionClientRequestRelay(orchestration, _documents, _symbols, sut,
+            NullLogger<RDCore.LanguageServer.Runtime.ExtensionClientRequestRelay>.Instance).Configure(builder);
+        return (channel, () => handler!(null, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task ARequestAfterAnEdit_IsForwarded_AfterTheDocumentAndItsDependentsAreSent()
+    {
+        _publisher.IsEnabled.Returns(false);
+        var sut = WaitingForMoreEdits();
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+        var (channel, request) = RelayedRequest(sut);
+        _symbols.ClearReceivedCalls();
+
+        _ = sut.Changed(Mod1, 2, [Full(Declares.Replace("Foo", "Bar"))]);
+        await request().WaitAsync(Patience);
+
+        Received.InOrder(() =>
+        {
+            _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
+            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+            _ = channel.SendRequestAsync("rdcore/test/run", Arg.Any<System.Text.Json.JsonElement?>(), Arg.Any<CancellationToken>());
+        });
+    }
+
+    // a refresh asks the diagnostics providers, an extension among them, for a client that is pushed to: the request waits for that before the extension has it.
+    [TestMethod]
+    public async Task ARequestAfterAnEdit_OfAClientThatIsPushedTo_IsForwarded_AfterTheFindingsAreAskedFor()
+    {
+        var sut = WaitingForMoreEdits();
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+        var (channel, request) = RelayedRequest(sut);
+        _diagnostics.ClearReceivedCalls();
+
+        _ = sut.Changed(Mod1, 2, [Full(Declares.Replace("Foo", "Bar"))]);
+        await request().WaitAsync(Patience);
+
+        Received.InOrder(() =>
+        {
+            _ = _diagnostics.GetPhaseAsync(Mod1, AnalysisPhase.Static, Arg.Any<CancellationToken>());
+            _ = channel.SendRequestAsync("rdcore/test/run", Arg.Any<System.Text.Json.JsonElement?>(), Arg.Any<CancellationToken>());
+        });
     }
 
     [TestMethod]
