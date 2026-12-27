@@ -3,7 +3,8 @@
 > [!NOTE]
 > This section is RD-VBAL's own. MS-VBAL has no section for the libraries of forms.
 
-`Units` is a module of the `RDForms` library whose functions convert a length between pixels and twips, points or inches. A project has it when it has an RDForms form or a reference to `RDForms`. Its functions are written `TwipsToPixels`, `Units.TwipsToPixels` or `RDForms.Units.TwipsToPixels`.
+`Units` is a module of the `RDForms` library whose functions convert a length between pixels and twips, points or inches. A project has it when it has an
+RDForms form or a reference to `RDForms`. Its functions are written `TwipsToPixels`, `Units.TwipsToPixels` or `RDForms.Units.TwipsToPixels`.
 
 ## Functions
 

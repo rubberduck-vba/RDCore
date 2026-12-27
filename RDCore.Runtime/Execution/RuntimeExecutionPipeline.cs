@@ -485,7 +485,8 @@ public sealed class RuntimeExecutionPipeline
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
                 // and fonts, App, Screen, Units, Clipboard, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
                 world.Interceptors,
-                implementations: [pictures, fonts, app, screen, units, clipboard, script, scripting, json, .. extensions]) with { Run = executor, Calls = calls };
+                implementations: [pictures, fonts, app, screen, units, clipboard, script, scripting, json, .. extensions])
+                with { Run = executor, Calls = calls };
         running.Interprets = external.HasOtherInterceptors;
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
