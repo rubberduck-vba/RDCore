@@ -9,8 +9,10 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics.Flags;
+using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -127,9 +129,10 @@ internal static class ExpressionFactDescriber
 
         // an access with no owner is relative to the object of the enclosing With block.
         var flags = kind | (owner is null ? ValueExpressionSemanticFlags.WithBlockRelative : 0);
+        var isKey = expression is DictionaryAccessExpressionNode;
 
         // MS-VBAL §5.6.12: the member of a project or of a procedural module is looked up in it.
-        if (owner is not null && context.NamespaceOf(owner) is { } qualifier)
+        if (!isKey && owner is not null && context.NamespaceOf(owner) is { } qualifier)
         {
             // a member written with a type character is looked for as written first: Strings.Left$ is not Strings.Left.
             var member = context.Resolver.ResolveMember(qualifier, written, context.Scope.Uri).Symbol;
@@ -142,9 +145,12 @@ internal static class ExpressionFactDescriber
             ? context.EnclosingWithTargetType
             : facts.TryGet(owner.Identity, out var ownerFact) ? ownerFact.DeclaredType : null;
 
-        // the members of the owner's type as the composition has it now, as the member access itself reads them.
-        if (ownerType is IVBMemberOwnerType memberOwner
-            && Expressions.MemberAccessExpressionStaticSemantics.ValueMemberOf(context, memberOwner, memberName) is { } found)
+        // the members of the owner's type as the composition has it now, as the member access itself reads them. A key is no member of the owner
+        // (MS-VBAL §5.6.14).
+        Symbol? found = isKey ? ControlOf(context, facts, expression, ownerType, memberName)
+            : ownerType is IVBMemberOwnerType memberOwner ? Expressions.MemberAccessExpressionStaticSemantics.ValueMemberOf(context, memberOwner, memberName)
+            : null;
+        if (found is not null)
         {
             return Fact(ClassificationOf(found), found, flags | FlagsOf(found, memberName));
         }
@@ -153,6 +159,17 @@ internal static class ExpressionFactDescriber
         return ownerType is VBVariantType or VBObjectType or VBUnknownType
             ? Fact(ExpressionClassification.UnboundMember, null, flags | ValueExpressionSemanticFlags.LateBound)
             : Fact(ExpressionClassification.Unknown, null, flags);
+    }
+
+    // the control a key names. A library that does not say which member gives a form's controls leaves a form's default member unmarked: a key given to the
+    // form itself is its control's name all the same.
+    private static Symbol? ControlOf(StaticEvaluationContext context, IExpressionFactSink facts, ExpressionNode key, VBType? ownerType, string name)
+    {
+        var keys = new ControlKeys(context, expression => facts.TryGet(expression.Identity, out var fact) ? fact : null, _ => null);
+        return keys.Of(key).Control
+            ?? (ownerType is VBClassType form && CurrentTypes.Of(context.Resolver, form).DefaultMember is var given && (given is null || FormObject.IsDeclaredBy(given))
+                ? Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, form, name).FirstOrDefault(ControlKeys.IsControl)
+                : null);
     }
 
     private static Symbol? BoundClassOf(VBType? type) => type is VBClassType classType ? classType.Symbol : null;

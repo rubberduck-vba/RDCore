@@ -71,7 +71,7 @@ public static class ReferenceQuery
             .Where(occurrence => occurrence.Kind == OccurrenceKind.String
                 ? RenameBinding.IsCalledBy(context, together, occurrence)
                 : occurrence.Kind == OccurrenceKind.Member || together.Any(defined => RenameBinding.ChainIndex(occurrence.Scope, defined) < int.MaxValue))
-            .Concat(lateBound.Where(occurrence => RenameBinding.MayBeCalledLateBound(context, together, occurrence)))
+            .Concat(lateBound.Concat(found.LikelyKeys).Where(occurrence => RenameBinding.MayBeCalledLateBound(context, together, occurrence)))
             .Select(occurrence => ReferenceOf(context, IndexOf(occurrence), occurrence));
         return new SymbolReferences(symbol, [.. symbols], Ordered(references), Ordered(unknown));
     }

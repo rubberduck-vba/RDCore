@@ -445,6 +445,17 @@ A procedure bound to what it implements or handles (**MS-VBAL §5.3.1.8**, **§5
 |A `WithEvents` variable (`source`)|The handlers of its events, those of a library's class included (`source_Spun` to `watched_Spun`). A procedure named for an event its class does not have (`source_Turned`) keeps its name.|
 |A control of a Visual Basic 6.0 form (`Ok`)|Its name on the `Begin` line of its designer block, on each element's for a control array (`Begin VB.CommandButton Ok` to `Begin VB.CommandButton Accept`, [`FormDesigner.ControlNameRangesOf`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.Forms.FormDesigner.html)), and the handlers of its events (`Ok_Click` to `Accept_Click`).|
 |A control of a VBA UserForm (`Ok`)|Its name in its site in the form's `.frx` (`MSFormsWriter.RenameControl`), and the handlers of its events (`Ok_Click` to `Accept_Click`).|
+|A control of an RDForms form (`Text1`)|Its name on the control in the form's `.xaml`, with the code and the handlers of its events (`Text1_Changed` to `Title_Changed`). Each element of a control array is renamed. A `ContextMenu` that names a renamed menu keeps the old name.|
+
+A control is also named by a string or a key given to a collection of its form's controls: `Controls("Text1")`, `Controls.Item("Text1")`, `Me!Text1`, `Frame1!Text1`. A page of an RDForms form is one of its controls (`MultiPage1.Pages("Page1")`). A page of a UserForm is not a member of the form: the editor doesn't rename it, and a rename of a control leaves its name as it is. The description of a library says which members give such a collection ([`MemberDescription.GivesControlsByName`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Libraries.MemberDescription.html)). Where the library doesn't say so, the name is left as it is. The form libraries of the RDCore.Forms package that the platform uses say it for no member: with them, a rename keeps a control's old name in such a string or key, and go to definition and find references don't read it as the control. What a rename does with the name depends on what the code says of the form:
+
+|The form|Example|The name|
+|---|---|---|
+|Known: the module's own, or an object of the form's class|`Controls("Text1")`, `Me!Text1`, `Dialog.Controls("Text1")`, `f!Text1` with `f As Dialog`|Renamed, between its quotes or its brackets. The index of a control array stays: `Controls("Choice")(0)`.|
+|Another form|`Other!Text1`|Left as it is.|
+|Not known: an object declared as the library's form class, as its collection of controls, as `Object` or as `Variant`|`f.Controls("Text1")` with `f As Form`|Proposed as a late-bound access is, below.|
+
+A text the code puts together (`Controls("Text" & i)`) is left as it is, and so is the name given to `Controls.Add` or `Controls.Remove`.
 
 A rename can start at either part of such a procedure's name: before the underscore, it renames the interface, the variable or the control; after it, the member or the event. When the workspace declares only one of the two, a rename at either part renames that one: `watched_Changed`, for an event of a library's class, renames the variable `watched`, and a rename of a control's handler (`Ok_Click`) is a rename of the control. A procedure renamed with it must not take the name of another member of its class.
 
@@ -452,13 +463,13 @@ The module's file is renamed with it when the file has the module's name (`Helpe
 
 A designer's binary file (`.frx` of a `.frm`, `.ctx` of a `.ctl`, `.dsx`, `.pgx`, `.dox`) is renamed with it when the designer's text names it as the file of the same name (`OleObjectBlob = "Dialog.frx":0000`). Once both files are renamed, the renamed text names the new binary file. Neither file is renamed over a file that exists: the client refuses the edit, so the text never names a file it was not renamed to. A client that does not rename files is sent neither rename, and the text keeps the old name.
 
-The document of an RDForms form (`.xaml` of a `.rdform`) is renamed with it too. Where its root names the form as the module was named, that name is edited first, and a client that does not rename files is sent that edit. The name is found in the text the client has open, and the edit names the version of that text. Where the client does not have the `.xaml` open, the name is found in the saved file.
+The document of an RDForms form (`.xaml` of a `.rdform`) is renamed with it too. Where its root names the form as the module was named, that name is edited first, and a client that does not rename files is sent that edit. The name is found in the text the client has open, and the edit names the version of that text. Where the client does not have the `.xaml` open, the name is found in the saved file. A rename takes the form's controls from the open text too: one added there and not yet saved can be renamed, and counts when a new name is checked for a conflict.
 
 A workspace edit cannot write a binary file, so the server writes the renamed `.frx` of a UserForm beside it (`StagedFiles`), and the edit replaces the file before it edits any text. It renames the `.frx` aside, renames the new file into its place, edits the text, and deletes the old `.frx` last. No step renames a file over another, so a client that undoes a failed edit (`workspace.workspaceEdit.failureHandling` `undo` or `transactional`) puts the `.frx` back. When the `.frx` changes after the new file was written (`workspace/didChangeWatchedFiles`, or `workspace/willRenameFiles` as the client is about to put the new file in place), the server deletes the new file, the edit's rename of it fails, and the client undoes the edit. A new file that no edit put in place is deleted when the server next reads the form.
 
 A project of the workspace is renamed where its name qualifies a module or a member (`Billing.Tools.Go`, **MS-VBAL §5.6.12**), and in its project file, where the file writes its `Name` ([`ProjectFile.NameRangeIn`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectFile.html)). A project file the server cannot read is left as it is, and the project keeps its old name there. A referenced library is not renamed.
 
-A string is renamed where a member of a library calls a member of a module by its name in it: the procedure name of `CallByName` (**MS-VBAL §6.1.2.8.1.1**), a macro `Application.Run` runs, a procedure `Application.OnTime` or `OnKey` calls later, or the `OnAction` of a control. The string can be qualified (`"Module1.Foo"`, `"'Book1.xlsm'!Foo"`); one that names another module of the workspace is not renamed. What a string says is only known when the code runs, so the user confirms these edits. A string left as it is names nothing the call can find, and the call fails only when the code runs.
+A string is renamed where a member of a library calls a member of a module by its name in it: the procedure name of `CallByName` (**MS-VBAL §6.1.2.8.1.1**), a macro `Application.Run` runs, a procedure `Application.OnTime` or `OnKey` calls later, or the `OnAction` of a control. So is the string of a constant that names a control where a collection of controls is given the constant (`Controls(BOX)`). The string can be qualified (`"Module1.Foo"`, `"'Book1.xlsm'!Foo"`); one that names another module of the workspace is not renamed. What a string says is only known when the code runs, so the user confirms these edits. A string left as it is names nothing the call can find, and the call fails only when the code runs.
 
 A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's name is renamed too, when the symbol is a member of a class that code outside the class can call (not `Private`). Which member the access calls is only known when the code runs (**MS-VBAL §5.6.12**), so the user confirms these edits as well. A parameter of such a member is renamed the same way where a late-bound call of the member names it (`late.Move left:=2`, **MS-VBAL §5.6.13.1**). What is known of the classes the object may hold decides which accesses are proposed (`PossibleClasses`):
 
@@ -544,6 +555,7 @@ the position is bound the way a rename binds it (table above), so a navigation l
 |A property|Each of its procedures: its `Property Get`, `Let` and `Set`.|
 |A class or a module, after `As`, `New`, `TypeOf ... Is` or `Implements`|Its document, at its start.|
 |A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**). Asked on the declaration in a branch that is not compiled: that declaration.|
+|A control, also by a string or a key given to its form's controls (`Controls("Text1")`, `Me!Text1`), where the library says which members give them ([rename](#textdocumentrename-and-textdocumentpreparerename))|The form's module, at its start: its designer declares the control, and no text of the module does.|
 |A member of a library, or a member accessed late-bound (on an `Object` or a `Variant`)|Nothing: the answer is empty.|
 
 A client that reads links (`definition.linkSupport`) is answered `LocationLink`s: the name the navigation starts from (`originSelectionRange`), the whole
@@ -561,6 +573,8 @@ declarations declare are references when the client asks for them (`context.incl
 of a form's designer. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
+
+A string or a key that names a control of a known form (`Controls("Text1")`, `Me!Text1`) is a reference to the control, where the library says which members give the form's controls by name ([rename](#textdocumentrename-and-textdocumentpreparerename)).
 
 The name after `RaiseEvent` refers to the event its class declares (**MS-VBAL §5.4.2.20**), also where a variable, a procedure or a class has the same name.
 A handler of the event (`source_Changed`) is not a reference to it.

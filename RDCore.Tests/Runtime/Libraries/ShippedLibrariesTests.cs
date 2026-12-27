@@ -236,6 +236,19 @@ public sealed class ShippedLibrariesTests
             string.Join(", ", returnBoolean.ImplementedInterfaces.Select(implemented => implemented.Name)));
     }
 
+    // the default member of each class that holds controls: the name in Controls("Text1") is that of a control, and the one in MultiPage1.Pages("Page1")
+    // is not: a UserForm's page is no control of the form.
+    [TestMethod]
+    public void MSForms_SaysWhichMembersGiveControlsByName()
+    {
+        Assert.IsTrue(Source.TryGet("MSForms", out var forms));
+
+        CollectionAssert.AreEquivalent(
+            new[] { "UserForm.Controls", "UserForm2.Controls", "Frame.Controls", "Frame2.Controls", "Page.Controls" },
+            forms.Classes.SelectMany(declared => declared.Members.Where(member => member is { GivesControlsByName: true, Kind: MemberKind.PropertyGet, DispId: 0 })
+                .Select(member => $"{declared.Name}.{member.Name}")).ToArray());
+    }
+
     [TestMethod]
     public void TheScriptingDictionary_IsCreatableByItsProgId_AndHasTheDefaultMemberItHas()
     {
