@@ -387,6 +387,9 @@ They come right after the `VBA` library, as the References dialog of the VB6 IDE
 library and `VBRUN` both declare is the `VBA` library's: `vbCancel` is the `VbMsgBoxResult` member `2`, where
 `VBRUN`'s `DragConstants` member is `0`. RD-VBA and RDCore BASIC have none.
 
+`Screen` is the one name that the code of an RDForms form does not take from `VB` first: there it is RDForms' own, whose lengths are in
+pixels as the form's are ([**RD-VBAL §6.5** Screen Object](rd-vbal.6.5.vb-screen-object.md)).
+
 A VBScript project, one written in VBScript, whose modules are scripts (`.vbs`), has two implicit references, in this
 order: `IHost`, the type library of `wscript.exe`, whose `WScript` object every script names, and `IWshRuntimeLibrary`,
 the Windows Script Host Object Model (`wshom.ocx`), whose `WshShell` a script creates with

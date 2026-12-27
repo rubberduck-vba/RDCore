@@ -478,7 +478,7 @@
     <value>'{0}' compare un Variant qui contient une String qui n'est pas un nombre à un nombre, une date ou un Boolean : MS-VBA classe la String au-dessus, quelles que soient les valeurs, et MS-VBAL §5.6.9.5 en fait une incompatibilité de type (13).</value>
   </data>
   <data name="UnmatchedEventHandler_Message" xml:space="preserve">
-    <value>&apos;{0}&apos; porte le nom du gestionnaire d&apos;un événement d&apos;un contrôle, et ne correspond pas à l&apos;événement : l&apos;événement ne l&apos;appelle jamais, et rien d&apos;autre non plus.</value>
+    <value>&apos;{0}&apos; porte le nom du gestionnaire d&apos;un événement, et ne correspond pas à l&apos;événement : l&apos;événement ne l&apos;appelle jamais, et rien d&apos;autre non plus.</value>
   </data>
   <data name="SetThroughACallFails_NoDefaultMemberToSet_Message" xml:space="preserve">
     <value>Ce Set appelle &apos;{0}&apos; et assigne le membre par défaut de ce qu&apos;il retourne, qui n&apos;a pas de Property Set : il lève l&apos;erreur d&apos;exécution 438 (Cet objet ne gère pas cette propriété ou méthode) chaque fois qu&apos;il s&apos;exécute.</value>
@@ -1034,6 +1034,12 @@
   </data>
   <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
     <value>une expression constante</value>
+  </data>
+  <data name="RenamedTextMember_Message" xml:space="preserve">
+    <value>Un contrôle {0} de RDForms n&apos;a pas de membre &apos;{1}&apos; : son texte est sa propriété &apos;{2}&apos;.</value>
+  </data>
+  <data name="RenamedTextMember_Fix" xml:space="preserve">
+    <value>Utiliser &apos;{0}&apos;</value>
   </data>
   <data name="UnhandledErrorInEventHandler_Message" xml:space="preserve">
     <value>Rien dans &apos;{0}&apos; ne gère les erreurs : une erreur levée dans ce gestionnaire d&apos;événement, ou non gérée dans ce qu&apos;il appelle, met fin au programme.</value>

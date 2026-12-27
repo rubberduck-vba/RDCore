@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Protocol;
 using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.SDK.Model;
@@ -78,6 +79,11 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
                 : request.IsCreation ? Create(request)
                 : IsEnumeratorMember(request) ? Enumerate(request)
                 : Call(request, resolver);
+        }
+        // a control of a form shows no dialog where nobody is there to answer it. The status is a server's of its own too (CO_E_SERVER_EXEC_FAILURE).
+        catch (AutomationException failure) when (failure.HResult == ExternalProtocol.NoDialogs && request.IsAnsweredByPlatform && session.RunsUnattended)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(Unattended.NobodyToAnswer(session, request.Member.Name, request.CallSite));
         }
         catch (AutomationException failure)
         {
@@ -180,7 +186,14 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         };
         var parameters = MemberParameters.Of(member);
 
-        if (parameters is not [{ IsImplicitMe: true }, ..] || IdentityOf(request.Arguments[0]) is not { } identity)
+        // a member of a library's module is called on no object, and no provider before this one answers it.
+        if (parameters is not [{ IsImplicitMe: true }, ..])
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{external.Owner}.{name} is not implemented."));
+        }
+
+        if (IdentityOf(request.Arguments[0]) is not { } identity)
         {
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
