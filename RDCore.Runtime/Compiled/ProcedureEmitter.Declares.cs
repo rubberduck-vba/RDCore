@@ -75,7 +75,7 @@ internal sealed partial class ProcedureEmitter
             }
         }
 
-        // the procedure can call the program back (AddressOf), or read the locks of an array it is given.
+        // native code given the address of the array can read how many times it is locked, in its descriptor.
         EmitOpenElementBlocks(step.Offset);
         var integral = _il.DeclareLocal(typeof(long));
         var floating = _il.DeclareLocal(typeof(double));

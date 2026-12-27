@@ -1776,14 +1776,11 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // the Exit at offset, or the end of the body at its length. What the activation holds is let go of while its blocks are still open, so a Class_Terminate
-    // that runs then finds the arrays of the blocks it is left in locked. An activation that holds nothing but scalars and Strings lets go of nothing.
+    // the Exit at offset, or the end of the body at its length. What the activation holds (its variables, the object of another With block it is left
+    // in) is let go of while its blocks are still open, so a Class_Terminate that runs then finds the arrays of the blocks it is left in locked.
     private void EmitExit(int offset)
     {
-        if (_analysis.NeedsFrame || _analysis.HeldObjectSlots.Count > 0)
-        {
-            EmitOpenElementBlocks(offset);
-        }
+        EmitOpenElementBlocks(offset);
 
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);

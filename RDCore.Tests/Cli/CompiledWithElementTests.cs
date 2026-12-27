@@ -366,9 +366,11 @@ public sealed class CompiledWithElementTests
     [DataRow("Dim H As Ending ;; Set H = New Ending ;; With MR(I) ;; .X = 5 ;; If I = 1 Then Exit Sub ;; End With", "10|0|5|", DisplayName = "left by Exit Sub, an object let go of")]
     [DataRow("Dim V As Variant ;; Set V = New Ending ;; With MR(I) ;; .X = 5 ;; If I = 1 Then Exit Sub ;; End With", "10|0|5|",
         DisplayName = "left by Exit Sub, an object of a Variant let go of")]
+    [DataRow("With New Ending ;; With MR(I) ;; .X = 5 ;; If I = 1 Then Exit Sub ;; End With ;; End With", "10|0|5|",
+        DisplayName = "left by Exit Sub, the object of the outer block let go of")]
     [DataRow("For N = 1 To 2 ;; With MR(I) ;; .X = 5 ;; Exit For ;; End With ;; Next ;; TryGrow", "10|0|5|", DisplayName = "left by Exit For, then a call")]
-    [DataRow("Dim V As Variant, C As New Collection ;; C.Add New Ending ;; C.Add New Ending ;; For Each V In C ;; C.Remove 1 ;; For N = 1 To 2 ;; With MR(I) ;; .X = 5"
-        + " ;; Exit For ;; End With ;; Next ;; N = 0 ;; Next ;; Say \"next\"", "10|10|next|0|5|",
+    [DataRow("Dim V As Variant, C As New Collection ;; C.Add New Ending ;; For Each V In C ;; C.Remove 1 ;; For N = 1 To 2 ;; With MR(I) ;; .X = 5"
+        + " ;; Exit For ;; End With ;; Next ;; N = 0 ;; Next ;; Say \"next\"", "10|next|0|5|",
         DisplayName = "left by Exit For, then a For Each's Next that lets go of an object")]
     public async Task ABlockLeftWithNoEndWith_LocksTheArrayUntilItsProcedureReturns(string body, string expected)
         => Assert.IsNotNull((await AssertAlikeAsync(Program([
