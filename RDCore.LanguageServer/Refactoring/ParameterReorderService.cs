@@ -78,7 +78,7 @@ internal sealed class ParameterReorderService(RenameService rename)
         {
             Documents =
             [
-                // each edit goes to the document of the part of the module it is in (RD-VBAL §5.1), and the edits of one document are one edit of it.
+                // each edit goes to the document of the module it is in, and the edits of one document are one edit of it.
                 .. plan.Edits
                     .Select(edit => (Edit: edit, Module: part.Modules.First(candidate => candidate.Is(edit.Module, edit.Document))))
                     .GroupBy(edited => edited.Module.Document.Id.Uri)
@@ -190,7 +190,7 @@ internal sealed class ParameterReorderService(RenameService rename)
         Location = change.Module is { } module ? LocationOf(part, module, change.Document, change.Position) : null,
     };
 
-    // where a position of a module is, in the text of the document that module is: of the part of a module of parts the document names (RD-VBAL §5.1).
+    // where a position of a module is, in the text of the document that module is: of the module the document names.
     private static SourceLocation? LocationOf(RenameWorkspace.ProjectPart? part, Uri module, Uri? written, SourcePosition position)
         => part?.Modules.FirstOrDefault(candidate => candidate.Is(module, written)) is { } document
             ? new SourceLocation(document.Document.Id.Uri.ToUri(), SourceRangeOf(document.ToTextRange(new SourceRange(position, position))))

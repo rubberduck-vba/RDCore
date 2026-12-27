@@ -521,11 +521,14 @@ public sealed class StdInteraction(
             : CallNamed(returned, new VBStringValue(defaultMember.Name), VBCallType.VBLet, assigned, defaultMembersFollowed + 1);
     }
 
-    // the default member that a Let giving that many arguments before the value assigns: given none, it is one that can be called with none.
+    // the default member that a Let giving that many arguments before the value assigns: given none, it is one that can be called with none, or a property
+    // that is only assigned.
     private VBTypeMemberSymbol? DefaultMemberAssigned(VBObjectValue returned, int arguments)
         => !session.Symbols.TryGetInstance(returned.Value, out var instance) ? null
             : arguments > 0 ? ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Let)
             : ObjectDefaultMember.TryFind(instance.ClassModule, out var member) ? member
+            : ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get) is null
+                ? ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Let)
             : null;
 
     // VbLet and VbSet of a public variable of the object assign it, as `obj.Name = value` and `Set obj.Name = value` do: the value is the one argument (MS-VBA,
@@ -586,7 +589,7 @@ public sealed class StdInteraction(
                 return CallMember(callables, held, interfaceLet.Implementation, VBCallType.VBLet, args);
             }
 
-            return heldInstance is not null && ObjectDefaultMember.TryFind(heldInstance.ClassModule, out var defaultMember)
+            return DefaultMemberAssigned(held, 0) is { } defaultMember
                 ? CallByName(held, new VBStringValue(defaultMember.Name), VBCallType.VBLet, args)
                 : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object '{variable.Name}' holds has no default member to assign.");
         }

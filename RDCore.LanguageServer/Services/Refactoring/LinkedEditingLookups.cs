@@ -14,7 +14,7 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 // brackets are not part of the name, and nor is any name of a procedure that writes a name whose meaning is not known.
 public static class LinkedEditingLookups
 {
-    // the document names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address.
+    // the document names the module the position is in; null for the first module at the address.
     public static IReadOnlyList<SourceRange> At(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
     {
         if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source

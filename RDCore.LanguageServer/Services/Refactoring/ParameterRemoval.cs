@@ -57,7 +57,7 @@ public sealed record class ParameterRemovalRefusal(ParameterRemovalRefusalKind K
 {
     private static readonly ResourceManager Messages = new("RDCore.LanguageServer.Services.Refactoring.ParameterRemovalMessages", typeof(ParameterRemovalRefusal).Assembly);
 
-    // the document of the part of the module the position is in (RD-VBAL §5.1, RenameModule.Document), which a locator names it by; null where it is not
+    // the document of the module the position is in (RenameModule.Document), which a locator names it by; null where it is not
     // known.
     public Uri? Document { get; init; }
 
@@ -78,7 +78,7 @@ public sealed record class ParameterRemovalRefusal(ParameterRemovalRefusalKind K
 // the parameter at a position: the procedure it is a parameter of, and where it is in its list.
 public sealed record class ParameterRemovalTarget(string Name, Uri Module, SourceRange Range, SemanticId Procedure, int Index)
 {
-    // the document of the part of the module the range is in (RD-VBAL §5.1, RenameModule.Document); null where it is not known.
+    // the document of the module the range is in (RenameModule.Document); null where it is not known.
     public Uri? Document { get; init; }
 }
 
@@ -91,7 +91,7 @@ public sealed record class ParameterRemovalPlan(ImmutableArray<RenameEdit> Edits
 // would change what the code does is refused: a use of the parameter, an argument whose evaluation does something, a call the edit cannot find.
 public static class ParameterRemoval
 {
-    // the document names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address.
+    // the document names the module the position is in; null for the first module at the address.
     public static (ParameterRemovalTarget? Target, ParameterRemovalRefusal? Refusal) Prepare(
         RenameContext context, Uri module, SourcePosition position, Uri? document = null)
     {
@@ -390,7 +390,7 @@ public static class ParameterRemoval
     }
 
     // a place where an edit of the calls to a procedure could miss one.
-    // the document is that of the part of the module the position is in (RD-VBAL §5.1, RenameModule.Document); null where it is not known.
+    // the document is that of the module the position is in (RenameModule.Document); null where it is not known.
     internal sealed record class CallProblem(CallProblemKind Kind, Uri Module, SourcePosition Position, Uri? Document = null);
 
     // the calls of a module, by the node that names what they call: a name, or the member of a member access.

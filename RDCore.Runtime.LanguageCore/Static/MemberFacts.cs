@@ -1,4 +1,5 @@
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -35,16 +36,26 @@ internal static class MemberFacts
         };
     }
 
-    // the default member of the class an expression is of, as the class's current composition has it (CurrentTypes).
+    // the default member of the class an expression is of, as the class's current composition has it (CurrentTypes): the one that is read or, where the class
+    // has none, the one a Let assigns.
     public static ExpressionFact WithDefaultMember(StaticEvaluationContext context, ExpressionFact fact)
     {
-        if (fact.DeclaredType is not VBClassType declaredClass || CurrentTypes.Of(context.Resolver, declaredClass) is not { DefaultMember: { } member } classType)
+        if (fact.DeclaredType is not VBClassType declaredClass || CurrentTypes.Of(context.Resolver, declaredClass) is not { } classType
+            || (classType.DefaultMember ?? DefaultLetOf(context, classType)) is not { } member)
         {
             return fact;
         }
 
         return fact with { DefaultMember = DefaultMemberOf(context.Resolver, classType, member) };
     }
+
+    // MS-VBAL §5.4.3.8: the Property Let of a default property that has no Property Get, where the code of the scope can reach it; null for a class whose
+    // default member is read, and for one that has none.
+    public static VBPropertyLetMemberSymbol? DefaultLetOf(StaticEvaluationContext context, VBClassType classType)
+        => classType.DefaultMember is null && context.Scope is { } scope
+            ? PropertyBinding.Assigned(ProjectVisibility.MembersSeenFrom(classType.DefaultAccessors, classType.Symbol, scope), PropertyUse.LetTarget)
+                as VBPropertyLetMemberSymbol
+            : null;
 
     // the default member of a class: what it is, the accessors of a property, the arguments a call of it must be given, and the members a library's hidden
     // one stands for, which the library states (Excel's Range._Default is Item given arguments, Value given none).
@@ -101,8 +112,9 @@ internal static class MemberFacts
         _ => ExpressionClassification.Variable,
     };
 
-    // the parameters a call must be given, leaving out Me, the implicit first parameter of a member of a class.
+    // the parameters a call must be given, leaving out Me, the implicit first parameter of a member of a class, and the last parameter of a Property Let,
+    // which is the value and no argument.
     private static int RequiredParametersOf(VBTypeMemberSymbol member)
         => MemberParameters.Of(member).Count(parameter => !parameter.IsImplicitMe
-            && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
+            && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol) - (member is VBPropertyLetMemberSymbol ? 1 : 0);
 }

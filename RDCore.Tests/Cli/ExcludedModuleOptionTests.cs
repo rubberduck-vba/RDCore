@@ -83,7 +83,7 @@ public sealed class ExcludedModuleOptionTests
         => AssertPrintsAsync("False", engine, "Public Sub Main()|Dim o As New Orders|Debug.Print TypeOf o Is IHook|End Sub",
             ("IHook", "Public Sub Run()|End Sub"), ("Orders", "#If False Then|Implements IHook|#End If"));
 
-    // RD-VBAL §5.1: the module's directives are what its parts state (ModuleAssembly), Option Private Module among them.
+    // RD-VBAL §5.1: the module's directives are what its file or its block states (ModuleAssembly), Option Private Module among them.
     [TestMethod]
     [DataRow("False", false, DisplayName = "dead")]
     [DataRow("True", true, DisplayName = "live")]

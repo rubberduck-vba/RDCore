@@ -232,10 +232,9 @@ public sealed class RuntimeSessionComposerTests
         Assert.IsInstanceOfType<VBStandardModuleSymbol>(modules[2]);
     }
 
-    // the parts of one module have one symbol, where its plain part is: of its kind, whatever a Partial part says. Parts that are all Partial have one, of
-    // the first part's name and kind.
+    // a block whose header writes Partial is no module of the session: the module of its name is the file's alone.
     [TestMethod]
-    public void ThePartsOfAModule_HaveOneSymbol_OfThePlainPartsKind_OrOfTheFirstPartsWhenAllArePartial()
+    public void APartialBlock_IsNoModuleOfTheSession()
     {
         var root = Path.Combine(Path.GetTempPath(), "rdcore-composer-parts");
         var project = new RDCoreProject
@@ -246,16 +245,14 @@ public sealed class RuntimeSessionComposerTests
         {
             [Path.Combine(root, "Blocks.bas")] = new(string.Join("\r\n", "Attribute VB_Name = \"Blocks\"",
                 "Partial Class Helpers", "End Class", "Partial Class Account", "End Class") + "\r\n"),
-            [Path.Combine(root, "Helpers.bas")] = new(string.Join("\r\n",
-                "Attribute VB_Name = \"Helpers\"", "Partial Module ACCOUNT", "End Module") + "\r\n"),
+            [Path.Combine(root, "Helpers.bas")] = new("Attribute VB_Name = \"Helpers\"\r\n"),
         });
 
         var modules = new ProjectSymbolProvider(new Uri(root), project, fs, workspace: FileLevelStatementsOn.Options())
             .ProvideSymbols().OfType<VBModuleSymbol>().ToArray();
 
-        CollectionAssert.AreEqual(new[] { "Blocks", "Account", "Helpers" }, modules.Select(module => module.Name).ToArray());
-        Assert.IsInstanceOfType<VBClassModuleSymbol>(modules[1], "the first part's kind");
-        Assert.IsInstanceOfType<VBStandardModuleSymbol>(modules[2], "the plain part's kind");
+        CollectionAssert.AreEqual(new[] { "Blocks", "Helpers" }, modules.Select(module => module.Name).ToArray());
+        Assert.IsInstanceOfType<VBStandardModuleSymbol>(modules[1]);
     }
 
     // a VBA module's blocks are modules only in a workspace that allows statements outside procedures: elsewhere they are lines of the file's own module.

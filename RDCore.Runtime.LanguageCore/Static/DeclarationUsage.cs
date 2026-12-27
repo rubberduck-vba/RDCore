@@ -147,7 +147,7 @@ public static class DeclarationUsage
         var assigned = bound.Where(fact => fact.Flags.HasFlag(ValueExpressionSemanticFlags.AssignmentTarget) && parameters.Contains(fact.Binding!.Value))
             .Select(fact => fact.Binding!.Value)
             .ToHashSet();
-        var flow = new ByRefFlow(parameters, assigned, passed, models.All(procedure => procedure.IsFullyAnalyzed));
+        var flow = new ByRefFlow(parameters, assigned, passed, models.All(procedure => procedure.IsFullyAnalyzed), arguments.FilledByDeclares);
         return Followed([flow], argument => argument.CallsItsOwnProcedure)[0] with { Flow = flow };
     }
 
@@ -189,7 +189,7 @@ public static class DeclarationUsage
             flow.Arguments.Where(argument => IsFollowed(argument) && known.Contains(argument.Parameter!.Value))
                 .Select(argument => argument.Range).ToHashSet(),
             flow.Arguments.Where(argument => IsFollowed(argument) && !possible.Contains(argument.Parameter!.Value))
-                .Select(argument => argument.Range).ToHashSet()))];
+                .Select(argument => argument.Range).ToHashSet(), flow.FilledByDeclares))];
     }
 
     // MS-VBAL §5.3.1.1, §5.2.1.4: a Friend procedure, and a Public variable or constant of a procedural module that is Option Private Module, are accessible
@@ -506,6 +506,7 @@ public static class DeclarationUsage
         var flags when flags.HasFlag(ValueExpressionSemanticFlags.AssignmentTarget) => DeclarationReferenceKind.Write,
         var flags when flags.HasFlag(ValueExpressionSemanticFlags.PassedAsArgument) && byRef?.Read.Contains(fact.Location.Range) != true
             => DeclarationReferenceKind.PassedAsArgument,
+        _ when byRef?.FilledByDeclares.Contains(fact.Location.Range) == true => DeclarationReferenceKind.PassedAsArgument,
         _ => DeclarationReferenceKind.Read,
     };
 
@@ -615,6 +616,9 @@ public static class DeclarationUsage
                     break;
                 case RedimDeclarationNode redim:
                     names.Add(Normalized(redim.Name));
+                    break;
+                case AsTypeExpressionNode asType when FixedLengthStaticSemantics.NameOf(asType) is { } length:
+                    names.Add(Normalized(length));
                     break;
                 case UnbuiltStatementTriviaNode statement:
                     names.UnionWith(WordsOf(statement.Source));

@@ -203,8 +203,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        // a program that starts is not stopped by what a Class_Terminate left unhandled in the last one (ISessionErrorState.Untrappable).
-        if (Session.CallStack.Depth == 0)
+        // with no program running, what a Class_Terminate or an event's handler left unhandled (ISessionErrorState.Untrappable) stops nothing that runs next. A
+        // program that a host runs begins with none, and keeps the one that ends it: the stack is empty between two calls of one, and in its last wait.
+        if (Session.CallStack.Depth == 0 && !Session.Turn.IsRunning)
         {
             Session.Errors.ClearUntrappable();
         }
@@ -959,9 +960,14 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         => outcome.Kind is RuntimeExecutionOutcomeKind.Error && AnErrorEndsTheProgram;
 
     /// <summary>
+    /// Whether what runs is the debugger's and not the program's (<see cref="ProcedureExecutor.RunsBesideTheProgram"/>).
+    /// </summary>
+    internal bool RunsBesideTheProgram => Executor.RunsBesideTheProgram(Session);
+
+    /// <summary>
     /// Whether an error raised where the program is ends it, with nothing unwound: what the activations and the call that failed hold is not let go of.
     /// </summary>
-    internal bool AnErrorEndsTheProgram => !Executor.EvaluatesACondition && NothingHandlesAnError(Session);
+    internal bool AnErrorEndsTheProgram => !RunsBesideTheProgram && NothingHandlesAnError(Session);
 
     /// <summary>
     /// Whether <paramref name="session"/>'s program runs, and no activation on its stack handles an error raised where it is.
@@ -969,7 +975,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <param name="session">The session the program runs in.</param>
     internal static bool NothingHandlesAnError(IRuntimeSession session)
         => session.Turn.IsRunning
-            && session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
+            && !SuspendableExecution.WaitsAtAStop(session)
             && (session.Errors.Untrappable is not null
                 || !session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
 

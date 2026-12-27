@@ -41,6 +41,11 @@ internal sealed record class WorkspaceFileOperationResult(WorkspaceReloadResult 
 /// holds (<c>.git</c>, <c>.github</c>) is not, and neither is anything outside the workspace root.
 /// </para>
 /// <para>
+/// A companion file that was deleted on its own and is created again, as the undo of a deletion creates it, is listed in the workspace's first project as it
+/// was there, or not at all when it was not.
+/// Any other <c>.frx</c> that is created beside a form that project lists is one of its other files.
+/// </para>
+/// <para>
 /// A module name is unique in a project (<strong>RD-VBAL §2.2.3.3</strong>): a file created with the <c>VB_Name</c> of a module the project has is not added
 /// to it, and the client is told so.
 /// </para>
@@ -66,22 +71,67 @@ internal sealed class WorkspaceFileOperationService(
 {
     private static StringComparison PathComparison => WorkspacePaths.Comparison;
 
-    // a folder is added with every source file it holds.
+    // the entry in the primary project of each companion file the client deleted, and its place among the other files; no entry for one that was not listed.
+    private readonly Dictionary<string, (int At, RDCoreFile? Entry)> _deletedCompanions = new(WorkspacePaths.Comparer);
+
+    // a folder is added with every source file it holds. A companion file comes last: its form may be created with it.
     public Task<WorkspaceFileOperationResult?> CreatedAsync(IEnumerable<Uri> uris, CancellationToken token)
     {
-        var created = uris.ToList();
+        var created = uris.OrderBy(IsCompanionFile).ToList();
         return ChangeAsync((project, notAdded) =>
         {
             foreach (var uri in created)
             {
                 if (RelativeUriOf(project, uri) is { } path)
                 {
-                    project = Add(project, path, notAdded);
+                    project = IsCompanionFile(uri) ? AddCompanion(project, path) : Add(project, path, notAdded);
                 }
             }
 
             return project;
         }, token);
+    }
+
+    private static bool IsCompanionFile(Uri uri)
+        => FormDesigner.CompanionExtensions.Values.Contains(Path.GetExtension(uri.LocalPath), StringComparer.OrdinalIgnoreCase);
+
+    // not for a rename: the .frx that takes the place of one set aside (StagedFile) is listed as that one was, or not at all.
+    private ProjectFile AddCompanion(ProjectFile project, string path)
+    {
+        var info = project.ProjectInfo;
+        if (info.OtherFiles.Any(file => IsPath(file.RelativeUri, path)))
+        {
+            return project;
+        }
+
+        var (at, entry) = _deletedCompanions.TryGetValue(path, out var deleted)
+            ? deleted
+            : (info.OtherFiles.Length, IsOfAForm(info, path) ? new RDCoreFile { RelativeUri = path } : null);
+        return entry is null
+            ? project
+            : project with { ProjectInfo = info with { OtherFiles = [.. info.OtherFiles.Take(at), entry, .. info.OtherFiles.Skip(at)] } };
+    }
+
+    // a .frx has the name of its form, which is a .rdform while the client undoes its port.
+    private static bool IsOfAForm(RDCoreProject info, string path)
+    {
+        var extension = FormDesigner.CompanionExtensions[".frm"];
+        return path.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            && info.Modules.Any(module => FormDesigner.CompanionExtensions.ContainsKey(Path.GetExtension(module.RelativeUri))
+                && IsPath(Path.ChangeExtension(module.RelativeUri, extension), path));
+    }
+
+    private void RememberCompanions(ProjectFile project, IReadOnlyList<Uri> deleted)
+    {
+        var files = project.ProjectInfo.OtherFiles;
+        foreach (var uri in deleted.Where(IsCompanionFile))
+        {
+            if (RelativeUriOf(project, uri) is { } path)
+            {
+                var at = Array.FindIndex(files, file => IsPath(file.RelativeUri, path));
+                _deletedCompanions[path] = (at, at < 0 ? null : files[at]);
+            }
+        }
     }
 
     // a file or a folder renamed or moved; a folder is renamed with what it holds.
@@ -90,9 +140,6 @@ internal sealed class WorkspaceFileOperationService(
         // a companion file renamed to what is no companion file was set aside, as a rename of a UserForm's control does with the .frx it replaces
         // (StagedFile): the client says so of that rename only, not of the file that takes its place, so the entry stays.
         var renamed = renames.Where(rename => !IsCompanionFile(rename.OldUri) || IsCompanionFile(rename.NewUri)).ToList();
-
-        static bool IsCompanionFile(Uri uri)
-            => FormDesigner.CompanionExtensions.Values.Contains(Path.GetExtension(uri.LocalPath), StringComparer.OrdinalIgnoreCase);
 
         // the primary project and the others are one operation in the order the client did them: a second rename reads the projects the first made.
         return await InOrderAsync(async () =>
@@ -250,7 +297,11 @@ internal sealed class WorkspaceFileOperationService(
             WorkspaceFileOperationResult? result = null;
             try
             {
-                result = await ChangeInOrderAsync((project, _) => RemoveDeleted(project, deleted), token);
+                result = await ChangeInOrderAsync((project, _) =>
+                {
+                    RememberCompanions(project, deleted);
+                    return RemoveDeleted(project, deleted);
+                }, token);
             }
             catch (ServerCommandRefusedException refused)
             {

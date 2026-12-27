@@ -190,8 +190,7 @@ public sealed class ReplDebugger
 /// <param name="Module">The module of the workspace it is in; <see langword="null"/> for one of the program.</param>
 /// <param name="ConditionError">Why its condition is not an expression; <see langword="null"/> when it was refused for its line.</param>
 /// <param name="Why">
-/// Why its line was refused, as the platform says it (<see cref="DebugBreakpoint.Message"/>): a module written in several files has its breakpoints
-/// set from its file.
+/// Why its line was refused, as the platform says it (<see cref="DebugBreakpoint.Message"/>).
 /// <see langword="null"/> when it says nothing, for a line no statement begins on.
 /// </param>
 public readonly record struct ReplBreakpointRefusal(Breakpoint Breakpoint, string? Module, string? ConditionError, string? Why = null)

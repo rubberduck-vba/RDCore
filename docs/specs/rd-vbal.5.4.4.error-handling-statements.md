@@ -46,7 +46,7 @@ at the `For` it closes.
 ## Unhandled errors
 
 An error that no handler catches propagates out of the activation; see
-[**RD-VBAL §5.4.4.1** On Error Statement](rd-vbal.5.4.4.1.on-error-statement.md). `Break` mode is entered when an
+[**RD-VBAL §5.4.4.1** On Error Statement](rd-vbal.5.4.4.1.on-error-statement.md). Out of an event's handler, it ends the program. `Break` mode is entered when an
 unhandled run-time error has occurred; see [**RD-VBAL §2.3.2** Mode / State](rd-vbal.2.3.2.mode-state.md).
 
 ## The Err object

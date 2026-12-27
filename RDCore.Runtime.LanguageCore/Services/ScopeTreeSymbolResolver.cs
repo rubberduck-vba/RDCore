@@ -228,9 +228,22 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         {
             VBProjectSymbol project => ResolveProjectMember(project, name, origin),
             VBStandardModuleSymbol module => ResolveModuleMember(module, name, origin),
+            VBClassModuleSymbol named => ResolveBaseClassMember(named, name, origin),
             _ => SymbolResolutionResult.Unbound,
         };
     }
+
+    // a class qualifies its members where its name is a value name: in the code of the module built on it (InheritedMembersOf). Each is the base class's,
+    // whatever the module declares by that name, and the ones RD-VBA adds are among them, as they are an object's. Where the class has none, it is
+    // a control of the module's own designer, and nothing else the module declares (RD-VBAL §5.6.12).
+    private SymbolResolutionResult ResolveBaseClassMember(VBClassModuleSymbol named, string name, LexicalScope[] origin)
+        => InheritedClassOf(origin, origin.FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Global)) is { IsBase: true } inherited
+            && inherited.Class.Uri.AbsoluteUri == named.Uri.AbsoluteUri
+            && (SelectTier(inherited.Module, MembersNamed(inherited.Class, name))
+                ?? SelectTier(inherited.Module,
+                    inherited.Module.DeclaredAs(name).Where(symbol => symbol.GetProperty(SymbolProperties.DesignerControl)))) is { } member
+                ? member
+                : SymbolResolutionResult.Unbound;
 
     private SymbolResolutionResult ResolveModuleMember(VBStandardModuleSymbol module, string name, LexicalScope[] origin)
     {
@@ -320,11 +333,25 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         return SymbolResolutionResult.Unbound;
     }
 
-    // the members named so of the library's class whose members the module's code names as its own: its host's class, when the lookup is from a document
-    // module (VBClassModuleSymbol.HostClass), or its base class, from a UserControl, a PropertyPage or a UserDocument (VBClassModuleSymbol.BaseClass).
-    // The class is found by its names, and its members are not the module's: no scope maps them, and Me does not reach a base class's.
+    // what a name is of the library's class whose members the module's code names as its own: its host's class, when the lookup is from a document module,
+    // or its base class, from a UserControl, a PropertyPage or a UserDocument. The members are not the module's: no scope maps them, and Me does not reach a
+    // base class's. A base class's own name is the class, which qualifies its members (UserControl.BackColor).
     // additions: the members RD-VBA adds to that class, or those its library declares.
     private SymbolResolutionResult? InheritedMembersOf(LexicalScope[] origin, LexicalScope? global, string name, bool additions)
+    {
+        if (InheritedClassOf(origin, global) is not { } inherited)
+        {
+            return null;
+        }
+
+        return !additions && inherited.IsBase && string.Equals(inherited.Class.Name, name, StringComparison.OrdinalIgnoreCase)
+            ? SymbolResolutionResult.Resolved(inherited.Class)
+            : SelectTier(inherited.Module, MembersNamed(inherited.Class, name).Where(member => IsAddition(member) == additions));
+    }
+
+    // the class whose members the code the lookup is from names as its own: its module's host class (VBClassModuleSymbol.HostClass) or base class
+    // (VBClassModuleSymbol.BaseClass), found by its names. The code of any other module has none.
+    private (LexicalScope Module, VBClassModuleSymbol Class, bool IsBase)? InheritedClassOf(LexicalScope[] origin, LexicalScope? global)
     {
         if (global is null || origin.FirstOrDefault(lexicalScope => lexicalScope.Kind == LexicalScopeKind.Module) is not { } moduleScope)
         {
@@ -334,14 +361,19 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         var module = global.DeclaredAs(SymbolUri.ModuleNameOf(moduleScope.Uri)).OfType<VBClassModuleSymbol>()
             .FirstOrDefault(candidate => (candidate.HostClass is not null || candidate.BaseClass is not null)
                 && candidate.Uri.AbsoluteUri == moduleScope.Uri.AbsoluteUri);
-        if (module is null || (VBProjectSymbol.ResolveHostClass(this, module) ?? VBProjectSymbol.ResolveBaseClass(this, module)) is not { } inherited)
+        if (module is null)
         {
             return null;
         }
 
-        return SelectTier(moduleScope, inherited.DefaultInterfaceMembers.Where(member => member is not VBEventMemberSymbol && IsAddition(member) == additions
-            && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)));
+        var host = VBProjectSymbol.ResolveHostClass(this, module);
+        return (host ?? VBProjectSymbol.ResolveBaseClass(this, module)) is { } inherited ? (moduleScope, inherited, host is null) : null;
     }
+
+    // the members of a class that a name reaches: an event is none.
+    private static IEnumerable<Symbol> MembersNamed(VBClassModuleSymbol type, string name)
+        => type.DefaultInterfaceMembers.Where(member => member is not VBEventMemberSymbol
+            && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // MS-VBAL §5.3.1: a Function declares a local of its own name, its result variable, and a Property Get returns its value the same way, so in the
     // body the name is bound in the procedure's tier, and a namesake of the module (an Enum of the name: `Property Get PlayerType() As PlayerType`) is

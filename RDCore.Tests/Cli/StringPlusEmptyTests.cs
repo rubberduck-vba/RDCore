@@ -25,12 +25,19 @@ public sealed class StringPlusEmptyTests
     [DataRow("Dim S As String ;; S = \"abc\" ;; R = R + S", "String abc", DisplayName = "a Variant that was assigned nothing")]
     [DataRow("Dim I As Long ;; For I = 1 To 3 ;; R = R + \"x\" ;; Next", "String xxx", DisplayName = "text built up in a Variant")]
     [DataRow("Dim A(1 To 2) As Variant ;; R = A(1) + \"x\"", "String x", DisplayName = "an element of a Variant array that was assigned nothing")]
+    [DataRow("Dim A(0 To 1) As Variant ;; R = \"5\" + A(0)", "String 5", DisplayName = "an empty element of a Variant array second")]
+    [DataRow("Dim V As Variant, F As String * 5 ;; F = \"5\" ;; R = V + F ;; R = R & \"|\"", "String 5    |", DisplayName = "a fixed-length String second")]
+    [DataRow("Dim V As Variant, F As String * 5 ;; F = \"5\" ;; R = F + V ;; R = R & \"|\"", "String 5    |", DisplayName = "a fixed-length String first")]
+    [DataRow("R = TypeName(Empty + \"\") & Len(Empty + \"\")", "String String0", DisplayName = "an empty String")]
     public async Task AStringPlusEmpty_IsTheString(string body, string expected) => await AssertBothEnginesAsync(body, expected);
 
     [TestMethod]
     [DataRow("R = \"5\" + 1", "Double 6", DisplayName = "a String and a number are added")]
     [DataRow("R = Empty + Empty", "Integer 0", DisplayName = "two Empty values are added")]
     [DataRow("R = \"5\" - Empty", "Double 5", DisplayName = "a String less Empty is a number")]
+    [DataRow("Dim V As Variant ;; R = \"5\" * V", "Double 0", DisplayName = "a String times Empty is a number")]
+    [DataRow("Dim V As Variant ;; R = V / \"5\"", "Double 0", DisplayName = "Empty divided by a String is a number")]
+    [DataRow("Dim V As Variant ;; On Error Resume Next ;; R = V - \"x\" ;; R = Err.Number", "Long 13", DisplayName = "Empty less a String that is no number is a type mismatch")]
     [DataRow("R = \"abc\" + Null", "Null", DisplayName = "a String and Null are Null")]
     public async Task AnyOtherOperation_IsArithmetic(string body, string expected) => await AssertBothEnginesAsync(body, expected);
 

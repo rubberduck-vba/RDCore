@@ -62,18 +62,15 @@ internal sealed record class BuiltEnvironment(
 }
 
 // a module of the project as the build read it: its name and its kind, which its source says and which the program cannot read where it runs. A file of
-// several modules has one for each, in the order ModuleKinds.ModulesOf gives them: its own, then each block's (IsBlock), which may be a part of a module
-// (IsPartial).
+// several modules has one for each, in the order ModuleKinds.ModulesOf gives them: its own, then each block's (IsBlock).
 internal sealed record class BuiltModule(string RelativeUri, string Name, ModuleType Kind)
 {
     public bool IsBlock { get; init; }
 
-    public bool IsPartial { get; init; }
-
     // the modules of each file, by its path relative to the root, as a session is composed with them (EnvironmentSessionProvider.Compose).
     public static IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>> Known(IEnumerable<BuiltModule> modules) => modules
         .GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
-            [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
+            [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock))],
         StringComparer.Ordinal);
 }
 

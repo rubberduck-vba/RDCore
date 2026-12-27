@@ -61,7 +61,7 @@ namespace RDCore.Diagnostics.Model {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Both operands are `String` values; the `&amp;` string concatenation operator would make the intent explicit..
+        ///   Looks up a localized string similar to This `+` concatenates: its operands are two `String` values, or a `String` and `Empty`. The `&amp;` string concatenation operator would make the intent explicit..
         /// </summary>
         public static string AmbiguousConcatenation_Message {
             get {
@@ -1414,6 +1414,15 @@ namespace RDCore.Diagnostics.Model {
                 return ResourceManager.GetString("ValueOfObjectWithNoDefaultMember_Message", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to An object of class &apos;{0}&apos;, whose default property has no Property Get, is where a value is expected: it has no value to give, and this raises a run-time error every time it runs..
+        /// </summary>
+        public static string ValueOfObjectWithNoDefaultMember_NoGet_Message {
+            get {
+                return ResourceManager.GetString("ValueOfObjectWithNoDefaultMember_NoGet_Message", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to {0} is assigned to an array: MS-VBAL allows it, {0} being a Variant, but the value it holds raises run-time error 13 (Type mismatch) whenever the assignment runs. Erase empties a dynamic array..
@@ -2333,6 +2342,15 @@ namespace RDCore.Diagnostics.Model {
         public static string QualifiedArrayIgnoresOptionBase_Message {
             get {
                 return ResourceManager.GetString("QualifiedArrayIgnoresOptionBase_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing in &apos;{0}&apos; handles errors: an error raised in this event handler, or in what it calls and not handled there, ends the program..
+        /// </summary>
+        public static string UnhandledErrorInEventHandler_Message {
+            get {
+                return ResourceManager.GetString("UnhandledErrorInEventHandler_Message", resourceCulture);
             }
         }
 

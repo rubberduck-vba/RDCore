@@ -63,8 +63,8 @@ public static class FileStatementAccess
     /// and <paramref name="access"/>.
     /// </summary>
     /// <remarks>
-    /// A statement this table says nothing about is not restricted by it: <c>Close</c> and <c>Reset</c> are
-    /// valid on any channel, and the table does not list them.
+    /// A statement this table says nothing about is not restricted by it: <c>Close</c> is
+    /// valid on any channel, and the table does not list it.
     /// </remarks>
     /// <param name="statement">The statement's keyword: a <see cref="Tokens"/> constant, including the
     /// two-keyword <see cref="Tokens.LineInput"/>.</param>

@@ -57,7 +57,7 @@ internal interface IProgramDebugService
     /// </summary>
     /// <param name="moduleName">The programmatic name of the module.</param>
     /// <param name="document">
-    /// The document the lines are of: a file, which a module of parts is written in several of; <see langword="null"/> for a client that names modules only,
+    /// The document the lines are of: a file; <see langword="null"/> for a client that names modules only,
     /// whose lines are those of the module's one document (<see cref="HostDebugBreakpointsParams.DocumentUri"/>).
     /// </param>
     /// <param name="breakpoints">The breakpoints replacing the ones set before in the document.</param>

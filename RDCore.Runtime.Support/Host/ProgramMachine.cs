@@ -394,10 +394,20 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         run.Calls = calls;
         var made = new List<IBindingHandle>();
         var refusal = RunPlan(session, pipeline, calls, plan, invocation, run, made);
+        if (calls.Ended is null && session.Halt.Pending is null && session.Errors.Untrappable is { } untrappable)
+        {
+            // an event's handler or a Class_Terminate left an error between two calls, or once the last had returned: no call answered it, and it ends the run
+            // all the same.
+            calls.End(RuntimeSemanticsEvaluationResult.Error(untrappable));
+            return null;
+        }
+
         if (calls.Ended is null && session.Halt.Pending is null)
         {
             for (var index = made.Count - 1; index >= 0 && session.Halt.Pending is null; index--)
             {
+                // an error that a Class_Terminate leaves here ends nothing, and doesn't keep the next one from running.
+                session.Errors.ClearUntrappable();
                 ObjectReferences.Release(session, made[index]);
             }
         }

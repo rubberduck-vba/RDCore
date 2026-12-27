@@ -28,8 +28,8 @@ A value the font refuses raises MS-VBA's error and leaves the font as it was:
 |A `Size` of 24576 or more|6|
 
 A change raises `FontChanged(PropertyName)` to the `WithEvents` variables that hold the font, before the assignment returns, and only when a value
-that reads back changes: `Bold` set twice raises it once, and `Weight` 700 on a bold font raises nothing. An error a handler leaves unhandled is the
-assignment's, as with `RaiseEvent` ([**RD-VBAL §5.4.2.20** RaiseEvent Statement](rd-vbal.5.4.2.20.raiseevent-statement.md)).
+that reads back changes: `Bold` set twice raises it once, and `Weight` 700 on a bold font raises nothing. An error a handler leaves unhandled ends
+the program, whatever `On Error` is in effect at the assignment, as with `RaiseEvent` ([**RD-VBAL §5.4.2.20** RaiseEvent Statement](rd-vbal.5.4.2.20.raiseevent-statement.md)).
 
 **RD-VBA differs from MS-VBA:**
 

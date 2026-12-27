@@ -14,7 +14,7 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 // the module. A name that calls a procedure, or names a constant, has no value to look up, and the lines below the stop have not run.
 public static class InlineValueLookups
 {
-    // the document names the part of a module of parts (RD-VBAL §5.1) the program is stopped in; null for the first part at the address.
+    // the document names the module the program is stopped in; null for the first module at the address.
     public static IReadOnlyList<(string Name, SourceRange Range)> In(
         RenameContext context, Uri module, SourceRange range, SourcePosition stopped, Uri? document = null)
     {

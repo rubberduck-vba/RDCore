@@ -20,6 +20,11 @@ accesses. See [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resol
 For a predeclared class `Widget`, `Widget.Size` is a member access on a variable of type `Widget`. See
 [**RD-VBAL §3.1.1.6** `VB_PredeclaredId`](rd-vbal.3.1.1.attributes.md#3116-vb_predeclaredid).
 
+In the code of a Visual Basic 6.0 UserControl, `UserControl.BackColor` is the member of the control's
+[base class](rd-vbal.2.3.1.3.name-resolution.md#the-base-class-of-a-usercontrol), whatever the control declares by that name.
+Where the base class has no member of the name, it is a control of the designer, as in Visual Basic 6.0: `UserControl.Text1` is
+the control that `Text1` is. No other member that the module declares is found this way.
+
 ## Runtime Semantics
 
 A member of an object reached through an expression declared `Object` or `Variant` is late-bound, and what it returns is a `Variant`, whatever the

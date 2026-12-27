@@ -156,6 +156,26 @@ public sealed class OtherProjectSyncTests
     }
 
     [TestMethod]
+    public async Task EachProject_HoldsOneComposition_HoweverOftenItsModulesChange()
+    {
+        var compositions = new WorkspaceCompositionCache();
+        var sut = Sut(compositions);
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+
+        for (var edit = 0; edit < 3; edit++)
+        {
+            // the file both projects list.
+            var index = _modules.FindIndex(module => module.Document.Name == "Common");
+            var document = _modules[index].Document;
+            _modules[index] = (document, new ModuleParser().Parse(document.Id.Uri.ToUri(), document.Text));
+            await sut.SyncWorkspaceAsync(CancellationToken.None, replace: true);
+        }
+
+        Assert.AreEqual(8, compositions.Composed, "both projects were composed again at each change");
+        Assert.AreEqual(2, compositions.Held);
+    }
+
+    [TestMethod]
     public async Task WithoutProjectAnalysis_AnotherProjectIsNotSentToTheHost()
     {
         Provide(nameof(DefineSymbols));

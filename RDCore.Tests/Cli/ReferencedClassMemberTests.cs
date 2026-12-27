@@ -998,7 +998,7 @@ public sealed class ReferencedClassMemberTests
         return (new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, composition.Resolver), composition.Symbols ?? []);
     }
 
-    // the modules of the files, as rdc run makes them: each file's own, and its blocks', the parts of one name assembled (ParsedModule.Assemble). The
+    // the modules of the files, as rdc run makes them: each file's own, and its blocks', assembled (ParsedModule.Assemble). The
     // workspace allows blocks in a module file.
     private static ParsedModule[] Parsed(Uri root, IEnumerable<Source> modules)
     {

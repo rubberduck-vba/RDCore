@@ -305,7 +305,7 @@ internal sealed class SymbolSyncService(
             var (workspaceRoot, modules) = CollectModules(token);
             collected = [.. modules.Select(module => module.Name)];
 
-            // a module its parts make invalid, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
+            // an invalid module, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
             // why.
             foreach (var (name, error) in ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token).Values.SelectMany(errors => errors))
             {
@@ -320,7 +320,7 @@ internal sealed class SymbolSyncService(
             }
 
             // composed through the cache the requests compose through: a request that follows the sync asks for the composition made here.
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token).Resolver;
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
 
             // a module the workspace no longer has - a block taken out of its file, a module renamed, while the file changed outside the editor - is taken out
             // of the host before the others are bound again.
@@ -385,7 +385,7 @@ internal sealed class SymbolSyncService(
             // a document each of whose modules was defined and loaded holds what a sync of it would send again.
             bool Held(ParsedModule module) => loaded.Contains(module.Name) && !failed.ContainsKey(module.Name);
             Given(host, parsesBefore, parsesBefore.Keys.Where(file =>
-                modules.Any(module => module.Documents.Contains(file)) && modules.Where(module => module.Documents.Contains(file)).All(Held)));
+                modules.Any(module => module.Document == file) && modules.Where(module => module.Document == file).All(Held)));
 
             LogIfEnabled(LogLevel.Information, $"✅ Workspace symbols defined in the environment host ({totalDefined} total)");
             await SyncOtherProjectsAsync(host, token);
@@ -526,7 +526,7 @@ internal sealed class SymbolSyncService(
         // the implicit project lists no module: each of the document's is the session's own (DefineSymbolsParams.SessionModule), which the host makes of the
         // kind it is sent as, and then loads and evaluates the code of.
         Defined(modules, root);
-        var resolver = referencedProjects.Compose(root, string.Empty, modules, compositions, token).Resolver;
+        var resolver = referencedProjects.Compose(root, string.Empty, modules, compositions, token, asItIs: true).Resolver;
         foreach (var definition in SessionDefinitions.Of(root, modules, resolver, ImplicitScope, replace: composed))
         {
             await (definition.Phase is SessionDefinitionPhase.Code
@@ -583,7 +583,7 @@ internal sealed class SymbolSyncService(
 
     // what the names of another project's modules are bound against: its own modules, what it references, and its own name.
     private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
-        => referencedProjects.Compose(root, other.Root, modules, compositions, token).Resolver;
+        => referencedProjects.Compose(root, other.Root, modules, compositions, token, asItIs: true).Resolver;
 
     // the projects the primary project references, and those they reference in turn, each with its modules and what their names are bound against, as its
     // own analysis binds them: they are defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
@@ -687,7 +687,7 @@ internal sealed class SymbolSyncService(
 
         var (workspaceRoot, modules) = CollectModules(token);
         var file = document.Id.Uri.ToUri();
-        var changed = modules.Where(module => module.Documents.Contains(file)).ToList();
+        var changed = modules.Where(module => module.Document == file).ToList();
 
         // the host holds this parse of the document, bound against the workspace as it is now: the document opened once the workspace was brought up with it.
         if (workspaceRoot is not null && changed.Count > 0 && !IsGiven(host, file, parseResult))
@@ -700,7 +700,7 @@ internal sealed class SymbolSyncService(
 
             // each of the document's modules is defined again with the newest definition winning, in the workspace as it is now (what the other modules
             // declare is what its names are bound against), a block the edit added among them; then the code of each is loaded, checked against the same.
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token).Resolver;
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
             foreach (var module in changed)
@@ -725,7 +725,7 @@ internal sealed class SymbolSyncService(
         {
             var root = SymbolUri.Root(other.Root);
             var (_, theirs) = CollectModules(other.Root, root, token);
-            var theirChanged = theirs.Where(module => module.Documents.Contains(file)).ToList();
+            var theirChanged = theirs.Where(module => module.Document == file).ToList();
             if (theirChanged.Count == 0)
             {
                 continue;
@@ -860,7 +860,7 @@ internal sealed class SymbolSyncService(
             return;
         }
 
-        var parsed = modules.SelectMany(module => module.Documents).ToHashSet();
+        var parsed = modules.Select(module => module.Document).OfType<Uri>().ToHashSet();
         var definedFrom = DefinedFrom(root);
         string[] gone;
         lock (definedFrom)

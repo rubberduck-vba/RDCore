@@ -240,11 +240,18 @@ public sealed record class ExternalCallPipeline(
     // what a call that was made, or answered, gives its call site.
     private RuntimeSemanticsEvaluationResult Returned(RuntimeSemanticsEvaluationResult result)
     {
-        // a handler of an event the call raised ended the program (an End, a debugger that ended it there), and the statement that made the call has
-        // no answer to go on with: the call ends with the program, as the session says (the End of MS-VBAL §5.4.2.20 runs nothing more of it).
-        if (Session.Halt.Pending is RuntimeHaltKind.End)
+        // a handler of an event the call raised ended the program (an End, a Stop with no debugger to wait for, a debugger that ended it there), and the
+        // statement that made the call has no answer to go on with: the call ends with the program, as the session says (the End of MS-VBAL §5.4.2.20 runs
+        // nothing more of it).
+        if (Session.Halt.Pending is not null)
         {
             return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        // so does one whose handler left an error, with that error.
+        if (Session.Errors.Untrappable is { } untrappable)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(untrappable);
         }
 
         // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):

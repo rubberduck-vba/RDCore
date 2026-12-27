@@ -462,7 +462,7 @@ internal sealed class ExtractMethodService(
             return (null, [], EditRefusal(refusal, extraction));
         }
 
-        // each part of a module (RD-VBAL §5.1) is edited on its own, in its own document.
+        // each module is edited on its own, in its own document.
         var main = extraction.Module.Key;
         var edits = new Dictionary<string, List<ExtractionTextEdit>> { [main] = [.. edit.Edits] };
         var replacements = new List<(ExtractionDuplicate Duplicate, ImmutableArray<ExtractionTextEdit> Edits)>();
@@ -492,7 +492,7 @@ internal sealed class ExtractMethodService(
         var written = new Dictionary<string, WrittenModule>();
         foreach (var (key, moduleEdits) in edits)
         {
-            // the selection's part of its module, or the part a duplicate is in.
+            // the selection's module, or the module a duplicate is in.
             var module = key == main ? extraction.Module : extraction.Part.Modules.First(candidate => candidate.Key == key);
             var source = key == main ? extraction.Analysis.Text : module.Source;
             var unformatted = key == main
@@ -660,7 +660,7 @@ internal sealed class ExtractMethodService(
         };
     }
 
-    // the document of a part of a module of the extraction's project (RenameWorkspace.DocumentModule.Key).
+    // the document of a module of the extraction's project (RenameWorkspace.DocumentModule.Key).
     private static Uri DocumentOf(Extraction extraction, string part)
         => extraction.Part.Modules.First(candidate => candidate.Key == part).Document.Id.Uri.ToUri();
 
@@ -905,7 +905,7 @@ internal sealed class ExtractMethodService(
 
         private readonly Dictionary<string, ExtractionModuleAnalysis?> _analyses = [];
 
-        // the analysis of a part of a module of the project (RD-VBAL §5.1), as the selection's part is analyzed; the selection's own.
+        // the analysis of a module of the project, as the selection's module is analyzed; the selection's own.
         public ExtractionModuleAnalysis? AnalysisOf(Uri module, Uri document)
         {
             var key = RDCore.Runtime.LanguageCore.Refactoring.RenameModule.KeyOf(module, document);

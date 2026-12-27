@@ -70,9 +70,10 @@ public sealed class FormPorterTests
 
     private const string MdiForm = "VERSION 5.00\r\nBegin VB.MDIForm Shell\r\n   Caption         =   \"Shell\"\r\nEnd\r\nAttribute VB_Name = \"Shell\"\r\n";
 
-    private const string UnmodelledControl =
+    // the Index is not one, which the read reports, with its line.
+    private const string InvalidIndex =
         "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption         =   \"Grid\"\r\n" +
-        "   Begin Vendor.Chart Chart1\r\n      Height          =   100\r\n   End\r\nEnd\r\n" +
+        "   Begin VB.Label Label1\r\n      Index           =   -1\r\n   End\r\nEnd\r\n" +
         "Attribute VB_Name = \"Grid\"\r\nOption Explicit\r\nPrivate Sub Form_Load()\r\n    Caption = \"loaded\"\r\nEnd Sub\r\n" +
         "Private Sub Form_Click()\r\nEnd Sub\r\n";
 
@@ -210,8 +211,8 @@ public sealed class FormPorterTests
         Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
     }
 
-    // the text of the form's caption is a record of the .frx, which the port reads, and so is a property of a control that RDForms does not have, which it
-    // does not: the .xaml only cites that one.
+    // the text of the form's caption is a record of the .frx, which the port reads, and so is a property RDForms does not have, which it does not: the
+    // .xaml only cites that one.
     private static byte[] BoardWith(string control, string property) => Windows1252.GetBytes(
         "VERSION 5.00\r\nBegin VB.Form Board\r\n   Caption         =   \"Board.frx\":0000\r\n" +
         $"   Begin {control}\r\n      {property}\r\n   End\r\nEnd\r\n" +
@@ -234,11 +235,65 @@ public sealed class FormPorterTests
         StringAssert.Contains(kept.Message, "Board.frx");
     }
 
+    // one in a Frame, one on the form and a UserControl of the project, for which the port's read has no class.
     [TestMethod]
-    [DataRow("MSChart20Lib.MSChart Chart1", "OleObjectBlob   =   \"Board.frx\":0006", "Chart1")]
-    [DataRow("RichTextLib.RichTextBox Notes1", "TextRTF         =   $\"Board.frx\":0006", "Notes1")]
-    public Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_IsKept(string control, string property, string name)
-        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx)), BoardFrx, name);
+    public void AVisualBasic6FormWithControlsRDFormsCannotShow_IsRefused_NamingEach()
+    {
+        var files = Files(("Board.frm", Windows1252.GetBytes(
+            "VERSION 5.00\r\nBegin VB.Form Board\r\n" +
+            "   Begin VB.Frame Frame1\r\n      Begin MSChart20Lib.MSChart Chart1\r\n         OleObjectBlob   =   \"Board.frx\":0006\r\n      End\r\n   End\r\n" +
+            "   Begin RichTextLib.RichTextBox Notes1\r\n      TextRTF         =   $\"Board.frx\":0006\r\n   End\r\n" +
+            "   Begin Project1.Gauge Gauge1\r\n   End\r\nEnd\r\n" +
+            "Attribute VB_Name = \"Board\"\r\nOption Explicit\r\n")), ("Board.frx", BoardFrx));
+
+        var port = Port(files, "Board");
+
+        AssertRefused(port, "portForm.controlsNotShown");
+        StringAssert.Contains(port.Refusal!.Message, "Board.frm");
+        foreach (var control in new[] { "Chart1 (MSChart20Lib.MSChart)", "Notes1 (RichTextLib.RichTextBox)", "Gauge1 (Project1.Gauge)" })
+        {
+            StringAssert.Contains(port.Refusal.Message, control);
+        }
+    }
+
+    // a UserForm's .frx names an ActiveX control's class by its id alone.
+    [TestMethod]
+    public void AUserFormWithAControlRDFormsCannotShow_IsRefused_NamingIt()
+    {
+        var frx = UserFormCompanion.OfAnActiveXControl("Chart1", new Guid("0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7"), [1, 2, 3, 4]);
+
+        var port = Port(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), "Board");
+
+        AssertRefused(port, "portForm.controlsNotShown");
+        StringAssert.Contains(port.Refusal!.Message, "Chart1 ({0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7})");
+    }
+
+    // RDForms' fixture: a control of each Microsoft Forms class, some in Frames, one inside the other, and on the pages of a MultiPage.
+    [TestMethod]
+    public async Task AUserFormWithEveryMicrosoftFormsControl_IsPorted_WithEachOne()
+    {
+        var files = Files(("Board.frm", BoardUserForm), ("Board.frx", UserFormCompanion.OfStorage(UnattendedRunTests.Fixture("AllControls.storage"))));
+
+        var port = Port(files, "Board");
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        await ApplyAsync(files, port);
+
+        CollectionAssert.IsSubsetOf(new[]
+        {
+            "Caption1", "Entry", "Choices", "Items", "Toggle1", "Option1", "Switch", "Outer", "OuterEntry", "Inner", "InnerCheck", "Go", "Tabs", "Pages",
+            "Page1", "FirstPageEntry", "Page2", "SecondPageGo", "Scroller", "Spinner", "Picture1",
+        }, Names(FormXaml.Read(files.File.ReadAllText(PathOf("Board.xaml")))));
+    }
+
+    [TestMethod]
+    [DataRow("LinkMode        =   1", DisplayName = "a property the class does not have")]
+    [DataRow("BorderStyle     =   3", DisplayName = "a value the class does not have")]
+    public void AFormWithOnlyAPropertyRDFormsDoesNotHave_IsPorted(string property)
+    {
+        var port = Port(Files(("Board.frm", BoardWith("VB.TextBox Text1", property)), ("Board.frx", BoardFrx)), "Board");
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+    }
 
     [TestMethod]
     [DataRow("Palette         =   \"Board.frx\":0006", DisplayName = "a property the class does not have")]
@@ -254,7 +309,6 @@ public sealed class FormPorterTests
 
     [TestMethod]
     [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006")]
-    [DataRow("Vendor.Chart Chart1", "Height          =   100", DisplayName = "a control RDForms does not have, which cites nothing")]
     [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006\r\n      Index           =   0\r\n   End\r\n   Begin VB.Label Notes1\r\n" +
         "      Caption         =   \"Board.frx\":0000\r\n      Index           =   1", DisplayName = "a control array")]
     public async Task AFrxWhoseDataIsAllCarriedOver_IsDeleted(string control, string property)
@@ -291,14 +345,6 @@ public sealed class FormPorterTests
     private static readonly byte[] BoardUserForm = Windows1252.GetBytes(
         "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board\r\n   Caption         =   \"Board\"\r\n" +
         "   OleObjectBlob   =   \"Board.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
-
-    [TestMethod]
-    public Task AUserFormsFrxThatHoldsAControlRDFormsDoesNotHave_IsKept()
-    {
-        var frx = UserFormCompanion.OfAnActiveXControl("Chart1", new Guid("0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7"), [1, 2, 3, 4]);
-
-        return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Chart1");
-    }
 
     // an RDForms CheckBox shows no picture, so the port writes only what it was: its format and its length.
     [TestMethod]
@@ -369,7 +415,7 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFormThatCitesNoFrx_DeletesNone()
     {
-        var files = Files(("Grid.frm", Windows1252.GetBytes(UnmodelledControl)));
+        var files = Files(("Grid.frm", Windows1252.GetBytes(InvalidIndex)));
 
         var changes = Port(files, "Grid").Edit.DocumentChanges!.ToArray();
 
@@ -396,13 +442,13 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFinding_IsANote_AtTheLineItIsAbout()
     {
-        var files = Files(("Grid.frm", Windows1252.GetBytes(UnmodelledControl)));
+        var files = Files(("Grid.frm", Windows1252.GetBytes(InvalidIndex)));
 
         var findings = Port(files, "Grid").Findings;
-        var finding = findings.Single(each => each.Code == "portForm.unmodelledClass");
+        var finding = findings.Single(each => each.Code == "portForm.invalidValue");
 
         Assert.IsTrue(findings.All(each => each.Kind == RefactorNoticeKind.Note), string.Join(", ", findings.Select(each => each.Code)));
-        Assert.AreEqual(3, finding.Location!.Value.Range.Start.Line, "the Begin line, 0-based");
+        Assert.AreEqual(4, finding.Location!.Value.Range.Start.Line, "the Index line, 0-based");
         Assert.AreEqual(new Uri(PathOf("Grid.frm")), finding.Location!.Value.Uri);
     }
 

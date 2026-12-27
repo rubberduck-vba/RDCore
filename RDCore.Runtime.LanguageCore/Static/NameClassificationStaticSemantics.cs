@@ -25,6 +25,9 @@ public static class NameClassificationStaticSemantics
             VBCompileErrorId.ExpectedVariableOrProcedureNotModule, location, string.Format(Exceptions.VBCompileError_NameIsALibraryModule_Verbose, name, library)),
         VBStandardModuleSymbol => VBCompileErrorInfo.For(VBCompileErrorId.ExpectedVariableOrProcedureNotModule, location,
             string.Format(Exceptions.VBCompileError_NameIsAModule_Verbose, name)),
+        // the only class a value name binds is the base class of the module it is written in, which qualifies its members as a module does.
+        VBClassModuleSymbol => VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfBaseClassName, location,
+            string.Format(Exceptions.VBCompileError_NameIsTheBaseClass_Verbose, name)),
         VBEnumMemberSymbol => VBCompileErrorInfo.For(VBCompileErrorId.ExpectedVariableOrProcedureNotEnumType, location,
             string.Format(Exceptions.VBCompileError_NameIsAnEnumType_Verbose, name)),
         _ => null,
@@ -50,6 +53,8 @@ public static class NameClassificationStaticSemantics
         _ => string.Empty,
     };
 
+    // whether the error is one that the place the name is written in replaces with its own, a type mismatch for the value of a Set. The base class's name is
+    // not among them: it is an invalid use of the name there too, as Visual Basic 6.0 has it.
     public static bool IsNotAValue(ExpressionNode expression, VBCompileErrorInfo? error)
         => expression is SimpleNameExpressionNode or MemberAccessExpressionNode
             && error?.VBCompileErrorId is VBCompileErrorId.ExpectedVariableOrProcedureNotModule

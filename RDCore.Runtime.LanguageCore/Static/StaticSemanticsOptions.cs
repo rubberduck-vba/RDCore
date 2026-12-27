@@ -17,7 +17,7 @@ public readonly record struct StaticSemanticsOptions(
 {
     public ImmutableArray<SourceLocation> Dead => DeadRanges.IsDefault ? [] : DeadRanges;
 
-    // a branch contains what is written in its own file only: a module of several files may have a branch of each at the same range.
+    // a branch contains what is written in its own file only.
     public bool IsDead(SourceLocation location)
     {
         foreach (var dead in Dead)

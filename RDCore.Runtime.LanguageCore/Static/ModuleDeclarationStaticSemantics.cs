@@ -31,6 +31,7 @@ public static class ModuleDeclarationStaticSemantics
             hasError |= ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = facts }, expression).IsError;
         }
 
+        FixedLengthStaticSemantics.Record(live, context with { Facts = facts }, options);
         return new(facts.ToImmutable(), !hasError && ExpressionCoverage.IsCovered(new StatementBlock([.. live]), options, facts));
     }
 

@@ -79,7 +79,8 @@ public static class SessionAddressSites
             var at = context is { } known && WithTargetOf(instructions, instruction) is { } withTarget
                 ? known with
                 {
-                    EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(known with { Facts = null, Bindings = null }, withTarget).Result,
+                    EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.EvaluateReceiver(
+                        known with { Facts = null, Bindings = null }, withTarget).Result,
                 }
                 : context;
             if (statement is AssignmentStatementNode { Kind: AssignmentKind.LSet } assignment && (at is not { } scoped || CopiesAnAddress(scoped, assignment)))

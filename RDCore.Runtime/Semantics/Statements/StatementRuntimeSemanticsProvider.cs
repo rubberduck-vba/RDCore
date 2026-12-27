@@ -89,7 +89,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
             DebugAssertStatementNode assert => ExecuteAssert(session, context, assert),
             // MS-VBAL §5.4.5.1/.2: the statements that associate and disassociate a file number.
             OpenStatementNode open => OnFiles(_files.ExecuteOpen(session, context, open)),
-            KeywordStatementNode { Token: Tokens.Close or Tokens.Reset } close => OnFiles(_files.ExecuteClose(session, context, close)),
+            KeywordStatementNode { Token: Tokens.Close } close => OnFiles(_files.ExecuteClose(session, context, close)),
             // MS-VBAL §5.4.5.8: Print to a file channel. The channel exists now; writing to one does not yet,
             // and the bare object-relative form needs an enclosing form or report, which does not either.
             // MS-VBAL §5.4.5.8-9. The bare object-relative form prints on the Visual Basic 6.0 form whose code it is.
@@ -384,24 +384,25 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
     private RuntimeExecutionOutcome ExecuteAssignment(
         IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, bool isSet)
     {
-        if (!_assignments.IsAnAccessorCall(session, context, assignment.Target, out var owner, out var arguments))
+        if (_assignments.AccessorCallOf(session, context, assignment.Target, isSet) is not { } accessor)
         {
-            return isSet ? ExecuteSetAssignment(session, context, assignment) : ExecuteLetAssignment(session, context, assignment);
+            return isSet ? ExecuteSetAssignment(session, context, assignment)
+                : ExecuteLetAssignment(session, context, assignment, accessor: null);
         }
 
-        return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, assignment.Target, owner, arguments, assignment.Value,
-            isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget,
-            (Provider: this, session, context, assignment, isSet),
+        return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, accessor, assignment.Value,
+            (Provider: this, session, context, assignment, isSet, accessor),
             static (state, failed) => failed is { } error
                 ? error.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(error.ErrorInfo!)
                 : state.isSet ? state.Provider.ExecuteSetAssignment(state.session, state.context, state.assignment)
-                : state.Provider.ExecuteLetAssignment(state.session, state.context, state.assignment));
+                : state.Provider.ExecuteLetAssignment(state.session, state.context, state.assignment, state.accessor));
     }
 
     // MS-VBAL §5.4.3.8. Evaluating the source expression is this statement's own business; assigning the
     // result into the target is LetAssignmentEvaluator's, which the file statements that Let-assign what
     // they read share with it.
-    private RuntimeExecutionOutcome ExecuteLetAssignment(IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment)
+    private RuntimeExecutionOutcome ExecuteLetAssignment(
+        IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, AccessorCall? accessor)
     {
         // a scalar variable, or the result of a function of a scalar type, assigned an expression of them is assigned on payloads,
         // which make no value of the expression.
@@ -411,7 +412,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         }
 
         // a Single, Double or Date expression, computed in the extended format, is converted to the declared type of the target from it (MS-VBAL §5.6.9.3).
-        var valueResult = _expressionEvaluator.EvaluateAssigned(session, assignment.Target, assignment.Value, context);
+        var valueResult = _expressionEvaluator.EvaluateAssigned(session, assignment.Target, assignment.Value, context, accessor);
         if (!valueResult.IsSuccess)
         {
             if (valueResult is { IsError: true, Result: VBSingleValue or VBDoubleValue } overflowed)
@@ -637,9 +638,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
 
     // the Property Set of the property an accessor belongs to, which a Set statement of the property calls (MS-VBAL §5.4.3.9); none when it declares none.
     private static VBPropertySetMemberSymbol? SetAccessorOf(IRuntimeSession session, VBTypeMemberSymbol accessor)
-        => PropertyBinding.Bind(session.Symbols.MembersOf(accessor.ParentUri)
-            .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, accessor.Name, StringComparison.OrdinalIgnoreCase))
-            .Prepend(accessor), PropertyUse.SetTarget) as VBPropertySetMemberSymbol;
+        => LetAssignmentEvaluator.AccessorOf(session, accessor, isSet: true) as VBPropertySetMemberSymbol;
 
     // the Property Set invoked with the value, which it Set-coerces to its value parameter's type: on the object whose code this is when it is a class's, and
     // on nothing when it is a standard module's.

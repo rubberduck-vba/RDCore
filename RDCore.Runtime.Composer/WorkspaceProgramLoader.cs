@@ -272,8 +272,8 @@ internal sealed class WorkspaceProgramLoader(
     // referenced one). A module with a syntax error is defined and loaded as the language server does it: its load refuses it, unless the error is in a
     // branch of a #If that is excluded, which only the host knows. The parser reads text alone: a form's designer is set on its parse from its text and its
     // companion file, as the language server sets it. A file of several modules is parsed once, and each of its modules is a part with its own part of the
-    // parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. The parts of one name are one module
-    // (ModuleAssembly); a module its parts make invalid is a problem, and none of its parts is defined. Each file that parses is a document, in documents
+    // parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. A module that is invalid
+    // (ModuleAssembly) is a problem, and is not defined. Each file that parses is a document, in documents
     // when it is given.
     private IReadOnlyList<ParsedModule> Parsed(
         ProgramWorkspace workspace, Uri root, List<string> problems, string prefix, List<RDCoreDocument>? documents, DefineSymbolsHandler define)

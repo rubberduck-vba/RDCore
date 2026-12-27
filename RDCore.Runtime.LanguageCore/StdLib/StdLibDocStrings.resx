@@ -708,6 +708,9 @@
   <data name="Math_Randomize" xml:space="preserve">
     <value>Seeds the random number generator.</value>
   </data>
+  <data name="FileSystem_Reset" xml:space="preserve">
+    <value>Closes every open file.</value>
+  </data>
   <data name="Information_Err" xml:space="preserve">
     <value>The object of the last run-time error.</value>
   </data>

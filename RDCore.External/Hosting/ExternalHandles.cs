@@ -67,4 +67,18 @@ internal sealed class ExternalHandles
             return true;
         }
     }
+
+    /// <summary>
+    /// Forgets every handle, and gives the objects they were the handles of.
+    /// </summary>
+    public IReadOnlyList<object> RemoveAll()
+    {
+        lock (_gate)
+        {
+            object[] held = [.. _objects.Values];
+            _objects.Clear();
+            _handles.Clear();
+            return held;
+        }
+    }
 }

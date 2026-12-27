@@ -337,10 +337,6 @@ public sealed class StatementOperandStaticSemanticsTests
         => AssertNoErrors(Evaluate(Keyword(Tokens.Close)));
 
     [TestMethod]
-    public void Reset_IsValid()
-        => AssertNoErrors(Evaluate(Keyword(Tokens.Reset)));
-
-    [TestMethod]
     public void Seek_WithAnArrayPosition_IsATypeMismatch()
         => AssertError(VBCompileErrorId.TypeMismatch, Evaluate(Keyword(Tokens.Seek, Literal(1), NameOf("anArray"))));
 

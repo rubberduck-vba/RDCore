@@ -234,6 +234,24 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
     }
 
     [TestMethod]
+    [DataRow("UserControl.BackColor = 255", DisplayName = "written")]
+    [DataRow("Debug.Print UserControl.BackColor", DisplayName = "read")]
+    [DataRow("UserControl.Cls", DisplayName = "called")]
+    public void AUserControlsBaseClass_NamedInItsCode_IsTheClass(string statement)
+    {
+        var source = Designed("Begin VB.UserControl Form1 ", Work(statement));
+        var control = Compose(source, FormDesigner.Read(source), LibrariesOf(SupportedLanguages.VB6));
+
+        Assert.IsInstanceOfType<VBClassModuleSymbol>(control.BoundTo("UserControl"));
+        Assert.IsEmpty(control.ImplicitVariables);
+    }
+
+    [TestMethod]
+    public void AUserControlsBaseClass_NamedInAnotherClass_IsAVariable()
+        => AssertIsAVariable(
+            Compose(Lines("Attribute VB_Name = \"Form1\"") + Work("UserControl = 1"), designer: null, LibrariesOf(SupportedLanguages.VB6)), "UserControl");
+
+    [TestMethod]
     public void AWorksheetsMember_NamedAloneInItsDocumentModule_IsTheWorksheets()
     {
         var excel = new InMemoryLibrarySource(new LibraryDescription

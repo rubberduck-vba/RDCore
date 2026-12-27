@@ -707,6 +707,9 @@
   <data name="Math_Randomize" xml:space="preserve">
     <value>Initialise le générateur de nombres aléatoires.</value>
   </data>
+  <data name="FileSystem_Reset" xml:space="preserve">
+    <value>Ferme tous les fichiers ouverts.</value>
+  </data>
   <data name="Information_Err" xml:space="preserve">
     <value>L'objet de la dernière erreur d'exécution.</value>
   </data>

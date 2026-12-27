@@ -433,16 +433,39 @@ public sealed class InProcessFormTests
         }
     }
 
-    // an error no handler traps ends a program that waits for its forms.
+    // an error no handler traps ends the program: one that waits for its forms, also after the handler unloaded the last of them, and one whose own code
+    // still runs (measured in VB6).
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    public async Task AHandlersError_EndsTheProgramThatWaitsForItsForms()
+    [DataRow("Form1.Show", "Err.Raise 5", "click", DisplayName = "with a form loaded")]
+    [DataRow("Form1.Show", "Unload Me: DoEvents: Debug.Print Forms.Count: Err.Raise 5", "click | 0", DisplayName = "with no form left")]
+    [DataRow("Form1.Show: Do: DoEvents: Loop While Forms.Count > 0: Debug.Print \"after\"", "Unload Me: DoEvents: Debug.Print Forms.Count: Err.Raise 5", "click | 0",
+        DisplayName = "with no form left, Main in a loop of DoEvents")]
+    public async Task AHandlersError_EndsTheProgram(string main, string click, string expected)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
-            var (result, printed) = await RunAsync(engine, "Form1.Show", "Err.Raise 5", "", "", ["Command1"]);
+            var (result, printed) = await RunAsync(engine, main, click, "", "", ["Command1"]);
 
-            Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, "click"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, expected), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
+        }
+    }
+
+    // the window raises its first Resize inside Show: the error of its handler ends the program there, and a modal form is hidden for it. The click only
+    // unloads the form of a program that goes on, so that its run is over.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("vbModal")]
+    [DataRow("vbModeless")]
+    public async Task AnErrorInFormResize_AsTheFormIsShown_EndsTheProgram(string modal)
+    {
+        var form = Form("Form1", Sub("Form_Resize()", "Debug.Print \"Resize\": Err.Raise 5"), Sub("Command1_Click()", "Unload Me"));
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (result, printed) = await RunAsync(engine, $"On Error Resume Next: Form1.Show {modal}: Debug.Print \"after\"",
+                [("Form1", form, FormDesigner.Read(form)!)], (_, shown) => Click(shown, ["Command1"]));
+
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, "Resize"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
         }
     }
 

@@ -11,14 +11,14 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 
 public sealed record class HierarchyItem(Symbol Symbol, Uri Module, SourceRange Range, SourceRange SelectionRange)
 {
-    // the document of the part of the module the ranges are in (RD-VBAL §5.1, RenameModule.Document); null where it is not known.
+    // the document of the module the ranges are in (RenameModule.Document); null where it is not known.
     public Uri? Document { get; init; }
 }
 
 public sealed record class HierarchyCall(HierarchyItem Item, IReadOnlyList<SourceRange> Ranges);
 
 // MS-VBAL §5.2.4.2
-// the document of a position names the part of a module of parts (RD-VBAL §5.1) it is in; null for the first part at the address.
+// the document of a position names the module it is in; null for the first module at the address.
 public static class SymbolHierarchy
 {
     public static HierarchyItem? PrepareCalls(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
@@ -117,7 +117,7 @@ public static class SymbolHierarchy
     // a procedure, a function or a procedure of a property, that the workspace declares.
     private static bool IsCallable(RenameContext context, Symbol symbol) => SignatureDescription.Of(symbol) is not null && NameOccurrences.IsDeclaredBy(context, symbol);
 
-    // the procedure a name is written in, or its module for a name written outside of every procedure, in the part the name is written in.
+    // the procedure a name is written in, or its module for a name written outside of every procedure.
     private static HierarchyItem? CallerAt(RenameContext context, Uri module, Uri? document, LexicalScope? scope)
     {
         var procedure = scope?.SelfAndAncestors().FirstOrDefault(candidate => candidate.Kind == LexicalScopeKind.Procedure);

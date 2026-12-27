@@ -63,6 +63,70 @@ public sealed class ReachingDefinitions
             .Distinct()];
 
     /// <summary>
+    /// The definitions that may give a variable, or a part of one, the value it has before the instruction at <paramref name="node"/> executes: those of the
+    /// part, of what it is in, and of what is in it, found on the paths back from there. A definition of the part, or of what it is in, ends each path it
+    /// completes on; one of an element whose subscripts are not constants may be of another element, and ends none.
+    /// </summary>
+    /// <param name="states">The error-handling states of the body, whose edges are walked; an instruction no path reaches defines nothing.</param>
+    /// <param name="accesses">The definitions and uses of its variables.</param>
+    /// <param name="node">The offset of an instruction.</param>
+    /// <param name="part">The variable, or the part of it.</param>
+    /// <param name="isSeenByCallees">Whether code of another procedure may write the variable.</param>
+    /// <returns>
+    /// The definitions, in the order of <see cref="DefinitionsAndUses.Definitions"/>, and whether they are all there are: not when code of the project that runs
+    /// on the way (<see cref="DefinitionsAndUses.MayRunProjectCode"/>), by the instruction itself included, may write the variable too.
+    /// </returns>
+    public static (IReadOnlyList<VariableDefinition> Definitions, bool AreAll) Before(
+        ErrorHandlingStates states, DefinitionsAndUses accesses, int node, VariablePart part, bool isSeenByCallees)
+    {
+        var found = new HashSet<VariableDefinition>((IEqualityComparer<VariableDefinition>)ReferenceEqualityComparer.Instance);
+        var areAll = !(isSeenByCallees && accesses.MayRunProjectCode(node));
+        // the walk is made for each read of a body, and may go through all of it: an instruction that writes nothing of the part costs no allocation.
+        var visited = new bool[states.Edges.Count];
+        visited[node] = true;
+        Func<VariableDefinition, bool> isReplacing =
+            definition => definition.Variable == part.Variable && definition.ReplacesPart && part.WrittenAt(definition.Path).Covers;
+        var pending = new Stack<int>([node]);
+        while (pending.TryPop(out var at))
+        {
+            if (states.Graph.Entries.Contains(at))
+            {
+                found.UnionWith(accesses.DefinitionsAt(-1).Where(definition => definition.Variable == part.Variable));
+            }
+
+            foreach (var edge in states.Edges.PredecessorsOf(at))
+            {
+                if (states.At(edge.From).IsEmpty)
+                {
+                    continue;
+                }
+
+                // what an instruction that completes assigns, it assigns last: v = F(v) replaces what F wrote to its argument.
+                var isReplaced = edge.Kind is not ControlFlowEdgeKind.Error && accesses.DefinitionsAt(edge.From).Any(isReplacing);
+                foreach (var definition in accesses.DefinitionsAt(edge.From))
+                {
+                    if (isReplaced ? isReplacing(definition) : definition.Variable == part.Variable && part.WrittenAt(definition.Path).MayOverlap)
+                    {
+                        found.Add(definition);
+                    }
+                }
+
+                if (!isReplaced)
+                {
+                    areAll &= !(isSeenByCallees && accesses.MayRunProjectCode(edge.From));
+                    if (!visited[edge.From])
+                    {
+                        visited[edge.From] = true;
+                        pending.Push(edge.From);
+                    }
+                }
+            }
+        }
+
+        return ([.. found.OrderBy(definition => definition.Offset)], areAll);
+    }
+
+    /// <summary>
     /// Analyzes a procedure body.
     /// </summary>
     /// <param name="graph">The code paths of the body.</param>

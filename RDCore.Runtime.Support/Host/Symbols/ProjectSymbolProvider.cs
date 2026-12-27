@@ -26,8 +26,7 @@ namespace RDCore.Runtime.Support.Host.Symbols;
 /// </para>
 /// <para>
 /// A built program runs where its workspace's sources are not: the modules its build read of each file are given instead (<c>known</c>), and no source
-/// of a file named there is read. A file of several modules (its <c>Class</c> and <c>Module</c> blocks) has a symbol for each. The parts of one module
-/// (its <c>Partial</c> blocks) have one symbol, of the plain part's name and kind, or of the first part's when every part is <c>Partial</c>.
+/// of a file named there is read. A file of several modules (its <c>Class</c> and <c>Module</c> blocks) has a symbol for each.
 /// </para>
 /// </remarks>
 /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
@@ -66,14 +65,10 @@ public sealed class ProjectSymbolProvider(Uri workspaceRoot, RDCoreProject proje
             var declared = known is not null && known.TryGetValue(module.RelativeUri, out var given)
                 ? given
                 : ModuleKinds.ModulesOf(module, ReadSourceOrNull(module.RelativeUri), _workspace);
-            parts.AddRange(declared.Select(each => (module, each)));
+            parts.AddRange(declared.Where(each => !each.IsPartial).Select(each => (module, each)));
         }
 
-        // the Partial parts of a name join its plain part, and the first of them is the module when every part of the name is Partial (ModuleAssembly).
-        var plain = parts.Where(part => !part.Module.IsPartial).Select(part => part.Module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var partial = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (module, (name, kind, isBlock)) in parts.Where(part => !part.Module.IsPartial
-            || (!plain.Contains(part.Module.Name) && partial.Add(part.Module.Name))))
+        foreach (var (module, (name, kind, isBlock)) in parts)
         {
             // the kind is the project's word for a document module, and the source's otherwise (ModuleKinds.Of), as the language server reads it. What a
             // document module's attributes make it is the language server's to send with its members (DefineSymbolsParams.Directives).

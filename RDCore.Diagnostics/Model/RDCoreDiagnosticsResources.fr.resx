@@ -118,7 +118,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AmbiguousConcatenation_Message" xml:space="preserve">
-    <value>Les deux opérandes sont des 'String'; utiliser l'opérateur de concaténation '&amp;' rendrait l'intention plus explicite ici.</value>
+    <value>Ce '+' concatène : ses opérandes sont deux valeurs 'String', ou un 'String' et 'Empty'. Utiliser l'opérateur de concaténation '&amp;' rendrait l'intention plus explicite ici.</value>
   </data>
   <data name="BitwiseOperator_Message" xml:space="preserve">
     <value>Le résultat de cette opération est obtenu en utilisant une arithmétique sur la représentation binaire (en bits) des opérandes. Ceci peut produire des résultats surprenants si on s'attendait ici à une logique '{0}' conventionnelle. Si l'opération binaire n'est pas intentionnelle, elle pourrait cacher un bug.</value>
@@ -509,6 +509,9 @@
   </data>
   <data name="ValueOfObjectWithNoDefaultMember_Message" xml:space="preserve">
     <value>Un objet de la classe &apos;{0}&apos;, qui n&apos;a pas de membre par défaut, est là où une valeur est attendue : MS-VBA lève l&apos;erreur d&apos;exécution 438 (91 quand il vaut Nothing) quand il s&apos;exécute, alors que MS-VBAL §5.5.1.1 en fait une erreur de compilation (incompatibilité de type).</value>
+  </data>
+  <data name="ValueOfObjectWithNoDefaultMember_NoGet_Message" xml:space="preserve">
+    <value>Un objet de la classe &apos;{0}&apos;, dont la propriété par défaut n&apos;a pas de Property Get, est là où une valeur est attendue : il n&apos;a pas de valeur à donner, et ce code lève une erreur d&apos;exécution chaque fois qu&apos;il s&apos;exécute.</value>
   </data>
   <data name="EmptyLetToArray_Message" xml:space="preserve">
     <value>{0} est assigné à un tableau : MS-VBAL le permet, {0} étant un Variant, mais la valeur qu&apos;il contient lève l&apos;erreur d&apos;exécution 13 (Incompatibilité de type) chaque fois que l&apos;assignation s&apos;exécute. Erase vide un tableau dynamique.</value>
@@ -1031,5 +1034,8 @@
   </data>
   <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
     <value>une expression constante</value>
+  </data>
+  <data name="UnhandledErrorInEventHandler_Message" xml:space="preserve">
+    <value>Rien dans &apos;{0}&apos; ne gère les erreurs : une erreur levée dans ce gestionnaire d&apos;événement, ou non gérée dans ce qu&apos;il appelle, met fin au programme.</value>
   </data>
 </root>

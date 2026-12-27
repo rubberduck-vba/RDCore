@@ -138,6 +138,13 @@ public partial class ModuleParser(
         var modules = ImmutableArray.CreateBuilder<BlockModule>(blocks.Count);
         foreach (var block in blocks)
         {
+            if (block.IsPartial)
+            {
+                var word = HeaderWordAt(content, starts, block.HeaderLine, block.PartialColumn, anchorOffset)!.Value;
+                errors.Add(VBSyntaxErrorInfo.For(VBCompileErrorId.SyntaxError, new SourceLocation(uri, word), Exceptions.VBCompileError_PartialNotSupported_Verbose));
+                continue;
+            }
+
             var module = RDCoreDocument.BlockUri(uri, block.Name);
             var first = block.HeaderLine + 1;
             var from = starts[first];
@@ -155,13 +162,11 @@ public partial class ModuleParser(
             // what the header writes before the block's kind, and where it writes each word; what each makes of the module is the language's.
             modules.Add(new BlockModule(block.Name, ModuleKinds.Of(block.Kind), module, range, tree)
             {
-                IsPartial = block.IsPartial,
                 IsCreatable = block.IsCreatable,
                 Visibility = block.Visibility,
                 NameRange = HeaderWordAt(content, starts, block.HeaderLine, block.NameColumn, anchorOffset),
                 KindRange = HeaderWordAt(content, starts, block.HeaderLine, block.KindColumn, anchorOffset),
                 VisibilityRange = HeaderWordAt(content, starts, block.HeaderLine, block.VisibilityColumn, anchorOffset),
-                PartialRange = HeaderWordAt(content, starts, block.HeaderLine, block.PartialColumn, anchorOffset),
                 CreatableRange = HeaderWordAt(content, starts, block.HeaderLine, block.CreatableColumn, anchorOffset),
             });
             trivia.Add(Boundary(module, block, block.HeaderLine, isEnd: false));
@@ -173,7 +178,7 @@ public partial class ModuleParser(
             Trivia = [.. trivia.OrderBy(node => node.SourceLocation.Range.Start)],
             PrecompilerTrivia = [.. directives.OrderBy(node => node.SourceLocation.Range.Start)],
             SyntaxErrors = [.. errors.OrderBy(error => error.Location.Range.Start)],
-            BlockModules = modules.MoveToImmutable(),
+            BlockModules = modules.ToImmutable(),
         };
 
         // a header or an end line, before its comment. Its identity is the block's module's, with a lineage of its own that no node of the module's tree

@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Symbols;
@@ -67,10 +68,46 @@ internal sealed class SymbolTable
     /// Resolves type names against the table as it is when the name is looked up, as <see cref="Names"/> resolves them as seen from a module.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Its tree is that of the symbols a type name can resolve to (<see cref="ScopeTreeSymbolResolver.IsTypeCandidate"/>), built again only when one of them
     /// changes: the variables and procedures of a module, which are declared with the types they name, are defined without building it again.
+    /// </para>
+    /// <para>
+    /// The type of a class of the workspace keeps this resolver and asks it for the class by the class's address, with <see cref="ScopeKind.Instance"/>
+    /// (<see cref="SDK.Model.Types.Complex.VBClassType"/>). That question is answered from the classes composed (<see cref="Publish"/>) and nothing else, so it
+    /// can be asked from any thread while the table changes. The resolver holds those and not the table: a type that outlives its session does not keep it.
+    /// </para>
     /// </remarks>
-    public ISymbolResolver TypeNames => new LiveScopeResolver(() => TypeScopeTree);
+    public ISymbolResolver TypeNames => _typeNames ??= new TypeNameResolver(new WeakReference<SymbolTable>(this), _composed);
+
+    private ISymbolResolver? _typeNames;
+
+    private ISymbolResolver TypeTreeNames => _typeTreeNames ??= new LiveScopeResolver(() => TypeScopeTree);
+
+    private ISymbolResolver? _typeTreeNames;
+
+    // the class at each address, as it was last composed: null for one that was taken out. Never a class that has been declared and not yet given its members.
+    private readonly ConcurrentDictionary<string, VBClassModuleSymbol?> _composed = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Makes <paramref name="composed"/>, a class that was just composed, the one the types that name it ask for (<see cref="TypeNames"/>), whether or not it has
+    /// members.
+    /// </summary>
+    /// <remarks>
+    /// The class is given and not looked up: another thread that looks a module up while the table changes can leave the older class to be found.
+    /// </remarks>
+    /// <param name="composed">The class, with its members.</param>
+    public void Publish(VBClassModuleSymbol composed) => _composed[composed.Uri.AbsoluteUri] = composed;
+
+    // a class that is defined with its members, or that takes the place of one that was composed, is composed.
+    private void PublishIfWhole(Symbol symbol)
+    {
+        if (symbol is VBClassModuleSymbol module
+            && (!module.Members.IsDefaultOrEmpty || _composed.TryGetValue(module.Uri.AbsoluteUri, out var composed) && composed is not null))
+        {
+            _composed[module.Uri.AbsoluteUri] = module;
+        }
+    }
 
     /// <summary>
     /// The symbols declared in the instance tier: the fields of the classes.
@@ -191,6 +228,11 @@ internal sealed class SymbolTable
             }
         }
 
+        foreach (var (address, composed) in _composed)
+        {
+            snapshot._composed[address] = composed;
+        }
+
         snapshot._scopeTree = ScopeTree;
         return snapshot;
     }
@@ -206,6 +248,7 @@ internal sealed class SymbolTable
         {
             _scopeTree = null;
             _modules = null;
+            PublishIfWhole(symbol);
             Version++;
             ForgetTypeScopeTreeOf(symbol);
         }
@@ -240,6 +283,11 @@ internal sealed class SymbolTable
         var removed = TableFor(scope).Remove(SymbolIdentity.Of(symbol));
         if (removed)
         {
+            if (symbol is VBClassModuleSymbol taken && _composed.ContainsKey(taken.Uri.AbsoluteUri))
+            {
+                _composed[taken.Uri.AbsoluteUri] = null;
+            }
+
             _scopeTree = null;
             _modules = null;
             Version++;
@@ -271,6 +319,7 @@ internal sealed class SymbolTable
     public void Replace(Symbol symbol, ScopeKind scope)
     {
         TableFor(scope)[SymbolIdentity.Of(symbol)] = symbol;
+        PublishIfWhole(symbol);
         _scopeTree = null;
         _modules = null;
         Version++;
@@ -285,6 +334,40 @@ internal sealed class SymbolTable
         ScopeKind.Local or ScopeKind.External => _localSymbols,
         _ => _globalSymbols,
     };
+
+    // what a type that names a class holds: the composed classes, and the table only while something else holds it.
+    private sealed class TypeNameResolver(WeakReference<SymbolTable> table, ConcurrentDictionary<string, VBClassModuleSymbol?> composed) : ISymbolResolver
+    {
+        private ISymbolResolver? Names => table.TryGetTarget(out var declared) ? declared.TypeTreeNames : null;
+
+        public SymbolResolutionResult ResolveType(string name, ScopeKind scope, Uri handle)
+            => scope is ScopeKind.Instance
+                ? composed.TryGetValue(handle.AbsoluteUri, out var found) && found is not null
+                    ? SymbolResolutionResult.Resolved(found)
+                    : SymbolResolutionResult.Unbound
+                : Names?.ResolveType(name, scope, handle) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveValue(string name, ScopeKind scope, Uri handle)
+            => Names?.ResolveValue(name, scope, handle) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveValueWithout(Symbol declared, Uri handle)
+            => Names?.ResolveValueWithout(declared, handle) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveQualifier(string name, ScopeKind scope, Uri handle)
+            => Names?.ResolveQualifier(name, scope, handle) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name)
+            => Names?.ResolveProjectType(project, name) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name, Uri handle)
+            => Names?.ResolveProjectType(project, name, handle) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveConditionalConstant(string name, ScopeKind scope, Uri handle)
+            => Names?.ResolveConditionalConstant(name, scope, handle) ?? SymbolResolutionResult.Unbound;
+
+        public SymbolResolutionResult ResolveMember(Symbol qualifier, string name, Uri handle)
+            => Names?.ResolveMember(qualifier, name, handle) ?? SymbolResolutionResult.Unbound;
+    }
 
     /// <summary>
     /// The name-lookup half of a session's resolver: a <see cref="ScopeTreeSymbolResolver"/> over one of the table's always-current scope trees.

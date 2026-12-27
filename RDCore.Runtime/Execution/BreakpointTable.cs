@@ -15,8 +15,7 @@ namespace RDCore.Runtime.Execution;
 public sealed class BreakpointTable : IInstructionBreakpointTable
 {
     private readonly Lock _sync = new();
-    // the conditions by line, of each document of each module: a module made of parts (RD-VBAL §5.1) is written in several documents, each with lines of
-    // its own.
+    // the conditions by line, of each document of each module.
     private volatile ImmutableDictionary<string, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>> _lines = Empty;
     private static readonly ImmutableDictionary<string, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>> Empty
         = ImmutableDictionary<string, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>>.Empty;
@@ -109,7 +108,7 @@ public sealed class BreakpointTable : IInstructionBreakpointTable
     /// Whether a line of a document is one a program can wait at: an instruction of one of the bodies is on it (<see cref="LocationOf"/>).
     /// </summary>
     /// <param name="bodies">The bodies of the module's procedures.</param>
-    /// <param name="document">The document the line is of: the module's, or one of its parts'.</param>
+    /// <param name="document">The document the line is of: the one the module is written in.</param>
     /// <param name="line">A zero-based line of the document.</param>
     public static bool Verify(IEnumerable<InstructionList> bodies, Uri document, int line)
         => bodies.Any(body => body.Items.Any(instruction => LocationOf(instruction) is { Uri: var written, Range.Start.Line: var at }

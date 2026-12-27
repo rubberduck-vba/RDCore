@@ -134,7 +134,7 @@ public sealed class AssignedClasses : IPossibleClassesSource
                 && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is VBPredeclaredInstanceSymbol;
 
     // a variable that only the code of its own module can assign: a local that is not a parameter, a Private variable of the module.
-    private static bool IsAssignedInModuleOnly(Symbol? variable) => variable switch
+    internal static bool IsAssignedInModuleOnly(Symbol? variable) => variable switch
     {
         VBParameterSymbol => false,
         VBLocalVariableSymbol => true,
