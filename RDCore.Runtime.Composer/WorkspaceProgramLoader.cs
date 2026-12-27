@@ -268,13 +268,12 @@ internal sealed class WorkspaceProgramLoader(
         return new ComposedWorkspace(own, projects, referenced, composition, scope, define, parseTime, stopwatch.Elapsed);
     }
 
-    // the modules of a workspace that parse, addressed under root; what keeps one from parsing is a problem, named with the name of its project for a
-    // referenced one, which is null for the workspace's own. A module with a syntax error is defined and loaded as the language server does it: its load refuses it, unless the error is in a
-    // branch of a #If that is excluded, which only the host knows. The parser reads text alone: a form's designer is set on its parse from its text and its
-    // companion file, as the language server sets it. A file of several modules is parsed once, and each of its modules is a part with its own part of the
-    // parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. A module that is invalid
-    // (ModuleAssembly) is a problem, and is not defined. Each file that parses is a document, in documents
-    // when it is given.
+    // the modules of a workspace that parse, addressed under root; what keeps one from parsing is a problem, named with the project of a referenced one
+    // (project is null for the workspace's own). A module with a syntax error is defined and loaded as the language server does it: its load refuses it,
+    // unless the error is in a branch of a #If that is excluded, which only the host knows. The parser reads text alone: a form's designer is set on its parse
+    // from its text and its companion file, as the language server sets it. A file of several modules is parsed once, and each of its modules is a part with
+    // its own part of the parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. A module that is
+    // invalid (ModuleAssembly) is a problem, and is not defined. Each file that parses is a document, in documents when it is given.
     private IReadOnlyList<ParsedModule> Parsed(
         ProgramWorkspace workspace, Uri root, List<string> problems, string? project, List<RDCoreDocument>? documents, DefineSymbolsHandler define)
     {

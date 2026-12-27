@@ -238,7 +238,7 @@ public sealed class SyntaxTreeSymbolProviderTests
         Assert.IsTrue(foo.Definitions.All(site => site.State == DefinitionState.Dead));
     }
 
-    // the dead one of two blocks is no second declaration.
+    // the dead one of two blocks is not a second declaration.
     [TestMethod]
     [DataRow("Foo As Long", "Double")]
     [DataRow("Foo As Double", "Long")]

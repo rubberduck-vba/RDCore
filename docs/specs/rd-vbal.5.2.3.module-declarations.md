@@ -115,7 +115,8 @@ ahead of a library's procedural module of the same name ([**RD-VBAL §2.3.1.3** 
 
 The length of a fixed-length `String * n` is "the data value of its `<INTEGER>` element or the data value referenced by
 its `<constant-name>` Let-coerced to declared type Long", reduced when the module is compiled, wherever it is written:
-a variable, a local, an element of an array, a field of a `Type`, the `As` clause of a `ReDim`. **MS-VBA** refuses
+a variable, a local, an element of an array, a field of a `Type`, the `As` clause of a `ReDim`. A `K` declared in each branch of an `#If` has the value of the
+live one (**MS-VBAL §3.4**), and a name in the value of `K` means what it means where `K` is declared (**MS-VBAL §5.6.10**). **MS-VBA** refuses
 what is no length (recorded in Excel):
 
 |Length|Example|Outcome|
@@ -240,6 +241,10 @@ within the enclosing module.
 
 Because Enum members are placed through their Enum, an Enum member such as `vbSunday` is a name on its own,
 resolvable without qualification.
+
+A member with no value is one more than the member before it, and the first is `0` (**MS-VBAL §5.2.3.4**). A member in a dead branch of an `#If` is not part
+of the `Enum` (**MS-VBAL §3.4**): the count goes from the live member before, and `E.B1`, where `B1` is declared in dead branches only, is
+[VBC09316](../diagnostics/vbc09316.md) _Method or data member not found_.
 
 A public `Enum` declared in a class module reaches the project scope. A class module's other members need an
 instance to be reached through, but a declared type (an Enum or a user-defined type) needs none.
