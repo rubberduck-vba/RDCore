@@ -45,13 +45,14 @@ internal sealed class PlatformDebugWorkspace(
         orchestration.RegisterCorePlatformComponents();
 
         var root = options.Value.Workspace.WorkspaceUri;
+        IReadOnlyList<string> folders;
         try
         {
             // the workspace may only be loaded while the server initializes.
             serverState.OnInitialize();
 
             // a debug adapter's client names no language: the project file's is taken, as a language server takes it, before the components are started with it.
-            var folders = await FoldersOfTheProgramAsync(root, token);
+            folders = await FoldersOfTheProgramAsync(root, token);
             await workspace.LoadAsync(root, folders, ask: null, token, CoreLanguageServerApp.ProjectLanguageTaker(options.Value.Workspace));
             // a debug adapter's client is not a language client, and asks for no trace of its messages.
             serverState.OnInitialized(InitializeTrace.Off);
@@ -77,6 +78,14 @@ internal sealed class PlatformDebugWorkspace(
 
         await parsing.ParseWorkspaceAsync(token);
         await symbols.SyncWorkspaceAsync(token);
+
+        // the #If blocks of a referenced project are decided by its own constants (MS-VBAL §3.4), which the host has once the sync gave it that project: its
+        // modules were parsed before, and read as written. They are chosen again, and defined again when that makes another branch live.
+        if (folders.Count > 1 && await parsing.RechooseAsync(token))
+        {
+            await symbols.SyncWorkspaceAsync(token, progress: null, replace: true);
+        }
+
         programs.Map();
     }
 
