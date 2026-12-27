@@ -28,7 +28,7 @@ public sealed class OperatorsWithoutSpacesTests
         {
             foreach (var (left, right) in Operands)
             {
-                foreach (var expression in new[] { $"{left}{text}{right}", $"{left} {text}{right}", $"{left}{text} {right}" })
+                foreach (var expression in new[] { $"{left}{text}{right}", $"{left} {text} {right}", $"{left} {text}{right}", $"{left}{text} {right}" })
                 {
                     body.Add($"    Debug.Print \"{expression}: \" & ({expression})");
                     expected.Add($"{expression}: {value}");
