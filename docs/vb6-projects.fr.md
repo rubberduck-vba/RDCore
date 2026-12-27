@@ -95,6 +95,10 @@ La `Font` d'un contrôle est un `StdFont`, le même objet à chaque lecture. Une
 `Text1.Font = "Arial"` en affecte le `Name`, son membre par défaut, et un `Set` à `Nothing` lève 380. `FontBold`, `FontItalic`, `FontName`,
 `FontSize`, `FontStrikethru` et `FontUnderline` sont le `Bold`, l'`Italic`, le `Name`, le `Size`, le `Strikethrough` et l'`Underline` de la `Font`.
 
+Un objet affecté à une propriété texte, numérique ou booléenne d'un contrôle donne la valeur de son membre par défaut, en liaison tardive comme en
+liaison anticipée : quand `o` est un contrôle déclaré `As Object`, `o.Tag = Text2` conserve le texte de `Text2`. En liaison tardive, `Nothing` et un
+objet sans membre par défaut lèvent 13, et la propriété garde sa valeur.
+
 Une feuille et un PictureBox dessinent avec `Cls`, `Line`, `Circle`, `PSet`, `Point`, `PaintPicture`, `Scale`, `CurrentX` et `CurrentY`, dans leur
 propre échelle. `PaintPicture` dessine une image du programme, comme celle que donne `LoadPicture`, ou la `Picture` d'un autre contrôle. Il lève ce que
 VB6 lève : 91 pour `Nothing` et, en liaison tardive, 13 pour une valeur qui n'est pas un objet et 481 pour un objet qui n'est pas une image.
@@ -102,6 +106,9 @@ VB6 lève : 91 pour `Nothing` et, en liaison tardive, 13 pour une valeur qui n'e
 Les `Left`, `Top`, `Width` et `Height` d'une feuille sont ceux de sa fenêtre entière, en twips, avec sa barre de titre, ses bordures et sa barre
 de menus, et en affecter un déplace ou redimensionne la fenêtre; `ScaleWidth` et `ScaleHeight` sont l'intérieur. Une feuille dont le
 `StartUpPosition` est Manual s'ouvre où son fichier le dit. Sous Linux, le gestionnaire de fenêtres a le dernier mot sur la place d'une fenêtre.
+
+Le `WindowState` d'une feuille se lit et s'affecte avec `vbNormal`, `vbMinimized` et `vbMaximized`, et déplacer ou redimensionner une feuille réduite
+ou agrandie lève 384, comme dans VB6.
 
 Le `Container` d'un contrôle est la feuille, le Frame ou le PictureBox qui le détient. `Set Command1.Container = Frame1` déplace le contrôle, avec ce qu'il
 détient, dans un autre conteneur de la même feuille. Il garde sa place en pixels, et son `Left` et son `Top` se lisent dans l'échelle du nouveau conteneur.

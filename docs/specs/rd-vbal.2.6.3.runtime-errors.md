@@ -39,7 +39,7 @@ The verbose message for `ForLoopNotInitialized` is the resx entry `VBForLoopNotI
 
 ## Run-time Errors Raised by the Execution Policy
 
-The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap. One whose mode is `Halt` stops the program with [`VBR50003`](../diagnostics/vbr50003.md), which no handler catches; where the bound code states the category before the run (a `Declare` called, a standard-library member, `Open`, `Name`), the module does not load ([`VBC08001`](../diagnostics/vbc08001.md)), and the program does not start. A late-bound call, `CreateObject`, `GetObject` and `New` of a library's class stay with the run: the category of what they create depends on the providers the run has. The message names the call and the category, or the key of the [rule](#rules-for-libraries-entry-points-and-classes) that refused it. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
+The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap. One whose mode is `Halt` stops the program with [`VBR50003`](../diagnostics/vbr50003.md), which no handler catches; where the bound code states the category before the run (a `Declare` called, a standard-library member, `Clipboard`, `Open`, `Name`), the module does not load ([`VBC08001`](../diagnostics/vbc08001.md)), and the program does not start. A late-bound call, `CreateObject`, `GetObject` and `New` of a library's class stay with the run: the category of what they create depends on the providers the run has. The message names the call and the category, or the key of the [rule](#rules-for-libraries-entry-points-and-classes) that refused it. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
 
 |Category|What it covers|
 |---|---|
@@ -52,6 +52,7 @@ The environment's execution policy (`Environment.ExecutionPolicy` in `platform-s
 |`Registry`|`SaveSetting`, `GetSetting`, `GetAllSettings`, `DeleteSetting` where the settings are kept in the Windows Registry (`LegacyRegistrySettings`, on Windows). Elsewhere they read and write the workspace's own settings file, which no category covers.|
 |`Environment`|`Environ`, `Environ$`.|
 |`Network`|A call of a library's member that reaches a server over the network: a web service, a database server. A server on the same machine, reached through a local socket, counts. The library says which of its members do.|
+|`Clipboard`|A call of a member of `Clipboard`, RDForms' or Visual Basic 6.0's, which reads, writes or empties the system's clipboard. On a UserForm: `Copy`, `Cut`, `Paste` and `CanPaste` of the form, a Frame, a Page or a control, `Copy` and `Cut` of its `Controls`, and `GetFromClipboard` and `PutInClipboard` of the `DataObject` an event gives. A `DataObject` the program creates is in `Automation`.|
 
 What reaches nothing outside the session is never refused: the rest of the standard library, `Err`, `ChDir` and `CurDir`, and a `FileSystemObject`'s path functions (`BuildPath`, `GetFileName`, `GetParentFolderName`).
 
@@ -200,6 +201,7 @@ A library the platform implements itself is in no `Automation` rule: its calls a
 |[`VBR00463`](../diagnostics/vbr00463.md)|Class not registered on local machine|
 |[`VBR00481`](../diagnostics/vbr00481.md)|Invalid picture|
 |[`VBR00482`](../diagnostics/vbr00482.md)|Printer error|
+|[`VBR00521`](../diagnostics/vbr00521.md)|Can't open Clipboard|
 |[`VBR00735`](../diagnostics/vbr00735.md)|Can't save file to TEMP|
 |[`VBR00744`](../diagnostics/vbr00744.md)|Search text not found|
 |[`VBR00746`](../diagnostics/vbr00746.md)|Replacements too long|

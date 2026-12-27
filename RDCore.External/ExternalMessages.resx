@@ -36,6 +36,9 @@
   <data name="ScreenUnavailable" xml:space="preserve">
     <value>The size of the screen cannot be read: RDForms, which reads it, is not part of this program or this installation.</value>
   </data>
+  <data name="ClipboardUnavailable" xml:space="preserve">
+    <value>The clipboard cannot be used: RDForms, which reads and writes it, is not part of this program or this installation.</value>
+  </data>
   <data name="FormsNotInstalled" xml:space="preserve">
     <value>Microsoft Forms 2.0 is not installed on this machine: it comes with Microsoft Office.</value>
   </data>

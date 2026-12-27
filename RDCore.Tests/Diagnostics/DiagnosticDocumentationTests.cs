@@ -172,6 +172,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.IgnoreNamesNoDiagnostic, 418),
         (RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, 424),
         (RDCoreDiagnosticId.TextAfterAnnotation, 425),
+        (RDCoreDiagnosticId.RenamedTextMember, 426),
         (RDCoreDiagnosticId.SuspiciousPredeclaredInstanceAccess, 410),
         (RDCoreDiagnosticId.ImplementedInterfaceMember, 411),
         (RDCoreDiagnosticId.PublicControlFieldAccess, 412),

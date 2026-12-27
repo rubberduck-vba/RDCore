@@ -15,6 +15,7 @@ using RDCore.SDK.Server.Commands;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.ProtocolExtensions;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using System.IO.Abstractions;
 
@@ -106,9 +107,16 @@ internal sealed class PortFormCommand(
             await ThrowIfNotTheFilesTextAsync(document, token);
         }
 
+        // the workspace keeps the companion file and not why it could not be read.
+        Exception? companionProblem = null;
+        if (document.Companion.IsEmpty)
+        {
+            FormDesigner.ReadCompanion(fileSystem, document.Id.Uri.GetFileSystemPath(), document.Text, out companionProblem);
+        }
+
         return FormPorter.Port(
             new FormPortRequest(form.Module, form.WrittenIn, document.Text, document.IsDirty, target => FormPorter.IsTaken(fileSystem, target.LocalPath),
-                document.Companion.IsEmpty ? null : document.Companion.ToArray(), options.Value.Environment.AnsiCodePage),
+                document.Companion.IsEmpty ? null : document.Companion.ToArray(), companionProblem, options.Value.Environment.AnsiCodePage),
             composed.Composition, composed.Modules);
     }
 
