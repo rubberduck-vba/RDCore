@@ -1,8 +1,11 @@
 ﻿using RDCore.SDK.Model.Symbols;
+using RDCore.Runtime.LanguageCore.Static;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -10,6 +13,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution.External.Forms;
@@ -44,6 +48,8 @@ internal sealed class SessionForms
     private readonly HashSet<VBRuntimeObjectId> _unloading = [];
     private readonly List<VBRuntimeObjectId> _modal = [];
     private readonly HashSet<VBRuntimeObjectId> _loadedVisualBasic6 = [];
+    private readonly Dictionary<VBRuntimeObjectId, Dictionary<string, VBTypedValue>> _written = [];
+    private readonly HashSet<VBRuntimeObjectId> _terminating = [];
     private bool _holding;
 
     // the form host's side of the pipeline that runs the session's program: what says whether a host can create a form, when a New makes one.
@@ -275,6 +281,8 @@ internal sealed class SessionForms
             _unloading.Clear();
             _modal.Clear();
             _loadedVisualBasic6.Clear();
+            _written.Clear();
+            _terminating.Clear();
             Collection = null;
             FormsCollection = null;
             Monitor.PulseAll(_gate);
@@ -699,6 +707,61 @@ internal sealed class SessionForms
         }
     }
 
+    /// <summary>
+    /// What the program wrote to the properties of a form's object, by their names in capitals: its own for each instance, kept until its <c>Terminate</c>.
+    /// </summary>
+    /// <param name="form">The instance of the form's class.</param>
+    public Dictionary<string, VBTypedValue> WrittenTo(VBRuntimeObjectId form)
+    {
+        lock (_gate)
+        {
+            if (!_written.TryGetValue(form, out var values))
+            {
+                _written[form] = values = [];
+            }
+
+            return values;
+        }
+    }
+
+    /// <summary>
+    /// A form's <c>Terminate</c> is about to run: what the program wrote to the properties of its object is dropped first (observed in Excel).
+    /// </summary>
+    /// <param name="form">The instance of the form's class.</param>
+    public void BeginTerminate(VBRuntimeObjectId form)
+    {
+        lock (_gate)
+        {
+            _ = _written.Remove(form);
+            _ = _terminating.Add(form);
+        }
+    }
+
+    /// <summary>
+    /// A form's <c>Terminate</c> has run: what it wrote goes with the form.
+    /// </summary>
+    /// <param name="form">The instance of the form's class.</param>
+    public void EndTerminate(VBRuntimeObjectId form)
+    {
+        lock (_gate)
+        {
+            _ = _written.Remove(form);
+            _ = _terminating.Remove(form);
+        }
+    }
+
+    /// <summary>
+    /// Whether a form's <c>Terminate</c> is running.
+    /// </summary>
+    /// <param name="form">The instance of the form's class.</param>
+    public bool IsTerminating(VBRuntimeObjectId form)
+    {
+        lock (_gate)
+        {
+            return _terminating.Contains(form);
+        }
+    }
+
     /// <summary>A form is unloaded: it is no longer loaded, and its object is one whose form is gone.</summary>
     public void Unload(VBRuntimeObjectId form)
     {
@@ -778,7 +841,9 @@ internal static class FormHandlers
 
         forms.Unload(form);
         forms.StopListening(form);
+        forms.BeginTerminate(form);
         var terminated = Raise(session, bindings, form, "Terminate");
+        forms.EndTerminate(form);
 
         // the form's window goes with it; the object stays, for whatever holds it (L15) - but no longer for the collection, if it loaded it (UserForms.Add).
         session.ExternalObjects.Release(form);
@@ -868,7 +933,7 @@ internal static class FormHandlers
     /// <param name="form">The form's instance.</param>
     /// <param name="name">The event: <c>Initialize</c>, <c>Load</c>, <c>Terminate</c>.</param>
     public static RuntimeSemanticsEvaluationResult Raise(IRuntimeSession session, ICallableBindingFactory bindings, VBRuntimeObjectId form, string name)
-        => session.Symbols.TryGetInstance(form, out var live) && CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", given: 0) is { } handler
+        => session.Symbols.TryGetInstance(form, out var live) && CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", []) is { } handler
             ? Handle(session, bindings, handler, name, [new VBObjectValue(form).RuntimeValue])
             : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
 
@@ -902,24 +967,22 @@ internal static class FormHandlers
         IRuntimeSession session, ICallableBindingFactory bindings, VBRuntimeObjectId form, string name, short[] given, out bool cancelled)
     {
         cancelled = false;
-        if (HandlerOf(session, form, name) is not { } handler)
+        if (!session.Symbols.TryGetInstance(form, out var live)
+            || CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", IntegersByReference(live.ClassModule, given.Length)) is not { } handler)
         {
             return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
         }
 
         // MS-VBAL §5.4.2.20: an argument passed by reference is a location the handler can write to, which is where the cancellation is read from.
-        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(handler)).ToArray();
-        var values = given.Select(value => new VBIntegerValue(value)).ToArray();
         var temporaries = new List<MemoryAddress>();
         var arguments = new List<IRuntimeValue> { new VBObjectValue(form).RuntimeValue };
         MemoryAddress? cancel = null;
         try
         {
-            for (var index = 0; index < parameters.Length; index++)
+            for (var index = 0; index < given.Length; index++)
             {
-                var value = index < values.Length ? values[index] : new VBIntegerValue(0);
-                if (RuntimeProcedureInvoker.IsByRef(parameters[index].ParameterKind)
-                    && session.Storage.TryAllocate(VBIntegerType.TypeInfo.DefaultValue.Size, new ValueBindingHandle(value.RuntimeValue), out var address))
+                var value = new VBIntegerValue(given[index]);
+                if (session.Storage.TryAllocate(VBIntegerType.TypeInfo.DefaultValue.Size, new ValueBindingHandle(value.RuntimeValue), out var address))
                 {
                     temporaries.Add(address);
                     cancel ??= index == 0 ? address : null;
@@ -950,24 +1013,22 @@ internal static class FormHandlers
         }
     }
 
-    // UserForm_<event>: VBA names a form's event procedures after the UserForm, not after the form; VB6 names them after the Form, Form_<event>.
-    private static VBTypeMemberSymbol? HandlerOf(IRuntimeSession session, VBRuntimeObjectId form, string name)
-        => session.Symbols.TryGetInstance(form, out var live)
-            ? live.ClassModule.Members.OfType<VBTypeMemberSymbol>().FirstOrDefault(member =>
-                member is VBProcedureMemberSymbol && string.Equals(member.Name, $"{PrefixOf(session, live.ClassModule)}_{name}", StringComparison.OrdinalIgnoreCase))
-            : null;
+    // the parameters of the events a form is asked by (QueryClose, QueryUnload, Unload): Cancel, and why it closes.
+    private static ImmutableArray<VBParameterSymbol> IntegersByReference(VBClassModuleSymbol form, int count)
+        => [.. Enumerable.Range(1, count).Select(number => new VBParameterSymbol(
+            form.WorkspaceRoot, form.Uri, $"Given{number}", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBIntegerType.TypeInfo))];
 
     /// <summary>
-    /// The procedure of a form's code that an event calls: the one of the event procedure's name, when it declares as many parameters as the event gives. A
-    /// raised event calls no other, as the hint RDC00407 says. The number alone is compared: not the types, nor how each is passed. <c>QueryClose</c>,
-    /// <c>QueryUnload</c> and <c>Unload</c>, which the session asks, do not go through here: their procedure is called whatever the number.
+    /// The procedure of a form's code that an event calls: the one of the event procedure's name, when it matches the event, as the static check compares
+    /// them. An event calls no other, as the hint RDC00407 says.
     /// </summary>
     /// <param name="form">The form's class.</param>
     /// <param name="name">The event procedure's name: <c>CommandButton1_Click</c>.</param>
-    /// <param name="given">The number of arguments the event gives.</param>
-    public static VBProcedureMemberSymbol? CalledBy(VBClassModuleSymbol form, string name, int given)
+    /// <param name="required">The event's parameters.</param>
+    /// <param name="byCount">Whether only their number is compared (<see cref="ClassModuleEventSemantics.IsComparedByCount"/>).</param>
+    public static VBProcedureMemberSymbol? CalledBy(VBClassModuleSymbol form, string name, ImmutableArray<VBParameterSymbol> required, bool byCount = false)
         => form.Members.OfType<VBProcedureMemberSymbol>().FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) is { } handler
-            && MemberParameters.WithoutMe(MemberParameters.Of(handler)).Length == given ? handler : null;
+            && ClassModuleEventSemantics.Matches(handler, required, byCount) ? handler : null;
 
     /// <summary>
     /// What a form's event procedures are named after: <c>Form</c> for a Visual Basic 6.0 form, <c>UserForm</c> for any other.

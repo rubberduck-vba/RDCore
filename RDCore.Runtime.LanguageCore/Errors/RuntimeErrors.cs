@@ -171,6 +171,7 @@ public static class RuntimeErrors
         VBRuntimeErrorId.ClassNotRegistered,
         VBRuntimeErrorId.InvalidPicture,
         VBRuntimeErrorId.PrinterError,
+        VBRuntimeErrorId.CantOpenClipboard,
         VBRuntimeErrorId.CantSaveFileToTemp,
         VBRuntimeErrorId.SearchTextNotFound,
         VBRuntimeErrorId.ReplacementsTooLong,
