@@ -1036,7 +1036,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return null;
         }
 
-        var selectorResult = cases.EvaluateSelector(session, selectCase.ControlExpression, context);
+        var selectorResult = cases.EvaluateSelector(session, selectCase.ControlExpression, context, out var selected);
         if (!selectorResult.IsSuccess)
         {
             return selectorResult.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(selectorResult.ErrorInfo!);
@@ -1044,19 +1044,19 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         activation.SetBlockState(instruction.Offset, selectorResult.Result!);
 
-        // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and its value is read by the
-        // comparisons of the Case headers, which are statements of their own. What a variable gives is a view of it: the object is held, and not what a Case
+        // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and it is not let go of before the Case
+        // headers, which are statements of their own, have compared its value. What a variable gives is a view of it: the object is held, and not what a Case
         // value may set the variable to.
-        if (selectorResult.Result is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue })
+        if (selected is not null)
         {
-            HoldForBlock(session, activation, instruction, DataValues.Copy(selectorResult.Result));
+            HoldForBlock(session, activation, instruction, DataValues.Copy(selected));
         }
 
         activation.Pc = instruction.Offset + 1;
         return null;
     }
 
-    // the object a Select Case holds for the comparisons of its Case headers is let go of when no comparison is left to make: a Case matched, or the last one
+    // the object a Select Case holds while its Case headers compare its value is let go of when no comparison is left to make: a Case matched, or the last one
     // did not.
     private static void EndSelector(IRuntimeSession session, CallStackFrame activation, InstructionList list, int opener)
     {
