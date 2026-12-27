@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution.Frames;
-using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
