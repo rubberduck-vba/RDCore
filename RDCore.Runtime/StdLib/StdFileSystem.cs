@@ -142,7 +142,7 @@ public sealed class StdFileSystem(IRuntimeSession session) : IStdFileSystemModul
     {
         var path = pathName.Value ?? string.Empty;
         var error = session.Files.TryGetLastWriteTime(path, out var modified);
-        return Answer(error, () => new VBVariantValue(new VBDateValue(modified.ToOADate())), $"FileDateTime({path})");
+        return Answer(error, () => new VBVariantValue(new VBDateValue(StdDateTime.CutToTheSecond(modified).ToOADate())), $"FileDateTime({path})");
     }
 
     /// <inheritdoc/>
