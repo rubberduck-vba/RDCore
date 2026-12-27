@@ -50,7 +50,8 @@ internal static class RenameElsewhere
     {
         var ids = symbols.Select(symbol => symbol.SemanticId).ToHashSet();
 
-        // the default instance of a class (MS-VBAL §5.2.4.1.2) is named by its class, and has an address of its own in a referencing project.
+        // the default instance of a class (MS-VBAL §5.2.4.1.2) is named by its class: after its project's name it has this address; alone, it is the instance
+        // the name resolves to, below.
         ids.UnionWith(symbols.OfType<VBClassModuleSymbol>().Select(type => new SemanticId(SymbolUri.DefaultInstance(type.Uri))));
         var procedures = symbols.OfType<VBParameterSymbol>().Select(parameter => new SemanticId(parameter.ParentUri)).ToHashSet();
 
@@ -59,6 +60,7 @@ internal static class RenameElsewhere
         {
             // MS-VBAL §5.6.13.1: a named argument is of the procedure called. A late-bound access is a use when what is known of the object says so.
             if (occurrence.Meaning is { } meaning && ids.Contains(meaning)
+                || occurrence.Kind is OccurrenceKind.Name && IsDefaultInstance(context, ids, occurrence, name)
                 || occurrence is { Kind: OccurrenceKind.NamedArgument, Callee: { Fact: { Binding: { } called } } } && procedures.Contains(called)
                 || RenameBinding.LateBoundMatchOf(context, symbols, occurrence) is RenameBinding.LateBoundMatch.Backed)
             {
@@ -89,4 +91,8 @@ internal static class RenameElsewhere
 
         return null;
     }
+
+    private static bool IsDefaultInstance(RenameContext context, HashSet<SemanticId> ids, NameOccurrence occurrence, string name)
+        => context.Resolver.ResolveValue(name, ScopeKind.Local, occurrence.Scope.Uri).Symbol is VBPredeclaredInstanceSymbol { ClassModule: var type }
+            && ids.Contains(type.SemanticId);
 }

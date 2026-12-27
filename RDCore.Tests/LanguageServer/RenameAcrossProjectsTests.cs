@@ -69,7 +69,7 @@ public sealed class RenameAcrossProjectsTests
         ("Soundings.bas", Soundings), ("Internals.bas", Internals), ("Ship.cls", Ship), ("IShape.cls", Shape), ("Board.cls", Board));
 
     private static string Exposed(string name, params string[] body)
-        => ModuleWorkspace.ClassModule(name, ["Attribute VB_PredeclaredId = False", "Attribute VB_Exposed = True", .. body]);
+        => ModuleWorkspace.ClassModule(name, ["Attribute VB_Creatable = True", "Attribute VB_PredeclaredId = False", "Attribute VB_Exposed = True", .. body]);
 
     private static string Program(params string[] body) => ModuleWorkspace.StandardModule("Program", ["Public Sub Main()", .. body, "End Sub"]);
 
@@ -197,6 +197,7 @@ public sealed class RenameAcrossProjectsTests
     [DataRow("Ship.cls", "Public Title", "Title", "Dim s As Ship: s.Title = 1")]
     [DataRow("Ship.cls", "Public Title", "Title", "Dim late As Object: Set late = New Ship: late.Title = 1")]
     [DataRow("Board.cls", "\"Board\"", "Board", "Board.Reset2")]
+    [DataRow("Board.cls", "\"Board\"", "Board", "NavalLib.Board.Reset2")]
     public async Task Refused_WhereAnotherProjectUsesTheName(string file, string declaration, string name, string use)
     {
         var program = Program(use);
