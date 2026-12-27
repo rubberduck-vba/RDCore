@@ -90,6 +90,8 @@ error, and its exit code is 1.
 - A call that acts on a form's window (the `forms` methods of the channel). The `Show` of a modal form ends all the same: the end of the run hides the form.
   A member call on a form object is a call to an object, and is ended.
 - A call to a function of a [trusted library](#trusted-libraries) that runs in process.
+- A call that shows a `CommonDialog`'s dialog (`ShowOpen`, `ShowSave`), when the form is in the program's own process: only the user closes the dialog. When the
+  form is in the external host, the call is ended, and the dialog closes with the process.
 - A call made by a watch, or by a statement typed at a stop.
 - A call made by a run that a host makes of a program's procedures (a test run, a request to a composed program), when that run is cancelled.
 

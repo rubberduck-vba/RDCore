@@ -41,7 +41,8 @@ public sealed class ClassModuleEventSemanticsTests
         var resolver = WorkspaceSymbolResolver.Compose(
             Root, [Class("Source", Source), Class("Silent", "Public Sub Quiet()\r\nEnd Sub\r\n"), Class(name, sinkBody)], new IntrinsicSymbolResolver(), true);
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType(name, ScopeKind.Global, ModuleUri(name)).Symbol);
-        return ClassModuleEventSemantics.Evaluate(module, resolver);
+        // every handler that does not match is refused here, as one with code in it is.
+        return [.. ClassModuleEventSemantics.Evaluate(module, resolver), .. ClassModuleEventSemantics.CheckHandlers(module, resolver, designer: null, _ => true)];
     }
 
     private static void AssertOnly(VBCompileErrorId expected, ImmutableArray<VBCompileErrorInfo> errors)
@@ -125,6 +126,27 @@ public sealed class ClassModuleEventSemanticsTests
     public void AHandlerParameterOfAnotherMechanism_IsInvalid()
         => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
             "Private WithEvents Src As Source\r\nPrivate Sub Src_Changed(ByRef Value As Long)\r\nEnd Sub\r\n"));
+
+    [TestMethod]
+    public void AHandlerParameterThatIsOptional_IsInvalid()
+        => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
+            "Private WithEvents Src As Source\r\nPrivate Sub Src_Changed(Optional ByVal Value As Long)\r\nEnd Sub\r\n"));
+
+    // the shape a control's type library gives them, whatever their names.
+    [TestMethod]
+    [DataRow("ByVal Button As Integer, ByVal Shift As Integer, ByVal x As Long, ByVal y As Long", true, DisplayName = "a ListView's mouse event")]
+    [DataRow("KeyCode As Integer, ByVal Shift As Integer", true, DisplayName = "a ListView's key event")]
+    [DataRow("ByVal Button As Long, ByVal Shift As Long, ByVal x As Long, ByVal y As Long", false, DisplayName = "a Chart's mouse event")]
+    [DataRow("Button As Integer, Shift As Integer, X As Single, Y As Single", false, DisplayName = "all by reference")]
+    [DataRow("ByVal Percent As Integer", false, DisplayName = "one Integer")]
+    [DataRow("", false, DisplayName = "no parameters")]
+    public void AMouseOrKeyEvent_IsToldByItsFirstTwoParameters(string parameters, bool expected)
+    {
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Class("Raiser", $"Public Event Raised({parameters})\r\n")], new IntrinsicSymbolResolver(), true);
+        var raiser = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Raiser", ScopeKind.Global, ModuleUri("Raiser")).Symbol);
+
+        Assert.AreEqual(expected, ClassModuleEventSemantics.IsAMouseOrKeyEvent(raiser.Events.Single()));
+    }
 
     [TestMethod]
     public void AHandlerMayRenameItsParameters_AndLeaveTheMechanismImplicit()

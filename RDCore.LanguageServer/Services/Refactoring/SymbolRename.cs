@@ -586,8 +586,8 @@ public static class SymbolRename
 
     // MS-VBAL §5.3.1.8, §5.3.1.9: the procedures bound to a renamed symbol are renamed with it, in the part of their name that is its: after the underscore
     // for the event they handle or the interface member they implement, before it for the WithEvents variable whose event they handle or the interface they
-    // implement. A handler that does not match its event is bound to none, and a procedure that is only named like one is bound to nothing: neither is
-    // renamed.
+    // implement. A handler that does not match its event is bound to its variable or control only, and is renamed with that. A procedure that is only named
+    // like a handler is bound to nothing, and is not renamed.
     private static RenameRefusal? BindingEdits(RenameContext context, IReadOnlyList<Symbol> symbols, string newName, List<RenameEdit> edits)
     {
         var renamed = symbols.DistinctBy(symbol => symbol.SemanticId).ToDictionary(symbol => symbol.SemanticId);
@@ -595,7 +595,7 @@ public static class SymbolRename
         {
             // the accessors of a property are bound each, and renamed together.
             var parts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var binding in BindingsOf(context, handling).Values.Where(binding => binding.Role is not DeclarationRole.UnmatchedEventHandler))
+            foreach (var binding in BindingsOf(context, handling).Values)
             {
                 if (NameOccurrences.SymbolOf(context, binding.Member) is not { } member || !parts.Add(member.Name))
                 {

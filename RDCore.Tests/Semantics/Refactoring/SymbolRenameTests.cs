@@ -1235,6 +1235,16 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Watcher.Replace("source", "watched").Replace("Public Sub Start()", "Private Sub source_Other()\r\nEnd Sub\r\nPublic Sub Start()"), Renamed(context, plan, "Watcher"));
     }
 
+    [TestMethod]
+    public void AHandlerThatDoesNotMatchItsEvent_IsRenamedWithItsWithEventsVariable()
+    {
+        var watcher = Watcher.Replace("Private Sub source_Spun()", "Private Sub source_Spun(ByVal extra As Date)");
+        Assert.AreNotEqual(Watcher, watcher, "the premise: the handler's header is another");
+        var context = Compose(("Spinner", Spinner), ("Watcher", watcher));
+
+        Assert.AreEqual(watcher.Replace("source", "watched"), Renamed(context, Rename(context, "Watcher", "Private WithEvents source", "source", "watched"), "Watcher"));
+    }
+
     private static readonly string Tracker = Lines(
         "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Tracker\"",
         "Private WithEvents watched As Gadget",

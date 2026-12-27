@@ -111,7 +111,7 @@ public sealed partial class CompiledActivation
         (_member, _receiver, _memberInstance) = (null, null, null);
         var subscription = _raising!.Subscribers[index];
         if (!TryGetInstance(subscription.Subscriber, out var subscriber) || subscription.Variable is not VBTypeMemberSymbol variable
-            || _executor.Expressions.HandlerOf(subscriber.ClassModule, variable, _raised!) is not { } handler)
+            || _executor.Expressions.HandlerOf(subscriber.ClassModule, variable, _raised!, _session.Symbols.Resolver) is not { } handler)
         {
             return 0;
         }

@@ -36,6 +36,7 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Workspace;
 using OmniSharpLanguageServer = OmniSharp.Extensions.LanguageServer.Server.LanguageServer;
 
 namespace RDCore.Tests.LanguageServer;
@@ -61,7 +62,7 @@ public sealed class PortFormCommandTests
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly IClientEdits _client = Substitute.For<IClientEdits>();
     private readonly ILanguageServerFacade _server = Substitute.For<ILanguageServerFacade>();
-    private readonly MockFileSystem _files = new();
+    private MockFileSystem _files = new();
     private readonly List<WorkspaceDocument> _held = [];
     private readonly List<WorkspaceEdit> _sent = [];
     private Func<ApplyWorkspaceEditResponse> _answer = () => new ApplyWorkspaceEditResponse { Applied = true };
@@ -235,6 +236,24 @@ public sealed class PortFormCommandTests
             string.Join(" || ", warnings));
         Assert.AreEqual(FormPortText.Ported("Board.frm", warnings.Length), Told<ShowMessageParams>().Single().Message, "it is counted");
         Assert.IsTrue(answer!["notices"]!.Any(notice => notice["code"]!.Value<string>() == "portForm.companionKept"));
+    }
+
+    // the .frx is cited in a folder that is a link to another machine. The workspace has no companion for the form, and not why: the port reads it again, which
+    // refuses it, and does not ask for it after.
+    [TestMethod]
+    public async Task AFrxCitedThroughALinkToAnotherMachine_IsNeverAskedFor_AndTheWarningSaysItCannotBeRead()
+    {
+        var files = new GuardedFileSystem((Path.Combine(Root, "sub"), @"\\host.example\share\Linked"));
+        _files = files;
+        Hold("Dialog.frm", Lines("VERSION 5.00", "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog ", "   Caption         =   \"Dialog\"",
+            "   OleObjectBlob   =   \"sub/Dialog.frx\":0000", "End", "Attribute VB_Name = \"Dialog\"", "Option Explicit"));
+        files.StartNoting();
+
+        _ = await PortAsync("Dialog.frm");
+
+        var warning = Assert.ContainsSingle(Told<LogMessageParams>().Where(message => message.Type == MessageType.Warning)).Message;
+        StringAssert.EndsWith(warning, FormPorter.Format("UnreadableCompanion", "Dialog.frx", "Dialog.frm", "Dialog.rdform", "Dialog.xaml"));
+        files.AssertNothingLeft();
     }
 
     [TestMethod]

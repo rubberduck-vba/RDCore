@@ -1,5 +1,6 @@
 ﻿using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
@@ -164,6 +165,15 @@ public sealed class VisualBasicFormLifecycleTests
 
     private static Task<string[]> RunAsync(bool counting, params string[] body)
         => ModuleWorkspace.RunAsync([], Program(body), Libraries, Forms(counting), SupportedLanguages.VB6);
+
+    // a VB6 form's StartUpPosition is its form's, where a UserForm's is answered with no window.
+    [TestMethod]
+    public async Task ReadingStartUpPosition_LoadsTheForm()
+    {
+        var printed = await RunAsync("Dim v", "On Error Resume Next", "v = Form2.StartUpPosition", "Unload Form2");
+
+        CollectionAssert.AreEqual(new[] { "Initialize", "Load", "QueryUnload 1", "Unload" }, printed, string.Join(" | ", printed));
+    }
 
     [TestMethod]
     [DataRow(new[] { "Form2.pub = 3" }, new[] { "Initialize" }, DisplayName = "a Public variable makes the instance and does not load it")]
@@ -413,6 +423,19 @@ public sealed class VisualBasicFormLifecycleTests
     public async Task TheFormsCollection_IsAGlobalMemberOfTheVBLibrary(string count)
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "1", "QueryUnload 1", "Unload" }, await RunAsync("Load Form2", $"Debug.Print {count}", "Unload Form2"));
 
+    // the program's own forms are not automation (RD-VBAL §2.6.3): a program that could not read Forms would leave them loaded, and never end.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task TheFormsCollection_IsTheProgramsOwn_UnderAPolicyThatRefusesAutomation(VBExecutionEngine engine)
+        => ModuleWorkspace.InspectAsync([], Program(["Load Form2", "Debug.Print Forms.Count & Forms(0).Caption", "Unload Forms(0)"]), (_, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "Initialize", "Load", "1Form2", "QueryUnload 1", "Unload" }, result.Output.Select(line => line.Trim()).ToArray());
+            return Task.CompletedTask;
+        }, libraries: Libraries, language: SupportedLanguages.VB6, engine: engine, forms: Forms(),
+            environment: profile => profile with { Policy = ExecutionPolicy.Default with { Automation = new(ExecutionPolicyMode.Block) } });
+
     [TestMethod]
     [DataRow("Forms(\"0\").Caption", "0|Form2", DisplayName = "a String that is a number is the position")]
     [DataRow("Forms(0.4).Caption", "0|Form2", DisplayName = "the position converts as CInt")]
@@ -507,13 +530,13 @@ public sealed class VisualBasicFormLifecycleTests
     }
 
     // an error Form_Load leaves unhandled stops the run with it: the handler of the code that loaded the form does not catch it, though it catches an error in
-    // Form_Initialize (AnErrorInInitialize_IsTheCallers).
+    // Form_Initialize (AnErrorInInitialize_IsTheCallers). A program that goes on unloads the form, so that the run is over.
     [TestMethod]
     public async Task AnErrorInLoad_EndsTheRun_WhateverHandlerTheCallerHas()
     {
         ExecuteResult? ended = null;
         await ModuleWorkspace.InspectAsync(
-            [], Program(["On Error GoTo h", "FailLoad = True", "Load Form2", "Exit Sub", "h:", "Debug.Print \"caught \" & Err.Number"]), (_, result, _) =>
+            [], Program(["On Error GoTo h", "FailLoad = True", "Load Form2", "h:", "Debug.Print \"caught \" & Err.Number", "Unload Form2"]), (_, result, _) =>
             {
                 ended = result;
                 return Task.CompletedTask;
