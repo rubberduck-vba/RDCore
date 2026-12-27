@@ -33,7 +33,7 @@ namespace RDCore.Tests.LanguageServer;
 /// (MS-VBAL §3.4). The debugger's own services run over the handlers of the host, with the parser and the host in this process.
 /// </summary>
 [TestClass]
-[TestCategory("Slow")] // each row starts the services of the server and of the host.
+[TestCategory(TestCategories.Slow)] // each row starts the services of the server and of the host.
 public sealed class DebuggedProjectBranchesTests
 {
     private static readonly string Workspace = ReferencedProjectRunTests.Root;
