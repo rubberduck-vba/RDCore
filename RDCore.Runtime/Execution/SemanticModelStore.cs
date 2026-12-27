@@ -105,13 +105,13 @@ public sealed class SemanticModelStore
     /// <see langword="null"/> when that is not known. <see cref="AcrossProject"/> follows them from module to module into the procedures of the project's
     /// standard modules as well (<see cref="ByRefArguments.Flow"/>).
     /// </param>
-    /// <param name="implementedInExcludedBranches">
-    /// The classes, by their address, that the module's <c>Implements</c> directives of excluded <c>#If</c> branches name; <see langword="null"/> when there
-    /// is none.
-    /// </param>
     /// <param name="annotated">
     /// The members of the module, each with the declaration its annotations are written above; <see langword="null"/> when that is not known.
     /// <see cref="AcrossProject"/> says which members an extension calls from outside the project by them.
+    /// </param>
+    /// <param name="implementedInExcludedBranches">
+    /// The classes, by their address, that the module's <c>Implements</c> directives of excluded <c>#If</c> branches name; <see langword="null"/> when there
+    /// is none.
     /// </param>
     public void Store(
         ModuleSemanticModel model, Func<CancellationToken, ImmutableDictionary<SemanticId, RuntimeFacts>>? evaluate, ModuleDeclarationFacts? declarations = null,

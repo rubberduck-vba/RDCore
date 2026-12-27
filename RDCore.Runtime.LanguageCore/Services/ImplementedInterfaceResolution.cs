@@ -68,8 +68,8 @@ public static class ImplementedInterfaceResolution
             }
         }
 
-        // MS-VBAL §3.4: what a directive of a branch that is not live names is no interface the class implements: it is kept apart, for who reads the module as
-        // written, and resolved once the live ones are, which it is no part of.
+        // MS-VBAL §3.4: what a directive of a branch that is not live names is not an interface the class implements: it is kept apart, for who reads the module as
+        // written, and resolved after the live ones, which it takes no part in.
         foreach (var classModule in all.Where(module => !module.ExcludedImplementedInterfaceNames.IsEmpty))
         {
             var key = classModule.Uri.AbsoluteUri;
