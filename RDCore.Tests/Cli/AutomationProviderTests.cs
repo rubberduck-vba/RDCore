@@ -46,6 +46,7 @@ public sealed class AutomationProviderTests
                         Name = "Fill", Kind = MemberKind.Method,
                         Parameters = [new ParameterDescription { Name = "Amount", Type = "Double", IsByVal = true }, new ParameterDescription { Name = "Spill", Type = "Long" }],
                     },
+                    new MemberDescription { Name = "Answer", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Text", Type = "String" }] },
                     new MemberDescription
                     {
                         Name = "Level", Kind = MemberKind.Method,
@@ -148,6 +149,8 @@ public sealed class AutomationProviderTests
         public Beaker Clone() => new() { Volume = Volume };
 
         public void Fill(double amount, ref int spill) => spill = (int)Math.Ceiling(amount);
+
+        public void Answer(ref string text) => text = "done";
 
         // says what it was given, by writing back something of another type.
         public void Level(ref object? amount) => amount = amount switch
@@ -431,6 +434,73 @@ public sealed class AutomationProviderTests
 
         // Level writes "(Double)" back for a Double, which a Double can't hold: the variable is left as it was.
         CollectionAssert.AreEqual(new[] { "2", "3", "8", "3" }, output);
+    }
+
+    // MS-VBAL §5.3.1.11: a String or an array that is no local variable is the variable a server's ByRef parameter reads and writes, early and late bound.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Interpreter, "Object")]
+    [DataRow(VBExecutionEngine.Compiled, "Object")]
+    public async Task AModuleVariableOrAStaticPassedByReference_IsTheVariableTheServerReadsAndWrites(VBExecutionEngine engine, string declared)
+        => await AssertServerIsGivenTheVariable(engine, [],
+            "Private mReply As String",
+            "Private mAmounts() As Long",
+            "Public Sub Main()",
+            $"Dim b As {declared}",
+            "Set b = New Lab.Beaker",
+            "ReDim mAmounts(0 To 1)",
+            "mReply = \"x\"",
+            "b.Answer mReply",
+            "Debug.Print mReply",
+            "Debug.Print b.Take(mAmounts)",
+            "Statics b",
+            "End Sub",
+            $"Private Sub Statics(ByVal b As {declared})",
+            "Static reply As String, amounts() As Long",
+            "ReDim amounts(0 To 1)",
+            "reply = \"x\"",
+            "b.Answer reply",
+            "Debug.Print reply",
+            "Debug.Print b.Take(amounts)",
+            "End Sub");
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Interpreter, "Object")]
+    [DataRow(VBExecutionEngine.Compiled, "Object")]
+    public async Task AFieldOfMePassedByReference_IsTheVariableTheServerReadsAndWrites(VBExecutionEngine engine, string declared)
+        => await AssertServerIsGivenTheVariable(engine,
+            [("Holder", ClassModule("Holder",
+                "Private mReply As String",
+                "Private mAmounts() As Long",
+                $"Public Sub Go(ByVal b As {declared})",
+                "ReDim mAmounts(0 To 1)",
+                "mReply = \"x\"",
+                "b.Answer mReply",
+                "Debug.Print mReply",
+                "Debug.Print b.Take(mAmounts)",
+                "End Sub"))],
+            "Public Sub Main()",
+            $"Dim b As {declared}, h As Holder",
+            "Set b = New Lab.Beaker",
+            "Set h = New Holder",
+            "h.Go b",
+            "h.Go b",
+            "End Sub");
+
+    private static async Task AssertServerIsGivenTheVariable(VBExecutionEngine engine, IReadOnlyList<(string Name, string Source)> classes, params string[] module)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var output = await RunAsync(classes, StandardModule("Program", module),
+            new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer()), engine);
+
+        CollectionAssert.AreEqual(new[] { "done", "Int32[] 2", "done", "Int32[] 2" }, output, string.Join("; ", output));
     }
 
     // MS-VBAL §5.3.1.11: a variable passed to a Variant parameter is the variable, of its declared type - the server is given a Long, and what it writes is a Long.
