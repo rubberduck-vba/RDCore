@@ -1,8 +1,6 @@
 ﻿using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Instructions;
-using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -20,6 +18,8 @@ using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.Semantics.Operators;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.Execution.Frames;
@@ -889,17 +889,12 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <param name="to">The offset it goes to.</param>
     public IReadOnlyList<ValueBindingHandle> TakeLoopHoldersLeft(int from, int to)
     {
-        // the innermost For Each around an Exit For, holding or not: a GoTo out of it before let go of what it held, and left it to go on.
-        if (_occasional?.ForEachState is { Count: > 0 } loops && Body?.Items[from].Node is KeywordStatementNode { Token: Tokens.ExitFor })
+        // an Exit For lands right past the Next of its loop, which says whose it is. The loop is over whether it holds something or not: a GoTo out of it
+        // before let go of what it held, and left it to go on. An Exit Do lands past no Next.
+        if (_occasional?.ForEachState is { Count: > 0 } && Body is { } body && body.Items[from].Kind is InstructionKind.ExitLoop
+            && body.Items[to - 1] is { Kind: InstructionKind.ForEachNext, Matching: { } ended })
         {
-            foreach (var opener in loops.Keys)
-            {
-                if (Body.Items[opener].End is { } loopEnd && from >= opener && from < loopEnd && to >= loopEnd)
-                {
-                    EndForEach(opener);
-                    break;
-                }
-            }
+            EndForEach(ended);
         }
 
         if (_occasional?.BlockHolders is not { Count: > 0 } holders)
@@ -975,21 +970,30 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // loop again replaces it. One over an object keeps none. Nothing for a With or a Select Case, which have no loop state.
     private void EndForEach(int opener)
     {
-        if (_occasional?.ForEachState is { } loops && loops.TryGetValue(opener, out var state))
+        if (_occasional?.ForEachState is not { } loops)
         {
-            if (state.Array is not null)
-            {
-                loops[opener] = default;
-            }
-            else if (state.Enumerator is not null)
-            {
-                _ = loops.Remove(opener);
-            }
+            return;
+        }
+
+        // looked at, and marked, where it is: a short loop ends often, and its state is wide to copy.
+        ref var state = ref CollectionsMarshal.GetValueRefOrNullRef(loops, opener);
+        if (Unsafe.IsNullRef(ref state))
+        {
+            return;
+        }
+
+        if (state.Array is not null)
+        {
+            state = default;
+        }
+        else if (state.Enumerator is not null)
+        {
+            _ = loops.Remove(opener);
         }
     }
 
     // a running loop has an array or an enumerator: an entry with neither is of one that ended over an array (EndForEach).
-    private static bool HasEnded(ForEachState state) => state is { Array: null, Enumerator: null };
+    private static bool HasEnded(in ForEachState state) => state is { Array: null, Enumerator: null };
 
     // whether the For Each at openerOffset is over, having gone over an array: asked by a Next that finds no loop running.
     internal bool HasEndedOverAnArray(int openerOffset)
