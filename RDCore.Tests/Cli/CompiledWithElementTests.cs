@@ -10,8 +10,8 @@ namespace RDCore.Tests.Cli;
 /// MS-VBAL §5.4.2.21: a <c>With</c> block over an element of an array of records, the array a variable (a local, a <c>Static</c>, a module's, a parameter),
 /// names the element its <c>With</c> found, once: a field written through the block is the element's, read back by its subscripts after <c>End With</c>.
 /// The block locks the array until its <c>End With</c>, or until the procedure returns: <c>ReDim</c>, <c>ReDim Preserve</c> and <c>Erase</c> of a
-/// resizable one raise error 10, in the procedure or in one it calls. An element outside the array raises error 9 at the <c>With</c>. Compiled code opens
-/// such a block itself, with no support call. Each program runs the same in both engines.
+/// resizable one raise error 10, in the procedure or in one it calls. An element outside the array raises error 9 at the <c>With</c>. Compiled code runs
+/// the <c>With</c> of such a block itself, with no support call. Each program runs the same in both engines.
 /// </summary>
 [TestClass]
 public sealed class CompiledWithElementTests
@@ -95,7 +95,7 @@ public sealed class CompiledWithElementTests
             "    Debug.Print Acc",
             "End Sub");
 
-    // compiled code opens the block itself: a block opened on each of 20 passes makes fewer support calls than there are passes (the interpreter's With
+    // compiled code runs the With itself: a block opened on each of 20 passes makes fewer support calls than there are passes (the interpreter's With
     // would make one each), and writes the same element each time. Count is given MR as P, an array parameter.
     [TestMethod]
     [DataRow("Dim A(1 To 3) As TP", "A(I)", DisplayName = "a local fixed-size array")]
@@ -291,7 +291,7 @@ public sealed class CompiledWithElementTests
             "End Sub");
 
     // the classes whose code runs in a block of the tests below: Ending's Class_Terminate and Grow and Starting's Class_Initialize try to resize MR (TryGrow
-    // prints the error); Source raises an event in a block of its own array, which its handler in Sink has it resize.
+    // prints the error); Source raises an event in a block of its own array, which its handler in Sink tries to resize.
     private static readonly (string Name, string Source)[] Growers =
     [
         ("Ending", ModuleWorkspace.ClassModule("Ending", "Private Sub Class_Terminate()", "    TryGrow", "End Sub", "Public Sub Grow()", "    TryGrow", "End Sub")),

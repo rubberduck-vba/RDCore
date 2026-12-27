@@ -46,11 +46,12 @@ internal sealed partial class ProcedureEmitter
 
     // the record blocks whose With compiled code ran without opening them (CompiledActivation.DefersRecordBlock), by the offset of their With: the subject,
     // whether the With deferred it (Pending, until the End With), and whether it was opened since (Opened) - before the interpreter was given the activation
-    // (EmitOpenDeferredBlocks), or by the With itself, under a debugger.
+    // (EmitOpenDeferredBlocks) or, for the block of an element, before something that can run the program's code (EmitOpenElementBlocks).
     private readonly Dictionary<int, DeferredBlock> _deferredBlocks = [];
 
-    // Array is, of the block of an element, the array the With found it in, which the block locks once it is opened; none of a variable's block. Such a
-    // block can be pending between its With and its End With, and anywhere when a jump leaves it (IsLeft), which does not end it.
+    // For the block of an element, Array is the local with the array the With found the element in, which the block locks once opened; it is null for a
+    // variable's block. An element's block can be pending between its With and its End With, or anywhere when a jump leaves it
+    // (IsLeft): a jump does not end it.
     private sealed record class DeferredBlock(FieldPath Record, LocalBuilder Pending, LocalBuilder Opened, LocalBuilder? Array = null, int Opener = 0,
         int End = 0, bool IsLeft = false)
     {
@@ -124,8 +125,9 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // each block of an element that is deferred where the instruction at offset is, opened: that instruction runs the program's code next (a call, an event
-    // handler, a Class_Initialize or a Class_Terminate), which finds the array locked (MS-VBAL §5.4.2.21), at any depth. A variable's block locks nothing.
+    // each block of an element that can be deferred at offset, opened before the instruction there does what needs the lock (MS-VBAL §5.4.2.21): run the
+    // program's code (a call, an event handler, a Class_Initialize or a Class_Terminate) or native code, which can read the lock count. A variable's block
+    // locks nothing.
     private void EmitOpenElementBlocks(int offset)
     {
         foreach (var (opener, deferred) in _deferredBlocks)

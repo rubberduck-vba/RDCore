@@ -1046,7 +1046,8 @@ internal sealed partial class ProcedureEmitter
 
         // what the call returns is assigned by the interpreter once it returned (CompiledActivation.AssignReturned), in the context of the statement: a
         // record block the With deferred is opened first, as it is before the interpreter is given the activation (EmitOpenDeferredBlocks), or the
-        // assignment finds no block, and a member written with no object before the dot is error 91. For any other call, the blocks that lock an array are.
+        // assignment finds no block, and a member written with no object before the dot is error 91. Before any other call, only the blocks that lock an
+        // array are opened.
         if (_analysis.Callees[call.Callee].Use is CallUse.Assigned)
         {
             EmitOpenDeferredBlocks();
@@ -1776,8 +1777,8 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // the Exit at offset, or the end of the body at its length. What the activation holds (its variables, the object of another With block it is left
-    // in) is let go of while its blocks are still open, so a Class_Terminate that runs then finds the arrays of the blocks it is left in locked.
+    // the Exit at offset, or the end of the body at its length. It lets go of what the activation holds (its variables, the object of another With block
+    // it exits) while the blocks are still open, so a Class_Terminate that runs then finds their arrays locked.
     private void EmitExit(int offset)
     {
         EmitOpenElementBlocks(offset);

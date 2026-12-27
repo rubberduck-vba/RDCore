@@ -255,7 +255,7 @@ internal sealed partial class ProcedureEmitter
     // given what a Variant variable holds; CallLibraryMember, the object it is called on too.
     private void LoadLibraryArguments(int offset, int library, LocalBuilder[] payloads, LocalBuilder?[] values, LocalBuilder? receiver = null)
     {
-        // an extension's procedure can call the program back. A function of the standard library compiled code calls runs none of its code.
+        // an extension's procedure can call the program back. A standard library function that compiled code calls runs none of the program's code.
         if (_analysis.Libraries[library].IsExtension)
         {
             EmitOpenElementBlocks(offset);

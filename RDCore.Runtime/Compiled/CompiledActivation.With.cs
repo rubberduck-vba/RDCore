@@ -175,7 +175,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// The record of a record block opened in the frame (MS-VBAL §5.4.2.21; an element of an array of records, or a field path through one), by the
-    /// interpreter's <c>With</c> or by <see cref="TryWithElement"/>: the block's state, which is the element itself, whose fields compiled code reads and
+    /// interpreter's <c>With</c> or by <see cref="OpenElementBlock"/>: the block's state, which is the element itself, whose fields compiled code reads and
     /// writes in the block.
     /// </summary>
     /// <param name="holder">The block's holder, numbered <c>~opener</c> from the offset of its <c>With</c> statement.</param>
