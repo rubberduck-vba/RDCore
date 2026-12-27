@@ -131,7 +131,6 @@ public sealed class ConstantDeclarationOrderTests
         => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], Program(ConstantInEachBranch)));
 
     [TestMethod]
-    [Ignore("the length of a String * K is taken from K's first declaration, whichever #If branch it is in: MS-VBA prints 260 260, RD-VBA 1024 1024")]
     public async Task AConstantDeclaredInEachBranch_SizesAString_ToTheLiveBranchsValue() // EP5
         => CollectionAssert.AreEqual(new[] { "260  260" }, await ModuleWorkspace.RunAsync([], Program(ConstantInEachBranch)));
 

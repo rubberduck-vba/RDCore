@@ -51,11 +51,25 @@ public static class SymbolNavigation
         }
 
         var (origin, symbol) = named;
-        IReadOnlyList<SymbolSite> sites = NameOccurrences.IsDeclaredBy(context, symbol)
-            ? [.. RenameBinding.DefinedTogether(context, symbol).SelectMany(Definitions).OrderBy(site => site.Range.Start)]
-            : [];
-        return new SymbolNavigationTarget(origin, symbol, sites);
+        if (!NameOccurrences.IsDeclaredBy(context, symbol))
+        {
+            return new SymbolNavigationTarget(origin, symbol, []);
+        }
+
+        // the declaration a dead branch writes is its own definition, asked where it is written: from anywhere else it is the live one (MS-VBAL §3.4).
+        var together = RenameBinding.DefinedTogether(context, symbol).ToList();
+        var here = RenameModule.KeyOf(module, context.Modules.FirstOrDefault(candidate => candidate.Is(module, document))?.Document ?? module);
+        IReadOnlyList<SymbolSite> definitions = [.. together.SelectMany(Definitions).OrderBy(site => site.Range.Start)];
+        var asked = together.SelectMany(defined => EachWritten(context, defined)).SelectMany(Sites).Select(site => site.Site)
+            .FirstOrDefault(site => site.Key == here && site.SelectionRange.Start == origin.Start);
+        return new SymbolNavigationTarget(origin, symbol, asked is null || definitions.Contains(asked) ? definitions : [asked]);
     }
+
+    // a symbol with every declaration written of it: a field of a Type is one symbol for each, which its Type has.
+    private static IEnumerable<Symbol> EachWritten(RenameContext context, Symbol symbol)
+        => symbol is VBUserDefinedTypeFieldSymbol && NameOccurrences.SymbolOf(context, new SemanticId(symbol.ParentUri)) is VBUserDefinedTypeMemberSymbol type
+            ? type.Members.Where(field => field.SemanticId == symbol.SemanticId)
+            : [symbol];
 
     // the first declaration written, of every #If branch and property procedure: the same whatever branch the precompiler compiles.
     public static SymbolNavigationTarget? DeclarationAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)

@@ -85,6 +85,19 @@ public static class PrecompilerLiveBranchEvaluator
         => EvaluateUnder(session, evaluator, context, precompilerTrivia, platform: null).Evaluation;
 
     /// <summary>
+    /// Evaluates the conditional compilation of a module of a project the session's project references, before the module is defined in the session: with the
+    /// module's own <c>#Const</c> directives, then the constants of that project (<see cref="ProjectConditionalConstants"/>), and never the session's.
+    /// </summary>
+    /// <param name="session">The runtime session, composed with the constants of the referenced project.</param>
+    /// <param name="evaluator">Evaluates a condition's expression tree.</param>
+    /// <param name="context">The scope a condition is evaluated in.</param>
+    /// <param name="precompilerTrivia">A module's <c>ModuleParseResult.PrecompilerTrivia</c>.</param>
+    /// <param name="project">The name of the referenced project.</param>
+    public static PrecompilerEvaluation Evaluate(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, ImmutableArray<SyntaxNode> precompilerTrivia, string project)
+        => EvaluateUnder(session, evaluator, context, precompilerTrivia,
+            name => ProjectConditionalConstants.ValueOf(session, project, name) ?? new VBIntegerValue(0)).Evaluation;
+
+    /// <summary>
     /// The platforms each position of a module is compiled on (<see cref="CompiledPlatforms"/>): the module's <c>#If</c> blocks evaluated once for each
     /// platform of <see cref="CompiledPlatformProfiles.Each"/>, with that platform's predefined constants and every other constant as the session has it.
     /// </summary>
@@ -284,7 +297,7 @@ public static class PrecompilerLiveBranchEvaluator
         private readonly HashSet<string> _evaluating = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _analyzing = new(StringComparer.OrdinalIgnoreCase);
 
-        // the predefined constants of the platform the module is evaluated for, when it is not the session's: after the module's own, before the session's.
+        // the constants the module is evaluated with that are not the session's, of a platform or of a referenced project: after the module's own, before the session's.
         private readonly Func<string, VBTypedValue?>? _platform;
 
         public Evaluation(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, RuntimeEvaluationContext context, Func<string, VBTypedValue?>? platform)
