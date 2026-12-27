@@ -75,6 +75,9 @@ the member:
 |A property with no `Property Set` in a `Set` (`Set m.Count = r`); a method, or a property with no argument that returns an object (`Set m(0).SubMatches = r`), is 438|450|Compile error|
 |The default member of the object a variable declared `Variant` holds, assigned with arguments (`v(1) = 5`): it is not invoked to have what it returns assigned; a method, or a member given arguments it does not take, is 438|450|None|
 
+The first row is not the standard library's alone: a member of any class, one of the project's included, gives 13 late-bound for such a `Null`, and
+does not run (observed in Excel).
+
 The object is reached late-bound through a variable, a parameter or a `With` block declared `Object` or `Variant`, and through what a late-bound call
 returns: `m(0).SubMatches(Null)` is 13, `MatchCollection.Item` being declared `Object`, as the library's own type library declares it. Recorded in Excel,
 as for Scripting's `Dictionary`.
