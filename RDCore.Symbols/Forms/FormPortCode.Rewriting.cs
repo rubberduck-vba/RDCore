@@ -432,11 +432,17 @@ internal sealed partial class FormPortCode
 internal static class FormLengths
 {
     private const int TwipsPerPixel = 15;
+    private const int TwipsPerPoint = 20;
 
     // the form's unit, and the code that converts a length the code reads as read, or, where it is null, a value the code gives one. 72 points are 96 pixels.
     public static (string Unit, string Converted) Converted(LegacyUnit unit, string? read) => unit == LegacyUnit.Twips
         ? ("twips", read is null ? $"{FormPorter.Format("AValue")} / {TwipsPerPixel}" : $"{read} * {TwipsPerPixel}")
         : ("points", read is null ? $"{FormPorter.Format("AValue")} * 4 / 3" : $"{read} * 3 / 4");
+
+    // a position of the mouse, which RDForms gives in twips, in points: a Single divided by an Integer is a Single, as the position is.
+    public static FormCodeEdit Position(SourceLocation position, bool isOperand) => isOperand
+        ? new(position.Uri, position.Range, "(", $" / {TwipsPerPoint})")
+        : new(position.Uri, position.Range, "", $" / {TwipsPerPoint}");
 
     // a Single, as VB6's is, of the product: a whole number of twips reads as it was given.
     public static FormCodeEdit Read(SourceLocation length) => new(length.Uri, length.Range, "CSng(", $" * {TwipsPerPixel})");

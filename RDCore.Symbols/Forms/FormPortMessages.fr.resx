@@ -105,6 +105,9 @@
   <data name="HandlerCoordinates" xml:space="preserve">
     <value>X et Y sont en twips dans RDForms, et ce gestionnaire attend des points. Utilisez X / 20 et Y / 20.</value>
   </data>
+  <data name="HandlerCoordinatesCalled" xml:space="preserve">
+    <value>X et Y sont en twips dans RDForms, et ce gestionnaire attend des points. Utilisez X / 20 et Y / 20. Votre code appelle aussi ce gestionnaire : dans ces appels, passez des twips, soit les points multipliés par 20.</value>
+  </data>
   <data name="HandlerOfTheForm" xml:space="preserve">
     <value>Les gestionnaires d'un formulaire RDForms commencent par Form_. Écrivez {0}.</value>
   </data>

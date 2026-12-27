@@ -68,6 +68,16 @@ public sealed class ScriptRunTests
     }
 
     [TestMethod]
+    public async Task AnOperatorBetweenTwoNames_NeedsNoSpaces()
+    {
+        var (exit, output, error) = await RunAsync([], "Option Explicit", "Dim a, b", "a=8:b=2", "WScript.Echo a/b, a\\b, a<b, a>b, a<>b, a<=b, a>=b, a=<b, a=>b",
+            "If a>b Then WScript.Echo \"If\"", "Do While b<a", "b=b*2", "Loop", "WScript.Echo b");
+
+        Assert.AreEqual(ProgramRunner.Completed, exit, error);
+        Assert.AreEqual(Lines("4 4 0 -1 -1 0 -1 0 -1", "If", "8"), output);
+    }
+
+    [TestMethod]
     public async Task EchoOfAnArray_RaisesTypeMismatch()
     {
         var (exit, output, error) = await RunAsync([], "WScript.Echo \"before\"", "WScript.Echo Array(1)", "WScript.Echo \"after\"");

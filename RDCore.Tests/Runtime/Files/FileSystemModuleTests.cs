@@ -65,6 +65,121 @@ public sealed class FileSystemModuleTests
     [DataRow("sub/,sub/x.txt", "P Dir(\"/ws/sub/\") ;; P Dir(\"/ws/sub/*.*\") ;; P Dir(\"/ws/sub/X.TXT\")", "x.txt|x.txt|x.txt|", DisplayName = "in a directory")]
     public void Dir_IsTheNamesThatMatch(string files, string body, string expected) => AssertPrinted(expected, files, body);
 
+    // recorded in Excel (KD1, KD5): a path whose last part is empty, or of dots and spaces alone, names no file. Windows' path functions would make a folder of
+    // it. A name that starts with > is after CurDir, so a full path on every platform.
+    [TestMethod]
+    [DataRow("...")]
+    [DataRow("....")]
+    [DataRow(".")]
+    [DataRow("..")]
+    [DataRow(" ")]
+    [DataRow(". ")]
+    [DataRow(" .")]
+    [DataRow(". .")]
+    [DataRow("... ")]
+    [DataRow("sub\\...")]
+    [DataRow("sub/. ")]
+    [DataRow("sub\\")]
+    [DataRow("sub/")]
+    [DataRow("sub\\\\")]
+    [DataRow("sub\\ ")]
+    [DataRow("/ws/sub/")]
+    [DataRow("\\ws\\sub\\")]
+    [DataRow(">\\sub\\")]
+    [DataRow(">/sub/")]
+    [DataRow(">\\sub\\...")]
+    public void Kill_OfAPathThatNamesNothing_DeletesNothing(string name)
+    {
+        var path = name.StartsWith('>') ? $"CurDir & \"{name[1..]}\"" : $"\"{name}\"";
+
+        var (printed, fileSystem) = Run("a.txt,anoext,sub/,sub/b.txt", $"Err.Clear ;; Kill {path} ;; P Err.Number");
+
+        Assert.AreEqual("53|", printed);
+        Assert.AreEqual(3, fileSystem.Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    // recorded in Excel (KD4, KD5, KD6; a drive alone is not): nor to a FileSystemObject.
+    [TestMethod]
+    [DataRow("...")]
+    [DataRow("....")]
+    [DataRow(".")]
+    [DataRow("..")]
+    [DataRow("sub/.")]
+    [DataRow("sub/..")]
+    [DataRow(">sub/.")]
+    [DataRow("C:")]
+    [DataRow(" ")]
+    [DataRow(". ")]
+    [DataRow("... ")]
+    [DataRow("sub/...")]
+    [DataRow("sub\\")]
+    [DataRow("sub/")]
+    [DataRow("sub\\\\")]
+    [DataRow("sub\\ ")]
+    [DataRow(">sub/")]
+    [DataRow(">sub/...")]
+    public void AFileSystemObject_OfAPathThatNamesNothing_DeletesNothing(string name)
+    {
+        var (fileSystem, scripting) = Scripting(["a.txt", "anoext", "sub/b.txt"]);
+        var path = name.StartsWith('>') ? Full(fileSystem, name[1..]) : name;
+
+        Assert.AreEqual(VBRuntimeErrorId.PathNotFound, scripting.DeleteFolder(path, force: false));
+        Assert.AreEqual(VBRuntimeErrorId.FileNotFound, scripting.DeleteFile(path, force: false));
+
+        Assert.AreEqual(3, fileSystem.Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    // what names something is still deleted.
+    [TestMethod]
+    [DataRow("sub\\b.txt", 2)]
+    [DataRow("sub/*", 2)]
+    public void Kill_OfAFileInAFolder_DeletesIt(string name, int left)
+    {
+        var (printed, fileSystem) = Run("a.txt,anoext,sub/,sub/b.txt", $"Err.Clear ;; Kill \"{name}\" ;; P Err.Number");
+
+        Assert.AreEqual("0|", printed);
+        Assert.AreEqual(left, fileSystem.Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    [TestMethod]
+    public void DeleteFolder_OfAFolder_DeletesIt()
+    {
+        var (fileSystem, scripting) = Scripting(["a.txt", "sub/b.txt"]);
+
+        Assert.IsNull(scripting.DeleteFolder("sub", force: false));
+
+        Assert.IsFalse(fileSystem.Directory.Exists($"{Root}/sub"));
+    }
+
+    // CopyFolder has no row for these paths, and takes a folder written with a separator at its end as it did.
+    [TestMethod]
+    public void CopyFolder_OfAFolderWrittenWithASeparatorAtItsEnd_CopiesIt()
+    {
+        var (fileSystem, scripting) = Scripting(["sub/b.txt"]);
+
+        Assert.IsNull(scripting.CopyFolder("sub\\", "copy", overwrite: true));
+
+        Assert.IsTrue(fileSystem.File.Exists($"{Root}/copy/b.txt"));
+    }
+
+    // a FileSystemObject's file system, of a session whose current directory is Root, which holds the files given.
+    private static (MockFileSystem Files, RDCore.Runtime.Execution.External.Scripting.ScriptingFileSystem Scripting) Scripting(string[] files)
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: new MockFileSystem().Path.GetFullPath(Root));
+        fileSystem.Directory.CreateDirectory(Root);
+        foreach (var name in files)
+        {
+            fileSystem.AddFile($"{Root}/{name}", new MockFileData(name));
+        }
+
+        var (session, _) = RuntimeSourceHarness.Run(fileSystem, [], new RuntimeOutputBuffer(), standardLibrary: true, []);
+        return (fileSystem, RDCore.Runtime.Execution.External.Scripting.ScriptingFileSystem.Of(session)!);
+    }
+
+    // a full path, with the platform's separators.
+    private static string Full(MockFileSystem fileSystem, string name)
+        => fileSystem.Path.GetFullPath(Root) + fileSystem.Path.DirectorySeparatorChar + name.Replace('/', fileSystem.Path.DirectorySeparatorChar);
+
     // D06: a hidden file only with vbHidden.
     [TestMethod]
     public void Dir_OfAHiddenFile_IsOnlyWithvbHidden()

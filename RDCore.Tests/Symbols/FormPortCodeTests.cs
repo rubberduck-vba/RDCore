@@ -425,20 +425,48 @@ public sealed class FormPortCodeTests
     [TestMethod]
     [DataRow("Private Sub cmdOK_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)", "")]
     [DataRow("Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)", "")]
-    [DataRow("Private Sub Text1_DblClick()", "Fails HandlerParameters: Private Sub Text1_DblClick()")]
+    [DataRow("Public Sub Text1_DblClick()", "Fails HandlerParameters: Public Sub Text1_DblClick()")]
     [DataRow("Private Sub Form_DblClick()", "")]
     [DataRow("Private Sub Check1_DblClick()", "")]
     [DataRow("Private Sub cmdOK_Click()", "")]
     [DataRow("Private Sub Form_Load()", "")]
     [DataRow("Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)", "")]
     [DataRow("Private Sub Nobody_MouseMove()", "")]
+    [DataRow("Private Sub Text1_OLECompleteDrag(Effect As Long)", "")]
     public async Task AHandlerOfAnEventWithOtherParameters_StaysAsItIs_WithAWarning_AndAnyOtherHasNone(string header, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(header, "End Sub"))));
 
+    // RDForms' controls give DblClick a Cancel that VB6's do not: the port writes it. A Cancel of another object or of another handler is not in reach.
+    [TestMethod]
+    [DataRow("Private Sub Text1_DblClick() ' twice | End Sub", "Private Sub Text1_DblClick(Cancel As Boolean) ' twice | End Sub")]
+    [DataRow("Private Sub Cell_DblClick(Index As Integer) | End Sub", "Private Sub Cell_DblClick(Index As Integer, Cancel As Boolean) | End Sub")]
+    [DataRow("Private Sub Text1_DblClick() |     cmdOK.Cancel = True | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub",
+        "Private Sub Text1_DblClick(Cancel As Boolean) |     cmdOK.Cancel = True | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub")]
+    public async Task ADblClickHandler_TakesCancel(string code, string written)
+    {
+        Assert.AreEqual(written, await BoardAfterPort(code));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
+    }
+
+    [TestMethod]
+    [DataRow("Private Sub Text1_DblClick() |     Cancel = True | End Sub", DisplayName = "a Cancel of another module, or of none")]
+    [DataRow("Private Sub Text1_DblClick() |     Dim Cancel As Long | End Sub")]
+    [DataRow("Private Sub Text1_DblClick() |     Const Cancel As Long = 1 | End Sub")]
+    [DataRow("Private Cancel As Long | Private Sub Text1_DblClick() | End Sub")]
+    [DataRow("Private Sub Text1_DblClick() | End Sub | Private Sub Twice() |     Text1_DblClick | End Sub", DisplayName = "called by its name")]
+    [DataRow("Private Sub Text1_DblClick() | End Sub | Private Sub Twice() |     Me.Text1_DblClick | End Sub", DisplayName = "called through Me")]
+    public async Task ADblClickHandler_ThatCannotTakeCancel_StaysAsItIs_WithAWarning(string code)
+    {
+        var header = code.Split(" | ").Single(line => line.Contains("Sub Text1_DblClick", StringComparison.Ordinal));
+
+        Assert.AreEqual(code, await BoardAfterPort(code));
+        Assert.AreEqual($"Fails HandlerParameters: {header}", await WarnedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
+    }
+
     // the header to write, the index of a control array's element first.
     [TestMethod]
-    [DataRow("Private Sub Text1_DblClick()", "Private Sub Text1_DblClick(Cancel As Boolean)")]
-    [DataRow("Private Sub Cell_DblClick(Index As Integer)", "Private Sub Cell_DblClick(Index As Integer, Cancel As Boolean)")]
+    [DataRow("Public Sub Text1_DblClick()", "Private Sub Text1_DblClick(Cancel As Boolean)")]
+    [DataRow("Public Sub Cell_DblClick(Index As Integer)", "Private Sub Cell_DblClick(Index As Integer, Cancel As Boolean)")]
     public void AWarningOfAHandlersParameters_HasTheHeaderToWrite(string header, string written)
         => StringAssert.Contains(
             Port("Board", ("Board.frm", Board(header, "End Sub"))).Findings.Single(finding => EffectOf(finding) is not null).Message, $" {written}.");
@@ -520,15 +548,82 @@ public sealed class FormPortCodeTests
     public async Task CodeOfAnotherForm_StaysAsItIs_WithAWarning_WhereItMayHoldAControlOfTheForm(string statements, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
 
+    // a UserForm's own handlers are Form_'s in RDForms, under its names and with its parameters, which keep the names the code gives them; what calls one by
+    // its name, or by Me's member of it, follows.
+    [TestMethod]
+    [DataRow("Private Sub UserForm_Initialize() | Beep | End Sub | Public Sub Reset() | UserForm_Initialize | Call Me.UserForm_Initialize | End Sub",
+        "Private Sub Form_Initialize() | Beep | End Sub | Public Sub Reset() | Form_Initialize | Call Me.Form_Initialize | End Sub",
+        DisplayName = "an event the map has no row for, and its calls")]
+    [DataRow("Private Sub UserForm_MouseDown" + MouseParameters + " | If Button = 1 Then Debug.Print X | End Sub",
+        "Private Sub Form_MouseDown" + RDFormsMouseParameters + " | If Button = 1 Then Debug.Print X / 20 | End Sub", DisplayName = "the mouse")]
+    [DataRow("Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer) | If CloseMode = vbFormControlMenu Then Cancel = True | End Sub",
+        "Private Sub Form_QueryUnload(Cancel As Integer, CloseMode As Integer) | If CloseMode = vbFormControlMenu Then Cancel = True | End Sub",
+        DisplayName = "an event of another name")]
+    [DataRow("Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean) | Beep | End Sub",
+        "Private Sub Form_DblClick() | Beep | End Sub", DisplayName = "the double click, which gives nothing")]
+    [DataRow("Private Sub UserForm_Terminate() | End Sub | Private Sub UserForm_Activate() | End Sub | Private Sub UserForm_Deactivate() | End Sub"
+        + " | Private Sub UserForm_Resize() | End Sub | Private Sub UserForm_Click() | End Sub",
+        "Private Sub Form_Terminate() | End Sub | Private Sub Form_Activate() | End Sub | Private Sub Form_Deactivate() | End Sub"
+        + " | Private Sub Form_Resize() | End Sub | Private Sub Form_Click() | End Sub", DisplayName = "each event with no parameters")]
+    [DataRow("Private Sub UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | End Sub | Private Sub UserForm_KeyUp(ByVal KeyCode As MSForms.ReturnInteger, "
+        + "ByVal Shift As Integer) | End Sub", "Private Sub Form_KeyPress(KeyAscii As Integer) | End Sub | Private Sub Form_KeyUp(KeyCode As Integer, "
+        + "Shift As Integer) | End Sub", DisplayName = "the other keys")]
+    [DataRow("Private Sub UserForm_KeyDown(ByVal key As MSForms.ReturnInteger, _ |     ByVal Shift As Integer) | If key.Value = 27 And Shift = 0 Then key = 0 | End Sub",
+        "Private Sub Form_KeyDown(key As Integer, _ |     Shift As Integer) | If key = 27 And Shift = 0 Then key = 0 | End Sub",
+        DisplayName = "a key, in a header of two lines")]
+    public async Task AUserFormsOwnHandler_BecomesTheRDFormsFormsHandler(string code, string ported)
+    {
+        Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", [ExampleView(code)]));
+    }
+
+    // a call from another module follows the handler. One that gives an object where RDForms' handler takes a value keeps the handler as it is.
+    [TestMethod]
+    [DataRow("Public Sub UserForm_Initialize()", "Dialog.UserForm_Initialize", "Dialog.Form_Initialize")]
+    [DataRow("Public Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", "Dialog.UserForm_DblClick Nothing", "Dialog.UserForm_DblClick Nothing")]
+    public async Task AUserFormsOwnHandler_CalledFromAnotherModule_IsCalledByItsNewName_WhereItMoves(string header, string statements, string written)
+        => Assert.AreEqual(written, await Rewritten("Dialog", "Helpers.bas", ("Dialog.frm", UserForm(header, "End Sub")),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
+
+    // the string names the other module's own procedure: only the one in the form's module has a warning.
+    [TestMethod]
+    public async Task AUserFormsOwnHandler_NamedByAString_HasNoWarning_InAModuleWithOneOfThatName()
+    {
+        const string logged = "Debug.Print \"UserForm_Initialize\"";
+        string[] handler = ["Private Sub UserForm_Initialize()", logged, "End Sub"];
+
+        Assert.AreEqual($"Fails HandlerRenamed: {logged}", await WarnedFor("Dialog", ("Dialog.frm", UserForm(handler)),
+            ("Second.frm", UserForm(handler).Replace("Dialog", "Second"))));
+    }
+
+    [TestMethod]
+    [DataRow("Private Sub UserForm_Activate() | Beep | End Sub | Private Sub Form_Activate() | End Sub",
+        "NeverRuns HandlerNameTaken: Private Sub UserForm_Activate(), AnotherResult HandlerOfANewEvent: Private Sub Form_Activate()",
+        DisplayName = "the new name is taken")]
+    [DataRow("#If VBA7 Then | Private Sub UserForm_Activate() | Beep | End Sub | #Else | Private Sub UserForm_Activate() | End Sub | #End If",
+        "NeverRuns HandlerOfTheForm: Private Sub UserForm_Activate(), NeverRuns HandlerOfTheForm: Private Sub UserForm_Activate()",
+        DisplayName = "one in each branch of an #If")]
+    [DataRow("Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean) | With Cancel | .Value = True | End With | End Sub",
+        "NeverRuns HandlerOfTheForm: Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel in a With block")]
+    [DataRow("Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
+        "NeverRuns HandlerOfTheForm: Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel assigned, which RDForms does not give")]
+    [DataRow("Private Sub UserForm_MouseDown" + MouseParameters + " | If X < 0 Then X = 0 | End Sub",
+        "NeverRuns HandlerOfTheForm: Private Sub UserForm_MouseDown" + MouseParameters, DisplayName = "X assigned")]
+    public async Task AUserFormsOwnHandlerThePortCannotMove_StaysAsItIs_WithAWarning(string code, string warned)
+    {
+        Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView(code)]));
+        Assert.AreEqual(code, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+    }
+
     // an RDForms form's handlers are Form_'s: the warning has the header to write, or says that RDForms has no such event. A procedure that is no handler in a
     // UserForm has none.
     [TestMethod]
-    [DataRow("UserForm_Initialize()", "HandlerOfTheForm", "Private Sub Form_Initialize().")]
-    [DataRow("UserForm_Activate()", "HandlerOfTheForm", "Private Sub Form_Activate().")]
-    [DataRow("UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "HandlerOfTheForm",
-        "Private Sub Form_QueryUnload(Cancel As Integer, CloseMode As Integer).")]
-    [DataRow("UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", "HandlerOfTheForm", "Private Sub Form_KeyPress(KeyAscii As Integer).")]
-    [DataRow("UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", "HandlerOfTheForm", "Private Sub Form_DblClick().")]
+    [DataRow("UserForm_Scroll(ByVal ActionX As MSForms.fmScrollAction, ByVal ActionY As MSForms.fmScrollAction, ByVal RequestDx As Single, "
+        + "ByVal RequestDy As Single, ByVal ActualDx As MSForms.ReturnSingle, ByVal ActualDy As MSForms.ReturnSingle)", "HandlerNoEvent", "UserForm_Scroll.")]
+    [DataRow("UserForm_Zoom(Percent As Integer)", "HandlerNoEvent", "UserForm_Zoom.")]
+    [DataRow("UserForm_Error(ByVal Number As Integer)", "HandlerNoEvent", "UserForm_Error.")]
+    [DataRow("UserForm_AddControl(ByVal Control As MSForms.Control)", "HandlerNoEvent", "UserForm_AddControl.")]
+    [DataRow("UserForm_BeforeDragOver(ByVal Cancel As MSForms.ReturnBoolean)", "HandlerNoEvent", "UserForm_BeforeDragOver.")]
     [DataRow("UserForm_Layout()", "HandlerNoEvent", "UserForm_Layout.")]
     [DataRow("UserForm_Refill()", null, "")]
     [DataRow("Anyone_KeyPress()", null, "")]
@@ -543,28 +638,35 @@ public sealed class FormPortCodeTests
         }
     }
 
-    // the handler that the warning says to write gets X and Y in twips, where the code expects points: the warning says that too, where the event has them.
+    // the handler that the warning says to write gets X and Y in twips, where the code expects points: the warning says that too, where the event has them, and
+    // that the code which calls the handler gives it points.
     [TestMethod]
-    [DataRow("UserForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
-        "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single).", true)]
-    [DataRow("UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
-        "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single).", true)]
-    [DataRow("UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
-        "NeverRuns HandlerOfTheForm", "Private Sub Form_KeyPress(KeyAscii As Integer).", false)]
-    [DataRow("TextBox1_BeforeDragOver(ByVal Cancel As MSForms.ReturnBoolean, ByVal Data As MSForms.DataObject, ByVal X As Single, ByVal Y As Single, "
-        + "ByVal DragState As MSForms.fmDragState, ByVal Effect As MSForms.ReturnEffect, ByVal Shift As Integer)",
-        "Fails HandlerParameters", "Private Sub TextBox1_BeforeDragOver(Cancel As Boolean, ", true)]
-    [DataRow("TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
-        "Fails HandlerParameters", "Private Sub TextBox1_KeyPress(KeyAscii As Integer).", false)]
-    public async Task AWarningOfAHandlerToWrite_SaysThatXAndYChangeUnit_WhereItHasThem(string header, string warned, string written, bool hasCoordinates)
+    [DataRow("UserForm_MouseDown" + MouseParameters, "X = 0", "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseDown" + RDFormsMouseParameters + ".",
+        "HandlerCoordinates")]
+    [DataRow("UserForm_MouseMove" + MouseParameters, "Debug.Print X | End Sub | Public Sub Run() | UserForm_MouseMove 1, 0, 6, 6", "NeverRuns HandlerOfTheForm",
+        "Private Sub Form_MouseMove" + RDFormsMouseParameters + ".", "HandlerCoordinatesCalled")]
+    [DataRow("TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", "With KeyAscii | .Value = 0 | End With", "Fails HandlerParameters",
+        "Private Sub TextBox1_KeyPress(KeyAscii As Integer).", null)]
+    [DataRow("TextBox1_MouseMove" + MouseParameters, "Debug.Print X | End Sub | Public Sub Run() | TextBox1_MouseMove 1, 0, 6, 6",
+        "AnotherResult HandlerCoordinatesCalled", "", "HandlerCoordinatesCalled")]
+    [DataRow("TextBox1_MouseDown" + MouseParameters, "X = 0", "AnotherResult HandlerCoordinates", "",
+        "HandlerCoordinates")]
+    public async Task AWarningOfAHandlerToWrite_SaysThatXAndYChangeUnit_WhereItHasThem(string header, string statements, string warned, string written, string? said)
     {
-        var form = ExampleView($"Private Sub {header} | End Sub");
+        var form = ExampleView($"Private Sub {header} | {statements} | End Sub");
         var (port, _) = await Ported("ExampleView", [form]);
 
         Assert.AreEqual($"{warned}: Private Sub {header}", await WarnedFor("ExampleView", [form]));
         var message = port.Findings.Single(finding => EffectOf(finding) is not null).Message;
         StringAssert.Contains(message, written);
-        Assert.AreEqual(hasCoordinates, message.Contains("X / 20", StringComparison.Ordinal), message);
+        if (said is null)
+        {
+            Assert.IsFalse(message.Contains("X / 20", StringComparison.Ordinal), message);
+        }
+        else
+        {
+            StringAssert.EndsWith(message, FormPorter.Format(said));
+        }
     }
 
     // a UserForm's lengths are in points, and its classes, ProgIDs and members are MSForms'. What names no control of the form stands.
@@ -836,23 +938,159 @@ public sealed class FormPortCodeTests
     public async Task AUserFormsHandler_IsRenamed_OrCalledFromTheRDFormsEventsHandler(string code, string ported)
         => Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
 
+    // a UserForm's key and double-click handlers of a control keep their names, and get RDForms' parameters: what held the value in an object is the value.
+    [TestMethod]
+    [DataRow("Private Sub TextBox1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer) | If KeyCode.Value = vbKeyReturn Then KeyCode.Value = 0 | End Sub",
+        "Private Sub TextBox1_KeyDown(KeyCode As Integer, Shift As Integer) | If KeyCode = vbKeyReturn Then KeyCode = 0 | End Sub", DisplayName = "KeyCode's Value")]
+    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | Select Case KeyAscii | Case 48 To 57 | Case Else | KeyAscii = 0 | End Select | End Sub",
+        "Private Sub TextBox1_KeyPress(KeyAscii As Integer) | Select Case KeyAscii | Case 48 To 57 | Case Else | KeyAscii = 0 | End Select | End Sub",
+        DisplayName = "KeyAscii in a Select Case, and assigned")]
+    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | Debug.Print Chr(KeyAscii); Chr(KeyAscii.Value) | End Sub",
+        "Private Sub TextBox1_KeyPress(KeyAscii As Integer) | Debug.Print Chr(KeyAscii); Chr(KeyAscii) | End Sub", DisplayName = "KeyAscii given to a function of VBA")]
+    [DataRow("Private Sub TextBox1_DblClick(ByVal Cancel As MSForms.ReturnBoolean) | Check Cancel | End Sub | Private Sub Check(ByVal c As Boolean) | End Sub",
+        "Private Sub TextBox1_DblClick(Cancel As Boolean) | Check Cancel | End Sub | Private Sub Check(ByVal c As Boolean) | End Sub",
+        DisplayName = "Cancel given to a procedure's ByVal Boolean")]
+    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | KeyAscii = 0 | End Sub"
+        + " | Private Sub ComboBox1_KeyPress(ByVal key As MSForms.ReturnInteger) | TextBox1_KeyPress key | End Sub",
+        "Private Sub TextBox1_KeyPress(KeyAscii As Integer) | KeyAscii = 0 | End Sub | Private Sub ComboBox1_KeyPress(key As Integer) | TextBox1_KeyPress key | End Sub",
+        DisplayName = "a handler that calls another's")]
+    public async Task AUserFormsKeyOrDoubleClickHandler_GetsRDFormsParameters(string code, string ported)
+    {
+        Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", [ExampleView(code)]));
+    }
+
+    // the parameters of a mouse handler in a UserForm, and in RDForms.
+    private const string MouseParameters = "(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)";
+    private const string RDFormsMouseParameters = "(Button As Integer, Shift As Integer, X As Single, Y As Single)";
+
+    // X and Y are in points in a UserForm, and in twips in RDForms, 20 to a point: each read is converted, and what is converted is one value to an operator.
+    [TestMethod]
+    [DataRow("Beep", "Beep", DisplayName = "neither is read")]
+    [DataRow("Debug.Print X; (Y)", "Debug.Print X / 20; (Y / 20)")]
+    [DataRow("Me.Caption = X & \", \" & Y", "Me.Caption = (X / 20) & \", \" & (Y / 20)")]
+    [DataRow("Select Case X | Case Is > Y | Beep | End Select", "Select Case X / 20 | Case Is > Y / 20 | Beep | End Select")]
+    [DataRow("Debug.Print Round(X)", "Debug.Print Round(X / 20)", DisplayName = "given to a function of VBA")]
+    [DataRow("Check X | End Sub | Private Sub Check(ByVal edge As Single)", "Check X / 20 | End Sub | Private Sub Check(ByVal edge As Single)",
+        DisplayName = "given to a procedure's ByVal parameter")]
+    public Task AUserFormsMouseHandler_ReadsXAndYInPoints(string statements, string written)
+        => AssertPorted($"Private Sub TextBox1_MouseMove{MouseParameters} | {statements} | End Sub",
+            $"Private Sub TextBox1_MouseMove{RDFormsMouseParameters} | {written} | End Sub");
+
+    // X as another handler gets it is in twips until the last one reads it, and code that calls a handler which reads neither gives it nothing that counts.
+    [TestMethod]
+    [DataRow("Private Sub TextBox1_MouseMove" + MouseParameters + " | Debug.Print X | End Sub | Private Sub OptionButton1_MouseMove"
+        + "(ByVal b As Integer, ByVal s As Integer, ByVal across As Single, ByVal down As Single) | TextBox1_MouseMove b, s, across, down | Debug.Print down | End Sub",
+        "Private Sub TextBox1_MouseMove" + RDFormsMouseParameters + " | Debug.Print X / 20 | End Sub | Private Sub OptionButton1_MouseMove"
+        + "(b As Integer, s As Integer, across As Single, down As Single) | TextBox1_MouseMove b, s, across, down / 20 | Debug.Print down / 20 | End Sub",
+        DisplayName = "a handler, with names of its own, that calls another's")]
+    [DataRow("Private Sub TextBox1_MouseMove" + MouseParameters + " | Beep | End Sub | Public Sub Run() | TextBox1_MouseMove 1, 0, 6, 6 | End Sub",
+        "Private Sub TextBox1_MouseMove" + RDFormsMouseParameters + " | Beep | End Sub | Public Sub Run() | TextBox1_MouseMove 1, 0, 6, 6 | End Sub",
+        DisplayName = "the code calls one that reads neither")]
+    public Task AUserFormsMouseHandler_ThatTheCodeCalls_Moves_WhereItIsGivenTwips(string code, string ported) => AssertPorted(code, ported);
+
+    // people drag a control by the place where the mouse was pressed: that place and the mouse are in points, as the code that moves the control expects. What the
+    // control's own lengths need is said of their lines.
+    [TestMethod]
+    public async Task AUserFormsDrag_ReadsTheMouseInPoints()
+    {
+        var code = $"Private startX As Single | Private Sub TextBox1_MouseDown{MouseParameters} | startX = X | End Sub"
+            + $" | Private Sub TextBox1_MouseMove{MouseParameters} | TextBox1.Left = TextBox1.Left + X - startX | TextBox1.Move X, Y | End Sub";
+
+        Assert.AreEqual($"Private startX As Single | Private Sub TextBox1_MouseDown{RDFormsMouseParameters} | startX = X / 20 | End Sub"
+                + $" | Private Sub TextBox1_MouseMove{RDFormsMouseParameters} | TextBox1.Left = TextBox1.Left + (X / 20) - startX | TextBox1.Move X / 20, Y / 20 | End Sub",
+            await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+        var warned = await WarnedFor("ExampleView", [ExampleView(code)]);
+        StringAssert.Contains(warned, "LengthGiven: TextBox1.Left = TextBox1.Left + (X / 20) - startX");
+        Assert.IsFalse(warned.Contains("Handler", StringComparison.Ordinal), warned);
+    }
+
+    private static async Task AssertPorted(string code, string ported)
+    {
+        Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", [ExampleView(code)]));
+    }
+
+    // RDForms gives the variable to the handlers that run after, and code that calls the handler gives points: the handler is the reader's to write.
+    [TestMethod]
+    [DataRow("If X < 0 Then X = 0", DisplayName = "X assigned")]
+    [DataRow("Check X | End Sub | Private Sub Check(edge As Single)", DisplayName = "X given ByRef")]
+    [DataRow("Dim o As Object | Set o = TextBox1 | o.Place X", DisplayName = "X given to a parameter that is not known")]
+    [DataRow("Debug.Print X | End Sub | Public Sub Run() | TextBox1_MouseDown 1, 0, 6, 6", "HandlerCoordinatesCalled", DisplayName = "the code calls the handler")]
+    public async Task AUserFormsMouseHandler_WhoseXIsNotOnlyRead_StaysAsItIs_WithAWarning(string statements, string reason = "HandlerCoordinates")
+    {
+        const string header = "Private Sub TextBox1_MouseDown" + MouseParameters;
+        var code = $"{header} | {statements} | End Sub";
+
+        Assert.AreEqual($"AnotherResult {reason}: {header}", await WarnedFor("ExampleView", [ExampleView(code)]));
+        Assert.AreEqual(code, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+    }
+
     [TestMethod]
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Check Cancel | End Sub | Private Sub Check(ByVal c As Variant) | End Sub",
-        "NeverRuns HandlerNotMoved: Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel given to a procedure")]
+        "NeverRuns HandlerNotMoved: Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel given to a procedure's Variant")]
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | With Cancel | .Value = True | End With | End Sub",
         "NeverRuns HandlerNotMoved: Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel in a With block")]
     [DataRow("Private Sub TextBox1_Change() | End Sub | Private Sub TextBox1_Changed() | End Sub",
         "NeverRuns HandlerNameTaken: Private Sub TextBox1_Change(), AnotherResult HandlerOfANewEvent: Private Sub TextBox1_Changed()",
         DisplayName = "the new name is taken")]
-    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | End Sub",
-        "Fails HandlerParameters: Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", DisplayName = "a key")]
-    [DataRow("Private Sub TextBox1_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single) | End Sub",
-        "AnotherResult HandlerCoordinates: Private Sub TextBox1_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
-        DisplayName = "the mouse")]
+    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | Check KeyAscii | End Sub | Private Sub Check(k As Integer) | End Sub",
+        "Fails HandlerParameters: Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", DisplayName = "KeyAscii given ByRef")]
+    [DataRow("Private Sub TextBox1_DblClick(ByVal Cancel As MSForms.ReturnBoolean) | If Cancel Is Nothing Then Beep | End Sub",
+        "Fails HandlerParameters: Private Sub TextBox1_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel compared as an object")]
+    [DataRow("Private Sub TextBox1_DblClick(ByVal Cancel As MSForms.ReturnBoolean) | Beep | End Sub | Public Sub Run() | TextBox1_DblClick Nothing | End Sub",
+        "Fails HandlerParameters: Private Sub TextBox1_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "the code calls the handler with no object")]
+    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | With KeyAscii | .Value = 0 | End With | End Sub"
+        + " | Private Sub ComboBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | TextBox1_KeyPress KeyAscii | End Sub",
+        "Fails HandlerParameters: Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger), "
+        + "Fails HandlerParameters: Private Sub ComboBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
+        DisplayName = "a handler that gives KeyAscii to one that stays")]
+    [DataRow("Private Sub TextBox1_BeforeDragOver(ByVal Cancel As MSForms.ReturnBoolean, ByVal Data As MSForms.DataObject, ByVal X As Single, ByVal Y As Single, "
+        + "ByVal DragState As MSForms.fmDragState, ByVal Effect As MSForms.ReturnEffect, ByVal Shift As Integer) | Debug.Print 1 | End Sub",
+        "NeverRuns HandlerNoEvent: Private Sub TextBox1_BeforeDragOver(ByVal Cancel As MSForms.ReturnBoolean, ByVal Data As MSForms.DataObject, "
+        + "ByVal X As Single, ByVal Y As Single, ByVal DragState As MSForms.fmDragState, ByVal Effect As MSForms.ReturnEffect, ByVal Shift As Integer)",
+        DisplayName = "an event RDForms declares and never raises")]
     public async Task AUserFormsHandlerThePortCannotMove_StaysAsItIs_WithAWarning(string code, string warned)
     {
         Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView(code)]));
         Assert.AreEqual(code, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+    }
+
+    // MSForms declares these events, and RDForms' class raises none the port maps them to: the handler stays under its name, where the event would else port to
+    // another.
+    [TestMethod]
+    [DataRow("ComboBox", "DropButtonClick")]
+    [DataRow("MultiPage", "Layout")]
+    [DataRow("MultiPage", "AddControl")]
+    [DataRow("MultiPage", "Click")]
+    [DataRow("TabStrip", "Click")]
+    [DataRow("ComboBox", "MouseDown")]
+    [DataRow("ScrollBar", "Error")]
+    [DataRow("Frame", "Layout")]
+    [DataRow("Frame", "AfterUpdate")]
+    [DataRow("Image", "Enter")]
+    public void AUserFormsHandlerOfAnEventRDFormsNeverRaises_StaysAsItIs_WithAWarning(string control, string raised)
+        => Assert.AreEqual((FormCodeEffect.NeverRuns, "HandlerNoEvent"), WarningOfAHandlerThatStays(control, $"{raised}()"));
+
+    // RDForms raises a Frame's Scroll with types of its own.
+    [TestMethod]
+    public void AFramesScrollHandler_StaysAsItIs_WithAWarning()
+        => Assert.AreEqual((FormCodeEffect.Fails, "HandlerParameters"), WarningOfAHandlerThatStays("Frame", "Scroll(ByVal ActionX As MSForms.fmScrollAction, "
+            + "ByVal ActionY As MSForms.fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As MSForms.ReturnSingle, "
+            + "ByVal ActualDy As MSForms.ReturnSingle)"));
+
+    private static (FormCodeEffect Effect, string Reason) WarningOfAHandlerThatStays(string control, string raised)
+    {
+        var designer = new FormDescriptor("Dialog", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
+            [new FormControlDescriptor("Thing1", new FormControlClass("MSForms", control), null, null, [])]);
+        var source = UserForm($"Private Sub Thing1_{raised}", "End Sub");
+        var (composition, modules) = Compose([("Dialog.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
+
+        var use = Assert.ContainsSingle(FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, FormScale.Twips,
+            modules, composition));
+
+        Assert.IsEmpty(use.Edits);
+        return (use.Warning!.Effect, use.Warning.Reason);
     }
 
     // Excel raises no Click for a ListBox whose MultiSelect is not 0: its handler never ran, and the port keeps it under a name RDForms' Click does not reach,

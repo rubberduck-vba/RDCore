@@ -77,8 +77,9 @@ internal sealed partial class ProcedureEmitter
 
     // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String, an element or a field of a record of one of
     // these types, or of a whole record of a type that holds no object (letting go of one can run Class_Terminate, which can ReDim a module's array), a
-    // condition, a jump that leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it, and the ones
-    // it finds. What fails in one, the interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
+    // condition, a jump that leaves no For Each, a For and its Next, none of which calls anything; or a call that gives an element by reference to a callee that
+    // calls nothing (KeepsArraysAcross). Such a step keeps the arrays kept before it, and the ones it finds. What fails in one, the interpreter runs; then,
+    // as after a call the program waited in, every variable is read back (EmitReload) and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
         LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or FieldLetStep
@@ -86,8 +87,16 @@ internal sealed partial class ProcedureEmitter
                 => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
         ForNextStep => true,
+        CallStep call => KeepsArraysAcross(call),
         _ => false,
     };
+
+    // a call given an element is one of a callee that cannot tell it from a copy (ElementArgumentOf): it calls nothing and writes no array, object or Variant.
+    // The statement must assign nothing the call returns, which could be assigned to a Variant that holds an array. Its other arguments run no code: a
+    // statement that calls in one, or makes one by New, is not compiled when it gives an element (Admits). If such a statement were compiled,
+    // it could not keep the arrays.
+    private bool KeepsArraysAcross(CallStep call)
+        => call.Arguments.Any(static argument => argument is ElementReferenceNode) && _analysis.Callees[call.Callee].Use is not CallUse.Assigned;
 
     // each array's cell, as the frame holds it: none, for one the frame holds no array in yet, whose elements compiled code then finds none of.
     private void EmitArrayEntry()
@@ -487,8 +496,8 @@ internal sealed partial class ProcedureEmitter
     // is given, which holds what the element held when it was found (ElementReferenceNode).
     private readonly Dictionary<ElementReferenceNode, (LocalBuilder Array, LocalBuilder Index, LocalBuilder Cell)> _elementCells = new(ReferenceEqualityComparer.Instance);
 
-    // the element found once, where the argument is evaluated, and a cell holding what it holds: the callee's parameter. None found is the interpreter's, which
-    // raises error 9.
+    // the element found once, where the argument is evaluated, and a cell holding what it holds: the callee's parameter. The cell is the call site's, in a local
+    // of the activation, made at its first pass (CompiledActivation.ElementCellFor). None found is the interpreter's, which raises error 9.
     private Operand EmitElementReference(ElementReferenceNode reference, Label failure)
     {
         var (array, index) = EmitElement(reference.Element, failure);
@@ -502,9 +511,10 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, Fail(failure));
 
         var cell = _il.DeclareLocal(typeof(object));
+        _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Ldc_I4, (int)kind);
         LoadAsBoth(new Operand(read, 0, 0), kind);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.NewElementCell))!);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ElementCellFor))!);
         _il.Emit(OpCodes.Stloc, cell);
         _elementCells[reference] = (array, index, cell);
         return new Operand(cell, 0, 0);
