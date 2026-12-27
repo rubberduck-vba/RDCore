@@ -301,9 +301,17 @@ public sealed class OtherProjectSyncTests
         return document.Id.Uri.ToUri();
     }
 
+    // a file the primary project and a project it references both list is a module of each in the primary project's session: its own, and that project's.
     [TestMethod]
-    public async Task AnEditedFileTwoProjectsList_IsDefinedAgainInEachSession()
+    [DataRow(false, DisplayName = "the project references neither")]
+    [DataRow(true, DisplayName = "the project references the other")]
+    public async Task AnEditedFileTwoProjectsList_IsDefinedAgainInEachSession(bool referenced)
     {
+        if (referenced)
+        {
+            ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools"));
+        }
+
         var sut = Sut();
         await sut.SyncWorkspaceAsync(CancellationToken.None);
         _defined.Clear();
@@ -312,6 +320,8 @@ public sealed class OtherProjectSyncTests
 
         CollectionAssert.AreEqual(Addresses(Tools, "Common"), CodeLoadedUnder(Tools));
         CollectionAssert.AreEqual(Addresses(App, "Common"), CodeLoadedUnder(App));
+        CollectionAssert.AreEqual(referenced ? Addresses(Tools, "Common") : [],
+            _defined.Where(request => request is { Library: "Tools", CodeOnly: true }).Select(request => request.ModuleUri!.AbsoluteUri).ToArray());
     }
 
     // the primary project's session has the names of the projects it references: their modules are defined in it as that project's, under that project's
@@ -349,7 +359,6 @@ public sealed class OtherProjectSyncTests
 
     // an edited module of a project the primary project references is defined again in the primary project's session as that project's, with its code.
     [TestMethod]
-    [Ignore("An edited module is defined again in its own project's session only: the primary session keeps the referenced module as it was loaded.")]
     public async Task AnEditedModuleOfAReferencedProject_IsDefinedAgainInTheSession_WithItsCode()
     {
         ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools"));
@@ -364,6 +373,37 @@ public sealed class OtherProjectSyncTests
             .ToList();
         CollectionAssert.AreEqual(new[] { false, true }, again.Select(request => request.CodeOnly).ToArray(), "its names, then its code");
         Assert.IsTrue(again.All(request => request.ModuleUri!.AbsoluteUri == Addresses(Tools, "Helpers").Single()));
+    }
+
+    // and so it is for a module of a project that a referenced project references, at any depth.
+    [TestMethod]
+    public async Task AnEditedModuleOfAProjectAReferencedProjectReferences_IsDefinedAgainInTheSession()
+    {
+        var chartsFolder = Path.Combine(Path.GetTempPath(), "rdcore-other-projects", "Charts");
+        Add(chartsFolder, "Plots.bas", "Plots");
+        ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools", "Charts"), Project(chartsFolder, "Charts"));
+        var sut = Sut();
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        _defined.Clear();
+
+        await sut.SyncDocumentAsync(_modules.Single(module => module.Document.Name == "Plots").Document.Id.Uri.ToUri(), CancellationToken.None);
+
+        var again = _defined
+            .Where(request => request is { Library: "Charts" } && request.WorkspaceRoot!.AbsoluteUri == SymbolUri.Root(App).AbsoluteUri)
+            .ToList();
+        CollectionAssert.AreEqual(new[] { false, true }, again.Select(request => request.CodeOnly).ToArray(), "its names, then its code");
+        Assert.IsTrue(again.All(request => request.ModuleUri!.AbsoluteUri == Addresses(chartsFolder, "Plots").Single()));
+    }
+
+    // a document opened while the workspace is still being brought up sends the session no module of a referenced project ahead of the others.
+    [TestMethod]
+    public async Task AModuleOfAReferencedProject_OpenedBeforeTheWorkspaceIsDefined_IsNotSentToTheSession()
+    {
+        ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools"));
+
+        await Sut().SyncDocumentAsync(_modules.Single(module => module.Document.Name == "Helpers").Document.Id.Uri.ToUri(), CancellationToken.None);
+
+        Assert.IsEmpty(_defined);
     }
 
     // MS-VBAL §4.1: the code of a referenced project runs against the projects it references. App references Tools, and Tools references Charts: Charts's
