@@ -111,7 +111,7 @@ internal sealed partial class ProcedureAnalysis
         => variable is { IsAutoInstantiated: false, Slot: { } slot } && ReferenceEquals(slot.Layout, _layout) && _textSlots.Contains(slot.Index) ? slot.Index : null;
 
     // a String variable of the activation, or a String field it reaches (ProcedureAnalysis.Fields.cs): what compiled code reads the text of and assigns text to.
-    // A Mid statement, a String given by reference and an append are of the activation's own variables only (TextSlotOf).
+    // A Mid statement and an append are of the activation's own variables only (TextSlotOf).
     private int? TextValueSlotOf(BoundVariable variable)
         => TextSlotOf(variable) ?? (FieldSlotOf(variable) is { } field && _textFieldSlots.Contains(field) ? field : null);
 
@@ -305,15 +305,18 @@ internal sealed partial class ProcedureAnalysis
         _ => false,
     };
 
-    // the argument of a String parameter, as the interpreter gives it (MS-VBAL §5.3.1.11): a String variable of the activation given by reference is given
-    // its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value are given their text, of which the
-    // callee makes a cell of its own, and so is an optional String the call leaves out, given the text of its default (vbNullString when it declares none).
-    // Anything else (a Variant, a number, a field given by reference, an element) is let-coerced or passed by the interpreter, which makes the call, and so
-    // is a default that raises an error, or that holds an odd number of bytes. The text of a number is not what the number is known as: the interpreter may
-    // give it to a parameter of another type, of a member bound late.
+    // the argument of a String parameter, as the interpreter gives it (MS-VBAL §5.3.1.11): a String variable of the activation, or a String field it
+    // reaches, given by reference is given its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value
+    // are given their text, of which the callee makes a cell of its own, and so is an optional String the call leaves out, given the text of its default
+    // (vbNullString when it declares none). Anything else (a Variant, a number, a field of a record, an element) is let-coerced or passed by the
+    // interpreter, which makes the call, and so is a default that raises an error, or that holds an odd number of bytes. A String field given by reference in
+    // a statement that calls inside an expression is the interpreter's too: compiled code gives no String by reference there (Admits), and refusing the call
+    // here leaves the rest of the procedure compiled. The text of a number is not what the number is known as: the interpreter may give it to a parameter of
+    // another type, of a member bound late.
     private PayloadNode? TextArgumentOf(BoundArgument argument) => argument switch
     {
-        { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when TextSlotOf(variable) is { } slot => new TextReferenceNode(slot),
+        { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when (_nesting is null ? TextValueSlotOf(variable) : TextSlotOf(variable)) is { } slot
+            => new TextReferenceNode(slot),
         { Passing: ArgumentPassing.Value, Value: { } given } => Text(given) is { } text ? new TextArgumentNode(text, IsStringItem(given) ? KnownAt(given) : -1) : null,
         { Passing: ArgumentPassing.Omitted, Parameter: var parameter }
             when _evaluator.OmittedArgument(_session, parameter) is { IsSuccess: true, Result: VBStringValue { TrailingByte: null } omitted }

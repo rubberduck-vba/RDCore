@@ -179,6 +179,34 @@ public sealed partial class CompiledActivation
     /// <param name="cell">The element's cell.</param>
     public void SetAliasReference(int index, object cell) => SetReference(index, new CellReference(Unsafe.As<IBindingHandle>(cell)));
 
+    /// <summary>
+    /// The cell a record parameter given a record field by reference is a second name for (MS-VBAL §5.3.1.11): the one the field is held in, or, for a
+    /// field its object holds as the bytes of the record, the cell made of them, which is the field's from then on.
+    /// </summary>
+    /// <param name="held">What holds the record field, as <see cref="FieldCellOf"/> found it.</param>
+    /// <returns><see langword="null"/> when the field is held in no cell compiled code reads.</returns>
+    public static object? AliasCellOf(object? held) => held is RecordBytes bytes ? bytes.Cell : held;
+
+    /// <summary>
+    /// Gives the <c>String</c>, record or array parameter at <paramref name="index"/> of the call compiled code is about to make through the invoker the
+    /// cell of a variable that is not the activation's (a field of <c>Me</c>, a variable of a module, a <c>Static</c>), which the parameter's slot holds: the
+    /// parameter is a second name for the variable (MS-VBAL §5.3.1.11), and has the address the variable has.
+    /// </summary>
+    /// <param name="index">The argument's position in the callee's parameter list.</param>
+    /// <param name="cell">The cell of the variable, as <see cref="FieldCellOf"/> or <see cref="AliasCellOf"/> found it.</param>
+    /// <returns><see langword="false"/> when the cell knows no address: the interpreter then makes the call.</returns>
+    public bool SetFieldReference(int index, object? cell)
+    {
+        if (FailsAccessAtRandom() || cell is not IAddressedCell)
+        {
+            Array.Clear(_references);
+            return false;
+        }
+
+        SetAliasReference(index, cell);
+        return true;
+    }
+
     // the cell the call gave the record or array parameter in slot, in an activation without a frame.
     private bool TryGetAlias(int slot, out IBindingHandle? cell)
     {

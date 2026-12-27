@@ -6,8 +6,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A <c>String</c> field of variable length, of a class or of a standard module, compiled: held in the cell the object or the session holds it in, which
 /// compiled code reads the text of and writes the text it is assigned to at once (MS-VBAL §5.4.3.8), as the interpreter does; never in an appender, since
-/// another activation reaches a field while this one runs. A fixed-length <c>String</c> field, a <c>Mid</c> statement and a field given by reference stay
-/// the interpreter's. A program runs the same either way.
+/// another activation reaches a field while this one runs. A fixed-length <c>String</c> field and a <c>Mid</c> statement stay the interpreter's. A program
+/// runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledStringFieldTests
@@ -173,7 +173,7 @@ public sealed class CompiledStringFieldTests
             "    Passed = mTitle",
             "    Twice Key",
             "    Passed = Passed & \"|\" & Key & \"|\" & mTitle",
-            "End Function"])], "", "Twice");
+            "End Function"])], "| abab!||abab!! |", "Twice", "Passed");
 
     // a Static String of a class's method is one for each object, of a module's procedure one for the session; a module field is reached from two modules.
     [TestMethod]

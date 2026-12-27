@@ -235,6 +235,57 @@ public sealed class EditAndContinueTests
         CollectionAssert.AreEqual(new[] { "x=16" }, Output(resumed));
     }
 
+    // the fields of an object given by reference to a procedure the program waits in, while the object's class is given a variable declared before them: what
+    // the procedure goes on to write to its parameters is what the object's fields hold.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Compiled)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    public async Task AClassGivenAVariableWhileACallHoldsItsFieldsByReference_TheyAreTheFieldsWrittenAfter(VBExecutionEngine engine)
+    {
+        string Box(params string[] added) => ModuleWorkspace.ClassModule("Box", [
+            "Option Explicit",
+            .. added,
+            "Private Items(1 To 3) As Long",
+            "Private this As TRec",
+            "Private mTitle As String",
+            "Public Sub Go()",
+            "    Touch Items, this, mTitle",
+            "End Sub",
+            "Public Sub Report()",
+            "    Debug.Print \"held \" & Items(2) & \" \" & this.X & \" \" & mTitle",
+            "End Sub"]);
+        var program = Lines(
+            "Option Explicit",
+            "Public Type TRec",
+            "    X As Long",
+            "End Type",
+            "Public Sub Main()",
+            "    Dim B As Box",
+            "    Set B = New Box",
+            "    B.Go",
+            "    B.Report",
+            "End Sub",
+            "Public Sub Touch(A() As Long, P As TRec, T As String)",
+            "    A(2) = 1",
+            "    P.X = 1",
+            "    T = \"x\"",
+            "    Stop",
+            "    A(2) = A(2) + 4",
+            "    P.X = P.X + 3",
+            "    T = T & \"!\"",
+            "End Sub");
+        ExecuteResult? resumed = null;
+        await ModuleWorkspace.InspectAsync([("Box", Box())], program, async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Box"], ("Box", ModuleType.ClassModule, Box("Private Added As Long")), ("Program", ModuleType.StdModule, program));
+            resumed = await Resume(provider);
+        }, debug: true, engine: engine);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "held 5 4 x!" }, Output(resumed));
+    }
+
     // a class given a variable, a Class_Initialize and a Class_Terminate while the program waits, after an object of it was made and let go of: the object
     // the same New makes after the edit has the variable, and runs both handlers. What an object of the class is made with is found again after an edit.
     [TestMethod]
