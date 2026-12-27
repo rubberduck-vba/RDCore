@@ -59,11 +59,11 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
     private DateTime SystemNow => SystemNowOf(session);
 
     // the session's clock, to the second: a date of the system has no fraction of a second.
-    private static DateTime SystemNowOf(IRuntimeSession session)
-    {
-        var now = session.Clock.Now;
-        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
-    }
+    private static DateTime SystemNowOf(IRuntimeSession session) => CutToTheSecond(session.Clock.Now);
+
+    // a time of the system, the clock's or a file's, with its fraction of a second cut, never rounded (recorded in Excel). Ticks count up from year 1, so
+    // it is the earlier second before 1899-12-30 too, where the serial of a Date counts down.
+    internal static DateTime CutToTheSecond(DateTime moment) => moment.AddTicks(-(moment.Ticks % TimeSpan.TicksPerSecond));
 
     #region 6.1.2.4.1 Public Functions
 
