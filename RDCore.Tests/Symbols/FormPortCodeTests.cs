@@ -432,6 +432,7 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub Form_Load()", "")]
     [DataRow("Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)", "")]
     [DataRow("Private Sub Nobody_MouseMove()", "")]
+    [DataRow("Private Sub Text1_OLECompleteDrag(Effect As Long)", "")]
     public async Task AHandlerOfAnEventWithOtherParameters_StaysAsItIs_WithAWarning_AndAnyOtherHasNone(string header, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(header, "End Sub"))));
 
@@ -1069,17 +1070,27 @@ public sealed class FormPortCodeTests
     [DataRow("Frame", "AfterUpdate")]
     [DataRow("Image", "Enter")]
     public void AUserFormsHandlerOfAnEventRDFormsNeverRaises_StaysAsItIs_WithAWarning(string control, string raised)
+        => Assert.AreEqual((FormCodeEffect.NeverRuns, "HandlerNoEvent"), WarningOfAHandlerThatStays(control, $"{raised}()"));
+
+    // RDForms raises a Frame's Scroll with types of its own.
+    [TestMethod]
+    public void AFramesScrollHandler_StaysAsItIs_WithAWarning()
+        => Assert.AreEqual((FormCodeEffect.Fails, "HandlerParameters"), WarningOfAHandlerThatStays("Frame", "Scroll(ByVal ActionX As MSForms.fmScrollAction, "
+            + "ByVal ActionY As MSForms.fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As MSForms.ReturnSingle, "
+            + "ByVal ActualDy As MSForms.ReturnSingle)"));
+
+    private static (FormCodeEffect Effect, string Reason) WarningOfAHandlerThatStays(string control, string raised)
     {
         var designer = new FormDescriptor("Dialog", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
             [new FormControlDescriptor("Thing1", new FormControlClass("MSForms", control), null, null, [])]);
-        var source = UserForm($"Private Sub Thing1_{raised}()", "End Sub");
+        var source = UserForm($"Private Sub Thing1_{raised}", "End Sub");
         var (composition, modules) = Compose([("Dialog.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
 
         var use = Assert.ContainsSingle(FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, FormScale.Twips,
             modules, composition));
 
         Assert.IsEmpty(use.Edits);
-        Assert.AreEqual((FormCodeEffect.NeverRuns, "HandlerNoEvent"), (use.Warning!.Effect, use.Warning.Reason));
+        return (use.Warning!.Effect, use.Warning.Reason);
     }
 
     // Excel raises no Click for a ListBox whose MultiSelect is not 0: its handler never ran, and the port keeps it under a name RDForms' Click does not reach,
