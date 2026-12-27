@@ -90,7 +90,7 @@ public sealed class EmptyArrayUsedAsValueTests
     public Task AnEmptyArray_UsedAsAValue_UnderResumeNext_GoesOnIntoTheBlock(string function)
         => AssertPrints(Program(function, [.. Uses.Select(use => use.Use)], resumeNext: true), string.Join("|", Uses.Select(use => use.ResumeNext)), Uses.Length);
 
-    // an array that is in no Variant: VBA refuses these two when it compiles, which the card select-case-array-selector is for. Here they only end in error 13.
+    // an array that is in no Variant: VBA refuses these two when it compiles. RD-VBA accepts them, and they end in error 13.
     [TestMethod]
     [DataRow("Dim a() As Long ;; Select Case a ;; Case 1 ;; End Select", DisplayName = "an array variable")]
     [DataRow("Select Case L() ;; Case 1 ;; End Select", DisplayName = "a function that returns an array")]
