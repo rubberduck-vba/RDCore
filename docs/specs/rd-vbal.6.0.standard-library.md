@@ -68,7 +68,7 @@ the member:
 
 |Late-bound call|Error|Early-bound|
 |---|---|---|
-|`Null` given for a parameter, or as the value of a property, that is not a `Variant` (`r.Pattern = Null`, `e.HelpContext = Null`, `m(Null)`)|13 (Type mismatch)|94 (Invalid use of Null)|
+|`Null` given for a parameter, or as the value of a property, that is not a `Variant` (`r.Pattern = Null`, `e.HelpContext = Null`, `m(Null)`)|13 (Type mismatch)|94 (Invalid use of Null); the literal `Null` is a compile error ([**RD-VBAL §5.5.1.1**](rd-vbal.5.5.1.1.static-semantics.md#a-value-written-out-that-never-converts))|
 |A property with no `Property Let`, assigned with no argument (`m.Count = 3`, `e.LastDllError = 1`, `mt = "x"` for a `Match`); one that returns an object has the default member of the object assigned instead|450 (Wrong number of arguments or invalid property assignment)|Compile error|
 |A member with no `Property Let`, assigned with arguments (`c.Item(1) = 5`, `r.Test("a") = True`): it is invoked with them, and the default member of the object it returns is assigned; an error it raises is the assignment's (`e.Raise(5) = 1` is 5)|451 (Property let procedure not defined and property get procedure did not return an object, for what is no object)|Compile error|
 |A method, or a member that takes arguments, assigned with none (`c.Count = 3`, `Collection.Count` being a function; `m.Item = 1`)|438 (Object doesn't support this property or method)|Compile error|
