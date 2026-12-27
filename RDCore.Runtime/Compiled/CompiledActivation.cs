@@ -852,8 +852,8 @@ public sealed partial class CompiledActivation : ILightActivation
 
     /// <summary>
     /// The first half of <see cref="Call"/>: makes the call and lets go of the locks, and keeps what the callee returned, unassigned, for
-    /// <see cref="Invoked"/>. A call given an element of an array writes it back between the two, since assigning what was returned may end an object whose
-    /// <c>Class_Terminate</c> reads or writes the array.
+    /// <see cref="Invoked"/>. A call given a copy of an element of an array writes it back between the two, since assigning what was returned may end an
+    /// object whose <c>Class_Terminate</c> reads or writes the array.
     /// </summary>
     /// <param name="pc">The offset of the instruction that makes the call.</param>
     /// <param name="callee">The number of the call among the body's callees.</param>

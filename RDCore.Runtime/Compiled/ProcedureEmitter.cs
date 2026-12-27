@@ -1352,7 +1352,7 @@ internal sealed partial class ProcedureEmitter
         // what the call returned is written to locals of its own, which the calls of the body share: one whose address is taken is never held in a register.
         _returnedIntegral ??= _il.DeclareLocal(typeof(long));
         _returnedFloating ??= _il.DeclareLocal(typeof(double));
-        // a call given an element is made in its two halves (CompiledActivation.Invoke, Invoked): the element is written back before what the call returned
+        // a call given a copy of an element is made in its two halves (CompiledActivation.Invoke, Invoked): it is written back before what the call returned
         // is assigned, which may end an object whose Class_Terminate reads or writes the array. A member of an object is given none.
         var givesElements = call.Arguments.Any(static argument => argument is ElementReferenceNode);
         _il.Emit(OpCodes.Ldarg_0);
