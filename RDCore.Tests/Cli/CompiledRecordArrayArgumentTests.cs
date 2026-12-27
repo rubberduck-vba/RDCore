@@ -314,4 +314,39 @@ public sealed class CompiledRecordArrayArgumentTests
         ("First", ModuleWorkspace.ClassModule("First", ["Option Explicit", "Private Sub Class_Initialize()", "    Grow", "End Sub"])),
         ("Last", ModuleWorkspace.ClassModule("Last", ["Option Explicit", "Private Sub Class_Terminate()", "    Grow", "End Sub"])),
     ];
+
+    // elements of two arrays lent at each level of a recursion, after a number: each parameter is its own element, each level's array stays locked until its
+    // call returns (error 10, MS-VBAL §5.4.3.3), and neither is locked once all have.
+    [TestMethod]
+    public async Task ElementsOfTwoArraysLentDownARecursion_AreEachItsOwnParameter_AndLockTheirArraysUntilTheirCallReturns()
+    {
+        var run = await AssertAlikeAsync(Line + Program(
+            "Private A() As TLine",
+            "Private B() As TLine",
+            "Private Errors As Long",
+            "Public Sub Main()",
+            "    ReDim A(1 To 3)",
+            "    ReDim B(1 To 3)",
+            "    Down 3, A(3), B(3)",
+            "    Down 1, A(1), A(2)",
+            "    Debug.Print Errors & \" \" & A(1).Total & \" \" & A(2).Total & \" \" & A(3).Total & \" \" & B(1).Total & \" \" & B(2).Total & \" \" & B(3).Total",
+            "    ReDim A(1 To 4)",
+            "    ReDim B(1 To 5)",
+            "    Debug.Print UBound(A) & \" \" & UBound(B)",
+            "End Sub",
+            "Private Sub Down(ByVal N As Long, P As TLine, Q As TLine)",
+            "    P.Total = P.Total + N",
+            "    Q.Total = Q.Total + 10 * N",
+            "    If N > 1 Then Down N - 1, A(N - 1), B(N - 1)",
+            "    Errors = Errors + Refused()",
+            "End Sub",
+            "Private Function Refused() As Long",
+            "    On Error Resume Next",
+            "    ReDim A(1 To 9)",
+            "    Refused = Err.Number",
+            "End Function"), "Down", "Down");
+
+        StringAssert.Contains(run.Observed, "| 40 2 12 3 10 20 30 ; 4 5 |");
+        AssertCalls(6, (run.Direct, 0));
+    }
 }

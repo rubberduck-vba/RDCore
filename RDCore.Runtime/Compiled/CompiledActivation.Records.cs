@@ -120,15 +120,15 @@ public sealed partial class CompiledActivation
     private readonly IBindingHandle?[] _aliases;
 
     /// <summary>
-    /// Gives the record or array parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>) the cell of the
+    /// Gives the record or array parameter at <paramref name="position"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>) the cell of the
     /// caller's variable, which the parameter is a second name for (MS-VBAL §5.3.1.11): a field or an element the callee writes, or an array it
     /// <c>ReDim</c>s, is the variable's after the call.
     /// </summary>
-    /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.AliasSlots"/>).</param>
+    /// <param name="position">The parameter's position among the callee's record and array parameters (<see cref="CompiledBody.AliasSlots"/>).</param>
     /// <param name="cell">The cell of the caller's variable, as <see cref="RecordCellOf"/> or <see cref="ArrayCellOf"/> found it.</param>
-    public void TakeAlias(int slot, object cell)
+    public void TakeAlias(int position, object cell)
     {
-        _aliases[Array.IndexOf(_body.AliasSlots, slot)] = (IBindingHandle)cell;
+        _aliases[position] = (IBindingHandle)cell;
 
         // a debugged run makes the callee's frame as the call is made (EnterDirectly), before its caller gives the cell: nobody else gives it to the frame then.
         if (_frame is { } frame)
