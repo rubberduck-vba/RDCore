@@ -32,8 +32,8 @@ public sealed class ArrayArgumentOrderTests
         + " ;; Private Function FetchRec() As TArr ;; FetchRec.Items(0) = G ;; End Function"
         + " ;; Private Function ChangeFix(ByRef t As TFix) As Long ;; t.S = \"two\" ;; ChangeFix = 9 ;; End Function";
 
-    // an array field of a record, and of a record's record, and a whole array written with empty parentheses (Excel rows AR14 and AR16 of the 2026-12 audit,
-    // and what is reached as those are).
+    // an array field of a record, and of a record's record, and a whole array written with empty parentheses (a record's field and the
+    // parentheses observed in Excel, the nested record reached the same way).
     [TestMethod]
     [DataRow("Dim r As TArr ;; r.Items(0) = 1 ;; w = Array(r.Items, ChangeItems(r)) ;; Debug.Print w(0)(0) & \",\" & r.Items(0)", DisplayName = "a record's array field")]
     [DataRow("Dim r As TArr ;; r.Items(0) = 1 ;; w = Array(r.Items(), ChangeItems(r)) ;; Debug.Print w(0)(0) & \",\" & r.Items(0)", DisplayName = "the same with ()")]
@@ -48,7 +48,7 @@ public sealed class ArrayArgumentOrderTests
         }
     }
 
-    // Excel row AR15 of the 2026-12 audit, and the same with empty parentheses.
+    // observed in Excel without the parentheses.
     [TestMethod]
     [DataRow("Held.Items")]
     [DataRow("Held.Items()")]
@@ -67,7 +67,7 @@ public sealed class ArrayArgumentOrderTests
         }
     }
 
-    // Excel rows AR21 to AR24 of the 2026-12 audit: what a later call's ReDim or Erase leaves is what the array holds.
+    // observed in Excel: what a later call's ReDim or Erase leaves is what the array holds.
     [TestMethod]
     [DataRow("ReDim Held.Items(0 To 1) ;; Held.Items(0) = 1 ;; w = Array(Held.Items, Redo(Held.Items))", "3 err 0", DisplayName = "ReDim of another module's array")]
     [DataRow("ReDim Held.Items(0 To 1) ;; Held.Items(0) = 1 ;; w = Array(Held.Items, Wipe(Held.Items))", "none err 9", DisplayName = "Erase of another module's array")]
@@ -92,8 +92,8 @@ public sealed class ArrayArgumentOrderTests
         }
     }
 
-    // a subscript or a call on the way: it is read where it is written, so that nothing is evaluated after the later call. MS-VBA's order for the first is not
-    // recorded.
+    // a subscript or a call on the way: it is read where it is written, so that nothing is evaluated after the later call. MS-VBA's order
+    // through a subscript or a With block is not recorded.
     [TestMethod]
     [DataRow("Dim r(1 To 2) As TArr ;; Dim i As Long ;; r(1).Items(0) = 1 ;; r(2).Items(0) = 5 ;; i = 1 ;; w = Array(r(i).Items, ChangeN(i)) ;; Debug.Print w(0)(0)",
         DisplayName = "a field of a record at a subscript the call changes")]
