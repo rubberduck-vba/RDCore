@@ -77,7 +77,7 @@ RD-VBA refuses, at compile time, a value written out that no run could give its 
 |A call of the standard library's `CVErr`|a number, an enumeration, a `Date`, a `Boolean`, a `String`|`VBC09310` Type mismatch|13|
 |The `Null` literal|a number, an enumeration, a `Date`, a `Boolean`, a `String`, a fixed-length `String`|[`VBC09393`](../diagnostics/vbc09393.md) Invalid use of Null|94|
 
-It applies where the static pass Let-coerces the value: an assignment (to a variable, an element, a field, a property, the result of a function, or a default `Property Let`), an argument given to a typed parameter, of a library's procedure too, the arguments of `RaiseEvent`, the start and length of `Mid`, and the record length of `Open`.
+It applies where the static pass Let-coerces the value: an assignment (to a variable, an element, a field, a property, the result of a function, or a default `Property Let`), an argument given to a typed parameter, of a library's procedure too, the arguments of `RaiseEvent`, the start, length and value of the `Mid` statement, the path and record length of `Open`, and the two paths of `Name`.
 
 Only the value as written is refused. In parentheses, concatenated, or named by a constant or a variable, it compiles and raises its error when it runs. A text that some regional setting converts (`"1,5"`, `"$5"`, a date) is never refused, and neither is any text given to a `Boolean`, whose words for `True` and `False` differ with the language of Windows. A constant declared with such a value is refused too, as MS-VBA refuses it.
 
