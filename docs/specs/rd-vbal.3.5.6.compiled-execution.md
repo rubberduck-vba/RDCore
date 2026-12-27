@@ -150,7 +150,7 @@ a `String` is the interpreter's.
 
 Compiled code calls a procedure of a standard module with a `String` parameter as the interpreter does (MS-VBAL §5.3.1.11). Given by value, the
 parameter gets the text of the `String`s given (`vbNullString` stays `vbNullString`). Given by reference, it is a second name for the `String`
-variable given, a `String` field of `Me` or of a module among them. Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
+variable given, a `String` field of `Me` or of a module among them. In a statement that calls inside an expression (see Calls inside an expression, below), a `String` given by reference is the interpreter's. Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
 below). A whole number given by value is given its digits, and a `Variant` variable or element the text it is let-coerced to, as above. Any other number
 given to a `String` parameter, a `Variant` that holds anything else, a fixed-length `String`, and a field of a record or an element of an array given by
 reference are the interpreter's to give, and it makes the call.

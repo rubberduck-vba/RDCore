@@ -309,10 +309,13 @@ internal sealed partial class ProcedureAnalysis
     // reaches, given by reference is given its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value
     // are given their text, of which the callee makes a cell of its own, and so is an optional String the call leaves out, given the text of its default
     // (vbNullString when it declares none). Anything else (a Variant, a number, a field of a record, an element) is let-coerced or passed by the
-    // interpreter, which makes the call, and so is a default that raises an error, or that holds an odd number of bytes.
+    // interpreter, which makes the call, and so is a default that raises an error, or that holds an odd number of bytes. A String field given by reference in
+    // a statement that calls inside an expression is the interpreter's too: compiled code gives no String by reference there (Admits), and refusing the call
+    // here leaves the rest of the procedure compiled.
     private PayloadNode? TextArgumentOf(BoundArgument argument) => argument switch
     {
-        { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when TextValueSlotOf(variable) is { } slot => new TextReferenceNode(slot),
+        { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when (_nesting is null ? TextValueSlotOf(variable) : TextSlotOf(variable)) is { } slot
+            => new TextReferenceNode(slot),
         { Passing: ArgumentPassing.Value, Value: { } given } => Text(given) is { } text ? new TextArgumentNode(text) : null,
         { Passing: ArgumentPassing.Omitted, Parameter: var parameter }
             when _evaluator.OmittedArgument(_session, parameter) is { IsSuccess: true, Result: VBStringValue { TrailingByte: null } omitted }
