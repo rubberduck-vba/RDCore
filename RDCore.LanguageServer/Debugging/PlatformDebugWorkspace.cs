@@ -51,7 +51,8 @@ internal sealed class PlatformDebugWorkspace(
             serverState.OnInitialize();
 
             // a debug adapter's client names no language: the project file's is taken, as a language server takes it, before the components are started with it.
-            await workspace.LoadAsync(root, await FoldersOfTheProgramAsync(root, token), ask: null, token, CoreLanguageServerApp.ProjectLanguageTaker(options.Value.Workspace));
+            var folders = await FoldersOfTheProgramAsync(root, token);
+            await workspace.LoadAsync(root, folders, ask: null, token, CoreLanguageServerApp.ProjectLanguageTaker(options.Value.Workspace));
             // a debug adapter's client is not a language client, and asks for no trace of its messages.
             serverState.OnInitialized(InitializeTrace.Off);
         }
