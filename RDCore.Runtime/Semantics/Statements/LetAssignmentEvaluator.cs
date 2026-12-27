@@ -1469,13 +1469,14 @@ public sealed class LetAssignmentEvaluator(
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ExpressionNode, IndexExpressionNode> _elements = new(ReferenceEqualityComparer.Instance);
 
     // the object a field or an element declared heldAs holds, read as a reference to it reads it, assigned a value through its default member as an object
-    // variable is: Nothing is error 91, an object of a class with no default member 438.
+    // variable is: Nothing is error 91, an object of a class with no default member 438. An element of a param array given an object variable holds the
+    // object in a Variant.
     private RuntimeExecutionOutcome AssignDefaultMemberOfHeld(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, VBType heldAs,
         RuntimeSemanticsEvaluationResult held, ExpressionNode source, VBTypedValue value)
         => !held.IsSuccess
             ? held.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(held.ErrorInfo!)
-            : held.Result is VBObjectValue owner
+            : held.Result is { } read && RuntimeExpressionEvaluator.UnwrappedOwner(read) is VBObjectValue owner
                 ? AssignDefaultMemberOf(session, context, statement, target, owner, source, value, heldAs: heldAs)
                 : RuntimeExecutionOutcome.InternalError;
 

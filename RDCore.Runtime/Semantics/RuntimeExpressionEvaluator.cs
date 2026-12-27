@@ -1922,7 +1922,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // a Variant's own TypeInfo mirrors what it wraps while the instance stays a VBVariantValue, so a member
     // access on a Variant holding a UDT has to see past the wrapper - the same unwrapping EvaluateIndex does
     // for a Variant holding an array.
-    private static VBTypedValue UnwrappedOwner(VBTypedValue owner)
+    internal static VBTypedValue UnwrappedOwner(VBTypedValue owner)
     {
         while (owner is VBVariantValue { TypedValue: var wrapped } && wrapped is not null)
         {

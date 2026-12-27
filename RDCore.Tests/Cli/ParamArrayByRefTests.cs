@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -18,8 +19,30 @@ public sealed class ParamArrayByRefTests
 
     // the procedures of the case, then the statements of Main, each printing with P.
     private static async Task<string> RunAsync(string procedures, string body)
+        => (await ModuleWorkspace.RunAsync([], Program(procedures, body))).Last();
+
+    // the same, with the classes, in the interpreter and in the compiled engine.
+    private static async Task AssertInBothEnginesAsync(string expected, string procedures, string body)
     {
-        var program = string.Join("\r\n",
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, (await ModuleWorkspace.RunAsync(Classes, Program(procedures, body), engine)).LastOrDefault(), $"{engine}");
+        }
+    }
+
+    // Box has a default property, Bare has none.
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Box", ClassModule("Box",
+            "Option Explicit",
+            "Private held As Long",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = held", "End Property",
+            "Public Property Let Value(ByVal n As Long)", "    held = n", "End Property")),
+        ("Bare", ClassModule("Bare", "Option Explicit", "Public N As Long")),
+    ];
+
+    private static string Program(string procedures, string body)
+        => string.Join("\r\n",
             "Attribute VB_Name = \"Program\"",
             "Option Explicit",
             "Private acc As String",
@@ -31,9 +54,6 @@ public sealed class ParamArrayByRefTests
             "    Debug.Print acc",
             "End Sub",
             string.Empty);
-
-        return (await ModuleWorkspace.RunAsync([], program)).Last();
-    }
 
     [TestMethod]
     [DataRow(Bump, "Dim n As Variant ;; n = 1 ;; Bump n ;; P n", "2|", DisplayName = "a Variant variable")]
@@ -95,4 +115,36 @@ public sealed class ParamArrayByRefTests
         => Assert.AreEqual("4|6|", await RunAsync(
             "Private Sub Twice(ParamArray a() As Variant) ;;     Dim k As Long ;;     For k = 0 To UBound(a) ;;         a(k) = a(k) * 2 ;;     Next ;; End Sub",
             "Dim u As Variant, w As Variant ;; u = 2 ;; w = 3 ;; Twice u, w, 4 ;; P u ;; P w"));
+
+    #region an element that is an object variable, or a field of a record
+
+    private const string Records = "Private Type Holder ;;     V As Variant ;;     O As Box ;; End Type ;; Private m As Holder";
+    private const string LetElement = Records + " ;; Private Sub PutValue(ParamArray a() As Variant) ;;     a(0) = 96 ;; End Sub";
+
+    [TestMethod]
+    [DataRow("Dim c As Box ;; Set c = New Box ;; PutValue c ;; P Err.Number ;; P c.Value", "0|96|", DisplayName = "the default property of a class")]
+    [DataRow("Dim c As Object ;; Set c = New Box ;; PutValue c ;; P Err.Number ;; P c.Value", "0|96|", DisplayName = "As Object")]
+    [DataRow("Set m.O = New Box ;; PutValue m.O ;; P Err.Number ;; P m.O.Value", "0|96|", DisplayName = "a field of a record")]
+    [DataRow("Dim c As Bare ;; Set c = New Bare ;; PutValue c ;; P Err.Number", "438|", DisplayName = "a class with no default property")]
+    [DataRow("Dim c As Box ;; PutValue c ;; P Err.Number", "91|", DisplayName = "Nothing")]
+    public async Task AValueLetToAnElementThatIsAnObjectVariable_IsLetToTheObjectsDefaultProperty(string body, string expected)
+        => await AssertInBothEnginesAsync(expected, LetElement, body);
+
+    [TestMethod]
+    [DataRow("m.V = 1 ;; PutValue m.V ;; P Err.Number ;; P m.V", "0|96|", DisplayName = "a field of a variable")]
+    [DataRow("Dim rs(1 To 2) As Holder ;; rs(1).V = 1 ;; PutValue rs(1).V ;; P Err.Number ;; P rs(1).V", "0|96|", DisplayName = "a field of an element")]
+    public async Task AValueLetToAnElementThatIsAVariantField_IsLetToTheField(string body, string expected)
+        => await AssertInBothEnginesAsync(expected, LetElement, body);
+
+    [TestMethod]
+    [DataRow("PutNew m.V ;; P Err.Number ;; P m.V.Value", "0|7|", DisplayName = "a Variant field")]
+    [DataRow("Dim rs(1 To 2) As Holder ;; PutNew rs(1).V ;; P Err.Number ;; P rs(1).V.Value", "0|7|", DisplayName = "a Variant field of an element")]
+    [DataRow("PutNew m.O ;; P Err.Number ;; P m.O.Value", "0|7|", DisplayName = "a field of the class")]
+    [DataRow("Set m.O = New Box ;; m.O.Value = 1 ;; PutBare m.O ;; P Err.Number ;; P m.O.Value", "13|1|", DisplayName = "an object of another class")]
+    public async Task AnObjectSetToAnElementThatIsAField_IsSetToTheField(string body, string expected)
+        => await AssertInBothEnginesAsync(expected, Records
+            + " ;; Private Sub PutNew(ParamArray a() As Variant) ;;     Set a(0) = New Box ;;     a(0).Value = 7 ;; End Sub"
+            + " ;; Private Sub PutBare(ParamArray a() As Variant) ;;     Set a(0) = New Bare ;; End Sub", body);
+
+    #endregion
 }
