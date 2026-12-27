@@ -848,7 +848,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Takes away the holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an <c>Exit For</c>, a
-    /// <c>GoTo</c>), for what they hold to be let go of: the loop is over.
+    /// <c>GoTo</c>), for what they hold to be let go of: the loop is over. Its state goes too, so a <c>Next</c> reached from then on finds no loop running.
     /// </summary>
     /// <param name="from">The offset of the jump.</param>
     /// <param name="to">The offset it goes to.</param>
@@ -866,6 +866,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 (left ??= []).Add(cell);
                 holders.Remove(opener);
+                _ = _occasional.ForEachState?.Remove(opener);
             }
         }
 
@@ -912,11 +913,16 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <summary>
     /// Takes away the holder of the block opened at <paramref name="openerOffset"/>, for what it holds to be let go of: a <c>With</c>'s, at its
     /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left; a <c>Select Case</c>'s, when no <c>Case</c> is left to compare.
+    /// A <c>For Each</c>'s loop state goes too, so a <c>Next</c> reached from then on finds no loop running (MS-VBAL §5.4.2.4).
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opened the block.</param>
     /// <returns>The holder; <see langword="null"/> when the block holds nothing.</returns>
     public ValueBindingHandle? TakeBlockHolder(int openerOffset)
-        => _occasional?.BlockHolders is { } holders && holders.Remove(openerOffset, out var holder) ? holder.Cell : null;
+    {
+        // only a For Each has a loop state: there is none to remove for a With or a Select Case.
+        _ = _occasional?.ForEachState?.Remove(openerOffset);
+        return _occasional?.BlockHolders is { } holders && holders.Remove(openerOffset, out var holder) ? holder.Cell : null;
+    }
 
     /// <summary>
     /// The holder of the block opened at <paramref name="openerOffset"/>, left where it is: what <see cref="TakeBlockHolder"/> would take away.

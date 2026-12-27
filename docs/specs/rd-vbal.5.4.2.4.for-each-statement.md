@@ -76,6 +76,10 @@ run-time error.
 3. Otherwise, assign the next element to the control variable, and branch back to the body's first instruction
    (`Instruction.Target`).
 
+A loop is over when it runs out, or when `Exit For` or a jump leaves it, and its `ForEachState` is then removed: a jump
+back into its body runs the body again, and the `Next` raises error 92, as in MS-VBA (observed in Excel for a loop that
+ran out and for `Exit For`). A loop that a `GoSub` or an error handler leaves and comes back to is not over.
+
 **RD-VBA differs from MS-VBAL:** MS-VBAL §5.4.2.4 Set-assigns only when the declared type of the array is `Object`.
 MS-VBA also Set-assigns an element that is an object whatever the array is declared as, such as in a `Variant` array,
 and so does RD-VBA.
@@ -154,7 +158,7 @@ RD-VBA accepts a control variable of an `Enum` type, and one of any type over a 
 |Condition|Run-time error|
 |---|---|
 |The collection is an array that was never initialized (`VBArrayValue.IsInitialized` is false).|92 (For loop not initialized)|
-|`ForEachNext` finds no stored `ForEachState` for its `Matching` offset: a `GoTo` landed in the body or on the closer, or the opener raised an error that was resumed past. A `Variant` control variable is emptied first, unless the collection is declared as an array.|92 (For loop not initialized)|
+|`ForEachNext` finds no stored `ForEachState` for its `Matching` offset: a `GoTo` landed in the body or on the closer of a loop that never started or is over (it ran out, or `Exit For` or a jump left it), or the opener raised an error that was resumed past. A `Variant` control variable is emptied first, unless the collection is declared as an array.|92 (For loop not initialized)|
 |The collection is `Nothing`.|424 (Object required)|
 |The collection's `VB_UserMemId = -4` member returns `Nothing`.|451 (Property let procedure not defined and property get procedure did not return an object)|
 |The collection is a live object with no `VB_UserMemId = -4` member, or the enumerator it returns has no `MoveNext` and `Current`.|438 (Object doesn't support this property or method)|
