@@ -72,6 +72,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<FormParams, FormIsShownResult>(ExternalProtocol.FormIsShown, IsFormShown);
         channel.Handle<FormCaptionParams, FormCaptionResult>(ExternalProtocol.FormCaption, FormCaption);
         channel.Handle<FormBoundsParams, FormBoundsResult>(ExternalProtocol.FormBounds, FormBounds);
+        channel.Handle<FormStartUpPositionParams, ExternalDoneResult>(ExternalProtocol.FormStartUpPosition, SetStartUpPosition);
         channel.Handle<FormParams, ExternalDoneResult>(ExternalProtocol.FormLeave, LeaveForm);
         channel.Handle<FormHoldParams, ExternalDoneResult>(ExternalProtocol.FormHold, HoldForms);
         channel.Handle<FormDoEventsParams, ExternalDoneResult>(ExternalProtocol.FormDoEvents, DoEvents);
@@ -80,7 +81,10 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<FormCloseDialogParams, ExternalDoneResult>(ExternalProtocol.FormCloseDialog, CloseDialog);
         channel.Handle<FormKeepSystemThemeParams, ExternalDoneResult>(ExternalProtocol.FormKeepSystemTheme, KeepSystemTheme);
         channel.Handle<FormApplicationNameParams, ExternalDoneResult>(ExternalProtocol.FormApplicationName, ApplicationName);
-        channel.Handle<FormScreenParams, FormScreenResult>(ExternalProtocol.FormScreen, ScreenSize);
+        channel.Handle<FormUnattendedParams, FormScreenResult>(ExternalProtocol.FormScreen, ScreenSize);
+        channel.Handle<FormUnattendedParams, FormClipboardHasTextResult>(ExternalProtocol.FormClipboardHasText, ClipboardHasText);
+        channel.Handle<FormUnattendedParams, FormClipboardTextResult>(ExternalProtocol.FormClipboardText, ClipboardText);
+        channel.Handle<FormSetClipboardTextParams, ExternalDoneResult>(ExternalProtocol.FormSetClipboardText, SetClipboardText);
         RaiseOnClient = raised => channel.CallAsync<AutomationEventParams, AutomationEventResult>(ExternalProtocol.AutomationEvent, raised);
         InvokeOnClient = call => channel.CallAsync<SessionInvokeParams, SessionInvokeResult>(ExternalProtocol.SessionInvoke, call);
         ReleaseOnClient = released => channel.CallAsync<SessionReleaseParams, ExternalDoneResult>(ExternalProtocol.SessionRelease, released);
@@ -315,11 +319,35 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
     /// Answers <see cref="ExternalProtocol.FormScreen"/>.
     /// </summary>
     /// <param name="request">The request, which says whether the program runs unattended.</param>
-    public FormScreenResult ScreenSize(FormScreenParams request) => Answer(request.HandlingEvent, () =>
+    public FormScreenResult ScreenSize(FormUnattendedParams request) => Answer(request.HandlingEvent, () =>
     {
         var size = _forms.GetScreenSize(request.Unattended);
         return new FormScreenResult { Width = size.Width, Height = size.Height };
     }, Failed<FormScreenResult>);
+
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.FormClipboardHasText"/>.
+    /// </summary>
+    /// <param name="request">The request, which says whether the program runs unattended.</param>
+    public FormClipboardHasTextResult ClipboardHasText(FormUnattendedParams request) => Answer(request.HandlingEvent,
+        () => new FormClipboardHasTextResult { HasText = _forms.ClipboardHasText(request.Unattended) }, Failed<FormClipboardHasTextResult>);
+
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.FormClipboardText"/>.
+    /// </summary>
+    /// <param name="request">The request, which says whether the program runs unattended.</param>
+    public FormClipboardTextResult ClipboardText(FormUnattendedParams request) => Answer(request.HandlingEvent,
+        () => new FormClipboardTextResult { Text = _forms.GetClipboardText(request.Unattended) }, Failed<FormClipboardTextResult>);
+
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.FormSetClipboardText"/>.
+    /// </summary>
+    /// <param name="request">The request, which has the text, or none to empty the clipboard.</param>
+    public ExternalDoneResult SetClipboardText(FormSetClipboardTextParams request) => Answer(request.HandlingEvent, () =>
+    {
+        _forms.SetClipboardText(request.Text, request.Unattended);
+        return new ExternalDoneResult();
+    }, Failed<ExternalDoneResult>);
 
     /// <summary>Answers <see cref="ExternalProtocol.FormCaption"/>.</summary>
     public FormCaptionResult FormCaption(FormCaptionParams request) => Answer(request.HandlingEvent, () =>
@@ -346,6 +374,15 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
 
         return new FormBoundsResult { Bounds = _forms.GetBounds(form) };
     }, Failed<FormBoundsResult>);
+
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.FormStartUpPosition"/>.
+    /// </summary>
+    public ExternalDoneResult SetStartUpPosition(FormStartUpPositionParams request) => Answer(request.HandlingEvent, () =>
+    {
+        _forms.SetStartUpPosition(_handles.ObjectOf(request.Target), request.Position);
+        return new ExternalDoneResult();
+    }, Failed<ExternalDoneResult>);
 
     /// <summary>Answers <see cref="ExternalProtocol.AutomationCreate"/>.</summary>
     public AutomationObjectResult Create(AutomationCreateParams request)

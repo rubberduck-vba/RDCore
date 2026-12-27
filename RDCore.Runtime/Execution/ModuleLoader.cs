@@ -3,6 +3,7 @@ using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Precompiler;
 using RDCore.Runtime.Semantics.Statements;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
@@ -281,6 +282,16 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .Select(found => found.Uri.AbsoluteUri)
             .ToHashSet(StringComparer.Ordinal);
         var byRefArguments = DeclarationUsage.ArgumentsOf(declared, procedureModels, arguments);
+        IReadOnlyDictionary<SemanticId, DeclarationBinding>? bindings = null;
+        if (module is VBClassModuleSymbol classModule)
+        {
+            // the roles of a class read its Implements as written: a procedure for a directive of a branch that is not compiled is still an implementation.
+            bindings = MemberRoles.BindingsOf(classModule with { ExcludedImplementedInterfaceNames = excludedImplements }, session.Symbols.Resolver,
+                parseResult.Designer, document);
+            declarationErrors = declarationErrors.AddRange(ClassModuleEventSemantics.CheckHandlers(
+                classModule, session.Symbols.Resolver, parseResult.Designer, handler => IsRefused(handler, written, members, parseResult.Trivia, deadRanges, procedureModels)));
+        }
+
         var moduleModel = new ModuleSemanticModel(module.Uri, declarationErrors, procedureModels.ToImmutable())
         {
             Is64Bit = session.Environment.Is64Bit,
@@ -289,12 +300,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             // the module's, as ModuleAssembly gave them to its symbol.
             Directives = module is VBModuleSymbol { Directives: var directives } ? directives : null,
             Declarations = DeclarationUsage.Of(
-                declared, procedureModels,
-                // the roles of a class read its Implements as written: a procedure for a directive of a branch that is not compiled is still an implementation.
-                module is VBClassModuleSymbol classModule
-                    ? MemberRoles.BindingsOf(classModule with { ExcludedImplementedInterfaceNames = excludedImplements }, session.Symbols.Resolver,
-                        parseResult.Designer, document)
-                    : null,
+                declared, procedureModels, bindings,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
                 symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
@@ -476,6 +482,19 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 (_, VBUserDefinedTypeValue nested) => LacksElements(nested),
                 _ => false,
             });
+
+    // Excel and VB6 refuse a handler that does not match its event when there is anything in it, and an empty one that is Public when the module calls it.
+    private static bool IsRefused(
+        VBTypeMemberSymbol handler, ModuleNode written, IReadOnlyList<VBTypeMemberSymbol> members, ImmutableArray<SyntaxNode> trivia,
+        ImmutableArray<SDK.Model.Source.SourceLocation> deadRanges, IEnumerable<ProcedureSemanticModel> procedures)
+    {
+        var declaration = written.Children.OfType<MemberDeclarationNode>().Select(member => LiveHeaderOf(member, members, deadRanges))
+            .FirstOrDefault(live => live.Procedure?.SemanticId == handler.SemanticId).Declaration;
+        return declaration is not null
+            && (!ClassModuleEventSemantics.IsEmptyHandler(declaration, trivia, new StaticSemanticsOptions(deadRanges))
+                || handler.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
+                    && procedures.Any(procedure => procedure.Expressions.Values.Any(expression => expression.Binding == handler.SemanticId)));
+    }
 
     // the first header of a declaration that is in no dead branch and declares a procedure the session defines, with the body; none when there is none.
     private static (MemberDeclarationNode? Declaration, VBTypeMemberSymbol? Procedure) LiveHeaderOf(

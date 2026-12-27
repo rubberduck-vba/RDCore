@@ -34,7 +34,16 @@
     <value>{0} is not ported: the module {1} has a syntax error, so the code that uses the form cannot be checked.</value>
   </data>
   <data name="MissingCompanion" xml:space="preserve">
-    <value>{0} is missing, so the ported form has no controls. To port it again, restore {1} and {0}, list {1} in the .rdproj in place of {2}, and delete {2} and {3}.</value>
+    <value>{0} is missing, so the ported form has no controls. To port it again, put {0} beside {1}, restore {1} from a backup or source control, list it in the .rdproj instead of {2}, delete {2} and {3}, and undo what porting {1} changed in other modules.</value>
+  </data>
+  <data name="UnreadableCompanion" xml:space="preserve">
+    <value>{0} cannot be read, so the ported form has no controls. To port it again, put a good copy of {0} beside {1}, restore {1} from a backup or source control, list it in the .rdproj instead of {2}, delete {2} and {3}, and undo what porting {1} changed in other modules.</value>
+  </data>
+  <data name="UnreadableDesignerData" xml:space="preserve">
+    <value>{4} To port it again, put a good copy of {0} beside {1}, restore {1} from a backup or source control, list it in the .rdproj instead of {2}, delete {2} and {3}, and undo what porting {1} changed in other modules.</value>
+  </data>
+  <data name="NoCompanionNamed" xml:space="preserve">
+    <value>{1} names no .frx beside it, so the ported form has no controls. To port it again, restore {1} and its .frx from a backup or source control, list {1} in the .rdproj instead of {2}, delete {2} and {3}, and undo what porting {1} changed in other modules.</value>
   </data>
   <data name="EffectDoesNotCompile" xml:space="preserve">
     <value>Does not compile: {0}</value>
@@ -47,6 +56,9 @@
   </data>
   <data name="EffectNeverRuns" xml:space="preserve">
     <value>Never runs: {0}</value>
+  </data>
+  <data name="OfAPortedFormOnly" xml:space="preserve">
+    <value>Only for a control of a ported form. For any other, such as one on a worksheet or on a form that is not ported, nothing changes. {0}</value>
   </data>
   <data name="AValue" xml:space="preserve">
     <value>(value)</value>
@@ -62,6 +74,15 @@
   </data>
   <data name="ModalShow" xml:space="preserve">
     <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. If the object is the ported form, write Show {0}.</value>
+  </data>
+  <data name="AddedHidden" xml:space="preserve">
+    <value>RDForms adds a control hidden. After this call, set its Visible to True.</value>
+  </data>
+  <data name="AddedVisible" xml:space="preserve">
+    <value>The third argument is Visible in a UserForm and the container in RDForms, which adds a control hidden. Remove the argument, and set the control's Visible to its value after this call.</value>
+  </data>
+  <data name="AddedName" xml:space="preserve">
+    <value>RDForms does not give a new control a name. Give one as the second argument.</value>
   </data>
   <data name="Scale" xml:space="preserve">
     <value>{0} is in pixels in RDForms, whatever the ScaleMode. Convert this value from the scale of the form.</value>
@@ -93,6 +114,15 @@
   <data name="ClassOfTheForm" xml:space="preserve">
     <value>The ported form is not a {0}. For it, write {1}.</value>
   </data>
+  <data name="Parent" xml:space="preserve">
+    <value>The Parent of a control is the form in Visual Basic 6.0, and what holds the control directly in RDForms, such as a Frame. If the object is a control of the ported form, write the form instead, as in Me.</value>
+  </data>
+  <data name="ScrollBarClass" xml:space="preserve">
+    <value>RDForms has one class for horizontal and vertical scroll bars, so no object is a {0}. Test for {1}, then for its Orientation, which is {2} for this one.</value>
+  </data>
+  <data name="ScrollBarName" xml:space="preserve">
+    <value>RDForms has one class for horizontal and vertical scroll bars. If this is compared with the TypeName of a control of the ported form, which is no longer {0}, write {1}, and test its Orientation, which is {2} for this one.</value>
+  </data>
   <data name="ComputedName" xml:space="preserve">
     <value>{0} is given a name the port cannot read. RDForms does these differently: {1}. Check whether the name can be one of them.</value>
   </data>
@@ -103,10 +133,10 @@
     <value>RDForms gives this handler other parameters. Write {0}.</value>
   </data>
   <data name="HandlerCoordinates" xml:space="preserve">
-    <value>X and Y are in twips in RDForms, and this handler expects points. Use X / 20 and Y / 20.</value>
+    <value>X and Y are in pixels in RDForms, and this handler expects {0}. Use X * {1} and Y * {1}.</value>
   </data>
   <data name="HandlerCoordinatesCalled" xml:space="preserve">
-    <value>X and Y are in twips in RDForms, and this handler expects points. Use X / 20 and Y / 20. Your code also calls this handler: in those calls, pass twips, which are points times 20.</value>
+    <value>X and Y are in pixels in RDForms, and this handler expects {0}. Use X * {1} and Y * {1}. Your code also calls this handler: in those calls, pass pixels, which are {0} divided by {2}.</value>
   </data>
   <data name="HandlerOfTheForm" xml:space="preserve">
     <value>The handlers of an RDForms form start with Form_. Write {0}.</value>
@@ -129,6 +159,12 @@
   <data name="NameOfTheForm" xml:space="preserve">
     <value>The ported form has its own {0}, which hides the project's. Rename the project's {0}.</value>
   </data>
+  <data name="ScreenInPixels" xml:space="preserve">
+    <value>In an RDForms form, {0} is RDForms' own, whose Width and Height are in pixels, and this code expects twips. Write VB.{0}. If the project has something named VB, rename that first.</value>
+  </data>
+  <data name="ScreenWithoutVB" xml:space="preserve">
+    <value>In an RDForms form, {0} is RDForms' own, whose Width and Height are in pixels, and this code expects twips. Use {0}.Width * 15 and {0}.Height * 15, and write 15 for {0}.TwipsPerPixelX and {0}.TwipsPerPixelY, which are 1.</value>
+  </data>
   <data name="NotDeclared" xml:space="preserve">
     <value>{0} is not declared, and the ported form has its own {0}. To keep the variable, write Dim {0} in the procedure.</value>
   </data>
@@ -136,7 +172,7 @@
     <value>The window of an RDForms form is not of the class {0}, so FindWindow does not find it. To change the form's icon, set its Icon.</value>
   </data>
   <data name="CodePorted" xml:space="preserve">
-    <value>The port rewrote code for RDForms, whose classes are its own and whose lengths are in pixels: {0}</value>
+    <value>The port rewrote code for RDForms, whose classes and members have their own names and whose lengths are in pixels: {0}</value>
   </data>
   <data name="CompanionKept" xml:space="preserve">
     <value>{0} is kept: it holds data of {1} that the port did not carry over.</value>
@@ -176,5 +212,14 @@
   </data>
   <data name="PortedWithWarnings" xml:space="preserve">
     <value>{0} is ported to RDForms, with {1} warnings: see the RDCore output. Save any file that is still unsaved.</value>
+  </data>
+  <data name="EndOfALine" xml:space="preserve">
+    <value>{0} of a Line in a Frame is in pixels in RDForms, and this code has it in twips. If the object is a Line in a Frame of the ported form, write {1}.</value>
+  </data>
+  <data name="ScaleReset" xml:space="preserve">
+    <value>Scale with no points sets the scale to pixels in RDForms, and to twips in Visual Basic 6.0. If the object is the ported form or one of its controls, write {0} in place of Scale.</value>
+  </data>
+  <data name="AddedScale" xml:space="preserve">
+    <value>A PictureBox made by code has its scale in pixels in RDForms, and in twips in Visual Basic 6.0. Set its ScaleMode to 1 after this line.</value>
   </data>
 </root>

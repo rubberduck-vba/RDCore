@@ -96,7 +96,7 @@ public enum RDCoreDiagnosticId
 
     ImplementationsShouldBePrivate = 405,
     PublicDeclarationInWorksheetModule, // [RD2:PublicEnumerationDeclaredInWorksheetInspection]
-    UnmatchedEventHandler = 407, // a handler of a form's control that does not match the event: MS-VBA compiles it, and nothing calls it
+    UnmatchedEventHandler = 407, // an empty event handler that does not match its event: MS-VBA and VB6 compile it, and nothing calls it
     UnderscoreInPublicClassMember = 408, // a public member of a class named with an underscore: no class can implement the class
     EncapsulatePublicField = 409, // [RD2:EncapsulatePublicFieldInspection] a Public or Global variable of a module, which any code can assign
     SuspiciousPredeclaredInstanceAccess = 410, // [RD2:SuspiciousPredeclaredInstanceAccessInspection] a class's own code naming its default instance, where Me is the object running
@@ -113,6 +113,7 @@ public enum RDCoreDiagnosticId
     SuperfluousAnnotationArgument = 423, // [RD2:SuperfluousAnnotationArgumentInspection] more arguments than the annotation's parameters take
     AnnotationArgumentOfTheWrongKind = 424, // '@Folder 5: an argument that is not of the kind the annotation's parameter takes
     TextAfterAnnotation = 425, // '@Ignore RDC01001 legacy code: text that is no argument, and that no colon makes a comment; the annotation has no effect
+    RenamedTextMember = 426, // Text1.Text, Text1 a TextBox of RDForms: its text is its Value
     UnportedFormUsesAddition = 427, // a member RDForms adds to VB6's Form or to one of its controls: the code does not work in VB6
 
     // symbol traversals [0000]

@@ -984,6 +984,59 @@ public sealed class ScopeTreeSymbolResolverTests
     private static VBClassModuleSymbol LibraryClass(Symbol[] library, string name)
         => library.OfType<VBClassModuleSymbol>().Single(symbol => symbol.Name == name);
 
+    // a library with a global Screen of its own class Screen, and a global Clipboard.
+    private static LibraryDescription LibraryOfAScreen(string name) => new()
+    {
+        Name = name,
+        Classes = [new ClassDescription { Name = "Screen" }],
+        Modules =
+        [
+            new ModuleDescription
+            {
+                Name = "Global",
+                Members =
+                [
+                    new MemberDescription { Name = "Screen", Kind = MemberKind.PropertyGet, Type = "Screen" },
+                    new MemberDescription { Name = "Clipboard", Kind = MemberKind.PropertyGet, Type = "Long" },
+                ],
+            },
+        ],
+    };
+
+    // VB is referenced first, as a VB6 project has it: a name of both libraries is VB's, but for Screen in the code of an RDForms form.
+    [TestMethod]
+    [TestCategory("RD-VBAL 6.5 VB Screen Object")]
+    [DataRow("Board.rdform", "RDForms")]
+    [DataRow("Board.RDFORM", "RDForms")]
+    [DataRow("Board.frm", "VB")]
+    [DataRow("Board.cls", "VB")]
+    public void Screen_IsRDForms_InTheCodeOfAnRDFormsForm(string file, string library)
+    {
+        var board = ClassModule("Board");
+        var run = Procedure(board.Uri, "Run") with { DocumentUri = new Uri($"file:///c:/ws/{file}") };
+        var resolver = Resolver([.. new LibrarySymbolReader(Root, true).Read([LibraryOfAScreen("VB"), LibraryOfAScreen("RDForms")]), board, run]);
+        static string? LibraryOf(SymbolResolutionResult found) => found.Symbol?.GetProperty(SymbolProperties.Library);
+
+        Assert.AreEqual(library, LibraryOf(resolver.ResolveValue("screen", ScopeKind.Local, run.Uri)), "the object");
+        Assert.AreEqual(library, LibraryOf(resolver.ResolveType("Screen", ScopeKind.Local, run.Uri)), "the class");
+        Assert.AreEqual("VB", LibraryOf(resolver.ResolveValue("Clipboard", ScopeKind.Local, run.Uri)), "another name of both");
+    }
+
+    [TestMethod]
+    [TestCategory("RD-VBAL 6.5 VB Screen Object")]
+    public void Screen_InAnRDFormsForm_IsTheProjectsOwn_OrVBsWhereRDFormsHasNone()
+    {
+        var board = ClassModule("Board");
+        var run = Procedure(board.Uri, "Run") with { DocumentUri = new Uri("file:///c:/ws/Board.rdform") };
+        var helpers = Module("Helpers");
+        var own = PublicField(helpers.Uri, "Screen");
+        Symbol[] both = [.. new LibrarySymbolReader(Root, true).Read([LibraryOfAScreen("VB"), LibraryOfAScreen("RDForms")])];
+        Symbol[] alone = [.. new LibrarySymbolReader(Root, true).Read([LibraryOfAScreen("VB")])];
+
+        Assert.AreSame(own, Resolver([.. both, board, run, helpers, own]).ResolveValue("Screen", ScopeKind.Local, run.Uri).Symbol);
+        Assert.AreEqual("VB", Resolver([.. alone, board, run]).ResolveValue("Screen", ScopeKind.Local, run.Uri).Symbol?.GetProperty(SymbolProperties.Library));
+    }
+
     [TestMethod]
     [DataRow("control", true)]
     [DataRow("document", false, DisplayName = "a document module whose host's class is of the name")]

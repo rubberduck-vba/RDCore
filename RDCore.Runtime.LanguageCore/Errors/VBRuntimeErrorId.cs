@@ -94,6 +94,7 @@ public enum VBRuntimeErrorId
     ClassNotRegistered = 463,
     InvalidPicture = 481,
     PrinterError = 482,
+    CantOpenClipboard = 521,
     CantSaveFileToTemp = 735,
     SearchTextNotFound = 744,
     ReplacementsTooLong = 746,
