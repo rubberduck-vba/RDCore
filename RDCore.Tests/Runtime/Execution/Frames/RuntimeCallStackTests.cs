@@ -396,4 +396,80 @@ public sealed class RuntimeCallStackTests
         second.Dispose();
         Assert.IsNull(sut.EventFloor);
     }
+
+    private static RuntimeCallStack StackRunning(OptionCompare compare)
+    {
+        var sut = new RuntimeCallStack();
+        Assert.IsTrue(sut.TryPush(Frame(new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86)))
+            with { Directives = new ModuleDirectives(Compare: compare) }));
+        return sut;
+    }
+
+    private static OptionCompare? CompareOf(RuntimeCallStack stack) => ((ICallStack)stack).Directives?.Compare;
+
+    // a constant expression is evaluated under its own module's directives (MS-VBAL §5.2.1.1), over a frame and over a light, and folds nest.
+    [TestMethod]
+    public void AFoldScope_IsWhatTheDirectivesAre_UntilDisposed_AndNests()
+    {
+        var sut = StackRunning(OptionCompare.Binary);
+        var light = Frame(new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86)))
+            with { Directives = new ModuleDirectives(Compare: OptionCompare.Binary) };
+        Assert.IsTrue(sut.TryPushLight(new Light(light) { Fails = true }));
+
+        using (RuntimeCallStack.Under(sut, new ModuleDirectives(Compare: OptionCompare.Text)))
+        {
+            Assert.AreEqual(OptionCompare.Text, CompareOf(sut));
+            using (RuntimeCallStack.Under(sut, new ModuleDirectives(Compare: OptionCompare.Binary)))
+            {
+                Assert.AreEqual(OptionCompare.Binary, CompareOf(sut));
+            }
+
+            Assert.AreEqual(OptionCompare.Text, CompareOf(sut));
+            Assert.AreEqual(1, sut.FoldsUnderWay);
+        }
+
+        Assert.AreEqual(OptionCompare.Binary, CompareOf(sut));
+        Assert.AreEqual(0, sut.FoldsUnderWay);
+    }
+
+    [TestMethod]
+    public void AFoldScope_IsOfItsOwnStackOnly()
+    {
+        var (folding, other) = (StackRunning(OptionCompare.Binary), StackRunning(OptionCompare.Binary));
+
+        using var scope = RuntimeCallStack.Under(folding, new ModuleDirectives(Compare: OptionCompare.Text));
+
+        Assert.AreEqual(OptionCompare.Binary, CompareOf(other));
+    }
+
+    // a module's constants can be folded on another thread while a program runs; the program's comparisons stay its own.
+    [TestMethod]
+    public void AFoldScope_IsNotSeenFromAnotherThread()
+    {
+        var sut = StackRunning(OptionCompare.Binary);
+        OptionCompare? seen = null;
+
+        using var scope = RuntimeCallStack.Under(sut, new ModuleDirectives(Compare: OptionCompare.Text));
+        var thread = new Thread(() => seen = CompareOf(sut));
+        thread.Start();
+        thread.Join();
+
+        Assert.AreEqual(OptionCompare.Binary, seen);
+    }
+
+    // every comparison of Strings reads the directives.
+    [TestMethod]
+    public void TheDirectives_OutsideAFold_AllocateNothing()
+    {
+        var sut = StackRunning(OptionCompare.Text);
+        _ = CompareOf(sut);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+        {
+            _ = CompareOf(sut);
+        }
+
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
 }
