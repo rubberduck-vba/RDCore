@@ -29,6 +29,8 @@ namespace RDCore.Tests.LanguageServer;
 [TestClass]
 public sealed class RunSessionsOfOtherProjectsTests
 {
+    private static readonly string Workspace = InProcessPlatform.Workspace;
+
     // the workspace as a language server has it once it is loaded, the first project the one the host runs.
     private static async Task<InProcessPlatform> LoadedAsync(MockFileSystem files, params string[] projects)
     {
