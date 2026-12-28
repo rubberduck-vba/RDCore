@@ -72,9 +72,13 @@ public sealed class RunSessionsOfOtherProjectsTests
         => ProjectsOf(("Game", [], null, "Rules", game), ("Tests", references ? ["Game"] : [], null, "Checks", tests));
 
     [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter)]
-    [DataRow(VBExecutionEngine.Compiled)]
-    public async Task AProcedureOfTheSecondProject_CallsTheFirst_WhichItReferences(VBExecutionEngine engine)
+    public Task AProcedureOfTheSecondProject_CallsTheFirst_WhichItReferences() => CallsTheFirstAsync(VBExecutionEngine.Compiled);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AnInterpretedProcedureOfTheSecondProject_CallsTheFirst_WhichItReferences() => CallsTheFirstAsync(VBExecutionEngine.Interpreter);
+
+    private static async Task CallsTheFirstAsync(VBExecutionEngine engine)
     {
         using var pinned = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
         await using var platform = await LoadedAsync(
@@ -94,6 +98,7 @@ public sealed class RunSessionsOfOtherProjectsTests
 
     // both projects have a module named Common, whose code and Option Compare are not the other's. Ship is a class that declares no type.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task ModulesOfOneName_AreEachProjectsOwn_AndAClassOfTheOtherProjectIsCreated(VBExecutionEngine engine)
@@ -151,6 +156,7 @@ public sealed class RunSessionsOfOtherProjectsTests
 
     // MS-VBAL §3.4: at the first open of the workspace, a block of a project the host does not run is decided by that project's own constants.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("0", "1", "11")]
     [DataRow("1", "0", "7")]
     public async Task TheConstantsOfEachProject_ChooseTheBranchesOfItsOwnCode(string game, string tests, string expected)
@@ -168,11 +174,16 @@ public sealed class RunSessionsOfOtherProjectsTests
     [TestMethod]
     [DataRow("#If Mac Then | Option Compare Text | #End If | Public Sub Check() | Debug.Print \"a\" = \"A\" | End Sub", "False",
         DisplayName = "a dead Option Compare")]
-    [DataRow("#If Mac Then | Option Base 1 | #End If | Public Sub Check() | Dim A(3) As Long | Debug.Print LBound(A) | End Sub", "0",
-        DisplayName = "a dead Option Base")]
     [DataRow("Private Enum E | A1 = 5 | #If Mac Then | B1 = 100 | #End If | D1 | End Enum | Public Sub Check() | Debug.Print D1 | End Sub", "6",
         DisplayName = "a member of an Enum, after a dead one")]
-    public async Task TheLiveBranchOfTheSecondProject_IsWhatRuns_AtTheFirstOpen(string source, string expected)
+    public Task TheLiveBranchOfTheSecondProject_IsWhatRuns_AtTheFirstOpen(string source, string expected) => LiveBranchRunsAsync(source, expected);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task ADeadOptionBaseOfTheSecondProject_IsNotWhatRuns_AtTheFirstOpen() => LiveBranchRunsAsync(
+        "#If Mac Then | Option Base 1 | #End If | Public Sub Check() | Dim A(3) As Long | Debug.Print LBound(A) | End Sub", "0");
+
+    private static async Task LiveBranchRunsAsync(string source, string expected)
     {
         await using var platform = await LoadedAsync(GameAndTests("Public Const G = 1", source), "Game", "Tests");
 
@@ -222,6 +233,7 @@ public sealed class RunSessionsOfOtherProjectsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProjectWhoseReferenceNamesNoProject_SaysSo_AndTheOthersRun()
     {
         await using var platform = await LoadedAsync(ProjectsOf(

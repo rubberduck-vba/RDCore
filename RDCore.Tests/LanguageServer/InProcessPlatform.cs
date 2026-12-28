@@ -135,10 +135,14 @@ internal sealed class InProcessPlatform : IAsyncDisposable
 
     public ServiceProvider Services { get; }
 
-    /// <summary>How often a module of a referenced project was defined in the session of the project the host runs.</summary>
+    /// <summary>
+    /// How often a module of a referenced project was defined in the session of the project the host runs.
+    /// </summary>
     public int DefinedOfReferenced => _definedOfReferenced;
 
-    /// <summary>Composes the session of the project the host runs, as the host does when it is initialized.</summary>
+    /// <summary>
+    /// Composes the session of the project the host runs, as the host does when it is initialized.
+    /// </summary>
     public async Task ComposeHostAsync()
     {
         var project = await Projects.LoadAsync(_root, CancellationToken.None);
@@ -152,7 +156,9 @@ internal sealed class InProcessPlatform : IAsyncDisposable
         await Services.DisposeAsync();
     }
 
-    /// <summary>The files of projects of one standard module each: its name, what it references, its constant <c>X</c>, and its module.</summary>
+    /// <summary>
+    /// The files of projects of one standard module each: its name, what it references, its constant <c>X</c>, and its module.
+    /// </summary>
     public static MockFileSystem ProjectsOf(params (string Name, string[] References, string? X, string Module, string Source)[] projects)
     {
         var files = new MockFileSystem();
@@ -171,6 +177,8 @@ internal sealed class InProcessPlatform : IAsyncDisposable
         return files;
     }
 
-    /// <summary>The source of a standard module, its lines separated by <c>" | "</c>.</summary>
+    /// <summary>
+    /// The source of a standard module, its lines separated by <c>" | "</c>.
+    /// </summary>
     public static string Module(string name, string lines) => ModuleWorkspace.StandardModule(name, ["Option Explicit", .. lines.Split(" | ")]);
 }
