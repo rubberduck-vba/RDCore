@@ -86,6 +86,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, ILogger<DesignerRequ
                     Category = property.Category,
                     Description = property.Description,
                     Value = property.Value,
+                    Display = property.Display,
                     IsDefault = property.IsDefault,
                     Editor = property.Editor switch
                     {

@@ -144,6 +144,11 @@ public sealed class FormDrawingTests
 
         var left = answer.GetProperty("properties").EnumerateArray().Single(each => each.GetProperty("name").GetString() == "Left");
         Assert.AreEqual(("5", "number"), (left.GetProperty("value").GetString(), left.GetProperty("editor").GetString()));
+        Assert.AreEqual(JsonValueKind.Null, left.GetProperty("display").ValueKind);
+        var font = answer.GetProperty("properties").EnumerateArray().Single(each => each.GetProperty("name").GetString() == "Font");
+        var expected = FormDesign.PropertiesOf(Form, [new DesignControl("A", null)], CultureInfo.CurrentUICulture)!.Single(each => each.Name == "Font").Display;
+        Assert.IsFalse(string.IsNullOrEmpty(expected));
+        Assert.AreEqual(expected, font.GetProperty("display").GetString());
         Assert.AreEqual(DesignerMessages.NoProperties, refused.GetProperty("problem").GetString());
     }
 
