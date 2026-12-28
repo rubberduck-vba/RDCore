@@ -1,6 +1,7 @@
 using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using RDCore.LanguageServer;
 using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Symbols;
