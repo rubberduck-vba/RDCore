@@ -404,7 +404,7 @@ internal sealed class ScriptingFileSystem
         last = null;
         // the DeleteFolder check, for a folder written with a separator, as observed in Excel. Not observed, and so going on: a name alone, as . or "", and a
         // source that is a root as written (E:\ on Windows).
-        if (folders && source.IndexOfAny(Separators) >= 0 && FileMask.NamesNothing(source) && Files.Path.GetPathRoot(source)?.Length != source.Length)
+        if (folders && source.IndexOfAny(Separators) >= 0 && FileMask.NamesNothing(Files.Path, source) && Files.Path.GetPathRoot(source)?.Length != source.Length)
         {
             return VBRuntimeErrorId.PathNotFound;
         }
