@@ -417,9 +417,6 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
         // an edit of an array's bounds applies now; one made while it runs or waits takes no value from it (HeldDefinitions).
         HeldDefinitions.Start(session);
-
-        // an object a module variable still holds from the run before has the fields its class was given since.
-        _ = session.Symbols.ExtendLiveInstances();
         PrepareOutside(session);
 
         return await (invoked is not null
@@ -1270,10 +1267,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         }
 
         session.Halt.Clear();
-        HeldDefinitions.Hold(session);
 
         // the class of an object that is let go of may have been given fields since the last run, which its Terminate can name.
-        _ = session.Symbols.ExtendLiveInstances();
+        HeldDefinitions.ExtendLiveInstances(session);
+        HeldDefinitions.Hold(session);
 
         // a Terminate runs through the session's lifecycle (ClassLifecycle), with the bindings of the pipeline it was made of, and stops where that
         // pipeline's cancellation stops it: this reset's, and not the last run's.
