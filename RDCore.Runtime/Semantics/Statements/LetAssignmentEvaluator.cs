@@ -1249,7 +1249,7 @@ public sealed class LetAssignmentEvaluator(
         VBObjectValue held, VBType heldAs, VBTypedValue value)
         => Execution.ObjectDefaultMember.LetRefusal(session, held, heldAs, value, lateBoundFrom: null) is { } refusal
             && (Execution.ObjectDefaultMember.LetRefusal(session, held, heldAs, value, ProjectVisibility.ProjectOf(session.Symbols, context.Scope)) is not null
-                || !RuntimeExpressionEvaluator.IsReachedLate(session, context, variable))
+                || !RuntimeExpressionEvaluator.IsLateBound(session, context, variable))
                     ? refusal
                     : null;
 
@@ -1525,7 +1525,7 @@ public sealed class LetAssignmentEvaluator(
         => ReaderOf(session, context, owner, memberAccess) is VBPropertyGetMemberSymbol get
             && session.Symbols.TryGetInstance(owner.Value, out var instance) && !SymbolProperties.IsOfALibraryProject(instance.ClassModule)
             && Execution.ObjectDefaultMember.RunsBeforeALet(get, indexArguments.Length)
-            && RuntimeExpressionEvaluator.IsReachedLate(session, context, RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context))
+            && RuntimeExpressionEvaluator.IsLateBound(session, context, RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context))
                 ? get
                 : null;
 

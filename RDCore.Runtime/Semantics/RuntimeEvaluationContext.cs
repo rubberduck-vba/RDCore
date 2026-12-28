@@ -1,5 +1,6 @@
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Semantics;
 
@@ -35,6 +36,12 @@ namespace RDCore.Runtime.Semantics;
 /// innermost resizable array its expression subscripts, else the record or the array the variable at its root holds. A place named from the block
 /// (<c>.Y</c>) is in it, and a <c>Declare</c> is given the place where it is there. <see langword="null"/> outside such a block.
 /// </param>
+/// <param name="EnclosingWithExpressions">
+/// The expressions of the <c>With</c> blocks the expression is written in, outermost first, the innermost block's being
+/// <paramref name="EnclosingWithTargetExpression"/>: a block's own expression (<c>.P</c>) is typed in the blocks around it. Default outside a block, and
+/// where only the innermost is known.
+/// </param>
 public readonly record struct RuntimeEvaluationContext(
     Uri Scope, VBTypedValue? EnclosingWithTarget = null, ExpressionNode? EnclosingWithTargetExpression = null,
-    Func<string, VBTypedValue?>? ConditionalConstant = null, object? EnclosingWithBlock = null);
+    Func<string, VBTypedValue?>? ConditionalConstant = null, object? EnclosingWithBlock = null,
+    ImmutableArray<ExpressionNode> EnclosingWithExpressions = default);

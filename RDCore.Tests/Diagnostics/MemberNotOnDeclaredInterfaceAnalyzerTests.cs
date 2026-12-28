@@ -118,6 +118,12 @@ public sealed class MemberNotOnDeclaredInterfaceAnalyzerTests
                    "Public Sub Work()\r\n" +
                    "    Ok.Nope = 1\r\n" +
                    "    Debug.Print Me.Ok.Nope\r\n" +
+                   "    With Me\r\n" +
+                   "        .Ok.Nope = 1\r\n" +
+                   "        With .Ok\r\n" +
+                   "            .Nope = 1\r\n" +
+                   "        End With\r\n" +
+                   "    End With\r\n" +
                    "End Sub\r\n";
         var designer = new FormDescriptor(
             "Form1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm", FormDesigner.MSFormsClassId),

@@ -257,6 +257,9 @@ public sealed class PropertyBindingByContextTests
     [DataRow("b.ThroughMe", "0|let5", DisplayName = "Me in an Object")]
     [DataRow("With o|.N = 5|End With", "0|let5", DisplayName = "a With block")]
     [DataRow("With b|.Kid.N = 5|End With", "0|let5", DisplayName = "a member of a With block that holds an object")]
+    [DataRow("With b|With .Kid|.N = 5|End With|End With", "0|let5", DisplayName = "a With block of a member of the block around it")]
+    [DataRow("With b|With .Kid|Set .P = New Collection|End With|End With", "0|set", DisplayName = "a Set in a With block inside another")]
+    [DataRow("With o|With .Kid|.N = 5|End With|End With", "0|let5", DisplayName = "a With block of a late-bound member of the block around it")]
     [DataRow("o.At(1) = 5", "0|let15", DisplayName = "an indexed property")]
     [DataRow("o = 5", "0|let5", DisplayName = "the default member")]
     [DataRow("b.Kid = 5", "0|let5", DisplayName = "the default member of the object a public variable holds")]
@@ -295,6 +298,7 @@ public sealed class PropertyBindingByContextTests
     [DataRow("v.T = 5", "451|get", DisplayName = "through a Variant")]
     [DataRow("With o|.T = 5|End With", "451|get", DisplayName = "a With block")]
     [DataRow("With b|.Kid.T = 5|End With", "451|get", DisplayName = "a member of a With block that holds an object")]
+    [DataRow("With b|With .Kid|.T = 5|End With|End With", "451|get", DisplayName = "a With block of a member of the block around it")]
     [DataRow("Set o.T = New Collection", "450|", DisplayName = "control: a Set")]
     public async Task ALateBoundLetOfAReadOnlyProperty_RunsItsGet_ThenIsError451(string lines, string expected)
     {
@@ -499,9 +503,11 @@ public sealed class PropertyBindingByContextTests
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [DataRow(new[] { "    c.Value = 5" }, DisplayName = "through a variable")]
     [DataRow(new[] { "    With c", "        .Value = 5", "    End With" }, DisplayName = "in a With block")]
+    [DataRow(new[] { "    With c", "        With .Twin", "            .Value = 5", "        End With", "    End With" }, DisplayName = "in a With block inside another")]
     public async Task ALetBoundEarly_OfAPropertyWhosePropertyLetIsPrivate_IsMemberNotFound(string[] body)
     {
-        var errors = await ErrorIdsOfAsync(LongValue("Private Property Let Value(ByVal v As Long)", "End Property"), body);
+        var errors = await ErrorIdsOfAsync(LongValue(
+            "Private Property Let Value(ByVal v As Long)", "End Property", "Public Property Get Twin() As Cell", "End Property"), body);
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
     }

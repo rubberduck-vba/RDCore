@@ -285,10 +285,14 @@ public static class ObjectValueStaticSemantics
             MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
                 => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
             MemberAccessExpressionNode { Owner: { } owner } access when ExpressionStaticSemanticsEvaluator.Evaluate(Unrecorded(context), owner) is { IsSuccess: true, Result: VBClassType classType }
-                => (VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol).DefaultInterfaceMembers.FirstOrDefault(member
-                    => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)),
+                => MemberNamed(classType, access),
+            MemberAccessExpressionNode { Owner: null } access when context.EnclosingWithTargetType is VBClassType classType => MemberNamed(classType, access),
             _ => null,
         };
+
+        VBTypeMemberSymbol? MemberNamed(VBClassType classType, MemberAccessExpressionNode access)
+            => (VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol).DefaultInterfaceMembers.FirstOrDefault(member
+                => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase));
 
         return symbol is VBTypeMemberSymbol member && member.GetProperty(SymbolProperties.DesignerControl) ? member : null;
     }
