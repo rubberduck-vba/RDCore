@@ -1267,6 +1267,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         }
 
         session.Halt.Clear();
+
+        // the class of an object that is let go of may have been given fields since the last run, which its Terminate can name.
+        HeldDefinitions.ExtendLiveInstances(session);
         HeldDefinitions.Hold(session);
 
         // a Terminate runs through the session's lifecycle (ClassLifecycle), with the bindings of the pipeline it was made of, and stops where that
