@@ -10,6 +10,7 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.LanguageServer.Workspace.States;
 using RDCore.Parsing;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
@@ -211,6 +212,17 @@ public sealed class DeclarationEditAgreementTests
 
         StringAssert.Contains(answers["the program"], " 24  8  9 2x8 8  8  6 ");
         StringAssert.Contains(answers["the program"], "1a2 8 ");
+    }
+
+    // Caller counts in the variable the edit declares, which outlives a run: what is compared before and after a load is not to count the runs.
+    [TestMethod]
+    public async Task AskedTwice_WithNothingSentBetween_TheAnswersAreTheSame()
+    {
+        using var workspace = await EditedWorkspace.OpenAsync(Modules);
+        var edit = Array.FindIndex(Edits, each => each.Old == "' a variable here");
+        await workspace.EditAsync("Kinds", TextOf("Kinds", [edit]));
+
+        Assert.IsNull(Difference(await workspace.AnswersAsync(), await workspace.AnswersAsync()));
     }
 
     [TestMethod]
@@ -643,6 +655,9 @@ internal sealed class EditedWorkspace : IDisposable
                     EntryPoint = "Main",
                 }, CancellationToken.None);
             answers["the program"] = $"{result.Outcome} {result.ErrorMessage} {string.Join("|", result.Output)}";
+
+            // after the run and not before it: this one is given the storage as the edits left it, and the next one nothing of this one.
+            SessionWipe.End(_provider.Session);
         }
 
         return answers;
