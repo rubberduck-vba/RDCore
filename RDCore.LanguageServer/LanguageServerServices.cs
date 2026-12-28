@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RDCore.LanguageServer.Completion;
 using RDCore.LanguageServer.Refactoring;
@@ -77,6 +78,12 @@ internal static class LanguageServerServices
             .AddSingleton<ISemanticTokensService, SemanticTokensService>()
             .AddSingleton<RDCore.LanguageServer.Formatting.CodeFormattingService>()
             .AddSingleton<ClientVerbRegistry>()
+            // what a form designer asks, and the process that draws its forms, which the first picture starts.
+            .AddSingleton(sp => new Designer.FormDrawing(
+                () => Designer.FormDrawingChild.Start(sp.GetRequiredService<IPlatformEnvironment>(), sp.GetRequiredService<IPlatformCompositionService>(),
+                    sp.GetRequiredService<ILogger<Designer.FormDrawing>>()),
+                sp.GetRequiredService<ILogger<Designer.FormDrawing>>()))
+            .AddSingleton<Designer.DesignerRequests>()
             .AddSingleton<RDCore.SDK.Server.Progress.IWorkProgressReporter>(_ => new RDCore.SDK.Server.Progress.WorkProgressReporter())
             // the workspace as it was composed last, which completion, signature help and rename reuse for as long as no module changed.
             .AddSingleton(_ => new RDCore.Symbols.WorkspaceCompositionCache())

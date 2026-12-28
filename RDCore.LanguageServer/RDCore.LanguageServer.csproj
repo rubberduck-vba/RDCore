@@ -46,6 +46,15 @@
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>DebuggerMessages.Designer.cs</LastGenOutput>
     </EmbeddedResource>
+    <Compile Update="Designer\DesignerMessages.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>DesignerMessages.resx</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Designer\DesignerMessages.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>DesignerMessages.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
     <Compile Update="Diagnostics\DeadBranchMessages.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>
@@ -115,6 +124,7 @@
 
   <ItemGroup>
     <PackageReference Include="RDCore.SDK" Version="$(RDCoreSdkVersion)" />
+    <PackageReference Include="RDCore.SDK.Protocols" Version="$(RDCoreSdkProtocolsVersion)" />
     <!-- the static front end the workspace is analysed with; never the runtime, which only the environment host loads. -->
     <ProjectReference Include="..\RDCore.Runtime.LanguageCore\RDCore.Runtime.LanguageCore.csproj" />
     <!-- the symbols of the workspace, built from the syntax trees the parser hands over. -->

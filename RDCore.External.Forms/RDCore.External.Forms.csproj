@@ -27,6 +27,7 @@
     <!-- the RDForms model, its Avalonia windows and its application (one package), and the platforms the host starts that application on: the desktop's, and
          the headless one. -->
     <PackageReference Include="RDCore.Forms" Version="$(RDCoreFormsVersion)" />
+    <PackageReference Include="RDCore.SDK.Protocols" Version="$(RDCoreSdkProtocolsVersion)" />
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
   </ItemGroup>

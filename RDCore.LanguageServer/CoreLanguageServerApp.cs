@@ -202,6 +202,8 @@ internal sealed class CoreLanguageServerApp(
         // what hover and the outline know, as data. The SDK serves the tools an assistant calls, of the catalog registered below.
         builder.WithHandler<Symbols.SemanticsDescribeHandler>();
         builder.WithHandler<Symbols.SemanticsOutlineHandler>();
+        // what a form designer asks.
+        ExternalServices.GetRequiredService<Designer.DesignerRequests>().Configure(builder);
 
         // the lifecycle of the documents a client has open.
         builder.WithHandler<DidOpenTextDocumentHandler>();
@@ -375,6 +377,7 @@ internal sealed class CoreLanguageServerApp(
         response.Capabilities.Workspace.FileOperations ??= new();
         response.Capabilities.Workspace.FileOperations.DidRename = WorkspaceFileOperationFilters.DidRename;
         response.Capabilities.Workspace.FileOperations.WillRename = RDCore.SDK.Server.StagedFiles.WillRename;
+        Designer.DesignerRequests.Declare(response.Capabilities);
 
         // the client owns the file system: one that does not say it watches files is watched for, unless the setting says never.
         if (workspaceDocuments.WorkspaceRoot is { Length: > 0 } root)
