@@ -141,7 +141,7 @@ internal sealed partial class SessionFileChannels
             return null;
         }
 
-        // the mask is the one written, whatever resolving the path made of it. Three dots or more are a name no file has (recorded in Excel).
+        // the mask is the one written, whatever resolving the path made of it. Three dots or more are a name no file has (recorded in MS-VBA).
         var last = FileMask.LastPart(fileSystem.Path, written);
         var matches = FileMask.Of(last.Length > 2 && !last.AsSpan().ContainsAnyExcept('.') ? last : FileMask.Read(fileSystem, directory, written, mask));
         var found = Entries(directory, matches, attributes).ToList();
@@ -354,7 +354,7 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
-        // unlike Dir, Kill drops the dot at the end before matching, on every platform (recorded in Excel): *. is *. A name a file has exactly is that file.
+        // unlike Dir, Kill drops the dot at the end before matching, on every platform (recorded in MS-VBA): *. is *. A name a file has exactly is that file.
         var exact = mask.EndsWith('.') && !HasWildcard(mask) && FileMask.Exists(fileSystem, directory, mask);
         var matches = FileMask.Of(exact ? mask : FileMask.WithoutDotAtEnd(mask));
         var files = Entries(directory, matches, VBFileAttribute.VBNormal).Select(match => fileSystem.Path.Combine(directory, match)).ToList();

@@ -72,7 +72,7 @@ public sealed class FileSystemModuleTests
     private static string Listing(string mask)
         => $"s = \"\" ;; f = Dir(\"{mask}\") ;; Do While f <> \"\" ;; s = s & f & \" \" ;; f = Dir ;; Loop ;; P \"[\" & RTrim(s) & \"]\"";
 
-    // Excel (R5F5), but *.htm, which it matched by a short name. A relative mask is one a path function rewrites.
+    // MS-VBA (R5F5), but *.htm, which it matched by a short name. A relative mask is one a path function rewrites.
     [TestMethod]
     [DataRow("a?.txt", "[a.txt ab.txt]|")]
     [DataRow("a??.txt", "[a.txt ab.txt abc.txt]|")]
@@ -84,20 +84,20 @@ public sealed class FileSystemModuleTests
     [DataRow("?", "[]|")]
     [DataRow("a.txt.", "[a.txt]|")]
     [DataRow("*.htm", "[]|")]
-    public void Dir_MatchesWildcards_AsExcelDoes(string mask, string expected)
+    public void Dir_MatchesWildcards_AsMsVbaDoes(string mask, string expected)
         => AssertPrinted(expected, Five, $"Dim f As String, s As String ;; {Listing(mask)}");
 
-    // Excel (KD3): a dot at the end of a mask that has another is dropped, and three dots are no name.
+    // MS-VBA (KD3): a dot at the end of a mask that has another is dropped, and three dots are no name.
     [TestMethod]
     [DataRow("*.txt.", "[a.b.txt a.txt ab.txt]|")]
     [DataRow("a?.txt.", "[a.txt ab.txt]|")]
     [DataRow("a*.*.", "[a.b.txt a.txt ab.txt anoext]|")]
     [DataRow("*..", "[anoext]|")]
     [DataRow("...", "[]|")]
-    public void Dir_OfAMaskThatEndsInADot_AsExcelDoes(string mask, string expected)
+    public void Dir_OfAMaskThatEndsInADot_AsMsVbaDoes(string mask, string expected)
         => AssertPrinted(expected, "a.txt,ab.txt,a.b.txt,anoext", $"Dim f As String, s As String ;; {Listing(mask)}");
 
-    // Excel (KW3). It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
+    // MS-VBA (KW3). It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
     [TestMethod]
     [DataRow("report.*", "[report report.txt]|")]
     [DataRow("*.xls?", "[b.xls b.xlsx]|")]
@@ -110,10 +110,10 @@ public sealed class FileSystemModuleTests
     [DataRow("*.*", "[a.x b.xls b.xlsx c.txt cd cd.txt report report.txt]|")]
     [DataRow("*.txt.", "[c.txt cd.txt report.txt]|")]
     [DataRow("*.xls", "[b.xls]|")]
-    public void Dir_OfAnOrdinaryMask_AsExcelDoes(string mask, string expected)
+    public void Dir_OfAnOrdinaryMask_AsMsVbaDoes(string mask, string expected)
         => AssertPrinted(expected, "a.x,b.xls,b.xlsx,c.txt,cd,cd.txt,report,report.txt", $"Dim f As String, s As String ;; {Listing(mask)}");
 
-    // Excel (KW4): where a ? follows a dot.
+    // MS-VBA (KW4): where a ? follows a dot.
     [TestMethod]
     [DataRow("*.?", "[a.x cd d.e.f]|")]
     [DataRow("*.??", "[a.x b.xy cd d.e.f]|")]
@@ -136,7 +136,7 @@ public sealed class FileSystemModuleTests
     [DataRow("d.e", "[]|")]
     [DataRow("d.e?", "[]|")]
     [DataRow("d.e.?", "[d.e.f]|")]
-    public void Dir_OfAQuestionMarkAfterADot_AsExcelDoes(string mask, string expected)
+    public void Dir_OfAQuestionMarkAfterADot_AsMsVbaDoes(string mask, string expected)
         => AssertPrinted(expected, "a.x,b.xy,c.xyz,cd,d.e.f,d.e.fgh", $"Dim f As String, s As String ;; {Listing(mask)}");
 
     // Windows' own answers: every dot at the end of a mask is dropped, and a * left there stops at the last dot.
@@ -156,7 +156,7 @@ public sealed class FileSystemModuleTests
     public void Dir_OfANameThatEndsInADot_IsTheFileOfThatNameWhereThereIsOne(string files, string expected)
         => AssertPrinted(expected, files, "P \"[\" & Dir(CurDir & \"\\notes.\") & \"]\"");
 
-    // Excel (R5F5, KW1), but *.htm: Kill drops a dot at the end of its mask, on every platform.
+    // MS-VBA (R5F5, KW1), but *.htm: Kill drops a dot at the end of its mask, on every platform.
     [TestMethod]
     [DataRow("*.", "0|[]|")]
     [DataRow("a*.", "0|[long.html]|")]
@@ -196,13 +196,13 @@ public sealed class FileSystemModuleTests
         Assert.AreEqual(left, FilesOf(fileSystem, Root));
     }
 
-    // Excel (KD2): the folder methods take a mask as Dir does.
+    // MS-VBA (KD2): the folder methods take a mask as Dir does.
     [TestMethod]
     [DataRow("a?", "a ab", "a.x b")]
     [DataRow("a*.*", "a a.x ab", "b")]
     [DataRow("a*.", "a ab", "a.x b")]
     [DataRow("a.", "a", "a.x ab b")]
-    public void AFolderMask_TakesWhatExcelTakes(string mask, string taken, string left)
+    public void AFolderMask_TakesWhatMsVbaTakes(string mask, string taken, string left)
     {
         var copying = Folders();
         var moving = Folders();
@@ -222,7 +222,7 @@ public sealed class FileSystemModuleTests
     [DataRow("m*.*", "m.txt mn.txt mno")]
     [DataRow("m*.", "mno")]
     [DataRow("m.txt.", "m.txt")]
-    public void AFileMask_CopiesAndMovesWhatExcelDoes(string mask, string taken)
+    public void AFileMask_CopiesAndMovesWhatMsVbaDoes(string mask, string taken)
     {
         var copying = Folders();
         var moving = Folders();
@@ -275,7 +275,7 @@ public sealed class FileSystemModuleTests
     private static string Names(MockFileSystem fileSystem, string[] paths)
         => string.Join(" ", paths.Select(fileSystem.Path.GetFileName).Order(StringComparer.Ordinal));
 
-    // Excel (KW2, KD1), but *.htm and ?: DeleteFile matches as Dir does. Excel raised nothing for ?, where RDCore raises 53 as before. a??.txt is as Kill's.
+    // MS-VBA (KW2, KD1), but *.htm and ?: DeleteFile matches as Dir does. MS-VBA raised nothing for ?, where RDCore raises 53 as before. a??.txt is as Kill's.
     [TestMethod]
     [DataRow("/ws/*.", "", "a.txt ab.txt abc.txt long.html")]
     [DataRow("/ws/a*.", "", "a.txt ab.txt abc.txt long.html")]
@@ -395,7 +395,7 @@ public sealed class FileSystemModuleTests
         Assert.IsTrue(fileSystem.File.Exists($"{Root}/copy/b.txt"));
     }
 
-    // Excel (KW3), in its folder. It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
+    // MS-VBA (KW3), in its folder. It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
     [TestMethod]
     [DataRow("report.*", "0|[a.x b.xls b.xlsx c.txt cd cd.txt]|")]
     [DataRow("*.xls?", "0|[a.x c.txt cd cd.txt report report.txt]|")]
@@ -408,11 +408,11 @@ public sealed class FileSystemModuleTests
     [DataRow("*.*", "0|[]|")]
     [DataRow("*.txt.", "0|[a.x b.xls b.xlsx cd report]|")]
     [DataRow("*.xls", "0|[a.x b.xlsx c.txt cd cd.txt report report.txt]|")]
-    public void Kill_OfAnOrdinaryMask_DeletesWhatExcelDeletes(string mask, string expected)
+    public void Kill_OfAnOrdinaryMask_DeletesWhatMsVbaDeletes(string mask, string expected)
         => AssertPrinted(expected, "a.x,b.xls,b.xlsx,c.txt,cd,cd.txt,report,report.txt",
             $"Dim f As String, s As String ;; Err.Clear ;; Kill \"{mask}\" ;; P Err.Number ;; {Listing("*")}");
 
-    // Excel (KW3), in its folder. It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
+    // MS-VBA (KW3), in its folder. It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
     [TestMethod]
     [DataRow("report.*", "a.x b.xls b.xlsx c.txt cd cd.txt")]
     [DataRow("*.xls?", "a.x c.txt cd cd.txt report report.txt")]
@@ -425,7 +425,7 @@ public sealed class FileSystemModuleTests
     [DataRow("*.*", "")]
     [DataRow("*.txt.", "a.x b.xls b.xlsx cd report")]
     [DataRow("*.xls", "a.x b.xlsx c.txt cd cd.txt report report.txt")]
-    public void DeleteFile_OfAnOrdinaryMask_DeletesWhatExcelDeletes(string mask, string left)
+    public void DeleteFile_OfAnOrdinaryMask_DeletesWhatMsVbaDeletes(string mask, string left)
     {
         var (fileSystem, scripting) = Scripting(["a.x", "b.xls", "b.xlsx", "c.txt", "cd", "cd.txt", "report", "report.txt"]);
 

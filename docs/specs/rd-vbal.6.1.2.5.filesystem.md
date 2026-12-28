@@ -49,7 +49,7 @@ file statement or a `FileSystem` member raise error `76` (RD-VBA addition). A fu
 
 ## Wildcards
 
-`Dir` matches `*` and `?` in the last part of a pattern as Windows does, on every platform and whatever the case of the names (recorded in Excel).
+`Dir` matches `*` and `?` in the last part of a pattern as Windows does, on every platform and whatever the case of the names (recorded in MS-VBA).
 
 |Pattern|Matches|
 |---|---|
@@ -64,7 +64,7 @@ file statement or a `FileSystem` member raise error `76` (RD-VBA addition). A fu
 |`...`|nothing|
 
 `Kill` matches the same way, except that it first drops the dots at the end of a pattern: `Kill "*."` deletes every file, and `Kill "a*."` every file that starts
-with `a` (recorded in Excel). `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFolder`, `MoveFile` and `MoveFolder` of a `FileSystemObject` match as
+with `a` (recorded in MS-VBA). `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFolder`, `MoveFile` and `MoveFolder` of a `FileSystemObject` match as
 `Dir` does. So `Kill "report.*"` deletes `report` as well as `report.txt`, `Kill "*.xls?"` deletes the `.xls` files with the `.xlsx` ones, and
 `Kill "*.???"` deletes the files with no extension too.
 

@@ -3,7 +3,7 @@ using System.IO.Enumeration;
 
 namespace RDCore.Runtime.Execution.Files;
 
-// a path's last part as the file functions read it: its * and ?, matched as Excel was recorded to match them, and a dot or a space at its end, which
+// a path's last part as the file functions read it: its * and ?, matched as MS-VBA was recorded to match them, and a dot or a space at its end, which
 // Windows' path functions rewrite, so that it is read from the text. There are no 8.3 short names to match as well.
 internal static class FileMask
 {

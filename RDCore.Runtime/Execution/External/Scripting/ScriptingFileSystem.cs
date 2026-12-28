@@ -279,7 +279,7 @@ internal sealed class ScriptingFileSystem
     // the files or the folders a specification names: itself, or what the wildcards of its last part match in its folder, in the order of their names.
     private List<string> Matching(string spec, string native, bool folders)
     {
-        // the delete, copy and move methods all read the mask as Dir does (recorded in Excel).
+        // the delete, copy and move methods all read the mask as Dir does (recorded in MS-VBA).
         var name = Files.Path.GetFileName(native);
         var mask = name;
         var directory = string.Empty;
