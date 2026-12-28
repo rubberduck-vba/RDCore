@@ -57,6 +57,7 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="options">The workspace's settings; the defaults when <see langword="null"/>.</param>
 /// <param name="analyses">The sessions of the projects the host does not run; when <see langword="null"/>, only the project it runs has run sessions.</param>
 /// <param name="projects">Reads the files of the projects that a project the host does not run references.</param>
+/// <param name="clock">What the runs are timed with; <see cref="TimeProvider.System"/> when <see langword="null"/>.</param>
 public sealed class RunSessions(
     IEnvironmentSessionProvider shell,
     IFileSystem fileSystem,
@@ -66,8 +67,11 @@ public sealed class RunSessions(
     ExternalWorld? outside = null,
     IOptions<SdkAppOptions>? options = null,
     IProjectAnalysisSessions? analyses = null,
-    IProjectFileLoader? projects = null) : IAsyncDisposable
+    IProjectFileLoader? projects = null,
+    TimeProvider? clock = null) : IAsyncDisposable
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     // what the language server defined in each session, the shell's or an analysis one, kept with it: a session composed again starts with none.
     private readonly ConditionalWeakTable<IRuntimeSession, DefinitionLog> _definitions = [];
 
@@ -154,7 +158,7 @@ public sealed class RunSessions(
         var id = Guid.NewGuid().ToString("N");
         lock (_lock)
         {
-            _sessions[id] = new RunSession(project.Root, project.Session, provider, refusal);
+            _sessions[id] = new RunSession(project.Root, project.Session, provider, refusal, _clock);
         }
 
         if (_logger.IsEnabled(LogLevel.Information))
@@ -413,7 +417,7 @@ public sealed class RunSessions(
     }
 
     // refusal: why no procedure of the session runs, when the project's references are refused.
-    private sealed class RunSession(Uri root, IRuntimeSession from, EnvironmentSessionProvider provider, string? refusal)
+    private sealed class RunSession(Uri root, IRuntimeSession from, EnvironmentSessionProvider provider, string? refusal, TimeProvider clock)
     {
         public Uri Root { get; } = root;
 
@@ -470,6 +474,7 @@ public sealed class RunSessions(
             }
 
             var pipeline = RuntimeExecutionPipeline.Create(session, Provider.Image, errorDetails, token, outside: Provider.Outside);
+            var started = clock.GetTimestamp();
             var result = await Provider.Execution.InvokeAsync(pipeline, procedure, (running, calls) =>
             {
                 var (bound, refusal) = Bind(running, pipeline, procedure, request.Arguments);
@@ -481,6 +486,7 @@ public sealed class RunSessions(
                 _ = calls.TryCall(running, procedure, bound!, out _);
                 return null;
             }, token, keepsSession: true);
+            var duration = (long)clock.GetElapsedTime(started).TotalMilliseconds;
 
             // a cancelled run is ended as an End ends one: what it left half done is not the next procedure's to start from.
             if (result.Outcome is ExecutionOutcome.Interrupted)
@@ -489,7 +495,7 @@ public sealed class RunSessions(
                 result = result with { Outcome = ExecutionOutcome.Halted };
             }
 
-            return Answer(result, reports, reset: result.Outcome is ExecutionOutcome.Halted);
+            return Answer(result, reports, reset: result.Outcome is ExecutionOutcome.Halted) with { DurationMilliseconds = duration };
         }
 
         // the arguments in the order of the parameters, each coerced to its parameter's declared type (MS-VBAL §5.3.1.11): Set-coerced to a class or Object,
