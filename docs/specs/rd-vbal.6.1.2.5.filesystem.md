@@ -68,8 +68,9 @@ with `a` (recorded in MS-VBA). `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFo
 `Dir` does. So `Kill "report.*"` deletes `report` as well as `report.txt`, `Kill "*.xls?"` deletes the `.xls` files with the `.xlsx` ones, and
 `Kill "*.???"` deletes the files with no extension too.
 
-**RD-VBA differs from MS-VBA:** a file has no 8.3 short name, so `*.htm` does not match `long.html`, nor `*.xls` `book.xlsx`, which **MS-VBA**
-on Windows finds by their short names, in `Dir`, `Kill` and `DeleteFile` alike.
+**RD-VBA differs from MS-VBA:** a pattern matches a file's own name, and its hidden 8.3 short name (`LONG~1.HTM`) is ignored. So `*.htm` does not match
+`long.html`, nor `*.xls` `book.xlsx`, which **MS-VBA** on Windows finds by their short names, in `Dir`, `Kill` and `DeleteFile` alike. This is deliberate: a
+`Kill` never deletes a file by a name the program can't see.
 
 ## 6.1.2.5.1 Public Functions
 
