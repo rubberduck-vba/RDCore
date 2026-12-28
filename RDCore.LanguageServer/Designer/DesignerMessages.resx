@@ -126,4 +126,7 @@
   <data name="NoProperties" xml:space="preserve">
     <value>The form cannot be read, or a selected control is not in it.</value>
   </data>
+  <data name="UnknownClass" xml:space="preserve">
+    <value>RDForms does not have the class of {0}: the designer cannot show its properties, or change it.</value>
+  </data>
 </root>

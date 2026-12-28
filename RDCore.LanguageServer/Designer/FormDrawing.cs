@@ -19,16 +19,21 @@ internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDra
     private IFormDrawingChild? _child;
     private volatile bool _disposed;
 
-    // the picture, or null when the form could not be drawn. A request that a newer one of its document replaced ends with ContentModified.
-    public async Task<DesignerShowResult?> DrawAsync(DesignerShowParams request, CancellationToken token)
+    // the picture, or null when the form could not be drawn. A request that a newer one of its document replaced ends with ContentModified; one that is
+    // not replaced, which an edit needs, replaces none either.
+    public async Task<DesignerShowResult?> DrawAsync(DesignerShowParams request, CancellationToken token, bool isReplaced = true)
     {
         var document = request.Uri?.ToString() ?? string.Empty;
         var number = Interlocked.Increment(ref _requests);
-        _ = _last.AddOrUpdate(document, number, (_, last) => Math.Max(last, number));
+        if (isReplaced)
+        {
+            _ = _last.AddOrUpdate(document, number, (_, last) => Math.Max(last, number));
+        }
+
         await _turn.WaitAsync(token);
         try
         {
-            if (_last[document] != number)
+            if (isReplaced && _last[document] != number)
             {
                 throw IncomingDocumentChanges.ContentModified();
             }

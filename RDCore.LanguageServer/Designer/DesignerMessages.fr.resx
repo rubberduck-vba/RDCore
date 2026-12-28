@@ -126,4 +126,7 @@
   <data name="NoProperties" xml:space="preserve">
     <value>Le formulaire ne peut pas être lu, ou un contrôle sélectionné n'y est pas.</value>
   </data>
+  <data name="UnknownClass" xml:space="preserve">
+    <value>RDForms n'a pas la classe de {0} : le concepteur ne peut ni afficher ses propriétés, ni le modifier.</value>
+  </data>
 </root>

@@ -13,7 +13,7 @@ namespace RDCore.Tests.External;
 [TestClass]
 public sealed class FormDrawingServerTests
 {
-    private const string Namespace = "xmlns=\"https://rubberduckvba.ca/schemas/rdforms\"";
+    private const string Namespace = "xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"2\" Name=\"F\"";
 
     [TestMethod]
     [DataRow(null, "Form", true, false, true)]
@@ -36,7 +36,7 @@ public sealed class FormDrawingServerTests
     }
 
     [TestMethod]
-    [DataRow("<Form " + Namespace + ">\r\n  <Label Name=\"A\" Left=\"x\" />  \r\n</Form>", 1, 2, 31, DisplayName = "a value it cannot read")]
+    [DataRow("<Form " + Namespace + ">\r\n  <Label Name=\"A\" Left=\"x\" />  \r\n</Form>", 1, 2, 29, DisplayName = "a value it cannot read")]
     [DataRow("<Form " + Namespace + ">\n\n  <Label", 2, 2, 8, DisplayName = "a document that ends too soon")]
     public void AnError_IsOfWhatIsWrittenOnItsLine(string text, int line, int start, int end)
     {

@@ -86,5 +86,14 @@ namespace RDCore.LanguageServer.Designer {
                 return ResourceManager.GetString("NoProperties", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to RDForms does not have the class of {0}: the designer cannot show its properties, or change it..
+        /// </summary>
+        internal static string UnknownClass {
+            get {
+                return ResourceManager.GetString("UnknownClass", resourceCulture);
+            }
+        }
     }
 }
