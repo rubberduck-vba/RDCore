@@ -250,7 +250,7 @@
     <value>la session d'exécution {0} n'est pas ouverte</value>
   </data>
   <data name="Host_ProjectNotLoaded" xml:space="preserve">
-    <value>le projet {0} n'est pas celui que l'hôte a chargé</value>
+    <value>le projet {0} n'est pas un projet que l'hôte a chargé</value>
   </data>
   <data name="Host_FakesNotApplied" xml:space="preserve">
     <value>cet hôte n'applique pas de substituts</value>

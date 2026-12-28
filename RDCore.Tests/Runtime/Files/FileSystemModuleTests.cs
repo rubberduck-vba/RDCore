@@ -14,7 +14,7 @@ namespace RDCore.Tests.Runtime.Files;
 [TestClass]
 public sealed class FileSystemModuleTests
 {
-    private const string Root = "/ws";
+    internal const string Root = "/ws";
 
     // a file system holding the files given, as "name=content" under Root, whose current directory is Root; P x prints x, and what the body prints is the
     // printed values, each followed by |.
@@ -41,7 +41,7 @@ public sealed class FileSystemModuleTests
         return (string.Concat(output.Lines.Select(line => line.Trim() + "|")), fileSystem);
     }
 
-    private static void AssertPrinted(string expected, string files, string body) => Assert.AreEqual(expected, Run(files, body).Printed);
+    internal static void AssertPrinted(string expected, string files, string body) => Assert.AreEqual(expected, Run(files, body).Printed);
 
     // C01, C02: the current directory, the drive's own; a letter that is no drive, a drive that is no letter.
     [TestMethod]
@@ -152,7 +152,7 @@ public sealed class FileSystemModuleTests
     }
 
     // a FileSystemObject's file system, of a session whose current directory is Root, which holds the files given.
-    private static (MockFileSystem Files, RDCore.Runtime.Execution.External.Scripting.ScriptingFileSystem Scripting) Scripting(string[] files)
+    internal static (MockFileSystem Files, RDCore.Runtime.Execution.External.Scripting.ScriptingFileSystem Scripting) Scripting(string[] files)
     {
         var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: new MockFileSystem().Path.GetFullPath(Root));
         fileSystem.Directory.CreateDirectory(Root);
@@ -165,8 +165,8 @@ public sealed class FileSystemModuleTests
         return (fileSystem, RDCore.Runtime.Execution.External.Scripting.ScriptingFileSystem.Of(session)!);
     }
 
-    // a full path, with the platform's separators.
-    private static string Full(MockFileSystem fileSystem, string name)
+    // a full path, with the platform's separators, which is taken as it is written: the in-memory file system then keeps a dot at its end.
+    internal static string Full(MockFileSystem fileSystem, string name)
         => fileSystem.Path.GetFullPath(Root) + fileSystem.Path.DirectorySeparatorChar + name.Replace('/', fileSystem.Path.DirectorySeparatorChar);
 
     // D06: a hidden file only with vbHidden.

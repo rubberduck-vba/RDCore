@@ -495,7 +495,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to the project {0} is not the one the host has loaded.
+        ///   Looks up a localized string similar to the project {0} is not one the host has loaded.
         /// </summary>
         public static string Host_ProjectNotLoaded {
             get {

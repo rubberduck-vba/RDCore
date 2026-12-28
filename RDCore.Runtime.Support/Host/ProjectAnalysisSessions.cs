@@ -21,7 +21,14 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="Session">The session, composed of the project and the libraries it references.</param>
 /// <param name="Image">The code of the session: the lowered procedures of its modules, and their semantic models.</param>
 /// <param name="ModuleCount">The number of modules the project's files declare, a block of a file one of them.</param>
-public sealed record class ProjectAnalysisSession(Uri Root, string ProjectName, IRuntimeSession Session, ProgramImage Image, int ModuleCount);
+public sealed record class ProjectAnalysisSession(Uri Root, string ProjectName, IRuntimeSession Session, ProgramImage Image, int ModuleCount)
+{
+    /// <summary>
+    /// The project the session was composed from, which its run sessions are composed from too (<see cref="RunSessions"/>); <see langword="null"/> for the
+    /// implicit project of a document no project lists, which has none.
+    /// </summary>
+    public RDCoreProject? Project { get; init; }
+}
 
 /// <summary>
 /// The analysis sessions of the host (<c>rdcore/host/project/analyze</c>, <c>rdcore/host/project/release</c>): one for each project of the workspace other than
@@ -55,8 +62,9 @@ public interface IProjectAnalysisSessions
     /// </remarks>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="root">The root the project's modules are relative to, and addressed under.</param>
+    /// <param name="isImplicit">Whether it is the implicit project of a document no project lists.</param>
     /// <returns>The session.</returns>
-    ProjectAnalysisSession Analyze(RDCoreProject project, Uri root);
+    ProjectAnalysisSession Analyze(RDCoreProject project, Uri root, bool isImplicit = false);
 
     /// <summary>
     /// Lets go of the analysis session of a project, by its root.
@@ -105,7 +113,7 @@ public sealed class ProjectAnalysisSessions(
     }
 
     /// <inheritdoc/>
-    public ProjectAnalysisSession Analyze(RDCoreProject project, Uri root)
+    public ProjectAnalysisSession Analyze(RDCoreProject project, Uri root, bool isImplicit = false)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(root);
@@ -116,7 +124,10 @@ public sealed class ProjectAnalysisSessions(
             shell?.Composed?.Environment ?? environment, fileSystem, librarySource, logger, project, root, new RuntimeOutputRouter(),
             sessionFileSystem: RuntimeSessionComposer.NoFiles(),
             workspace: options?.Value.Workspace);
-        var analysis = new ProjectAnalysisSession(root, project.Name, session, EnvironmentSessionProvider.NewImage(logger), moduleCount);
+        var analysis = new ProjectAnalysisSession(root, project.Name, session, EnvironmentSessionProvider.NewImage(logger), moduleCount)
+        {
+            Project = isImplicit ? null : project,
+        };
         lock (_lock)
         {
             _sessions[root] = analysis;

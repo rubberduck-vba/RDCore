@@ -47,6 +47,31 @@ file statement or a `FileSystem` member raise error `76` (RD-VBA addition). A fu
 > On Linux and macOS, a file or folder whose name contains `\` cannot be reached through the VBA file functions.
 
 
+## Wildcards
+
+`Dir` matches `*` and `?` in the last part of a pattern as Windows does, on every platform and whatever the case of the names (recorded in MS-VBA).
+
+|Pattern|Matches|
+|---|---|
+|`a?.txt`, `c??`|`a.txt` and `ab.txt`; `cd`: a `?` before a dot or at the end of a name may stand for no character|
+|`a*.*`, `report.*`|a name with no extension too: `report.*` matches `report` and `report.txt`|
+|`*.xls?`|names ending in `.xls` too, as well as in `.xlsx`|
+|`*.?`, `*.??`, `*.???`|names whose extension is no longer than that, and names with none|
+|`*.`, `a*.`|names with no extension; with `a*.`, those that start with `a`|
+|`a.txt.`|`a.txt`: a pattern with no wildcard loses the dots at its end, unless a file has exactly that name (possible on Linux and macOS)|
+|`*.txt.`, `a?.txt.`|`*.txt`, `a?.txt`: a pattern with a wildcard loses the dots at its end|
+|`*..`|`*.`: where that leaves a `*` at the end (`*.*` apart), one dot stays|
+|`...`|nothing|
+
+`Kill` matches the same way, except that it first drops the dots at the end of a pattern: `Kill "*."` deletes every file, and `Kill "a*."` every file that starts
+with `a` (recorded in MS-VBA). `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFolder`, `MoveFile` and `MoveFolder` of a `FileSystemObject` match as
+`Dir` does. So `Kill "report.*"` deletes `report` as well as `report.txt`, `Kill "*.xls?"` deletes the `.xls` files with the `.xlsx` ones, and
+`Kill "*.???"` deletes the files with no extension too.
+
+**RD-VBA differs from MS-VBA:** a pattern matches a file's own name, and its hidden 8.3 short name (`LONG~1.HTM`) is ignored. So `*.htm` does not match
+`long.html`, nor `*.xls` `book.xlsx`, which **MS-VBA** on Windows finds by their short names, in `Dir`, `Kill` and `DeleteFile` alike. This is deliberate: a
+`Kill` never deletes a file by a name the program can't see.
+
 ## 6.1.2.5.1 Public Functions
 
 > [!NOTE]

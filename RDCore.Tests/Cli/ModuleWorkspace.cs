@@ -414,12 +414,14 @@ internal static class ModuleWorkspace
     /// <param name="classes">The class modules of the workspace; none when omitted.</param>
     /// <param name="environment">What else the environment says, given the profile the workspace has; that profile when omitted.</param>
     /// <param name="engine">What runs the program, whatever engine the suite runs with; the suite's when omitted.</param>
+    /// <param name="clock">What the runs of the run sessions are timed with; the machine's clock when omitted.</param>
     public static Task WithRunSessionsAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
         WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null,
-        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, VBExecutionEngine? engine = null)
+        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, VBExecutionEngine? engine = null, TimeProvider? clock = null)
         => RunCoreAsync(
-            classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment, engine: engine);
+            classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment, engine: engine,
+            runsClock: clock);
 
     /// <summary>
     /// The project file of the workspace every run loads, which a client names the project by.
@@ -645,7 +647,7 @@ internal static class ModuleWorkspace
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
         Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null,
-        IFileSystem? sessionFileSystem = null, ILogger<EnvironmentSessionProvider>? logger = null)
+        IFileSystem? sessionFileSystem = null, ILogger<EnvironmentSessionProvider>? logger = null, TimeProvider? runsClock = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -708,7 +710,8 @@ internal static class ModuleWorkspace
         await using var runs = withRuns is null
             ? null
             : new RunSessions(
-                sessionProvider, moduleFiles, NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>(), libraries?.Source, outside);
+                sessionProvider, moduleFiles, NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>(), libraries?.Source, outside,
+                clock: runsClock);
 
         // the language server binds the workspace's names among the libraries the project references, as the host's session has them.
         var librarySymbols = libraries is null

@@ -306,6 +306,9 @@ public sealed class EnvironmentSessionProvider(
 
     private IDisposable BeginEvent()
     {
+        // a handler runs between two programs, on objects whose classes may have been given fields since the last one.
+        HeldDefinitions.ExtendLiveInstances(Session);
+
         var previous = Output.Target;
         Output.Target = new RuntimeOutputBuffer(line =>
         {

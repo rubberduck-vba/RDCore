@@ -42,7 +42,7 @@ internal sealed class DefineSymbolsHandler(
     IProjectAnalysisSessions analyses,
     IErrorDetailsRecorder errorDetails,
     ILogger<DefineSymbolsHandler> logger,
-    // the run sessions of the host, which are given what the runtime session is; none for a host that opens none.
+    // the run sessions of the host, which are given what the session of their project is; none for a host that opens none.
     RunSessions? runs = null) : RDCoreRequestHandler<DefineSymbolsParams, DefineSymbolsResult>
 {
     // what the machines of a composed program have in common, when the definitions are a composed program's: none otherwise.
@@ -69,10 +69,21 @@ internal sealed class DefineSymbolsHandler(
 
     protected override Task<DefineSymbolsResult> HandleAsync(DefineSymbolsParams request, CancellationToken token)
     {
-        // a project that is analyzed and not run: no program runs in its session, and what is defined in it is defined at once.
+        // what a definition is the latest of. A referenced project's module of a name is another module than the session's own of that name, and none the
+        // project gains.
+        var key = $"{request.Library}|{request.ModuleName}|{request.DeclareTypesOnly}|{request.CodeOnly}";
+
+        // a project that is analyzed and not run: no program runs in its session, and what is defined in it is defined at once. A run session of the project
+        // is given it too; the implicit project of a document no project lists has none.
         if (request.WorkspaceRoot is { } root && analyses.TryGet(root, out var analysis))
         {
-            return Task.FromResult(Define(new Target(analysis.Session, analysis.Image) { IsAnalyzed = true }, request));
+            var analyzed = Define(new Target(analysis.Session, analysis.Image) { IsAnalyzed = true }, request);
+            if (analysis.Project is not null)
+            {
+                runs?.Defined(analysis.Session, key, request);
+            }
+
+            return Task.FromResult(analyzed);
         }
 
         if (!sessionProvider.IsComposed)
@@ -89,9 +100,7 @@ internal sealed class DefineSymbolsHandler(
         var session = sessionProvider.Session;
         var target = new Target(session, sessionProvider.Image);
         var loadsCode = !request.DeclareTypesOnly && request.ParseResultJson.Length > 0;
-        // a referenced project's module of a name is another module than the session's own of that name, and none the project gains.
-        // what is wrong with its code refuses a run as a module of the project does, named after its project.
-        var key = $"{request.Library}|{request.ModuleName}|{request.DeclareTypesOnly}|{request.CodeOnly}";
+        // what is wrong with the code of a referenced project's module refuses a run as a module of the project does, named after its project.
         var result = HeldDefinitions.Define(session, key, request.Library is null ? request.ModuleName : string.Empty,
             loadsCode ? defined => [.. defined.CodeErrors] : null, () => Define(target, request), () => [.. Define(target, request).CodeErrors],
             loadedAs: request.Library is { } library ? $"{library}.{request.ModuleName}" : null);

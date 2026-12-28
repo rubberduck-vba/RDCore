@@ -1,4 +1,5 @@
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Statements;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.LanguageCore.Instructions;
@@ -21,11 +22,23 @@ public sealed class InstructionList
 
     private readonly ImmutableArray<(int Offset, long LineNumber)> _lineNumbers;
 
+    // by the offset of a With statement: the expressions of the block it opens and the ones around it, outermost first. Made once, with the list.
+    private readonly ImmutableArray<ExpressionNode>[] _withExpressions;
+
     internal InstructionList(ImmutableArray<Instruction> items, IReadOnlyDictionary<string, int> labels, IReadOnlyDictionary<SyntaxNodeId, int> byNode)
     {
         Items = items;
         _labels = labels;
         _byNode = byNode;
+
+        _withExpressions = new ImmutableArray<ExpressionNode>[items.Length];
+        foreach (var item in items)
+        {
+            if (item.Node is WithStatementNode { WithExpression: var expression })
+            {
+                _withExpressions[item.Offset] = (item.EnclosingWith is { } outer ? _withExpressions[outer] : []).Add(expression);
+            }
+        }
 
         // a line *number* label is one whose name is decimal digits, which is what Erl reports and a named
         // label never sets. Ordered by offset so the one in effect at a given offset is a search away.
@@ -43,6 +56,15 @@ public sealed class InstructionList
     /// Every instruction, in program-counter order. <c>Items[i].Offset == i</c> for every <c>i</c>.
     /// </summary>
     public ImmutableArray<Instruction> Items { get; }
+
+    /// <summary>
+    /// The expressions of the <c>With</c> blocks a block is in: the block opened by the <c>With</c> statement at <paramref name="opener"/> and those around
+    /// it, outermost first, so that the last is the block's own (<strong>MS-VBAL §5.4.2.21</strong>).
+    /// </summary>
+    /// <param name="opener">The offset of a <see cref="InstructionKind.With"/> instruction, which is what <see cref="Instruction.EnclosingWith"/> holds.</param>
+    /// <returns>The expressions, made once for the list; empty when <paramref name="opener"/> is not a <c>With</c> statement of this body.</returns>
+    public ImmutableArray<ExpressionNode> WithExpressionsOf(int opener)
+        => opener >= 0 && opener < _withExpressions.Length && !_withExpressions[opener].IsDefault ? _withExpressions[opener] : [];
 
     /// <summary>
     /// Looks up the offset a <em>line label</em> or <em>line number</em> defines, by name

@@ -70,6 +70,22 @@ public sealed class RunSessionsTests
         "Public Sub TakesLong(ByVal n As Long)",
         "    Debug.Print \"entered\"",
         "End Sub",
+        "Public Sub Works()",
+        "    Probe.CallBack",
+        "End Sub",
+        "Public Sub WorksThenFails()",
+        "    Probe.CallBack",
+        "    Err.Raise 1001",
+        "End Sub",
+        "Public Sub WorksThenEnds()",
+        "    Probe.CallBack",
+        "    End",
+        "End Sub",
+        "Public Sub WorksUntilCancelled()",
+        "    Probe.CallBack",
+        "    Do",
+        "    Loop",
+        "End Sub",
     ];
 
     private static readonly (string Name, string Source)[] Modules = [("Tests", StandardModule("Tests", TestsLines))];
@@ -203,6 +219,39 @@ public sealed class RunSessionsTests
             Assert.IsTrue(ended.SessionReset);
             CollectionAssert.AreEqual(new[] { "0" }, shown.Output.Select(line => line.Trim()).ToArray());
         });
+
+    // the clock moves on while the procedure runs, and before the run too: the time of a run is the procedure's own, however it ends.
+    [TestMethod]
+    [DataRow("Works", ExecutionOutcome.Completed)]
+    [DataRow("WorksThenFails", ExecutionOutcome.RuntimeError)]
+    [DataRow("WorksThenEnds", ExecutionOutcome.Halted)]
+    [DataRow("WorksUntilCancelled", ExecutionOutcome.Halted)]
+    public async Task ARun_SaysHowLongTheProcedureRan(string procedure, ExecutionOutcome outcome)
+    {
+        var clock = new ManualClock();
+        using var cancellation = new CancellationTokenSource();
+        var probe = new ProbeLibrary
+        {
+            CalledBack = () =>
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(8250));
+                if (procedure == "WorksUntilCancelled")
+                {
+                    cancellation.Cancel();
+                }
+            },
+        };
+        await ModuleWorkspace.WithRunSessionsAsync(Modules, Program, async (_, runs) =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            clock.Advance(TimeSpan.FromMinutes(1));
+
+            var ran = await runs.ExecuteAsync(Run(session, procedure), cancellation.Token).WaitAsync(Patience);
+
+            Assert.AreEqual(outcome, ran.Outcome, ran.ErrorMessage);
+            Assert.AreEqual(8250, ran.DurationMilliseconds);
+        }, probe.Libraries, Classes, clock: clock);
+    }
 
     // what a provider of an extension's library reports is the run's, in the order of the calls, where each call is written; the next run starts with none.
     [TestMethod]

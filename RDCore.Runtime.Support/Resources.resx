@@ -250,7 +250,7 @@
     <value>the run session {0} is not open</value>
   </data>
   <data name="Host_ProjectNotLoaded" xml:space="preserve">
-    <value>the project {0} is not the one the host has loaded</value>
+    <value>the project {0} is not one the host has loaded</value>
   </data>
   <data name="Host_FakesNotApplied" xml:space="preserve">
     <value>this host does not apply fakes</value>

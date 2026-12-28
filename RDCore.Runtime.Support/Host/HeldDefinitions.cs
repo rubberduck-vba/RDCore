@@ -172,7 +172,8 @@ internal static class HeldDefinitions
 
     /// <summary>
     /// A new program starts: the arrays whose declared bounds changed since they were allocated are given the new ones
-    /// (<see cref="SessionSymbols.ApplyEditedSizes"/>), and definitions are held from now on (<see cref="Hold"/>).
+    /// (<see cref="SessionSymbols.ApplyEditedSizes"/>), the objects a module variable still holds the fields their classes were given since
+    /// (<see cref="ISessionSymbols.ExtendLiveInstances"/>), and definitions are held from now on (<see cref="Hold"/>).
     /// </summary>
     public static void Start(IRuntimeSession session)
     {
@@ -180,7 +181,31 @@ internal static class HeldDefinitions
         lock (ReceivedBySession.GetOrCreateValue(session).Defining)
         {
             (session.Symbols as SessionSymbols)?.ApplyEditedSizes(session);
+            _ = session.Symbols.ExtendLiveInstances();
             Hold(session);
+        }
+    }
+
+    /// <summary>
+    /// Gives the live objects the fields their classes were given since the last run, for code that runs between two programs: a <c>Terminate</c>, or the
+    /// handler of an event. While a definition is being made, that is left to what runs next.
+    /// </summary>
+    public static void ExtendLiveInstances(IRuntimeSession session)
+    {
+        // the caller has the turn, which what a definition lets go of can wait for: it doesn't wait for the definition.
+        var defining = ReceivedBySession.GetOrCreateValue(session).Defining;
+        if (!defining.TryEnter())
+        {
+            return;
+        }
+
+        try
+        {
+            _ = session.Symbols.ExtendLiveInstances();
+        }
+        finally
+        {
+            defining.Exit();
         }
     }
 

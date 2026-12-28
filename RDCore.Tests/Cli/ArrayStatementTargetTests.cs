@@ -40,7 +40,9 @@ public sealed class ArrayStatementTargetTests
 
     private const string BoxSource =
         "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Box\"\r\n"
-        + "Public Loose As Variant\r\nPublic Count As Long\r\n";
+        + "Public Loose As Variant\r\nPublic Count As Long\r\n"
+        + "Public Sub EraseMine()\r\nLoose = Array(1, 2)\r\nErase Me.Loose\r\nDebug.Print UBound(Loose)\r\nErase Loose\r\n"
+        + "On Error Resume Next\r\nDebug.Print UBound(Loose)\r\nDebug.Print Err.Number\r\nEnd Sub\r\n";
 
     private const string RecordType = "Private Type TBox\r\nItems() As Long\r\nFixed(1 To 3) As Long\r\nLoose As Variant\r\nEnd Type";
 
@@ -173,6 +175,11 @@ public sealed class ArrayStatementTargetTests
     public async Task Erase_OfAnObjectsVariant_ErasesAValueOfIt_AndLeavesTheMemberAsItWas()
         => CollectionAssert.AreEqual(new[] { "1", "0" },
             await RunAsync("b.Loose = Array(1, 2)", "Erase b.Loose", "On Error Resume Next", "Debug.Print UBound(b.Loose)", "Debug.Print Err.Number"));
+
+    // Me.Loose is a member of an object, as b.Loose is; the bare name is the variable itself.
+    [TestMethod]
+    public async Task Erase_OfAVariantThroughMe_LeavesTheMember_AndByItsBareName_ErasesIt()
+        => CollectionAssert.AreEqual(new[] { "1", "9" }, await RunAsync("b.EraseMine"));
 
     [TestMethod]
     public async Task AWholeArray_AssignedToAMembersArray_IsCopiedIntoIt()

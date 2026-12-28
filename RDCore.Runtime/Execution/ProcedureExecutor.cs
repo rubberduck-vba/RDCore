@@ -936,8 +936,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                 EnclosingWithTarget = activation.TryGetBlockState(openerOffset, out var target) ? target : VBObjectValue.Nothing,
                 EnclosingWithTargetExpression = (list.Items[openerOffset].Node as WithStatementNode)?.WithExpression,
                 EnclosingWithBlock = activation.BlockOf(openerOffset),
+                EnclosingWithExpressions = list.WithExpressionsOf(openerOffset),
             }
-            : outer with { EnclosingWithTarget = null, EnclosingWithTargetExpression = null, EnclosingWithBlock = null };
+            : outer with { EnclosingWithTarget = null, EnclosingWithTargetExpression = null, EnclosingWithBlock = null, EnclosingWithExpressions = default };
 
     // Returns null when the branch was taken and the loop should keep running (activation.Pc is
     // already set correctly); returns a non-null outcome only when execution must stop.

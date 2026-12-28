@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Symbols;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -36,21 +37,17 @@ internal sealed partial class ProcedureAnalysis
     private int? _enclosingWith;
     private ExpressionNode? _withExpression;
 
-    // the expressions of the With blocks the instruction is in, outermost first, which a member of the innermost one is bound in (Bind).
-    private List<ExpressionNode> _withExpressions = [];
+    // the expressions of the With blocks the instruction is in, outermost first, which a member of the innermost one is bound in (Bind), and the context an
+    // expression of the block is typed in: the interpreter's (ProcedureExecutor.ResolveContext) without the object the block holds.
+    private ImmutableArray<ExpressionNode> _withExpressions;
+    private RuntimeEvaluationContext _blockContext;
 
     private void EnterBlockOf(InstructionList list, Instruction instruction)
     {
         _enclosingWith = instruction.EnclosingWith;
         _withExpression = instruction.EnclosingWith is { } opener ? (list.Items[opener].Node as WithStatementNode)?.WithExpression : null;
-        _withExpressions = [];
-        for (var block = instruction.EnclosingWith; block is { } at; block = list.Items[at].EnclosingWith)
-        {
-            if (list.Items[at].Node is WithStatementNode { WithExpression: var expression })
-            {
-                _withExpressions.Insert(0, expression);
-            }
-        }
+        _withExpressions = instruction.EnclosingWith is { } enclosing ? list.WithExpressionsOf(enclosing) : default;
+        _blockContext = new RuntimeEvaluationContext(_procedure.Uri, EnclosingWithTargetExpression: _withExpression, EnclosingWithExpressions: _withExpressions);
     }
 
     // whether a member access is a member of an object compiled code reaches, declared as a class, not late-bound: of an object variable it holds, of Me, of
@@ -61,7 +58,7 @@ internal sealed partial class ProcedureAnalysis
     private bool IsMemberOfAnObject(BoundNode node)
         => node is BoundMember { IsLateBound: false, Arguments: null } member && ReceiverOf(member) is not null && member.Owner switch
         {
-            null => _withExpression is { } with && _evaluator.DeclaredTypeOf(_session, with, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType,
+            null => _withExpression is { } with && _evaluator.DeclaredTypeOf(_session, with, _blockContext) is VBClassType,
             BoundVariable variable => variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
             BoundInstance => true,
             BoundMember or BoundIndex => PlaceTypeOf(member.Owner) is (VBClassType, _),
@@ -333,7 +330,7 @@ internal sealed partial class ProcedureAnalysis
     // finds it for a member read (ExpressionBinder.OwnerOf).
     private VBClassModuleSymbol? DeclaredClassOf(BoundMember target)
         => (target.Access.Owner ?? _withExpression) is { } owner
-            && _evaluator.DeclaredTypeOf(_session, owner, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType { Symbol: var snapshot }
+            && _evaluator.DeclaredTypeOf(_session, owner, _blockContext) is VBClassType { Symbol: var snapshot }
             ? VBProjectSymbol.ResolveClass(_session.Symbols.Resolver, snapshot) ?? snapshot
             : null;
 
