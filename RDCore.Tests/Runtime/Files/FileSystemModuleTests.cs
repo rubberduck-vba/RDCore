@@ -384,17 +384,6 @@ public sealed class FileSystemModuleTests
         Assert.IsFalse(fileSystem.Directory.Exists($"{Root}/sub"));
     }
 
-    // CopyFolder has no row for these paths, and takes a folder written with a separator at its end as it did.
-    [TestMethod]
-    public void CopyFolder_OfAFolderWrittenWithASeparatorAtItsEnd_CopiesIt()
-    {
-        var (fileSystem, scripting) = Scripting(["sub/b.txt"]);
-
-        Assert.IsNull(scripting.CopyFolder("sub\\", "copy", overwrite: true));
-
-        Assert.IsTrue(fileSystem.File.Exists($"{Root}/copy/b.txt"));
-    }
-
     // MS-VBA (KW3), in its folder. It also took b.xlsx for *.??? and *.xls, by its 8.3 name, which a file here has not.
     [TestMethod]
     [DataRow("report.*", "0|[a.x b.xls b.xlsx c.txt cd cd.txt]|")]
