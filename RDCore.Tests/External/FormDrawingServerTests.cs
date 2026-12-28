@@ -1,0 +1,60 @@
+using Avalonia;
+using RDCore.External.Forms.RDForms;
+using RDCore.Forms.Avalonia.Design;
+using RDCore.Forms.Design;
+using RDCore.Forms.Xaml;
+using RDCore.SDK.Model.Source;
+
+namespace RDCore.Tests.External;
+
+/// <summary>
+/// What a designer is told of a form that was drawn: its controls, and what is wrong with its document.
+/// </summary>
+[TestClass]
+public sealed class FormDrawingServerTests
+{
+    private const string Namespace = "xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"2\" Name=\"F\"";
+
+    [TestMethod]
+    [DataRow(null, "Form", true, false, true)]
+    [DataRow("Box", "Frame", true, true, true)]
+    [DataRow("Tabs", "MultiPage", true, true, true)]
+    [DataRow("Go", "CommandButton", false, true, true)]
+    [DataRow("Clock", "Timer", false, true, false)]
+    [DataRow("Other", "Unknown", false, false, false)]
+    public void AControl_SaysWhatAUserCanDoWithIt(string? name, string className, bool isContainer, bool canMove, bool canResize)
+    {
+        var place = new DesignPlace(name, 3, className, new Rect(1, 2, 30, 40), true, "why", new DesignControl("Parent", null), 1, new Point(5, 6), ["A"], 0);
+
+        var control = FormDrawingServer.ResultOf(FormXaml.Read($"<Form {Namespace} />"), string.Empty, [place], null).Controls.Single();
+
+        Assert.AreEqual((name, className), (control.Control?.Name, control.ClassName));
+        Assert.AreEqual((isContainer, canMove, canResize), (control.IsContainer, control.CanMove, control.CanResize));
+        Assert.AreEqual((1d, 2d, 30d, 40d), (control.Bounds.Left, control.Bounds.Top, control.Bounds.Width, control.Bounds.Height));
+        Assert.AreEqual(isContainer ? (5d, 6d) : ((double, double)?)null, control.Inside is { } inside ? (inside.Left, inside.Top) : null);
+        Assert.AreEqual(("Parent", 1, 0, "why"), (control.Parent?.Name, control.Page, control.SelectedPage, control.StandIn));
+    }
+
+    [TestMethod]
+    [DataRow("<Form " + Namespace + ">\r\n  <Label Name=\"A\" Left=\"x\" />  \r\n</Form>", 1, 2, 29, DisplayName = "a value it cannot read")]
+    [DataRow("<Form " + Namespace + ">\n\n  <Label", 2, 2, 8, DisplayName = "a document that ends too soon")]
+    public void AnError_IsOfWhatIsWrittenOnItsLine(string text, int line, int start, int end)
+    {
+        var errors = FormDrawingServer.ResultOf(FormXaml.Read(text), text, [], null).Errors;
+
+        Assert.AreEqual(1, errors.Count);
+        Assert.AreEqual(new SourceRange(line, start, line, end), errors[0].Range);
+        Assert.AreNotEqual(string.Empty, errors[0].Message);
+    }
+
+    // the form is shown with nothing lost: what the reader kept as text is no error.
+    [TestMethod]
+    public void WhatTheReaderNotes_IsNoError()
+    {
+        var text = $"<Form {Namespace}><Unknown Name=\"A\" /></Form>";
+        var read = FormXaml.Read(text);
+
+        Assert.IsTrue(read.Diagnostics.Any(each => each.Severity == FormXamlSeverity.Information));
+        Assert.AreEqual(0, FormDrawingServer.ResultOf(read, text, [], null).Errors.Count);
+    }
+}

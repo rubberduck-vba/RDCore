@@ -46,6 +46,15 @@
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>DebuggerMessages.Designer.cs</LastGenOutput>
     </EmbeddedResource>
+    <Compile Update="Designer\DesignerMessages.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>DesignerMessages.resx</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Designer\DesignerMessages.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>DesignerMessages.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
     <Compile Update="Diagnostics\DeadBranchMessages.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>

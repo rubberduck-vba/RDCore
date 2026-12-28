@@ -23,6 +23,7 @@ using RDCore.CLI.Host.Handlers;
 using RDCore.CLI.Themes;
 using RDCore.External;
 using RDCore.External.Client;
+using RDCore.External.Forms.RDForms;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK;
 using RDCore.SDK.Client;
@@ -38,6 +39,7 @@ using RDCore.SDK.Server.Services;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
+using System.Globalization;
 using System.IO.Abstractions;
 using System.Runtime.CompilerServices;
 using RDCore.SDK.Platform.Components;
@@ -104,6 +106,21 @@ public class Program
                 return await new MachineExternalHost("RDCore.ExternalHost.log").RunMainAsync(args);
             }
 
+            // RDCORE_MODE=designer (set by the language server when it launches rdc.exe): run as the process that draws forms for a designer, whose standard
+            // output is its answers, and nothing else's.
+            if (string.Equals(mode, FormDrawingServer.Mode, StringComparison.OrdinalIgnoreCase))
+            {
+                if (args is [{ Length: > 0 } culture, ..])
+                {
+                    CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+                }
+
+                var answers = Console.OpenStandardOutput();
+                Console.SetOut(Console.Error);
+                FormDrawingServer.Run(Console.OpenStandardInput(), answers);
+                return 0;
+            }
+
             // RDCORE_MODE=host (set by the language server when it launches rdc.exe): run as the RD-VBA
             // environment host, an LSP server. Otherwise rdc.exe is an LSP client (a workspace URI is required).
             if (string.Equals(mode, RDCoreServerProcess.HostMode, StringComparison.OrdinalIgnoreCase))
@@ -151,8 +168,10 @@ public class Program
         }
         catch (Exception exception)
         {
-            // the environment host and the external host are servers, whose standard output is no one's to read (AppHost.WritesToConsole).
-            var server = string.Equals(mode, RDCoreServerProcess.ExternalMode, StringComparison.OrdinalIgnoreCase)
+            // the environment host and the external host are servers, whose standard output is no one's to read (AppHost.WritesToConsole), and the one that
+            // draws forms writes its answers there.
+            var server = string.Equals(mode, FormDrawingServer.Mode, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(mode, RDCoreServerProcess.ExternalMode, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(mode, RDCoreServerProcess.HostMode, StringComparison.OrdinalIgnoreCase);
             await (server ? Console.Error : Console.Out).WriteLineAsync(exception.ToString());
             return -1;
