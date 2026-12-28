@@ -148,7 +148,7 @@ public sealed class DocumentLifecycleServiceTests
         _ = _sut.Changed(form, 2, [Full(Form(controls))]);
         await _sut.WhenRefreshedAsync(form);
 
-        await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
         _refresh.Received(told ? 1 : 0).Changed();
     }
 
@@ -533,7 +533,7 @@ public sealed class DocumentLifecycleServiceTests
         Received.InOrder(() =>
         {
             _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
-            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
             _ = channel.SendRequestAsync("rdcore/test/run", Arg.Any<System.Text.Json.JsonElement?>(), Arg.Any<CancellationToken>());
         });
     }
@@ -676,7 +676,7 @@ public sealed class DocumentLifecycleServiceTests
             _ = reload.FollowNamesAsync(Mod1, Arg.Any<CancellationToken>());
             _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
         });
-        await _symbols.Received(definedHere).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(definedHere).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
     }
 
     [TestMethod]
