@@ -201,8 +201,7 @@ public sealed class RunSessions(
         }
 
         // the precedence of a project is that of the first reference that names it: the project's own, then those of each project it references.
-        var priorities = nodes.Select(node => node.Project).Prepend(project.Project)
-            .Select(each => (Project: each, Priorities: LibrarySymbolProvider.ReferencePriorities(each, language))).ToArray();
+        var referencing = nodes.Select(node => node.Project).Prepend(project.Project).ToArray();
         var referenced = new List<ReferencedCode>();
         foreach (var node in nodes)
         {
@@ -212,9 +211,11 @@ public sealed class RunSessions(
                 _logger.LogWarning("⚠️ {project} references {referenced}, which the host has no code of.", project.Project.Name, node.Name);
             }
 
-            var by = priorities.First(each => each.Project.ProjectReferences.Any(
+            var by = referencing.First(each => each.ProjectReferences.Any(
                 reference => string.Equals(reference.Name, node.Name, StringComparison.OrdinalIgnoreCase)));
-            referenced.Add(new ReferencedCode(node.Name, by.Priorities.GetValueOrDefault(node.Name), loaded?.Project ?? node.Project,
+            var priority = LibrarySymbolProvider.ReferencePriorities(by, language)
+                .First(reference => string.Equals(reference.Name, node.Name, StringComparison.OrdinalIgnoreCase)).Priority;
+            referenced.Add(new ReferencedCode(node.Name, priority, loaded?.Project ?? node.Project,
                 loaded is null ? [] : _definitions.GetOrCreateValue(loaded.Session).OfProject()));
         }
 

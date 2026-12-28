@@ -164,8 +164,10 @@ public sealed class RunSessionsOfOtherProjectsTests
     }
 
     [TestMethod]
-    [DataRow("#If Mac Then | Option Compare Text | #End If | Public Sub Check() | Debug.Print \"a\" = \"A\" | End Sub", "False", DisplayName = "a dead Option Compare")]
-    [DataRow("#If Mac Then | Option Base 1 | #End If | Public Sub Check() | Dim A(3) As Long | Debug.Print LBound(A) | End Sub", "0", DisplayName = "a dead Option Base")]
+    [DataRow("#If Mac Then | Option Compare Text | #End If | Public Sub Check() | Debug.Print \"a\" = \"A\" | End Sub", "False",
+        DisplayName = "a dead Option Compare")]
+    [DataRow("#If Mac Then | Option Base 1 | #End If | Public Sub Check() | Dim A(3) As Long | Debug.Print LBound(A) | End Sub", "0",
+        DisplayName = "a dead Option Base")]
     [DataRow("Private Enum E | A1 = 5 | #If Mac Then | B1 = 100 | #End If | D1 | End Enum | Public Sub Check() | Debug.Print D1 | End Sub", "6",
         DisplayName = "a member of an Enum, after a dead one")]
     public async Task TheLiveBranchOfTheSecondProject_IsWhatRuns_AtTheFirstOpen(string source, string expected)
