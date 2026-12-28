@@ -285,7 +285,7 @@ public sealed class DocumentDiagnosticsServiceTests
         _parsing.ParseWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>()).Returns(parsed.Task);
         var sut = Sut();
 
-        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected: null,
+        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, Substitute.For<IWorkspaceProjects>(), _refresh, Substitute.For<IWorkProgressReporter>(), expected: null,
             Substitute.For<IDocumentDiagnosticsService>(), projectFiles: null, CancellationToken.None);
         var first = await sut.GetAsync(uri, previousResultId: null, CancellationToken.None);
         var whileLoading = await sut.GetAsync(uri, first.ResultId, CancellationToken.None);
@@ -322,7 +322,7 @@ public sealed class DocumentDiagnosticsServiceTests
         var diagnostics = Substitute.For<IDocumentDiagnosticsService>();
         diagnostics.When(service => service.TellProjectFindingsAsync(Arg.Any<CancellationToken>())).Do(_ => order.Add("projects told"));
 
-        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected,
+        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, Substitute.For<IWorkspaceProjects>(), _refresh, Substitute.For<IWorkProgressReporter>(), expected,
             diagnostics, projectFiles: null, CancellationToken.None);
         if (fails)
         {

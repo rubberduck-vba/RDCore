@@ -28,6 +28,7 @@ internal sealed class HostDiscardHandler(
         {
             var unloaded = new ModuleUnloader(analysis.Session, analysis.Image).Unload(request.ModuleUri);
             analysis.Session.Memory.Reclaim();
+            runs.Discarded(analysis.Session, request.ModuleName);
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation("🗑️ {module}: {discarded} symbol(s) discarded from the analysis of {root}.", request.ModuleName, unloaded, root);

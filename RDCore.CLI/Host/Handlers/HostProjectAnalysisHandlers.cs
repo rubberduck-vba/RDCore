@@ -48,7 +48,7 @@ internal sealed class HostProjectAnalyzeHandler(
                 References = [.. running.Project.References.Where(reference => !reference.IsProject)],
             }
             : (await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage)).ProjectInfo;
-        var analysis = analyses.Analyze(info, root);
+        var analysis = analyses.Analyze(info, root, request.Implicit);
         return new HostProjectAnalyzeResult { Composed = true, ModuleCount = analysis.ModuleCount };
     }
 }

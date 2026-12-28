@@ -5,7 +5,7 @@ using RDCore.SDK.Platform.Protocol;
 namespace RDCore.CLI.Host.Handlers;
 
 /// <summary>
-/// Handles <c>rdcore/host/runSession/open</c>: opens a run session of the project the host runs (<see cref="RunSessions"/>).
+/// Handles <c>rdcore/host/runSession/open</c>: opens a run session of a project of the workspace (<see cref="RunSessions"/>).
 /// </summary>
 internal sealed class HostRunSessionOpenHandler(RunSessions runs) : RDCoreRequestHandler<HostRunSessionOpenParams, HostRunSessionOpenResult>
 {
