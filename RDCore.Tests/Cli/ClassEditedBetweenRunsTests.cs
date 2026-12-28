@@ -2,8 +2,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.CLI.Host.Handlers;
 using RDCore.Parsing;
+using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
+using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -21,27 +24,27 @@ public sealed class ClassEditedBetweenRunsTests
 {
     private const string Module2 = "Public Held As Ship";
 
-    private static string Main(string line) => ModuleWorkspace.StandardModule("Program", ["Public Sub Main()", .. line.Split('|'), "End Sub"]);
+    private static string ProgramOf(string line) => ModuleWorkspace.StandardModule("Program", ["Public Sub Main()", .. line.Split('|'), "End Sub"]);
 
     private static string Ship(string lines) => ModuleWorkspace.ClassModule("Ship", lines.Split('|'));
 
     // runs the first line with the class as it was, then gives the session the class as it is and does the rest in it.
     private static Task AfterTheEditAsync(string before, string after, string second, VBExecutionEngine engine, Func<EnvironmentSessionProvider, Task> then)
-        => ModuleWorkspace.InspectAsync([("Ship", Ship(before))], Main("Set Held = New Ship|Held.A = 7"), async (provider, first, _) =>
+        => ModuleWorkspace.InspectAsync([("Ship", Ship(before))], ProgramOf("Set Held = New Ship|Held.A = 7"), async (provider, first, _) =>
         {
             Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
             Assert.IsEmpty(await ModuleWorkspace.ReloadAsync(provider,
             [
                 ("Ship", ModuleType.ClassModule, Ship(after)),
                 ("Module2", ModuleType.StdModule, ModuleWorkspace.StandardModule("Module2", Module2)),
-                ("Program", ModuleType.StdModule, Main(second)),
+                ("Program", ModuleType.StdModule, ProgramOf(second)),
             ]));
             await then(provider);
         }, engine: engine, modules: [("Module2", ModuleWorkspace.StandardModule("Module2", Module2))]);
 
     private static async Task<string> RunAsync(EnvironmentSessionProvider provider, string line)
     {
-        var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(ModuleWorkspace.Root, "Program.bas")), Main(line));
+        var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(ModuleWorkspace.Root, "Program.bas")), ProgramOf(line));
         var ran = await new HostExecuteHandler(provider, Substitute.For<IErrorDetailsRecorder>(), NullLogger<HostExecuteHandler>.Instance)
             .Handle(new HostExecuteParams
             {
