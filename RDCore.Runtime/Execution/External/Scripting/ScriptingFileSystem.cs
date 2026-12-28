@@ -1,5 +1,4 @@
 using System.IO.Abstractions;
-using System.IO.Enumeration;
 using System.Text;
 using RDCore.Runtime.Execution.Files;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -278,28 +277,38 @@ internal sealed class ScriptingFileSystem
     }
 
     // the files or the folders a specification names: itself, or what the wildcards of its last part match in its folder, in the order of their names.
-    private List<string> Matching(string native, bool folders)
+    private List<string> Matching(string spec, string native, bool folders)
     {
-        var mask = Files.Path.GetFileName(native);
-        if (!HasWildcard(mask))
+        // the delete, copy and move methods all read the mask as Dir does (recorded in MS-VBA).
+        var name = Files.Path.GetFileName(native);
+        var mask = name;
+        var directory = string.Empty;
+        if (HasWildcard(name) || FileMask.LastPart(Files.Path, spec).EndsWith('.'))
         {
-            return (folders ? Files.Directory.Exists(native) : Files.File.Exists(native)) ? [Full(native)] : [];
+            directory = Files.Path.GetDirectoryName(Files.Path.GetFullPath(native)) ?? string.Empty;
+            mask = FileMask.Read(Files, directory, spec, name);
         }
 
-        if (Files.Path.GetDirectoryName(Files.Path.GetFullPath(native)) is not { } directory || !Files.Directory.Exists(directory))
+        if (!HasWildcard(mask))
+        {
+            var named = mask == name ? native : Files.Path.Combine(directory, mask);
+            return (folders ? Files.Directory.Exists(named) : Files.File.Exists(named)) ? [Full(named)] : [];
+        }
+
+        if (!Files.Directory.Exists(directory))
         {
             return [];
         }
 
         var found = folders ? Files.Directory.EnumerateDirectories(directory) : Files.Directory.EnumerateFiles(directory);
-        return [.. found.Where(entry => FileSystemName.MatchesWin32Expression(mask, Files.Path.GetFileName(entry), ignoreCase: true))
-            .Order(StringComparer.OrdinalIgnoreCase)];
+        var matches = FileMask.Of(mask);
+        return [.. found.Where(entry => matches(Files.Path.GetFileName(entry))).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     // a read-only file is deleted only when it is forced to be (70).
     public VBRuntimeErrorId? DeleteFile(string spec, bool force)
     {
-        if (FileMask.NamesNothing(spec))
+        if (FileMask.NamesNothing(Files.Path, spec))
         {
             return VBRuntimeErrorId.FileNotFound;
         }
@@ -309,7 +318,7 @@ internal sealed class ScriptingFileSystem
             return VBRuntimeErrorId.PathNotFound;
         }
 
-        var matched = Matching(native, folders: false);
+        var matched = Matching(spec, native, folders: false);
         if (matched.Count == 0)
         {
             return VBRuntimeErrorId.FileNotFound;
@@ -329,7 +338,7 @@ internal sealed class ScriptingFileSystem
     public VBRuntimeErrorId? DeleteFolder(string spec, bool force)
     {
         // a path that names nothing would be the folder before it once resolved, deleted with all that is in it. Excel refuses . and .. too.
-        if (FileMask.NamesNothing(spec))
+        if (FileMask.NamesNothing(Files.Path, spec))
         {
             return VBRuntimeErrorId.PathNotFound;
         }
@@ -339,7 +348,7 @@ internal sealed class ScriptingFileSystem
             return VBRuntimeErrorId.PathNotFound;
         }
 
-        var matched = Matching(native, folders: true);
+        var matched = Matching(spec, native, folders: true);
         if (matched.Count == 0)
         {
             return VBRuntimeErrorId.PathNotFound;
@@ -395,7 +404,7 @@ internal sealed class ScriptingFileSystem
         last = null;
         // the DeleteFolder check, for a folder written with a separator, as observed in Excel. Not observed, and so going on: a name alone, as . or "", and a
         // source that is a root as written (E:\ on Windows).
-        if (folders && source.IndexOfAny(Separators) >= 0 && FileMask.NamesNothing(source) && Files.Path.GetPathRoot(source)?.Length != source.Length)
+        if (folders && source.IndexOfAny(Separators) >= 0 && FileMask.NamesNothing(Files.Path, source) && Files.Path.GetPathRoot(source)?.Length != source.Length)
         {
             return VBRuntimeErrorId.PathNotFound;
         }
@@ -405,7 +414,7 @@ internal sealed class ScriptingFileSystem
             return VBRuntimeErrorId.PathNotFound;
         }
 
-        var matched = Matching(from, folders);
+        var matched = Matching(source, from, folders);
         if (matched.Count == 0)
         {
             return folders ? VBRuntimeErrorId.PathNotFound : VBRuntimeErrorId.FileNotFound;
