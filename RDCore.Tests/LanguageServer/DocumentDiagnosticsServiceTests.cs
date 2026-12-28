@@ -313,7 +313,7 @@ public sealed class DocumentDiagnosticsServiceTests
         var order = new List<string>();
         var expected = Substitute.For<IDisposable>();
         expected.When(scope => scope.Dispose()).Do(_ => order.Add("let go"));
-        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(_ =>
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns(_ =>
         {
             order.Add("synced");
             return fails ? Task.FromException<bool>(new InvalidOperationException("no host")) : Task.FromResult(true);

@@ -64,7 +64,7 @@ public sealed class DocumentLifecycleServiceTests
 
         // a client that is pushed to; one that pulls is told nothing (ForAClientThatPulls_NothingIsFoundOutOrPublished).
         _publisher.IsEnabled.Returns(true);
-        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(true);
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns(true);
         _sut = Lifecycle(TimeSpan.Zero);
     }
 
@@ -793,7 +793,7 @@ public sealed class DocumentLifecycleServiceTests
         {
             _ = _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>());
             _publisher.Publish(Mod1, 2, Arg.Any<IReadOnlyList<Diagnostic>>());
-            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+            _ = _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
             _refresh.Changed();
         });
     }
@@ -801,7 +801,7 @@ public sealed class DocumentLifecycleServiceTests
     private void SyncingTheWorkspace(Func<int, Task> each)
     {
         var calls = 0;
-        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>())
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>())
             .Returns(async _ =>
             {
                 await each(Interlocked.Increment(ref calls));
@@ -836,13 +836,13 @@ public sealed class DocumentLifecycleServiceTests
         release.SetResult();
         await taken;
 
-        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
         _refresh.Received(2).Changed();
 
         // what they are defined against now is what the text tells: nothing more to do for it.
         _sut.Changed(Mod1, 4, [Full(Declares.Replace("Debug.Print 1", "Debug.Print 2"))]);
         await _sut.WhenRefreshedAsync(Mod1);
-        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
     }
 
     [TestMethod]
@@ -858,7 +858,7 @@ public sealed class DocumentLifecycleServiceTests
         _sut.Changed(Mod1, 3, [Full(Declares.Replace("Foo", "Bar").Replace("Debug.Print 1", "Debug.Print 2"))]);
         await _sut.WhenRefreshedAsync(Mod1);
 
-        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
         _refresh.Received(2).Changed();
     }
 
@@ -1009,7 +1009,7 @@ public sealed class DocumentLifecycleServiceTests
         release.SetResult();
         await declared;
 
-        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, true);
         _refresh.DidNotReceive().ReferencesChanged();
     }
 

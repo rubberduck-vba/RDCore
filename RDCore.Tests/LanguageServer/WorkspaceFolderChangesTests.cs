@@ -237,7 +237,7 @@ public sealed class WorkspaceFolderChangesTests
 
         await workspace.Refreshed;
         await workspace.Parsing.Received(1).ParseDocumentAsync(new Uri(Util), Arg.Any<CancellationToken>());
-        await workspace.Symbols.Received().SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>(), Arg.Is(true));
+        await workspace.Symbols.Received().SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>(), Arg.Is(true), Arg.Any<bool>());
     }
 
     [TestMethod]

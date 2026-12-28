@@ -24,12 +24,11 @@ public static class DeclarationUsage
 {
     // namesInUnanalyzedCode: the names written in the procedures of the module that were not fully analyzed (NamesIn), or null when they are not known.
     // byRefArguments: what the calls of the module's code do with the arguments they take by reference (ArgumentsOf), or null when that is not known.
-    // classModuleOf: the class module of the workspace a class type names, as the session has it, for the classes a declared type names (DeclaredClasses).
     public static ImmutableArray<DeclarationFact> Of(
         IEnumerable<Symbol> declared, IEnumerable<ProcedureSemanticModel> procedures, IReadOnlyDictionary<SemanticId, DeclarationBinding>? bindings = null,
         Func<Symbol, HiddenDeclaration?>? hides = null, ByRefArguments? byRefArguments = null, ModuleDeclarationFacts? declarations = null,
         IReadOnlySet<string>? excludedBranchNames = null, Func<Symbol, ImmutableArray<CompiledPlatforms>?>? statementsCompiledOn = null,
-        IEnumerable<string>? namesInUnanalyzedCode = null, Func<VBClassType, VBClassModuleSymbol?>? classModuleOf = null)
+        IEnumerable<string>? namesInUnanalyzedCode = null)
     {
         var models = procedures.ToList();
         var moduleIsFullyAnalyzed = models.All(procedure => procedure.IsFullyAnalyzed);
@@ -89,13 +88,23 @@ public static class DeclarationUsage
                 // no name for what has no type a value has: a Sub, a type that did not resolve.
                 DeclaredType = DeclaredTypeKinds.Of(type).Kind is null ? null : DeclaredTypeKinds.NameOf(type),
                 IsLongPtr = DeclaredTypeKinds.IsLongPtr(type),
-                DeclaredClasses = classModuleOf is not null && readOrGiven is { } declaredType
-                    ? DeclaredClassFact.Of(declaredType, classModuleOf)
-                    : default,
             });
         }
 
         return facts.ToImmutable();
+    }
+
+    // the facts of a module's declarations with the classes each one's type names (DeclarationFact.DeclaredClasses), at any depth: a class is what its own
+    // module declares, so they are read when the facts are asked for and not when the module that names it is loaded. classModuleOf: the class module of the
+    // workspace a class type names, as the session has it.
+    internal static ImmutableArray<DeclarationFact> WithDeclaredClasses(
+        ImmutableArray<DeclarationFact> facts, IEnumerable<Symbol> declared, Func<VBClassType, VBClassModuleSymbol?> classModuleOf)
+    {
+        var candidates = declared.Select(symbol => (Symbol: symbol, Kind: KindOf(symbol))).ToList();
+        var symbols = candidates.DistinctBy(candidate => candidate.Symbol.SemanticId).ToDictionary(candidate => candidate.Symbol.SemanticId, candidate => candidate.Symbol);
+        return [.. facts.Select(fact => symbols.TryGetValue(fact.Symbol, out var symbol) && ReadOrGivenAs(symbol, candidates) is { } type
+            ? fact with { DeclaredClasses = DeclaredClassFact.Of(type, classModuleOf) }
+            : fact)];
     }
 
     // the declared type of a parameter, of what a function returns, and of what a property is read as: its Property Get's, whichever of its accessors stands

@@ -262,7 +262,10 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
         return SemanticModelStore.AcrossProject(
                 state, project, MemberRoles.EntryPointOf(session, project), session.Build?.IsLibrary == true,
                 module => MembersOf(session, module.Uri, declared), annotations)
-            .ToDictionary(model => model.Module.AbsoluteUri, model => (model.Declarations, model.Class), StringComparer.Ordinal);
+            .ToDictionary(model => model.Module.AbsoluteUri, model => (DeclarationUsage.WithDeclaredClasses(
+                    model.Declarations, DeclarationUsage.DeclaredBy(MembersOf(session, model.Module, declared)),
+                    type => session.Symbols.TryGetModule(type.Symbol.Uri, out var found) ? found as VBClassModuleSymbol : null), model.Class),
+                StringComparer.Ordinal);
     }
 
     // the counts of a project, and what they were made from: the session, whose build does not change, and the version of its symbols; the models, by how many
