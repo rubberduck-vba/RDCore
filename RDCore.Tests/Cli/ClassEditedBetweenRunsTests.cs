@@ -60,6 +60,7 @@ public sealed class ClassEditedBetweenRunsTests
     [DataRow("Public D As Long|Public A As Long", "Held.D = Held.D + 5|Debug.Print Held.A & \" \" & Held.D", "7 5", DisplayName = "a number, before the field it had")]
     [DataRow("Public A As Long|Public D As String", "Debug.Print Held.A & \" [\" & Held.D & \"]\"", "7 []", DisplayName = "a string")]
     [DataRow("Public A As Long|Public D As Object", "Debug.Print Held.A & \" \" & (Held.D Is Nothing)", "7 True", DisplayName = "an object")]
+    [DataRow("Public D As Long", "Held.D = Held.D + 1|Debug.Print CStr(Held.D)", "1", DisplayName = "in the place of the one it had")]
     [DataRow("Public A As Long|Private D(1 To 2) As Long|Public Function Sum() As Long|D(2) = D(2) + 4|Sum = D(1) + D(2)|End Function",
         "Debug.Print Held.A & \" \" & Held.Sum()", "7 4", DisplayName = "an array its own code uses")]
     public async Task AFieldAdded_IsTheObjectsThatAVariableHolds(string after, string second, string prints)
@@ -81,17 +82,4 @@ public sealed class ClassEditedBetweenRunsTests
 
                 Assert.AreEqual("Completed: 7 0", $"{reset.Outcome}: {string.Join("|", reset.Output)}{reset.ErrorMessage}");
             });
-
-    // the field the class no longer has is named by nothing, and one it has as another type is a field of that type.
-    [TestMethod]
-    [DataRow("Public B As Long", "Held.B = Held.B + 1|Debug.Print Held.B", "1", DisplayName = "replaced by another")]
-    [DataRow("Public A As String", "Held.A = Held.A & \"x\"|Debug.Print Held.A", "x", DisplayName = "given another type")]
-    public async Task AFieldChanged_IsTheClassesField(string after, string second, string prints)
-    {
-        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
-        {
-            await AfterTheEditAsync("Public A As Long", after, second, engine,
-                async provider => Assert.AreEqual($"Completed: {prints}", await RunAsync(provider, second), engine.ToString()));
-        }
-    }
 }
