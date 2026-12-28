@@ -1,10 +1,11 @@
 using Avalonia.Threading;
 using RDCore.Forms.Avalonia.Design;
-using RDCore.Forms.Model;
+using RDCore.Forms.Design;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -85,12 +86,15 @@ public static class FormDrawingServer
         Errors = ErrorsOf(read, text),
     };
 
+    // what a user can do with a control of a class; the labels are not read.
+    private static readonly IReadOnlyList<DesignClass> Classes = FormDesign.Classes(CultureInfo.InvariantCulture);
+
     private static DesignerControl ControlOf(DesignPlace place)
     {
         var isForm = place.Name is null;
-        // a class RDForms does not have, which a box stands for, has none of its own.
-        var known = ComponentClasses.All.FirstOrDefault(each => each.ClassName == place.ClassName);
-        var isContainer = known is not null && (known == ComponentClasses.MultiPage || ComponentClasses.CanHold(known, ComponentClasses.CommandButton));
+        // a class that RDForms does not have, which a box stands for, is not the toolbox's.
+        var known = Classes.FirstOrDefault(each => each.ClassName == place.ClassName);
+        var isContainer = isForm || known?.IsContainer == true;
         return new DesignerControl
         {
             Control = isForm ? null : new DesignerControlName { Name = place.Name!, Index = place.Index },
@@ -101,8 +105,8 @@ public static class FormDrawingServer
             Inside = isContainer ? new DesignerPoint { Left = place.Inside.X, Top = place.Inside.Y } : null,
             IsShown = place.IsShown,
             IsContainer = isContainer,
-            CanMove = !isForm && known?.Has(Properties.Left) == true,
-            CanResize = known?.Has(Properties.Width) == true,
+            CanMove = known?.CanMove == true,
+            CanResize = isForm || known?.CanResize == true,
             Pages = place.Pages,
             SelectedPage = place.SelectedPage,
             StandIn = place.Failure,

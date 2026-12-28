@@ -77,5 +77,14 @@ namespace RDCore.LanguageServer.Designer {
                 return ResourceManager.GetString("NoForm", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The form cannot be read, or a selected control is not in it..
+        /// </summary>
+        internal static string NoProperties {
+            get {
+                return ResourceManager.GetString("NoProperties", resourceCulture);
+            }
+        }
     }
 }

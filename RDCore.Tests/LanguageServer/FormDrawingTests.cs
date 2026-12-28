@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.External.Client;
 using RDCore.LanguageServer.Designer;
 using RDCore.SDK.Client;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
@@ -30,7 +32,7 @@ public sealed class FormDrawingTests
         {
             var read = JsonSerializer.Deserialize<DesignerShowParams>(request, RDCorePlatformJson.Options)!;
             Asked.Add(read.Text);
-            return answer?.Invoke(read) ?? Task.FromResult<string?>(Picture(read));
+            return answer is null ? Task.FromResult<string?>(Picture(read)) : answer(read);
         }
 
         public static string Picture(DesignerShowParams request) => JsonSerializer.Serialize(
@@ -114,6 +116,33 @@ public sealed class FormDrawingTests
         Assert.AreEqual(problem is null ? null : DesignerMessages.ResourceManager.GetString(problem), answer.GetProperty("problem").GetString());
         Assert.AreEqual(problem is null ? JsonValueKind.Object : JsonValueKind.Null, answer.GetProperty("picture").ValueKind);
         Assert.AreEqual(text == "no form" ? 1 : 0, answer.GetProperty("errors").GetArrayLength());
+    }
+
+    private const string Form = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" Name=\"Form1\">\n  <Label Name=\"A\" Left=\"5\" />\n</Form>";
+
+    [TestMethod]
+    public async Task AShownControl_HasTheRangeOfItsElement()
+    {
+        var drawn = new DesignerShowResult { Picture = new DesignerPicture(), Controls = [new DesignerControl { Control = new DesignerControlName { Name = "A" } }] };
+        using var drawing = Sut(() => new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(drawn, RDCorePlatformJson.Options))));
+
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerShow, new { uri = Document, text = Form });
+
+        Assert.AreEqual(new SourceRange(1, 2, 1, Form.Split('\n')[1].Length),
+            answer.GetProperty("controls")[0].GetProperty("range").Deserialize<SourceRange>(RDCorePlatformJson.Options));
+    }
+
+    [TestMethod]
+    public async Task TheProperties_NeedNoPicture_AndNameTheirEditor()
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerProperties, new { uri = Document, text = Form, controls = new[] { new { name = "A" } } });
+        var refused = await AskAsync(drawing, RDCorePlatformProtocol.DesignerProperties, new { uri = Document, text = Form, controls = new[] { new { name = "Nope" } } });
+
+        var left = answer.GetProperty("properties").EnumerateArray().Single(each => each.GetProperty("name").GetString() == "Left");
+        Assert.AreEqual(("5", "number"), (left.GetProperty("value").GetString(), left.GetProperty("editor").GetString()));
+        Assert.AreEqual(DesignerMessages.NoProperties, refused.GetProperty("problem").GetString());
     }
 
     private static async Task<JsonElement> AskAsync(FormDrawing drawing, string method, object parameters)
