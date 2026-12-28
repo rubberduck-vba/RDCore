@@ -207,7 +207,7 @@ public sealed class PropertyBindingByContextTests
 
     // a class whose properties have accessors of several access levels, each of which writes its tag to Trail.
     private static readonly (string Name, string Source) Mixed = ("Mixed", ModuleWorkspace.ClassModule("Mixed",
-        "Option Explicit", "Public Kid As Object", "Public Twin As Mixed",
+        "Option Explicit", "Public Kid As Object",
         "Public Property Get N() As Long", "    Trail = Trail & \"get\"", "End Property",
         "Private Property Let N(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
         "Public Property Get V() As Variant", "    Trail = Trail & \"get\"", "    V = 7", "End Property",
@@ -234,13 +234,12 @@ public sealed class PropertyBindingByContextTests
         "Public Property Get W(ParamArray a() As Variant) As Long", "    Trail = Trail & \"get\"", "End Property",
         "Public Sub ThroughMe()", "    Dim o As Object", "    Set o = Me", "    o.N = 5", "End Sub"));
 
-    // what the lines raise, then the tags of the accessors that ran: b is a Mixed whose Kid and Twin hold two others, o and v are b in an Object and a
-    // Variant.
+    // what the lines raise, then the tags of the accessors that ran: b is a Mixed whose Kid holds another one, o and v are b in an Object and a Variant.
     private static async Task<string> RunMixedAsync(string lines, VBExecutionEngine engine)
     {
         var program = ModuleWorkspace.StandardModule("Program",
             ["Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim b As Mixed, o As Object, v As Variant, x As Variant",
-             "    Set b = New Mixed", "    Set b.Kid = New Mixed", "    Set b.Twin = New Mixed", "    Set o = b", "    Set v = b", "    On Error Resume Next",
+             "    Set b = New Mixed", "    Set b.Kid = New Mixed", "    Set o = b", "    Set v = b", "    On Error Resume Next",
              .. lines.Split('|'), "    Debug.Print Err.Number & \"|\" & Trail", "End Sub"]);
         return string.Join(" ", await ModuleWorkspace.RunAsync([Mixed], program, engine));
     }
@@ -280,7 +279,6 @@ public sealed class PropertyBindingByContextTests
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
     [DataRow("o.G = 5", DisplayName = "late-bound, the Get is Friend")]
-    [DataRow("With b|With .Twin|.V = 5|End With|End With", DisplayName = "early-bound, a With block of a member of the block around it")]
     public async Task ALetOfAPropertyWhosePrivateLetIsOutOfReach_IsAnError_AndDoesNotRunIt(string lines)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
@@ -505,9 +503,11 @@ public sealed class PropertyBindingByContextTests
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [DataRow(new[] { "    c.Value = 5" }, DisplayName = "through a variable")]
     [DataRow(new[] { "    With c", "        .Value = 5", "    End With" }, DisplayName = "in a With block")]
+    [DataRow(new[] { "    With c", "        With .Twin", "            .Value = 5", "        End With", "    End With" }, DisplayName = "in a With block inside another")]
     public async Task ALetBoundEarly_OfAPropertyWhosePropertyLetIsPrivate_IsMemberNotFound(string[] body)
     {
-        var errors = await ErrorIdsOfAsync(LongValue("Private Property Let Value(ByVal v As Long)", "End Property"), body);
+        var errors = await ErrorIdsOfAsync(LongValue(
+            "Private Property Let Value(ByVal v As Long)", "End Property", "Public Property Get Twin() As Cell", "End Property"), body);
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
     }
