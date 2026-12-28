@@ -470,7 +470,7 @@ internal sealed class CoreLanguageServerApp(
 
     // the work the server does of its own as it brings the workspace up is reported to the client, each part of it.
     private Task ParseWorkspaceThenSyncSymbolsAsync(CancellationToken token)
-        => WorkspaceBringUp.LoadAsync(parsing, symbolSync, refresh, progress, _workspaceExpected, diagnostics, projectFiles, token);
+        => WorkspaceBringUp.LoadAsync(parsing, symbolSync, projects, refresh, progress, _workspaceExpected, diagnostics, projectFiles, token);
 
     /// <summary>
     /// Launches and connects a core child component via its <see cref="RDCore.SDK.Client.IRDCoreClientApp"/> proxy,
