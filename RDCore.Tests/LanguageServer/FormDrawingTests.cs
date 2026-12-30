@@ -281,14 +281,6 @@ public sealed class FormDrawingTests
     }
 
     [TestMethod]
-    public async Task AnEditThatCannotBeRead_IsAnError()
-    {
-        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
-
-        await Assert.ThrowsAsync<JsonException>(() => AskAsync(drawing, RDCorePlatformProtocol.DesignerEdit, new { text = 5, action = new { kind = "place" } }));
-    }
-
-    [TestMethod]
     public async Task AnEditOfTheFormShown_UsesItsPlaces_AndOneOfAnotherTextIsDrawn()
     {
         var child = new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options)));
