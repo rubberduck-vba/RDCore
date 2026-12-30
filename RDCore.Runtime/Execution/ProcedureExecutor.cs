@@ -1719,14 +1719,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     }
 
     // Moves the enumerator to its next member and assigns it to the control variable. False when there is none to assign; the outcome is
-    // non-null only when execution must stop. With asked (ForEachEvaluator.AskedDirectly), no member of the enumerator is called.
+    // non-null only when execution must stop. With asked (ForEachEvaluator.AskedDirectly), no member of the enumerator is called, unless the enumerator is gone:
+    // a loop started again whose new enumerator took its place, and whose first member could not be assigned.
     private bool AdvanceEnumerator(
         IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue enumerator, StdEnumVariant.Position? asked,
         ExpressionNode controlExpression, ITypedSymbol control, out RuntimeExecutionOutcome? outcome)
     {
         outcome = null;
         VBTypedValue member;
-        if (asked is null)
+        if (asked is null or { IsGone: true })
         {
             if (!CallEnumerator(session, context, enumerator, out member, out outcome))
             {

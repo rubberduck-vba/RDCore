@@ -202,6 +202,50 @@ public sealed class ForEachAskedDirectlyTests
             "Kept.Remove 1",
             "GoTo Back");
 
+    // the loop started again has an enumerator of its own, and the one before it is gone: its first member can't be assigned, so the Next goes on with the
+    // one that is gone, which is error 438.
+    [TestMethod]
+    public Task ALoopResumedAtItsHeader_WhoseFirstMemberIsNotAssigned_IsError438AtItsNext()
+        => AssertPrintsAsync("1 id 1|1 handler 5|gone 2|gone 3|2 handler 424|2 id 1|2 handler 438|2 past|gone 9|gone 1|end",
+            "Dim o As Object",
+            "On Error GoTo Failed",
+            "Set c = Made(3)",
+            "n = 1",
+            "Retry:",
+            "For Each o In c",
+            "    P n & \" id \" & o.Id",
+            "    If n = 1 Then Err.Raise 5",
+            "Next",
+            "P n & \" past\"",
+            "Exit Sub",
+            "Failed:",
+            "P n & \" handler \" & Err.Number",
+            "If n = 1 Then n = 2: Set c = New Collection: c.Add 5: c.Add Noise(9): Resume Retry",
+            "Resume Next");
+
+    [TestMethod]
+    public Task ALoopLeftByGoToAndStartedAgain_WhoseFirstMemberIsNotAssigned_IsError438AtItsNext()
+        => AssertPrintsAsync("1 id 1|2 handler 424|2 id 1|2 handler 438|2 past|gone 2|gone 3|gone 1|end",
+            "Dim o As Object",
+            "On Error GoTo Failed",
+            "Set Kept = Made(3)",
+            "Set c = Kept",
+            "n = 1",
+            "Retry:",
+            "For Each o In c",
+            "    P n & \" id \" & o.Id",
+            "    If n = 1 Then GoTo Away",
+            "Next",
+            "P n & \" past\"",
+            "Set Kept = Nothing",
+            "Exit Sub",
+            "Away:",
+            "n = 2: Set c = New Collection: c.Add 5",
+            "GoTo Retry",
+            "Failed:",
+            "P n & \" handler \" & Err.Number",
+            "Resume Next");
+
     [TestMethod]
     public Task AClassThatReturnsItsCollectionsEnumerator_IsWalkedAsTheCollectionIs()
         => AssertPrintsAsync("7|eight|over Empty|end",

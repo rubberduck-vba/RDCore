@@ -45,6 +45,9 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
         // false once LetGoOfMembers has released the cells.
         public bool HoldsMembers { get; set; } = true;
 
+        // true once the enumerator is destroyed: a loop that kept this asks the enumerator by name, for the error a call to a destroyed object raises.
+        public bool IsGone { get; set; }
+
         public IReadOnlyList<VBTypedValue> Members { get; } = members;
 
         // what holds each member's objects.
@@ -118,6 +121,9 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
         }
 
         _positions.Remove(instance);
+
+        // said first: a Terminate that runs as a cell lets go finds an enumerator that is gone.
+        position.IsGone = true;
         foreach (var cell in position.Cells)
         {
             ObjectReferences.Release(session, cell);
@@ -216,7 +222,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
     /// Finds where <paramref name="enumerator"/> is among its members.
     /// </summary>
     /// <param name="enumerator">An object.</param>
-    /// <param name="position">Where it is, for as long as the object lives.</param>
+    /// <param name="position">Where it is, until the object is destroyed: <see cref="Position.IsGone"/> says so to what kept it.</param>
     /// <returns><see langword="false"/> for an object that is no enumerator of the library's: an external server's, or one of a class of the workspace.</returns>
     internal bool TryGetPosition(IObjectInstance enumerator, [NotNullWhen(true)] out Position? position) => _positions.TryGetValue(enumerator, out position);
 
