@@ -264,6 +264,30 @@ public sealed class FormDrawingTests
         Assert.AreEqual(0, refused.GetProperty("edits").GetArrayLength());
     }
 
+    // a view newer than the platform asks for what this server does not do.
+    [TestMethod]
+    [DataRow("order", DisplayName = "an action the protocol has")]
+    [DataRow("upgrade", DisplayName = "another")]
+    [DataRow("spin", DisplayName = "one it does not have")]
+    [DataRow(99, DisplayName = "a number it does not have")]
+    public async Task AnActionTheServerDoesNotDo_IsRefused(object kind)
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerEdit, new { uri = Document, text = Nested, action = new { kind, moves = new[] { Move("B", 0, 0, 1, 1) } } });
+
+        Assert.AreEqual(DesignerMessages.UnknownAction, answer.GetProperty("problem").GetString());
+        Assert.AreEqual(0, answer.GetProperty("edits").GetArrayLength());
+    }
+
+    [TestMethod]
+    public async Task AnEditThatCannotBeRead_IsAnError()
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        await Assert.ThrowsAsync<JsonException>(() => AskAsync(drawing, RDCorePlatformProtocol.DesignerEdit, new { text = 5, action = new { kind = "place" } }));
+    }
+
     [TestMethod]
     public async Task AnEditOfTheFormShown_UsesItsPlaces_AndOneOfAnotherTextIsDrawn()
     {

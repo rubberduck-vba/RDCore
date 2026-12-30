@@ -29,16 +29,31 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         Answer<DesignerShowParams, DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, ShowAsync);
         Answer<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, _) => Task.FromResult(PropertiesOf(request)));
         Answer<object, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (_, _) => Task.FromResult(Toolbox()));
-        Answer<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
+        Answer<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync,
+            unread => unread.Path == "$.action.kind" ? new DesignerEditResult { Problem = DesignerMessages.UnknownAction } : null);
         Answer<DesignerHandlerParams, DesignerHandlerResult>(RDCorePlatformProtocol.DesignerHandler, code.HandlerAsync);
         Answer<DesignerEventsParams, DesignerEventsResult>(RDCorePlatformProtocol.DesignerEvents, code.EventsAsync);
         Answer<DesignerRenameParams, DesignerRenameResult>(RDCorePlatformProtocol.DesignerRename, code.RenameAsync);
         Answer<DesignerNewFormParams, DesignerNewFormResult>(RDCorePlatformProtocol.DesignerNewForm, code.NewFormAsync);
         Answer<DesignerFilesParams, DesignerFilesResult>(RDCorePlatformProtocol.DesignerFiles, files.FilesAsync);
 
-        void Answer<TParams, TResult>(string method, Func<TParams, CancellationToken, Task<TResult>> handler) where TParams : new()
-            => builder.WithJsonRequest(method, async (parameters, token) => JsonSerializer.SerializeToElement(
-                await handler(parameters is { } sent ? sent.Deserialize<TParams>(RDCorePlatformJson.Options) ?? new() : new(), token), RDCorePlatformJson.Options));
+        // refusal answers parameters that cannot be read; without one, the request ends with the error.
+        void Answer<TParams, TResult>(string method, Func<TParams, CancellationToken, Task<TResult>> handler, Func<JsonException, TResult?>? refusal = null)
+            where TParams : new() where TResult : class
+            => builder.WithJsonRequest(method, async (parameters, token) =>
+            {
+                TParams request;
+                try
+                {
+                    request = parameters is { } sent ? sent.Deserialize<TParams>(RDCorePlatformJson.Options) ?? new() : new();
+                }
+                catch (JsonException unread) when (refusal?.Invoke(unread) is not null)
+                {
+                    return JsonSerializer.SerializeToElement(refusal(unread), RDCorePlatformJson.Options);
+                }
+
+                return JsonSerializer.SerializeToElement(await handler(request, token), RDCorePlatformJson.Options);
+            });
     }
 
     // says in the answer to initialize which of the requests are answered.
@@ -148,7 +163,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             case DesignerActionKind.Set:
                 edit = FormDesign.Set(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture);
                 break;
-            default:
+            case DesignerActionKind.Add or DesignerActionKind.Place:
                 if (await PlacesOfAsync(request, token) is not { } places)
                 {
                     return new DesignerEditResult { Problem = DesignerMessages.CannotDraw };
@@ -156,6 +171,8 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
 
                 edit = action.Kind == DesignerActionKind.Add ? Add(text, action, places, culture) : FormDesign.Place(text, MovesOf(action.Moves, places), culture);
                 break;
+            default:
+                return new DesignerEditResult { Problem = DesignerMessages.UnknownAction };
         }
 
         var lines = TextLines.Of(text);
