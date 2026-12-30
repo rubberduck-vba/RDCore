@@ -387,9 +387,10 @@ public sealed class DesignerCodeTests
         var changes = answer.Edit!.DocumentChanges;
         CollectionAssert.AreEqual(new[] { ("rename", "Board.rdform", "Panel.rdform"), ("rename", "Board.xaml", "Panel.xaml") },
             changes.Where(change => change.Kind is not null).Select(change => (change.Kind, Path.GetFileName(change.OldUri!.LocalPath), Path.GetFileName(change.NewUri!.LocalPath))).ToArray());
-        // a client applies the changes in their order: a text is edited where its file is by then.
-        CollectionAssert.AreEqual(new[] { "rename Panel.rdform", "Panel.rdform", "rename Panel.xaml", "Panel.xaml" },
-            changes.Select(change => $"{change.Kind} {Path.GetFileName((change.NewUri ?? change.TextDocument!.Uri)!.LocalPath)}".TrimStart()).ToArray());
+        // the open module's version is checked before its file is renamed, by no edits of it, and each text is edited where its file is by then.
+        CollectionAssert.AreEqual(new[] { "Board.rdform 0", "rename Panel.rdform 0", "rename Panel.xaml 0", "Panel.rdform", "Panel.xaml" },
+            changes.Select((change, at) => $"{change.Kind} {Path.GetFileName((change.NewUri ?? change.TextDocument!.Uri)!.LocalPath)}{(at < 3 ? $" {change.Edits.Count}" : string.Empty)}".TrimStart()).ToArray());
+        Assert.AreEqual(1, changes[0].TextDocument!.Version);
         Assert.AreEqual(BoardCode.Replace("Board", "Panel"), Edited(answer, "Panel.rdform", BoardCode).Text);
         Assert.AreEqual(Plain.Replace("Board", "Panel"), Edited(answer, "Panel.xaml", Plain).Text);
     }
