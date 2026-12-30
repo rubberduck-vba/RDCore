@@ -223,7 +223,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
     /// </summary>
     /// <param name="enumerator">An object.</param>
     /// <param name="position">Where it is, until the object is destroyed: <see cref="Position.IsGone"/> says so to what kept it.</param>
-    /// <returns><see langword="false"/> for an object that is not an enumerator of the library's: an external server's, or one of a class of the workspace.</returns>
+    /// <returns><see langword="false"/> for any other object than an enumerator of the library's: an external server's, or one of a workspace class.</returns>
     internal bool TryGetPosition(IObjectInstance enumerator, [NotNullWhen(true)] out Position? position) => _positions.TryGetValue(enumerator, out position);
 
     private bool TryGetPosition(out Position position)

@@ -183,8 +183,8 @@ public sealed class ForEachAskedDirectlyTests
             "Next",
             "P Depth & \" over\"");
 
-    // the loop left holds no member: the one the Next goes to is held by the control variable and by the Next itself. That Next runs the Terminate of the object
-    // before it, which empties the control variable.
+    // the loop left holds no member: the one the Next goes to is held by the control variable and by the Next itself. That Next runs the Terminate of the
+    // object before it, which empties the control variable.
     [TestMethod]
     public Task TheObjectANextReaches_IsHeldUntilTheNextIsOver()
         => AssertPrintsAsync("gone 1|dropped|gone 2|Empty|Noisy|Empty over|end",
