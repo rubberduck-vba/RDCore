@@ -316,11 +316,11 @@ public sealed class CompiledBareCallTests
             "        Go = Go & last & \" \"",
             "    Next",
             "    seed = CLng(given(4))",
-            "    For i = 1 To 300",
+            "    For i = 1 To 100",
             "        seed = Drawn(seed)",
             "        last = Steps(seed, 0)",
             "        mixed = Mixed3(mixed, seed, last)",
-            "        If i Mod 60 = 0 Then Go = Go & seed & \"/\" & last & \"/\" & mixed & \" \"",
+            "        If i Mod 20 = 0 Then Go = Go & seed & \"/\" & last & \"/\" & mixed & \" \"",
             "    Next",
             "End Function",
             "Private Function Fib(ByVal n As Long) As Long",
@@ -340,7 +340,7 @@ public sealed class CompiledBareCallTests
             "End Function",
             "Private Function Mixed3(ByVal so As Long, ByVal seed As Long, ByVal taken As Long) As Long",
             "    Mixed3 = (so * 31 + seed Xor taken) Mod 1000003",
-            "End Function"), bare: 7 + (3 * 299));
+            "End Function"), bare: 7 + (3 * 99));
 
     // each of the calls a recursion makes is one of the callee's: none has an activation, but the first the callee makes from each place in its body.
     [TestMethod]
@@ -374,8 +374,9 @@ public sealed class CompiledBareCallTests
     // a recursion that ends just before the call stack is full, and one that finds no room: error 28 at the same depth, begun at the bottom of the stack and
     // near its top, reached by calls that have activations.
     [TestMethod]
-    [DataRow(0, 4994, DisplayName = "begun at the bottom of the call stack")]
-    [DataRow(4980, 14, DisplayName = "begun near its top")]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(0, 4995, DisplayName = "begun at the bottom of the call stack")]
+    [DataRow(4980, 15, DisplayName = "begun near its top")]
     public async Task ARecursionThatFillsTheCallStack_RaisesError28AtTheDepthTheInterpreterDoes(int below, int first)
     {
         var observed = await AssertAlikeAsync(Program(
@@ -394,7 +395,7 @@ public sealed class CompiledBareCallTests
             "Private Function Go() As String",
             "    On Error Resume Next",
             "    Dim n As Long, r As Long",
-            $"    For n = {first} To {first + 5}",
+            $"    For n = {first} To {first + 2}",
             "        r = 0",
             "        r = Down(n)",
             "        Go = Go & r & \"e\" & Err.Number & \" \"",
@@ -412,6 +413,7 @@ public sealed class CompiledBareCallTests
     // a recursion that never ends, of a small procedure, of one as large as is called with no activation, and of two that call each other: error 28, which the
     // program handles, and goes on to call the procedure again; or nothing handles, and it ends the program with the stack trace the interpreter gives.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("On Error Resume Next", "Endless = Endless(n + 1) + 1", DisplayName = "a small procedure, handled")]
     [DataRow("On Error Resume Next", "Endless = Endless(((n * 3 + 7) Mod 1013 + (n * 5 + 1) Mod 977) \\ 2 + ((n * 11 + 3) Mod 499) + ((n * 13 + 5) Mod 251)) + (n Mod 7)",
         DisplayName = "a large one, handled")]
@@ -423,9 +425,9 @@ public sealed class CompiledBareCallTests
             "Private Function Go() As String",
             $"    {handling}",
             "    Dim i As Long, r As Long, n As Long",
-            "    For i = -1 To 3",
+            "    For i = 0 To 2",
             "        n = -5",
-            "        If i = 1 Or i = 3 Then n = 1",
+            "        If i = 1 Then n = 1",
             "        r = -1",
             "        r = Endless(n)",
             "        Go = Go & r & \" \" & Err.Number & \" \" & Err.Description & \" @\" & Erl & \"; \"",

@@ -2459,7 +2459,7 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// </summary>
     public long DirectCalls => Interlocked.Read(ref _directCalls) + BareCalls;
 
-    /// <summary>The body's second form, called with no activation; <see langword="null"/> when it has none (<see cref="BareCallees"/>).</summary>
+    /// <summary>The body's second form, called with no activation; <see langword="null"/> when it can have none (<see cref="BareCallees"/>).</summary>
     public BareForm? Bare { get; init; }
 
     private long _bareCalls;

@@ -28,6 +28,12 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     public Type[] Takes { get; } = takes;
 
     /// <summary>
+    /// Whether the procedure has the form at all (<see cref="BareCallees.IsBare"/>); <see langword="null"/> until a call is first made of it, when that is
+    /// decided, since most procedures of a program that starts are called once.
+    /// </summary>
+    public bool? Exists { get; set; }
+
+    /// <summary>
     /// What the method is written from, let go of once it is; <see langword="null"/> too for a form a build wrote.
     /// </summary>
     public (ProcedureAnalysis Analysis, DirectCall?[] Directs)? Source { get; set; }
@@ -86,7 +92,7 @@ internal static class BareCallees
     /// <param name="directs">For each callee of the procedure, the compiled procedure it calls through its typed entry, or none.</param>
     public static IReadOnlyList<BareForm>? ReachedBy(BareForm form, IReadOnlyList<DirectCall?> directs)
     {
-        BareForm[] reached = [form, .. directs.SelectMany(direct => direct?.Bare?.Reached ?? []).Where(other => other != form).Distinct()];
+        BareForm[] reached = [form, .. directs.SelectMany(direct => direct?.Bare is { Exists: true } callee ? callee.Reached : []).Where(other => other != form).Distinct()];
         return reached.Length > MostReached ? null : reached;
     }
 
@@ -101,28 +107,35 @@ internal static class BareCallees
     private static bool Writes(CompiledStep step, ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs) => step switch
     {
         LetStep let => analysis.CellSlots.Contains(let.Slot),
-        CallStep call => analysis.CellSlots.Contains(call.Result) || directs[call.Callee] is { Bare.Writes: true },
+        CallStep call => analysis.CellSlots.Contains(call.Result) || directs[call.Callee] is { Bare: { Exists: true, Writes: true } },
         _ => false,
     };
 
     /// <summary>
-    /// Whether the procedure has a bare form.
+    /// Whether the procedure may have a bare form, which <see cref="IsBare"/> decides: it is short, and holds scalars alone.
+    /// </summary>
+    /// <param name="analysis">The procedure.</param>
+    // a variable in a cell is one a parameter passed by reference is another name for, or one the procedure gives by reference in turn: only the first is held
+    // where the form finds it.
+    public static bool MayBeBare(ProcedureAnalysis analysis)
+        => !analysis.NeedsFrame && !analysis.HandlesErrors && analysis.Loops.Count == 0 && analysis.Selects.Count == 0
+            && analysis.Fields.Count == 0 && analysis.VariantSlots.Count == 0 && analysis.ObjectSlots.Count == 0 && analysis.TextSlots.Count == 0
+            && analysis.RecordSlots.Count == 0 && analysis.AliasSlots.Count == 0
+            && !analysis.ResultIsObject && !analysis.ResultIsText && !analysis.ResultIsVariant
+            && analysis.Steps.Count <= MostNodes
+            && analysis.CellSlots.All(slot => analysis.Parameters.Any(parameter => parameter.Slot == slot && parameter.ByReference));
+
+    /// <summary>
+    /// Whether the procedure, which may have a bare form (<see cref="MayBeBare"/>), has one.
     /// </summary>
     /// <param name="analysis">The procedure.</param>
     /// <param name="directs">
-    /// For each of its callees, the compiled procedure it calls through its typed entry, or none. The procedure itself, when it calls itself, has a bare form
-    /// (<see cref="DirectCall.Bare"/>), which says whether it writes: it does if the rest of it does.
+    /// For each of its callees, the compiled procedure it calls through its typed entry, or none. Whether each has a bare form is decided already. The procedure
+    /// itself, when it calls itself, is said to have one (<see cref="BareForm.Exists"/>), and whether it writes: it does if the rest of it does.
     /// </param>
     public static bool IsBare(ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs)
     {
-        // a variable in a cell is one a parameter passed by reference is another name for, or one the procedure gives by reference in turn: only the first
-        // is held where the form finds it.
-        if (analysis.NeedsFrame || analysis.HandlesErrors || analysis.Loops.Count > 0 || analysis.Selects.Count > 0
-            || analysis.CellSlots.Any(slot => !analysis.Parameters.Any(parameter => parameter.Slot == slot && parameter.ByReference))
-            || analysis.Fields.Count > 0 || analysis.VariantSlots.Count > 0 || analysis.ObjectSlots.Count > 0 || analysis.TextSlots.Count > 0
-            || analysis.RecordSlots.Count > 0 || analysis.AliasSlots.Count > 0
-            || analysis.ResultIsObject || analysis.ResultIsText || analysis.ResultIsVariant
-            || analysis.Steps.Sum(step => ProcedureAnalysis.Within(step).Count()) > MostNodes)
+        if (analysis.Steps.Sum(step => ProcedureAnalysis.Within(step).Count()) > MostNodes)
         {
             return false;
         }
@@ -188,14 +201,14 @@ internal static class BareCallees
     };
 
     /// <summary>
-    /// Whether <paramref name="call"/> is tried with no activation (<see cref="CompiledActivation.TryBare"/>): a call of a procedure that has a bare form,
-    /// whose answer is let go of or read as the payload it is.
+    /// Whether <paramref name="call"/> is tried with no activation (<see cref="CompiledActivation.TryBare"/>): a call of a procedure that has a bare form, or
+    /// for which that isn't decided yet, whose answer is let go of or read as the payload it is.
     /// </summary>
     /// <param name="call">The call.</param>
     /// <param name="callee">What it calls.</param>
     /// <param name="direct">The compiled procedure it enters, or none.</param>
     public static bool IsAttempted(CallStep call, CompiledCallee callee, DirectCall? direct)
-        => direct is { Bare: not null } && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
+        => direct is { Bare.Exists: not false } && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
             && callee is { HoldsWhatItReturns: false, Use: CallUse.Read or CallUse.Statement }
             && !call.Arguments.Any(static argument => argument is ElementReferenceNode);
 
@@ -206,7 +219,7 @@ internal static class BareCallees
             or ReferenceNode or TemporaryNode => true,
 
         // a call inside an expression, which goes on after it: one that writes nothing.
-        CallNode { Receiver: null, WithAt: null, ReceiverField: null, ReceiverCall: null } call => directs[call.Callee] is { Bare.Writes: false },
+        CallNode { Receiver: null, WithAt: null, ReceiverField: null, ReceiverCall: null } call => directs[call.Callee] is { Bare: { Exists: true, Writes: false } },
         _ => false,
     };
 

@@ -46,7 +46,7 @@ public sealed partial class CompiledActivation
         }
 
         var form = direct.Bare!;
-        if (form.Reached.Any(reached => !ReferenceEquals(_invoker.BodyOf(reached.Procedure), reached.List)) || !_invoker.PreparesBare(form))
+        if (!_invoker.PreparesBare(form) || form.Reached.Any(reached => !ReferenceEquals(_invoker.BodyOf(reached.Procedure), reached.List)))
         {
             form.Drop();
             return false;

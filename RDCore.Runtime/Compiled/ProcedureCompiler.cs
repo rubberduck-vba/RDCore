@@ -225,12 +225,17 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
         var directs = analysis.Callees.Select(callee => Link(session, evaluator, procedure, entry, list, callee, analysis.NeedsFrame)).ToArray();
         var bare = BareOf(analysis, procedure, list, entry, directs);
+        if (persist is not null && bare is not null)
+        {
+            _ = Decide(bare);
+        }
+
         ProcedureEmitter.Emit(analysis, method, entry, directs, lines);
 
         // a type of the assembly a build saves is created to be saved, and runs only once it is loaded: its typed entry is what its compiled callers call.
         if (persist is not null)
         {
-            if (bare is not null)
+            if (bare is { Exists: true })
             {
                 EmitBare(bare, type);
             }
@@ -247,27 +252,59 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         return Finish(Prepared(run, body), body, entry, analysis, procedure, directs, bare);
     }
 
-    // the second form of a small procedure, called with no activation (BareCallees), not written yet; none for any other procedure, nor in a run that hands
-    // each activation over at random, which is there to run the calls that make one.
+    // the second form of a small procedure, called with no activation (BareCallees), neither decided nor written yet, which it is when a call is made of it
+    // (Prepares) or a build writes it; none for a procedure that can have none, nor in a run that hands each activation over at random, which is there to run
+    // the calls that make one.
     private static BareForm? BareOf(ProcedureAnalysis analysis, VBTypeMemberSymbol procedure, InstructionList list, MethodInfo entry, DirectCall?[] directs)
     {
-        if (CompiledExecution.HandsOverAtRandom)
+        if (CompiledExecution.HandsOverAtRandom || !BareCallees.MayBeBare(analysis))
         {
             return null;
         }
 
         var form = new BareForm(procedure, list, TakenByBare(analysis)) { Source = (analysis, directs) };
-        var ofItself = directs.OfType<DirectCall>().Where(direct => ReferenceEquals(direct.Entry, entry)).ToList();
-        ofItself.ForEach(direct => direct.Bare = form);
-        form.Writes = BareCallees.Writes(analysis, directs);
-        if (BareCallees.ReachedBy(form, directs) is not { } reached || !BareCallees.IsBare(analysis, directs))
+        GiveToItself(form, directs, entry);
+        return form;
+    }
+
+    // a call the procedure makes of itself is of the form just made.
+    private static void GiveToItself(BareForm form, DirectCall?[] directs, MethodInfo entry)
+    {
+        foreach (var direct in directs)
         {
-            ofItself.ForEach(direct => direct.Bare = null);
-            return null;
+            if (direct is not null && ReferenceEquals(direct.Entry, entry))
+            {
+                direct.Bare = form;
+            }
+        }
+    }
+
+    // whether the procedure has the form, once that is decided of every procedure it calls.
+    private static bool Decide(BareForm form)
+    {
+        if (form.Exists is { } decided)
+        {
+            return decided;
         }
 
-        form.Reached = reached;
-        return form;
+        var (analysis, directs) = form.Source!.Value;
+        foreach (var direct in directs)
+        {
+            if (direct?.Bare is { } callee && callee != form)
+            {
+                _ = Decide(callee);
+            }
+        }
+
+        (form.Exists, form.Writes) = (true, BareCallees.Writes(analysis, directs));
+        if (BareCallees.ReachedBy(form, directs) is { } reached && BareCallees.IsBare(analysis, directs))
+        {
+            form.Reached = reached;
+            return true;
+        }
+
+        (form.Exists, form.Source) = (false, null);
+        return false;
     }
 
     private static Type[] TakenByBare(ProcedureAnalysis analysis)
@@ -283,7 +320,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         form.Source = null;
     }
 
-    // the form ready to be called: written, in a type of its own, unless a build wrote it, and compiled by the runtime, after every form it reaches.
+    // the form, which the procedure has, ready to be called: written, in a type of its own, unless a build wrote it, and compiled by the runtime, after every
+    // form it reaches.
     private void Ready(BareForm form)
     {
         if (form.Entry != 0)
@@ -316,20 +354,17 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             return null;
         }
 
-        var form = new BareForm(procedure, list, TakenByBare(analysis)) { Method = method };
-        foreach (var direct in directs.OfType<DirectCall>().Where(direct => ReferenceEquals(direct.Entry, entry)))
-        {
-            direct.Bare = form;
-        }
-
+        var form = new BareForm(procedure, list, TakenByBare(analysis)) { Method = method, Exists = true };
+        GiveToItself(form, directs, entry);
         form.Writes = BareCallees.Writes(analysis, directs);
         form.Reached = BareCallees.ReachedBy(form, directs) ?? throw new InvalidOperationException($"{procedure.Name} calls more than it did when it was built");
         return form;
     }
 
     /// <summary>
-    /// Whether <paramref name="form"/> can be called: it is written and compiled now, before its first call, rather than with its procedure, as most are
-    /// never called. One the compiler or the runtime fails on is reported as a procedure is (<see cref="Refused"/>), and its calls are made as any other.
+    /// Whether <paramref name="form"/> can be called: whether its procedure has one is decided now, before its first call, and it is written and compiled,
+    /// rather than with its procedure, as most are never called. One the compiler or the runtime fails on is reported as a procedure is
+    /// (<see cref="Refused"/>), and its calls are made as any other.
     /// </summary>
     /// <param name="form">The form.</param>
     public bool Prepares(BareForm form)
@@ -340,6 +375,11 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             var stopwatch = Stopwatch.StartNew();
             try
             {
+                if (!Decide(form))
+                {
+                    return false;
+                }
+
                 Ready(form);
                 return true;
             }

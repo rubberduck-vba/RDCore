@@ -1098,7 +1098,7 @@ internal sealed class DirectCall(System.Reflection.MethodInfo Entry, SDK.Model.S
     public object? Image { get; set; }
 
     /// <summary>
-    /// The callee's second form, called with no activation (<see cref="CompiledActivation.TryBare"/>); <see langword="null"/> when it has none.
+    /// The callee's second form, called with no activation (<see cref="CompiledActivation.TryBare"/>); <see langword="null"/> when it can have none.
     /// </summary>
     public BareForm? Bare { get; set; }
 
