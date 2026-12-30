@@ -803,6 +803,11 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     internal object? Image => Bodies is ProgramImage program ? program.Procedures : null;
 
     /// <summary>
+    /// Whether the runtime takes the IL of <paramref name="form"/> (<see cref="Compiled.ProcedureCompiler.Prepares"/>).
+    /// </summary>
+    internal bool PreparesBare(BareForm form) => Bodies is ProgramImage image && image.Compiler.Prepares(form);
+
+    /// <summary>
     /// The activation of <paramref name="procedure"/> a call compiled code makes of it runs in, when it is compiled too and every parameter of it is a scalar
     /// passed by value: laid out, and on the call stack, as <see cref="InvokeScalars"/> would make it - but holding nothing. The callee's
     /// compiled code is given its arguments, and holds its parameters and its variables; it gives the frame their cells only when the activation is handed to

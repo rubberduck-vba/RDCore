@@ -246,6 +246,10 @@ public sealed class CompiledDirectCallTests
         }
     }
 
+    // the variable a small procedure of scalars holds when its calls are to have an activation: one with nothing but scalars is called with none
+    // (CompiledBareCallTests).
+    internal const string Held = "    Dim held As String: held = \"x\"";
+
     // a procedure that calls itself calls its own typed entry.
     [TestMethod]
     public async Task AProcedureThatCallsItself_CallsItsOwnTypedEntry()
@@ -255,6 +259,7 @@ public sealed class CompiledDirectCallTests
             "    Debug.Print Down(10)",
             "End Sub",
             "Private Function Down(ByVal n As Long) As Long",
+            Held,
             "    Dim r As Long",
             "    If n = 0 Then",
             "        Down = 0",
@@ -575,7 +580,7 @@ public sealed class CompiledDirectCallTests
         }
     }
 
-    private static Task<ExecuteResult> RunWithAsync(EnvironmentSessionProvider provider, string source)
+    internal static Task<ExecuteResult> RunWithAsync(EnvironmentSessionProvider provider, string source)
     {
         var uri = new UriBuilder(Wire.FileUri(ModuleWorkspace.Root)) { Fragment = "Program" }.Uri;
         var parse = new RDCore.Parsing.ModuleParser().Parse(Wire.FileUri(Path.Combine(ModuleWorkspace.Root, "Program.bas")), source);
@@ -778,6 +783,7 @@ public sealed class CompiledDirectCallTests
             "    Sum = t",
             "End Function",
             "Private Function Twice(ByVal x As Long) As Long",
+            Held,
             "    Twice = x * 2",
             "End Function");
         var (observed, direct, indirect) = await AssertAlikeAsync(program, "Sum");
@@ -811,9 +817,11 @@ public sealed class CompiledDirectCallTests
             "    Sum = t",
             "End Function",
             "Private Function Twice(ByVal x As Long) As Long",
+            Held,
             "    Twice = x * 2",
             "End Function",
             "Private Function Thrice(ByVal x As Long) As Long",
+            Held,
             "    Thrice = x * 3",
             "End Function");
         var (observed, direct, indirect) = await AssertAlikeAsync(program, "Sum");
@@ -837,6 +845,7 @@ public sealed class CompiledDirectCallTests
             "    Debug.Print Fib(15)",
             "End Sub",
             "Private Function Fib(ByVal n As Long) As Long",
+            Held,
             "    Dim a As Long, b As Long",
             "    If n < 2 Then",
             "        Fib = n",
