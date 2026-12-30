@@ -7,7 +7,6 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution;
 
@@ -102,10 +101,11 @@ public sealed class ObjectInstance : IObjectInstance
     // types its objects are known to be of (SetCoercionRuntimeSemantics.IsObjectOf), which go with it when the table changes.
     internal sealed class DeclaredClass(int version, VBClassModuleSymbol classModule, ClassTraits traits)
     {
-        private const int Places = 16;
+        private const int Places = 8;
 
-        // each type in the place its identity gives it, the last one put there: another that falls in the same place is asked about again.
+        // the types last accepted, searched in order; _next goes round them. Two threads that write at once can lose one, which is asked about again.
         private VBType?[]? _accepted;
+        private int _next;
 
         public int Version { get; } = version;
 
@@ -113,11 +113,29 @@ public sealed class ObjectInstance : IObjectInstance
 
         public ClassTraits Traits { get; } = traits;
 
-        public bool Accepts(VBType type) => _accepted is { } accepted && ReferenceEquals(accepted[PlaceOf(type)], type);
+        // by reference: record equality compares what the types hold, at a cost, and only the type asked about is known to be accepted.
+        public bool Accepts(VBType type)
+        {
+            if (_accepted is { } accepted)
+            {
+                foreach (var known in accepted)
+                {
+                    if (ReferenceEquals(known, type))
+                    {
+                        return true;
+                    }
+                }
+            }
 
-        public void Accept(VBType type) => (_accepted ??= new VBType?[Places])[PlaceOf(type)] = type;
+            return false;
+        }
 
-        private static int PlaceOf(VBType type) => RuntimeHelpers.GetHashCode(type) & (Places - 1);
+        public void Accept(VBType type)
+        {
+            var next = _next;
+            (_accepted ??= new VBType?[Places])[next] = type;
+            _next = (next + 1) % Places;
+        }
     }
 
     /// <summary>

@@ -203,7 +203,7 @@ public sealed class SetCoercionRuntimeSemanticsTests
     }
 
     // what an object was found to be of is kept with its class, by the type asked about: each As clause has a type of its own, and more types than there are
-    // places for are asked about here, so that some that are refused fall where one that is accepted is kept.
+    // places for are asked about here, so that kept ones give their places to others.
     [TestMethod]
     public void ObjectsOfTwoClasses_AskedAboutManyTypesInTurn_AreAnsweredEachTimeAsTheFirst()
     {
@@ -223,6 +223,41 @@ public sealed class SetCoercionRuntimeSemanticsTests
                 Assert.AreEqual(!ReferenceEquals(of, widget), sut.SetCoerces(session, aGadget.Value, type), $"a Gadget, As {of.Name}, pass {pass}");
             }
         }
+    }
+
+    // the type of an As clause looks its class up when it is asked about, so a lookup is a question asked again.
+    [TestMethod]
+    public void FourTypesOfOneInterface_AskedAboutInTurn_AreNotLookedUpAgain()
+    {
+        var shape = new VBClassModuleSymbol(Root, Root, "IShape");
+        var widget = new VBClassModuleSymbol(Root, Root, "Widget") { ImplementedInterfaces = [shape] };
+        var session = ComposeSession(shape, widget);
+        var instance = CreateInstance(session, widget);
+        var lookups = 0;
+        var resolver = Substitute.For<ISymbolResolver>();
+        resolver.ResolveType(default!, default, default!).ReturnsForAnyArgs(_ =>
+        {
+            lookups++;
+            return SymbolResolutionResult.Resolved(shape);
+        });
+        var types = Enumerable.Range(0, 4).Select(_ => DeclaredTypes.Resolve(resolver, "IShape", Root, is64Bit: true)!).ToArray();
+        var sut = Sut();
+
+        lookups = 0;
+        foreach (var type in types)
+        {
+            Assert.IsTrue(sut.SetCoerces(session, instance.Value, type));
+        }
+
+        Assert.AreNotEqual(0, lookups, "the first answer of each looks the class up");
+
+        lookups = 0;
+        foreach (var type in types.Concat(types))
+        {
+            Assert.IsTrue(sut.SetCoerces(session, instance.Value, type));
+        }
+
+        Assert.AreEqual(0, lookups);
     }
 
     [TestMethod]
