@@ -38,6 +38,7 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
     private readonly WorkspaceService _workspace;
     private readonly WorkspaceReloadService _reload;
     private readonly WorkspaceProjects _projects;
+    private readonly WorkspaceDocumentService _documents;
     private readonly IProjectFileWriter _writer = Substitute.For<IProjectFileWriter>();
     private readonly WorkspaceFileOperationService _sut;
 
@@ -58,7 +59,7 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         _projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, _files.Path, _files.File, TestProjectFileLoader.Of(_files),
             () => SupportedLanguages.RDVBA);
-        var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
+        var documents = _documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
         _projects = new WorkspaceProjects(_projectFiles, _files);
         _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, documents,
             documentStates, () => SupportedLanguages.RDVBA, _projects, TestProjectFileLoader.Of(_files));
@@ -70,6 +71,33 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
 
         _files.AddFile(Path.Combine(Root, "A.bas"), new MockFileData(Source("A")));
         Write(JsonSerializer.Serialize(new ProjectFile(Root, new RDCoreProject { Name = "Kept", Modules = [new RDCoreModule { RelativeUri = "A.bas" }] })));
+    }
+
+    // a new form of a designer, in the folder of a project the program references: it is that project's, wherever its folder is.
+    [TestMethod]
+    [DataRow(false, DisplayName = "a folder beside the first project's")]
+    [DataRow(true, DisplayName = "a folder in the first project's")]
+    public async Task AFormCreatedInTheFolderOfAnotherProject_IsAModuleOfThatProject(bool isNested)
+    {
+        var other = isNested ? Path.Combine(Root, "Lib") : Other;
+        await _workspace.LoadAsync(Root, [Root]);
+        _state.State.Returns(ServerState.Running);
+        _projects.Add(new WorkspaceProject(other, new ProjectFile(other, new RDCoreProject { Name = "Other" })));
+        Uri[] created = [new(Path.Combine(other, "Form1.xaml")), new(Path.Combine(other, "Form1.rdform"))];
+        _files.AddFile(created[0].LocalPath, new MockFileData("<Form />"));
+        _files.AddFile(created[1].LocalPath, new MockFileData(Source("Form1")));
+
+        var result = await _sut.CreatedAsync(created, CancellationToken.None);
+        var again = _projects.Projects[1].Project;
+        await _sut.CreatedAsync(created, CancellationToken.None);
+
+        Assert.IsEmpty(result!.NotAdded);
+        CollectionAssert.AreEqual(new[] { "A.bas" }, KeptModules);
+        CollectionAssert.AreEqual(new[] { "Form1.rdform" }, again.ProjectInfo.Modules.Select(module => module.RelativeUri).ToArray());
+        await _writer.Received(1).SaveAsync(Arg.Is<ProjectFile>(project => project.ProjectInfo.Name == "Other"), Arg.Any<CancellationToken>());
+        Assert.IsTrue(_documents.TryGetDocument(created[1], out var form));
+        Assert.IsTrue(form.Projects.SequenceEqual([other]));
+        Assert.IsFalse(form.Companion.IsEmpty);
     }
 
     private static string Source(string name) => $"Attribute VB_Name = \"{name}\"\r\nOption Explicit\r\n";
