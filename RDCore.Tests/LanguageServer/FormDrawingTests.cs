@@ -306,6 +306,7 @@ public sealed class FormDrawingTests
         CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Select(each => each.ClassName).ToList(),
             classes.Select(each => each.GetProperty("className").GetString()).ToList());
         Assert.IsTrue(classes.Single(each => each.GetProperty("className").GetString() == "CommandButton").GetProperty("width").GetDouble() > 0);
+        Assert.IsTrue(classes.All(each => each.GetProperty("icon").GetString() is { Length: > 0 }), "each class has an icon");
     }
 
     // the text once the answer's edits are applied to it.

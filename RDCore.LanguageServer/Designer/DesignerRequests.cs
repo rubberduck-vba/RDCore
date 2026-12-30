@@ -132,6 +132,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             Group = each.Group,
             Width = each.Width,
             Height = each.Height,
+            Icon = each.Icon,
         })],
     };
 
