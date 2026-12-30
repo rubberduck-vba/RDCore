@@ -138,17 +138,6 @@ public partial class ModuleParser(
         var modules = ImmutableArray.CreateBuilder<BlockModule>(blocks.Count);
         foreach (var block in blocks)
         {
-            // a header that writes Partial is a syntax error on the word, and its block declares no module. Nothing else a header may write before its
-            // kind holds the word.
-            var header = starts[block.HeaderLine];
-            var partial = content.IndexOf("Partial", header, block.KindColumn, StringComparison.OrdinalIgnoreCase);
-            if (partial >= 0)
-            {
-                var word = HeaderWordAt(content, starts, block.HeaderLine, partial - header, anchorOffset)!.Value;
-                errors.Add(VBSyntaxErrorInfo.For(VBCompileErrorId.SyntaxError, new SourceLocation(uri, word), Exceptions.VBCompileError_PartialNotSupported_Verbose));
-                continue;
-            }
-
             var module = RDCoreDocument.BlockUri(uri, block.Name);
             var first = block.HeaderLine + 1;
             var from = starts[first];

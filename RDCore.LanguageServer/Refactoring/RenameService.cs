@@ -598,11 +598,6 @@ internal sealed class RenameWorkspace
             return new(null, Say(part, plan.Refusal!));
         }
 
-        if (PartialBlockRefusal(part, target.Name) is { } partial)
-        {
-            return new(null, partial.ToMessage(Locator()));
-        }
-
         if (RefusalElsewhere(part, module, target, newName) is { } elsewhere)
         {
             return new(null, elsewhere);
@@ -736,35 +731,6 @@ internal sealed class RenameWorkspace
             ChangeAnnotations = annotations.Count == 0 ? null : annotations,
         };
         return new(workspaceEdit, null, questions.Count == 0 ? null : questions);
-    }
-
-    // a `Partial` block is not a module of its project, so what it writes is in none of the occurrences: a name it writes, alone or in a handler's
-    // (Name_Click, IShape_Name), is not renamed. It is a block of a document that no module of the parse was made of (ModuleParser).
-    private RenameRefusal? PartialBlockRefusal(ProjectPart part, string name)
-    {
-        var written = Written(name);
-        foreach (var modules in ReferencingPartsOf(part).Prepend(part).Select(each => each.Modules))
-        {
-            foreach (var module in modules.Where(each => each.Range is null))
-            {
-                var lines = module.Source.Split('\n');
-                var headers = modules.Where(each => each.Document == module.Document && each.Range is not null)
-                    .Select(each => each.Range!.Value.Start.Line).ToHashSet();
-                foreach (var block in ModuleKinds.BlocksOf(module.Document.Id.Uri.ToUri().AbsolutePath, module.Source, WorkspaceOptions, module.Document.LanguageId)
-                    .Where(block => !headers.Contains(block.HeaderLine)))
-                {
-                    for (var line = block.HeaderLine; line <= block.EndLine; line++)
-                    {
-                        if (written.Match(lines[line]) is { Success: true } use)
-                        {
-                            return new(RenameRefusalKind.Unresolved, name, Module: module.Module, Position: new(line, use.Index));
-                        }
-                    }
-                }
-            }
-        }
-
-        return null;
     }
 
     // the file of that name in the folder of a document, as the client spells the document's URI (its drive letter, its escapes).

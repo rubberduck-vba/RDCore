@@ -232,29 +232,6 @@ public sealed class RuntimeSessionComposerTests
         Assert.IsInstanceOfType<VBStandardModuleSymbol>(modules[2]);
     }
 
-    // a block whose header writes Partial is no module of the session: the module of its name is the file's alone.
-    [TestMethod]
-    public void APartialBlock_IsNoModuleOfTheSession()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "rdcore-composer-parts");
-        var project = new RDCoreProject
-        {
-            Modules = [new RDCoreModule { RelativeUri = "Blocks.bas" }, new RDCoreModule { RelativeUri = "Helpers.bas" }],
-        };
-        var fs = new MockFileSystem(new Dictionary<string, MockFileData>
-        {
-            [Path.Combine(root, "Blocks.bas")] = new(string.Join("\r\n", "Attribute VB_Name = \"Blocks\"",
-                "Partial Class Helpers", "End Class", "Partial Class Account", "End Class") + "\r\n"),
-            [Path.Combine(root, "Helpers.bas")] = new("Attribute VB_Name = \"Helpers\"\r\n"),
-        });
-
-        var modules = new ProjectSymbolProvider(new Uri(root), project, fs, workspace: FileLevelStatementsOn.Options())
-            .ProvideSymbols().OfType<VBModuleSymbol>().ToArray();
-
-        CollectionAssert.AreEqual(new[] { "Blocks", "Helpers" }, modules.Select(module => module.Name).ToArray());
-        Assert.IsInstanceOfType<VBStandardModuleSymbol>(modules[1]);
-    }
-
     // a VBA module's blocks are modules only in a workspace that allows statements outside procedures: elsewhere they are lines of the file's own module.
     [TestMethod]
     [DataRow(false, DisplayName = "the setting off")]
