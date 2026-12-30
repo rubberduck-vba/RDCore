@@ -383,6 +383,15 @@ public sealed class BlockModulesParseTests
         CollectionAssert.DoesNotContain(Members(parse.SyntaxTree!), "Deposit", "the block's code is not the file's own");
     }
 
+    [TestMethod]
+    public void TheWordPartial_InABlocksNameOrComment_IsNoError()
+    {
+        var parse = Parse(Module, "Public Class PartialSums ' Partial", "End Class");
+
+        Assert.IsEmpty(parse.SyntaxErrors, Errors(parse));
+        CollectionAssert.AreEqual(new[] { "PartialSums" }, parse.BlockModules.Select(block => block.Name).ToArray());
+    }
+
     // a Partial that is not written first, or after a visibility, makes the line no header: it stays in the file's own module, with its end.
     [TestMethod]
     [DataRow("Partial Public Class Account", "End Class", DisplayName = "Partial before the visibility")]

@@ -739,21 +739,26 @@ internal sealed class RenameWorkspace
     }
 
     // a `Partial` block is not a module of its project, so what it writes is in none of the occurrences: a name it writes, alone or in a handler's
-    // (Name_Click, IShape_Name), is not renamed.
+    // (Name_Click, IShape_Name), is not renamed. It is a block of a document that no module of the parse was made of (ModuleParser).
     private RenameRefusal? PartialBlockRefusal(ProjectPart part, string name)
     {
         var written = Written(name);
-        foreach (var module in ReferencingPartsOf(part).Prepend(part).SelectMany(each => each.Modules).Where(each => each.Range is null))
+        foreach (var modules in ReferencingPartsOf(part).Prepend(part).Select(each => each.Modules))
         {
-            var lines = module.Source.Split('\n');
-            foreach (var block in ModuleKinds.BlocksOf(module.Document.Id.Uri.ToUri().AbsolutePath, module.Source, WorkspaceOptions, module.Document.LanguageId)
-                .Where(block => block.IsPartial))
+            foreach (var module in modules.Where(each => each.Range is null))
             {
-                for (var line = block.HeaderLine; line <= block.EndLine; line++)
+                var lines = module.Source.Split('\n');
+                var headers = modules.Where(each => each.Document == module.Document && each.Range is not null)
+                    .Select(each => each.Range!.Value.Start.Line).ToHashSet();
+                foreach (var block in ModuleKinds.BlocksOf(module.Document.Id.Uri.ToUri().AbsolutePath, module.Source, WorkspaceOptions, module.Document.LanguageId)
+                    .Where(block => !headers.Contains(block.HeaderLine)))
                 {
-                    if (written.Match(lines[line]) is { Success: true } use)
+                    for (var line = block.HeaderLine; line <= block.EndLine; line++)
                     {
-                        return new(RenameRefusalKind.Unresolved, name, Module: module.Module, Position: new(line, use.Index));
+                        if (written.Match(lines[line]) is { Success: true } use)
+                        {
+                            return new(RenameRefusalKind.Unresolved, name, Module: module.Module, Position: new(line, use.Index));
+                        }
                     }
                 }
             }
