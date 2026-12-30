@@ -11,9 +11,9 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The first use of an object variable declared <c>As New</c>, in a procedure without an error handler: the interpreter runs that statement alone, which
-/// makes the object (MS-VBAL §5.2.3.1.4), and the rest of the procedure runs compiled. So does the first use after a <c>Set</c> to <c>Nothing</c>. A program
-/// runs the same either way.
+/// The first use of an object variable declared <c>As New</c> that reads or calls a member of it, in the statements below, in a procedure without an error
+/// handler: the interpreter runs that statement alone, which makes the object (MS-VBAL §5.2.3.1.4), and the rest of the procedure runs compiled. The same
+/// goes for the first such use after a <c>Set</c> to <c>Nothing</c>. A program runs the same under both engines.
 /// </summary>
 [TestClass]
 public sealed class CompiledAsNewFirstUseTests
@@ -82,7 +82,7 @@ public sealed class CompiledAsNewFirstUseTests
     public async Task TheFirstUseOfALocal_LeavesTheRestOfTheProcedureCompiled(string statement, string expected)
         => await AssertHandsOverAtMostAsync(Looping("Item", statement), "Work", atMost: 1, Classes, expected);
 
-    // the object is made after a call in the argument of the member is made, which is not made again.
+    // the object is made after the call to F in the member's argument, and F is not called again.
     [TestMethod]
     public async Task TheFirstUse_WithACallInItsArgument_MakesThatCallOnce()
         => await AssertHandsOverAtMostAsync(Looping("Item", "S = S + T.Took(F(I))"), "Work", atMost: 1, Classes, "F1 ; made ; F2 ; F3 ; 25 ; gone");
