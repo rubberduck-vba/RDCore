@@ -210,7 +210,7 @@ internal sealed class RenameService(
         {
             IsOpen = documents.IsOpen, OpenForm = path => newer?.IsAt(path) == true ? (newer.Text, null) : openForms?.Of(path),
             ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
-            Libraries = librarySource, WorkspaceOptions = options.Value.Workspace,
+            Libraries = librarySource,
             Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
         };
     }
@@ -536,9 +536,6 @@ internal sealed class RenameWorkspace
     // that writes no file, which renames no UserForm control.
     internal StageFile? Stage { get; init; }
 
-    // the options of the workspace, which say what files declare modules in blocks.
-    internal SdkWorkspaceOptions WorkspaceOptions { get; init; } = new();
-
     internal delegate StagedFile? StageFile(DocumentUri target, ReadOnlySpan<byte> original, ReadOnlySpan<byte> content);
 
     // the project a module of a document is in, which its names resolve in.
@@ -687,11 +684,6 @@ internal sealed class RenameWorkspace
             return new(null, Say(part, plan.Refusal!));
         }
 
-        if (PartialBlockRefusal(part, target.Name) is { } partial)
-        {
-            return new(null, partial.ToMessage(Locator()));
-        }
-
         if (RefusalElsewhere(part, module, target, newName) is { } elsewhere)
         {
             return new(null, elsewhere);
@@ -825,30 +817,6 @@ internal sealed class RenameWorkspace
             ChangeAnnotations = annotations.Count == 0 ? null : annotations,
         };
         return new(workspaceEdit, null, questions.Count == 0 ? null : questions);
-    }
-
-    // a `Partial` block is not a module of its project, so what it writes is in none of the occurrences: a name it writes, alone or in a handler's
-    // (Name_Click, IShape_Name), is not renamed.
-    private RenameRefusal? PartialBlockRefusal(ProjectPart part, string name)
-    {
-        var written = Written(name);
-        foreach (var module in ReferencingPartsOf(part).Prepend(part).SelectMany(each => each.Modules).Where(each => each.Range is null))
-        {
-            var lines = module.Source.Split('\n');
-            foreach (var block in ModuleKinds.BlocksOf(module.Document.Id.Uri.ToUri().AbsolutePath, module.Source, WorkspaceOptions, module.Document.LanguageId)
-                .Where(block => block.IsPartial))
-            {
-                for (var line = block.HeaderLine; line <= block.EndLine; line++)
-                {
-                    if (written.Match(lines[line]) is { Success: true } use)
-                    {
-                        return new(RenameRefusalKind.Unresolved, name, Module: module.Module, Position: new(line, use.Index));
-                    }
-                }
-            }
-        }
-
-        return null;
     }
 
     // the file of that name in the folder of a document, as the client spells the document's URI (its drive letter, its escapes).

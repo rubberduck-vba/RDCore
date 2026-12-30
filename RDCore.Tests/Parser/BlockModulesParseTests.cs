@@ -369,42 +369,12 @@ public sealed class BlockModulesParseTests
     }
 
     [TestMethod]
-    [DataRow("Partial Class Account", "End Class", 0, 7, DisplayName = "a class")]
-    [DataRow("Public Partial Creatable Class Account", "End Class", 7, 14, DisplayName = "after a visibility")]
-    [DataRow("private partial module Helpers", "End Module", 8, 15, DisplayName = "in lower case")]
-    public void AHeaderThatWritesPartial_IsASyntaxErrorOnTheWord(string header, string end, int from, int to)
+    public void AHeaderWithAnUnknownWordBeforeItsKind_IsASyntaxError_AndStartsNoBlock()
     {
-        var parse = Parse(Module, header, "Public Sub Deposit()", "End Sub", end, "Module Logger", "End Module");
+        var parse = Parse(Module, "Banana Class Account", "End Class", "Module Logger", "End Module");
 
-        var error = Assert.ContainsSingle(parse.SyntaxErrors);
-        Assert.AreEqual(((int)VBCompileErrorId.SyntaxError, new SourceRange(0, from, 0, to)), (error.ErrorId, error.Location.Range), Errors(parse));
-        Assert.AreEqual(RDCore.Parsing.Exceptions.VBCompileError_PartialNotSupported_Verbose, error.Verbose);
-        CollectionAssert.AreEqual(new[] { "Logger" }, parse.BlockModules.Select(block => block.Name).ToArray());
-        CollectionAssert.DoesNotContain(Members(parse.SyntaxTree!), "Deposit", "the block's code is not the file's own");
-    }
-
-    // a Partial that is not written first, or after a visibility, makes the line no header: it stays in the file's own module, with its end.
-    [TestMethod]
-    [DataRow("Partial Public Class Account", "End Class", DisplayName = "Partial before the visibility")]
-    [DataRow("Class Partial Account", "End Class", DisplayName = "Partial after the kind")]
-    [DataRow("Partial Creatable Module Helpers", "End Module", DisplayName = "Creatable before Module")]
-    public void APartialThatMakesNoHeader_DeclaresNoBlock(string header, string end)
-    {
-        var parse = Parse(Module, header, end);
-
-        Assert.IsEmpty(parse.BlockModules);
         Assert.AreEqual(0, parse.SyntaxErrors.FirstOrDefault()?.Location.Range.Start.Line, Errors(parse));
-        Assert.IsFalse(parse.SyntaxErrors.Any(error => error.ErrorId == (int)VBCompileErrorId.InvalidInABlock), Errors(parse));
-    }
-
-    [TestMethod]
-    public void APartialHeader_ThatNoEndFollows_DeclaresNoBlock()
-    {
-        var parse = Parse(Module, "Partial Class Account", "    Public Sub Deposit()", "    End Sub");
-
-        Assert.IsEmpty(parse.BlockModules);
-        CollectionAssert.Contains(parse.SyntaxErrors.Select(error => error.Location.Range.Start.Line).ToArray(), 0, Errors(parse));
-        CollectionAssert.Contains(Members(parse.SyntaxTree!), "Deposit", "the file's own module");
+        CollectionAssert.AreEqual(new[] { "Logger" }, parse.BlockModules.Select(block => block.Name).ToArray());
     }
 
     [TestMethod]

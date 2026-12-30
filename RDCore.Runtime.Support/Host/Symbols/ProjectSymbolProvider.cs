@@ -65,7 +65,7 @@ public sealed class ProjectSymbolProvider(Uri workspaceRoot, RDCoreProject proje
             var declared = known is not null && known.TryGetValue(module.RelativeUri, out var given)
                 ? given
                 : ModuleKinds.ModulesOf(module, ReadSourceOrNull(module.RelativeUri), _workspace);
-            parts.AddRange(declared.Where(each => !each.IsPartial).Select(each => (module, each)));
+            parts.AddRange(declared.Select(each => (module, each)));
         }
 
         foreach (var (module, (name, kind, isBlock)) in parts)

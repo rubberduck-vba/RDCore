@@ -71,7 +71,7 @@ public sealed class ExtractMethodServiceTests
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly IPlatformClientCapabilitiesService _capabilities = Substitute.For<IPlatformClientCapabilitiesService>();
     private readonly RenameService _rename;
-    // a .bas declares blocks, a Partial one among them, only in a workspace that allows file-level statements (RD-VBAL §5.1).
+    // a .bas declares blocks only in a workspace that allows file-level statements (RD-VBAL §5.1).
     private readonly IOptions<SdkAppOptions> _options = Options.Create(new SdkAppOptions
     {
         Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true },

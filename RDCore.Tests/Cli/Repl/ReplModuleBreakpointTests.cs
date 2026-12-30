@@ -214,7 +214,7 @@ public sealed class ReplModuleBreakpointTests
     [TestMethod]
     public async Task ABreakpointThePlatformRefusesWithAMessage_IsRefused_WithItsMessage()
     {
-        const string why = "the module Other is written in several files";
+        const string why = "the platform says no";
         _platform.SetBreakpointsAsync("Other", Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new DebugBreakpointsResult
             {
