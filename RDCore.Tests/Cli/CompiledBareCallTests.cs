@@ -201,6 +201,106 @@ public sealed class CompiledBareCallTests
             "    Twice = a * 2",
             "End Function"), bare: 6);
 
+    // the variables of the caller given by reference are written by the callee, or by one it calls: once, whether the call is made with no activation or
+    // gives up before it wrote anything. A callee that could give up after it wrote is not called this way: it would write twice.
+    [TestMethod]
+    [DataRow("p = p + a", "Bump n, m, i", 5, 0, DisplayName = "written last")]
+    [DataRow("p = p + a|q = a", "Bump n, m, i", 5, 0, DisplayName = "written, then another written with what cannot fail")]
+    [DataRow("p = p + a", "Bump n, n, i", 5, 0, DisplayName = "the same variable given twice")]
+    [DataRow("Dim t As Long|t = p|q = a|p = t", "Bump n, n, i", 5, 0, DisplayName = "the same variable given twice, and both written")]
+    [DataRow("p = p + a|q = a \\ (a - 3)", "Bump n, m, i", 0, 0, DisplayName = "written, then a division")]
+    [DataRow("p = a|q = p", "Bump n, m, i", 0, 0, DisplayName = "written, then a parameter given by reference read")]
+    [DataRow("p = p + a \\ (a - 3)", "Bump n, m, i", 4, 1, DisplayName = "a division, then written")]
+    [DataRow("If a > 3 Then|p = p + 1|Else|q = q + a \\ (a - 3)|End If", "Bump n, m, i", 4, 1, DisplayName = "written in one branch, a division in the other")]
+    [DataRow("If a > 3 Then p = p + 1|q = q + a", "Bump n, m, i", 0, 0, DisplayName = "written in a branch, then an addition")]
+    [DataRow("If a > 3 Then p = p + 1: Exit Sub|q = q + a", "Bump n, m, i", 5, 0, DisplayName = "written in a branch that leaves")]
+    [DataRow("Add1 p", "Bump n, m, i", 5, 0, DisplayName = "given on by reference, and written there")]
+    [DataRow("Add1 p|q = a", "Bump n, m, i", 5, 0, DisplayName = "given on by reference and written there, then what cannot fail")]
+    [DataRow("Add1 p|Add1 q", "Bump n, m, i", 0, 0, DisplayName = "given on by reference and written there, then another call")]
+    [DataRow("p = Added1(p)", "Bump n, m, i", 5, 0, DisplayName = "written by a call, then given what it returned")]
+    [DataRow("p = Twice(a)|q = a \\ (a - 3)", "Bump n, m, i", 0, 0, DisplayName = "given what a call returned, then a division")]
+    [DataRow("p = p + a", "Bump 7, m, i", 5, 0, DisplayName = "a value given by reference")]
+    [DataRow("p = p + a", "Bump (n), m, i", 5, 0, DisplayName = "a variable in parentheses given by reference")]
+    [DataRow("p = p + a", "Bump x(i), m, i", 0, 0, DisplayName = "an element of an array given by reference")]
+    [DataRow("p = p + a * 536870912", "Bump n, m, i", 2, 3, DisplayName = "an overflow before it is written")]
+    public async Task AVariableGivenByReference_IsWrittenOnce(string body, string call, int bare, int givenUp)
+    {
+        var observed = await AssertAlikeAsync(Printing([
+            "Private Function Go() As String",
+            "    On Error Resume Next",
+            "    Dim i As Long, n As Long, m As Long, x(1 To 5) As Long",
+            "    For i = 1 To 5",
+            $"        {call}",
+            "        Go = Go & n & \",\" & m & \",\" & x(i) & \"e\" & Err.Number & \" \"",
+            "        Err.Clear",
+            "    Next",
+            "End Function",
+            "Private Sub Bump(ByRef p As Long, ByRef q As Long, ByVal a As Long)",
+            .. body.Split('|').Select(line => "    " + line),
+            "End Sub",
+            "Private Sub Add1(ByRef r As Long)",
+            "    r = r + 1",
+            "End Sub",
+            "Private Function Added1(ByRef r As Long) As Long",
+            "    r = r + 1",
+            "    Added1 = 10",
+            "End Function",
+            "Private Function Twice(ByVal b As Long) As Long",
+            "    Twice = b * 2",
+            "End Function"]), bare, givenUp);
+
+        StringAssert.StartsWith(observed, "Completed");
+    }
+
+    // a function that writes the variable given to it by reference, in an expression that reads the variable before the call and after it.
+    [TestMethod]
+    public async Task AVariableWrittenByACallInAnExpression_IsReadBeforeAndAfterItAsTheInterpreterReadsIt()
+        => await AssertAlikeAsync(Printing(
+            "Private Function Go() As String",
+            "    On Error Resume Next",
+            "    Dim i As Long, n As Long, r As Long",
+            "    For i = 1 To 5",
+            "        r = n + Bumped(n) * 100 + n \\ (3 - i)",
+            "        Go = Go & r & \",\" & n & \"e\" & Err.Number & \" \"",
+            "        Err.Clear",
+            "    Next",
+            "End Function",
+            "Private Function Bumped(ByRef p As Long) As Long",
+            "    Dim t As Long",
+            "    t = p + 1",
+            "    p = t",
+            "    Bumped = t",
+            "End Function"), bare: 5);
+
+    // each scalar type given by reference and written.
+    [TestMethod]
+    [DataRow("Byte")]
+    [DataRow("Integer")]
+    [DataRow("LongLong")]
+    [DataRow("LongPtr")]
+    [DataRow("Boolean")]
+    [DataRow("Currency")]
+    [DataRow("Single")]
+    [DataRow("Double")]
+    [DataRow("Date")]
+    public async Task AVariableOfEachScalarType_GivenByReference_IsWritten(string type)
+        => await AssertAlikeAsync(Printing(
+            "Private Function Go() As String",
+            $"    Dim i As Long, n As {type}, o As {type}",
+            "    o = 1",
+            "    For i = 1 To 3",
+            "        Swap n, o",
+            "        Go = Go & CStr(n) & \",\" & CStr(o) & \" \"",
+            "    Next",
+            "End Function",
+            $"Private Sub Swap(ByRef p As {type}, ByRef q As {type})",
+            $"    Dim t As {type}, u As {type}",
+            "    t = p",
+            "    u = q",
+            "    p = u",
+            "    q = t",
+            "End Sub"), bare: 3);
+
     // each of the calls a recursion makes is one of the callee's: none has an activation.
     [TestMethod]
     public async Task ARecursion_IsMadeWithNoActivation()

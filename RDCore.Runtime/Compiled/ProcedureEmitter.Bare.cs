@@ -25,7 +25,14 @@ internal sealed partial class ProcedureEmitter
     {
         foreach (var (slot, kind) in _analysis.Slots)
         {
-            _slots[slot] = _il.DeclareLocal(ClrTypeOf(kind));
+            if (_analysis.CellSlots.Contains(slot))
+            {
+                _cells[slot] = _il.DeclareLocal(typeof(object));
+            }
+            else
+            {
+                _slots[slot] = _il.DeclareLocal(ClrTypeOf(kind));
+            }
         }
 
         if (_analysis.ResultKind is { } resultKind)
@@ -41,7 +48,8 @@ internal sealed partial class ProcedureEmitter
         for (var i = 0; i < _analysis.Parameters.Count; i++)
         {
             _il.Emit(OpCodes.Ldarg, (short)(i + 2));
-            _il.Emit(OpCodes.Stloc, _slots[_analysis.Parameters[i].Slot]);
+            var parameter = _analysis.Parameters[i];
+            _il.Emit(OpCodes.Stloc, parameter.ByReference ? _cells[parameter.Slot] : _slots[parameter.Slot]);
         }
 
         foreach (var step in _analysis.Steps)
@@ -97,7 +105,7 @@ internal sealed partial class ProcedureEmitter
         var arguments = new Operand[given.Count];
         for (var i = 0; i < arguments.Length; i++)
         {
-            arguments[i] = EmitPayload(given[i], _walkBack);
+            arguments[i] = EmitArgument(given[i], _walkBack);
         }
 
         _il.Emit(OpCodes.Ldarg_0);
@@ -156,6 +164,7 @@ internal sealed partial class ProcedureEmitter
     // the form of callee called with the arguments, whether it returned left on the stack.
     private void EmitCallOfBare(int callee, IReadOnlyList<PayloadNode> given, Operand[] arguments, Action loadPlacesLeft)
     {
+        arguments = EmitTemporaries(given, arguments);
         _il.Emit(OpCodes.Ldarg_0);
         loadPlacesLeft();
         for (var i = 0; i < arguments.Length; i++)

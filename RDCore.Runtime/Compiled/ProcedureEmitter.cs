@@ -1151,7 +1151,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Stloc, callee);
             _il.Emit(OpCodes.Ldloc, callee);
             _il.Emit(OpCodes.Brfalse, indirect);
-            var given = EmitTemporaries(call, arguments);
+            var given = EmitTemporaries(call.Arguments, arguments);
 
             // a CLR exception the callee lets out (a defect of the platform, which no handler of the program catches) goes by here as by any compiled code:
             // the call the outermost of these activations was entered by takes them off the stack (RuntimeProcedureInvoker.Activate).
@@ -2311,12 +2311,12 @@ internal sealed partial class ProcedureEmitter
 
     // the arguments of a call made directly: a parameter passed by reference that is given a value is given a cell of its own holding it, which is the
     // callee's alone (MS-VBAL §5.3.1.11). The invoker is given the value, and the interpreter makes the callee's cell of it, as for a call it makes.
-    private Operand[] EmitTemporaries(CallStep call, Operand[] arguments)
+    private Operand[] EmitTemporaries(IReadOnlyList<PayloadNode> written, Operand[] arguments)
     {
         var direct = (Operand[])arguments.Clone();
         for (var i = 0; i < direct.Length; i++)
         {
-            if (call.Arguments[i] is not TemporaryNode temporary)
+            if (written[i] is not TemporaryNode temporary)
             {
                 continue;
             }

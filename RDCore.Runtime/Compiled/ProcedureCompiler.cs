@@ -247,11 +247,11 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         return Finish(Prepared(run, body), body, entry, analysis, procedure, directs, bare);
     }
 
-    // the second form of a small procedure, called with no activation (BareCallees), written beside its other methods; none for any other procedure. A saved
-    // build has none yet, and neither has a run that hands each activation over at random, which is there to run the calls that make one.
+    // the second form of a small procedure, called with no activation (BareCallees), written beside its other methods; none for any other procedure, nor in a
+    // run that hands each activation over at random, which is there to run the calls that make one.
     private BareForm? EmitBare(TypeBuilder type, ProcedureAnalysis analysis, VBTypeMemberSymbol procedure, InstructionList list, MethodInfo entry, DirectCall?[] directs)
     {
-        if (persist is not null || CompiledExecution.HandsOverAtRandom)
+        if (CompiledExecution.HandsOverAtRandom)
         {
             return null;
         }
@@ -259,7 +259,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         var form = new BareForm(procedure, list);
         var ofItself = directs.OfType<DirectCall>().Where(direct => ReferenceEquals(direct.Entry, entry)).ToList();
         ofItself.ForEach(direct => direct.Bare = form);
-        if (!BareCallees.IsBare(analysis, directs))
+        form.Writes = BareCallees.Writes(analysis, directs);
+        if (BareCallees.ReachedBy(form, directs) is not { } reached || !BareCallees.IsBare(analysis, directs))
         {
             ofItself.ForEach(direct => direct.Bare = null);
             return null;
@@ -268,8 +269,28 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         var method = type.DefineMethod("Bare", MethodAttributes.Public | MethodAttributes.Static, typeof(bool),
             [typeof(CompiledActivation), typeof(int), .. ParametersOf(analysis).Skip(1), typeof(long).MakeByRefType()]);
         form.Method = method;
-        form.Reached = [form, .. directs.OfType<DirectCall>().SelectMany(direct => direct.Bare?.Reached ?? []).Distinct()];
+        form.Reached = reached;
         ProcedureEmitter.EmitBare(analysis, directs, method);
+        return form;
+    }
+
+    // the second form of a procedure a build compiled, if its type has one: its calls are of the forms of the types its links name, which are bound already.
+    private static BareForm? BindBare(PrebuiltProcedure built, ProcedureAnalysis analysis, VBTypeMemberSymbol procedure, InstructionList list, MethodInfo entry,
+        DirectCall?[] directs)
+    {
+        if (built.Type.GetMethod("Bare") is not { } method)
+        {
+            return null;
+        }
+
+        var form = new BareForm(procedure, list) { Method = method };
+        foreach (var direct in directs.OfType<DirectCall>().Where(direct => ReferenceEquals(direct.Entry, entry)))
+        {
+            direct.Bare = form;
+        }
+
+        form.Writes = BareCallees.Writes(analysis, directs);
+        form.Reached = BareCallees.ReachedBy(form, directs) ?? throw new InvalidOperationException($"{procedure.Name} calls more than it did when it was built");
         return form;
     }
 
@@ -322,7 +343,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             directs[callee] = direct;
         }
 
-        var bound = Finish(Prepared(run, body), body, body, analysis, procedure, directs, bare: null);
+        var bound = Finish(Prepared(run, body), body, body, analysis, procedure, directs, BindBare(built, analysis, procedure, list, body, directs));
         _ = Interlocked.Increment(ref _bound);
         return bound;
     }

@@ -34,6 +34,11 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// </summary>
     public IReadOnlyList<BareForm> Reached { get; set; } = [];
 
+    /// <summary>
+    /// Whether a call may write a variable of its caller, given by reference: nothing after it may then give up (<see cref="BareCallees.IsBare"/>).
+    /// </summary>
+    public bool Writes { get; set; }
+
     /// <summary>Whether calls are still made this way.</summary>
     public bool IsTried => _givenUp < Tries;
 
@@ -49,7 +54,8 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
 /// </summary>
 /// <remarks>
 /// An activation is there for what looks at it: an error, a debugger, the interpreter. A procedure of scalars that calls nothing else has none of these
-/// unless an operation of it fails, and then its bare form gives up before anything it did can be seen.
+/// unless an operation of it fails, and then its bare form gives up before anything it did can be seen. What it does that can be seen is to write a variable
+/// given to it by reference, itself or by a procedure it calls: from there to its end, on every path, nothing it runs can fail.
 /// </remarks>
 internal static class BareCallees
 {
@@ -57,17 +63,50 @@ internal static class BareCallees
     // two looks at what is left of the stack always fit in it (CompiledActivation.MayCallBare).
     private const int MostNodes = 96;
 
+    // how many procedures a form may reach, itself included: each is compiled by the runtime at the first call, and looked at again once the program has
+    // others (CompiledActivation.TryBare). A caller of more has no form, and still calls each of them with no activation.
+    private const int MostReached = 32;
+
+    /// <summary>
+    /// The forms a call of <paramref name="form"/> may run (<see cref="BareForm.Reached"/>), or <see langword="null"/> when they are too many.
+    /// </summary>
+    /// <param name="form">The form.</param>
+    /// <param name="directs">For each callee of the procedure, the compiled procedure it calls through its typed entry, or none.</param>
+    public static IReadOnlyList<BareForm>? ReachedBy(BareForm form, IReadOnlyList<DirectCall?> directs)
+    {
+        BareForm[] reached = [form, .. directs.SelectMany(direct => direct?.Bare?.Reached ?? []).Where(other => other != form).Distinct()];
+        return reached.Length > MostReached ? null : reached;
+    }
+
+    /// <summary>
+    /// Whether a call of the procedure may write a variable given to it by reference.
+    /// </summary>
+    /// <param name="analysis">The procedure.</param>
+    /// <param name="directs">For each of its callees, the compiled procedure it calls through its typed entry, or none.</param>
+    public static bool Writes(ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs)
+        => analysis.Steps.Any(step => Writes(step, analysis, directs));
+
+    private static bool Writes(CompiledStep step, ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs) => step switch
+    {
+        LetStep let => analysis.CellSlots.Contains(let.Slot),
+        CallStep call => analysis.CellSlots.Contains(call.Result) || directs[call.Callee] is { Bare.Writes: true },
+        _ => false,
+    };
+
     /// <summary>
     /// Whether the procedure has a bare form.
     /// </summary>
     /// <param name="analysis">The procedure.</param>
     /// <param name="directs">
     /// For each of its callees, the compiled procedure it calls through its typed entry, or none. The procedure itself, when it calls itself, has a bare form
-    /// (<see cref="DirectCall.Bare"/>): it does if the rest of it does.
+    /// (<see cref="DirectCall.Bare"/>), which says whether it writes: it does if the rest of it does.
     /// </param>
     public static bool IsBare(ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs)
     {
-        if (analysis.NeedsFrame || analysis.HandlesErrors || analysis.Loops.Count > 0 || analysis.Selects.Count > 0 || analysis.CellSlots.Count > 0
+        // a variable in a cell is one a parameter passed by reference is another name for, or one the procedure gives by reference in turn: only the first
+        // is held where the form finds it.
+        if (analysis.NeedsFrame || analysis.HandlesErrors || analysis.Loops.Count > 0 || analysis.Selects.Count > 0
+            || analysis.CellSlots.Any(slot => !analysis.Parameters.Contains((slot, analysis.Slots[slot], true)))
             || analysis.Fields.Count > 0 || analysis.VariantSlots.Count > 0 || analysis.ObjectSlots.Count > 0 || analysis.TextSlots.Count > 0
             || analysis.RecordSlots.Count > 0 || analysis.AliasSlots.Count > 0
             || analysis.ResultIsObject || analysis.ResultIsText || analysis.ResultIsVariant
@@ -76,13 +115,15 @@ internal static class BareCallees
             return false;
         }
 
-        // from the last instruction to the first, whether the body can come to its end from each without a step that always gives up.
+        // from the last instruction to the first, whether the body can come to its end from each without a step that always gives up, and whether anything
+        // from it to the end, on any path, may give up. An instruction with no step is one that gives up.
         var ends = new bool[analysis.Length + 1];
-        ends[analysis.Length] = true;
+        var givesUp = Enumerable.Repeat(true, analysis.Length + 1).ToArray();
+        (ends[analysis.Length], givesUp[analysis.Length]) = (true, false);
         for (var i = analysis.Steps.Count - 1; i >= 0; i--)
         {
             var step = analysis.Steps[i];
-            bool From(int offset) => offset <= analysis.Length && ends[offset];
+            int[] next;
             switch (step)
             {
                 // a loop, which nothing here would stop.
@@ -92,21 +133,31 @@ internal static class BareCallees
                     return false;
 
                 case JumpStep jump:
-                    ends[step.Offset] = From(jump.Target);
+                    next = [jump.Target];
                     break;
 
                 case BranchStep branch:
-                    ends[step.Offset] = Takes(step, analysis, directs) && (From(step.Offset + 1) || From(branch.Else));
+                    next = [step.Offset + 1, branch.Else];
                     break;
 
                 case ExitStep:
-                    ends[step.Offset] = true;
+                    next = [analysis.Length];
                     break;
 
                 default:
-                    ends[step.Offset] = Takes(step, analysis, directs) && From(step.Offset + 1);
+                    next = [step.Offset + 1];
                     break;
             }
+
+            // what a step wrote stays written, and the call would be made again: nothing after it gives up.
+            if (Writes(step, analysis, directs) && next.Any(offset => givesUp[offset]))
+            {
+                return false;
+            }
+
+            var taken = Takes(step, analysis, directs);
+            ends[step.Offset] = taken && next.Any(offset => ends[offset]);
+            givesUp[step.Offset] = !taken || MayGiveUp(step, analysis) || next.Any(offset => givesUp[offset]);
         }
 
         return ends[0];
@@ -133,13 +184,31 @@ internal static class BareCallees
     /// <param name="direct">The compiled procedure it enters, or none.</param>
     public static bool IsAttempted(CallStep call, CompiledCallee callee, DirectCall? direct)
         => direct is { Bare: not null } && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
-            && callee is { HoldsWhatItReturns: false, Use: CallUse.Read or CallUse.Statement };
+            && callee is { HoldsWhatItReturns: false, Use: CallUse.Read or CallUse.Statement }
+            && !call.Arguments.Any(static argument => argument is ElementReferenceNode);
 
     private static bool TakesNode(object node, IReadOnlyList<DirectCall?> directs) => node switch
     {
         SlotNode or ResultNode or ConstantNode or KnownNode or ConvertNode or IntegralNode or LogicalNode or PowerNode or CompareNode or NotNode or NegateNode
-            or StoreNode or ExtendedCompareNode or ExtendedSignNode or WidenNode or ExtendedOperationNode or ExtendedNegateNode or ExtendedApplyNode => true,
-        CallNode { Receiver: null, WithAt: null, ReceiverField: null, ReceiverCall: null } call => directs[call.Callee] is { Bare: not null },
+            or StoreNode or ExtendedCompareNode or ExtendedSignNode or WidenNode or ExtendedOperationNode or ExtendedNegateNode or ExtendedApplyNode
+            or ReferenceNode or TemporaryNode => true,
+
+        // a call inside an expression, which goes on after it: one that writes nothing.
+        CallNode { Receiver: null, WithAt: null, ReceiverField: null, ReceiverCall: null } call => directs[call.Callee] is { Bare.Writes: false },
         _ => false,
+    };
+
+    // whether a step the form runs may give up: any but an assignment of what is there already or a branch on it, which evaluates nothing that can fail. A
+    // variable given by reference may be held as what compiled code can't read.
+    private static bool MayGiveUp(CompiledStep step, ProcedureAnalysis analysis) => step switch
+    {
+        JumpStep or ExitStep => false,
+        LetStep or BranchStep => ProcedureAnalysis.Within(step).Skip(1).Any(node => node switch
+        {
+            ConstantNode or ResultNode or KnownNode or CompareNode => false,
+            SlotNode slot => analysis.CellSlots.Contains(slot.Slot),
+            _ => true,
+        }),
+        _ => true,
     };
 }

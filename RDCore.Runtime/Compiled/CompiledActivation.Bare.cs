@@ -65,7 +65,7 @@ public sealed partial class CompiledActivation
     /// <summary>
     /// Whether a bare form, with <paramref name="left"/> places left on the call stack, its own included, may make a call of another. Not when the stack has
     /// no room for one more; nor, looked at every 16 places, when the thread is near the end of its own; nor, looked at every few thousand calls, when the
-    /// program is to stop, or the interpreter is wanted.
+    /// program is to stop. A debugger is given the program before it starts, so none is attached meanwhile.
     /// </summary>
     /// <param name="left">The places left.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,6 +85,6 @@ public sealed partial class CompiledActivation
         }
 
         _bareUntilLook = BareCallsUntilLook;
-        return !_executor.IsCancellationPending && !_halt.WantsInterpreter;
+        return !_executor.IsCancellationPending;
     }
 }
