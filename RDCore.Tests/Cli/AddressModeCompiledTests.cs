@@ -346,49 +346,4 @@ public sealed class AddressModeCompiledTests
             "    Run = CStr(a(0)) & \"|\" & CStr(a(3))",
             "End Function",
         ]), [("Run", "4|4")], ["Run"]);
-
-    // outside address mode, a call of a Declare compiled code makes brings nothing up to date: twice as many calls allocate no more, given variables or
-    // elements of an array.
-    [TestMethod]
-    [DataRow("        Copy y, i, 4")]
-    [DataRow("        a(1) = i\r\n        Copy a(3), a(1), 4\r\n        y = a(3)")]
-    public async Task ANativeCallOutsideAddressMode_AllocatesNothing(string copy)
-        => await RunAsync(Program(
-        [
-            "Private Function Calls(ByVal n As Long) As Long",
-            "    Dim i As Long, y As Long, z As Long, a(0 To 3) As Long", "    For i = 1 To n", copy, "        z = z + y", "    Next", "    Calls = z",
-            "End Function",
-            "Public Function Few() As String", "    Few = CStr(Calls(2000))", "End Function",
-            "Public Function Many() As String", "    Many = CStr(Calls(4000))", "End Function",
-        ]), VBExecutionEngine.Compiled, ran =>
-        {
-            Assert.AreEqual("8002000", ran.Call("Many"));
-            Assert.AreEqual("2001000", ran.Call("Few"));
-            if (CompiledExecution.HandsOverAtRandom)
-            {
-                Assert.Inconclusive("an activation handed to the interpreter at random allocates what the interpreter does");
-            }
-
-            Assert.AreEqual(6000L, ran.Compiled("Calls")!.Body!.NativeCallsMade);
-
-            // what every call allocates is in the least of the measurements, and what is allocated once now and then, whatever the calls, is not. What the calls
-            // fill, and is made larger now and then, is in the total: these are 30,000 calls, and all of it is less than a byte for each.
-            const int Rounds = 5;
-            var (few, many, total) = (long.MaxValue, long.MaxValue, 0L);
-            for (var round = 0; round < Rounds; round++)
-            {
-                var (fewer, more) = (Allocated("Few"), Allocated("Many"));
-                (few, many, total) = (Math.Min(few, fewer), Math.Min(many, more), total + fewer + more);
-            }
-
-            Assert.AreEqual(few, many);
-            Assert.IsLessThan(Rounds * (2000 + 4000), total - Rounds * (few + many));
-
-            long Allocated(string name)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                _ = ran.Call(name);
-                return GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-        });
 }

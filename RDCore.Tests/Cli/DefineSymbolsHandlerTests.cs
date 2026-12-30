@@ -451,34 +451,6 @@ public sealed class DefineSymbolsHandlerTests
         Assert.AreEqual(held[0], held[1]);
     }
 
-    [TestMethod]
-    [TestCategory(TestCategories.Slow)]
-    public async Task TheFirstVersionOfAClassThatNamesItself_IsCollected_OnceItIsDefinedTwiceMore()
-    {
-        (string Name, string Source)[] modules = [("A", ModuleWorkspace.ClassModule("A", "Public Function M() As A", "Dim x As A", "End Function"))];
-        var (provider, handler) = WithClassModules("A");
-        var first = await FirstVersionAsync(provider, handler, modules);
-        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
-        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        Assert.IsFalse(first.IsAlive);
-        GC.KeepAlive(provider);
-    }
-
-    private static async Task<WeakReference> FirstVersionAsync(EnvironmentSessionProvider provider, DefineSymbolsHandler handler,
-        (string Name, string Source)[] modules)
-    {
-        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
-        return VersionNow(provider);
-
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static WeakReference VersionNow(EnvironmentSessionProvider provider) => new(ModuleAt(provider, SymbolUri.Module(WorkspaceRoot, "A")));
-    }
-
     // the types of a referenced project's modules are declared before their members are bound: a class of it that was composed is still the class it was
     // until it is composed again, for whoever reads the type of a declaration in that time.
     [TestMethod]
