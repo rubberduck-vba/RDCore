@@ -933,7 +933,7 @@ internal static class FormHandlers
     /// <param name="form">The form's instance.</param>
     /// <param name="name">The event: <c>Initialize</c>, <c>Load</c>, <c>Terminate</c>.</param>
     public static RuntimeSemanticsEvaluationResult Raise(IRuntimeSession session, ICallableBindingFactory bindings, VBRuntimeObjectId form, string name)
-        => session.Symbols.TryGetInstance(form, out var live) && CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", []) is { } handler
+        => session.Symbols.TryGetInstance(form, out var live) && ClassModuleEventSemantics.CallOf(PrefixOf(session, live.ClassModule), name, []).In(live.ClassModule.Members) is { } handler
             ? Handle(session, bindings, handler, name, [new VBObjectValue(form).RuntimeValue])
             : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
 
@@ -968,7 +968,8 @@ internal static class FormHandlers
     {
         cancelled = false;
         if (!session.Symbols.TryGetInstance(form, out var live)
-            || CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", IntegersByReference(live.ClassModule, given.Length)) is not { } handler)
+            || ClassModuleEventSemantics.CallOf(PrefixOf(session, live.ClassModule), name, IntegersByReference(live.ClassModule, given.Length))
+                .In(live.ClassModule.Members) is not { } handler)
         {
             return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
         }
@@ -1017,18 +1018,6 @@ internal static class FormHandlers
     private static ImmutableArray<VBParameterSymbol> IntegersByReference(VBClassModuleSymbol form, int count)
         => [.. Enumerable.Range(1, count).Select(number => new VBParameterSymbol(
             form.WorkspaceRoot, form.Uri, $"Given{number}", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBIntegerType.TypeInfo))];
-
-    /// <summary>
-    /// The procedure of a form's code that an event calls: the one of the event procedure's name, when it matches the event, as the static check compares
-    /// them. An event calls no other, as the hint RDC00407 says.
-    /// </summary>
-    /// <param name="form">The form's class.</param>
-    /// <param name="name">The event procedure's name: <c>CommandButton1_Click</c>.</param>
-    /// <param name="required">The event's parameters.</param>
-    /// <param name="byCount">Whether only their number is compared (<see cref="ClassModuleEventSemantics.IsComparedByCount"/>).</param>
-    public static VBProcedureMemberSymbol? CalledBy(VBClassModuleSymbol form, string name, ImmutableArray<VBParameterSymbol> required, bool byCount = false)
-        => form.Members.OfType<VBProcedureMemberSymbol>().FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) is { } handler
-            && ClassModuleEventSemantics.Matches(handler, required, byCount) ? handler : null;
 
     /// <summary>
     /// What a form's event procedures are named after: <c>Form</c> for a Visual Basic 6.0 form, <c>UserForm</c> for any other.
