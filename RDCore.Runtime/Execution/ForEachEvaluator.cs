@@ -162,7 +162,7 @@ public sealed class ForEachEvaluator(RuntimeExpressionEvaluator expressionEvalua
 
     /// <summary>
     /// Finds what a loop asks for each member without a call of the enumerator's by name: where <paramref name="enumerator"/> is among its members, when it is
-    /// one of the library's own (a <c>Collection</c>'s, a <c>Dictionary</c>'s, the loaded forms') and nothing is to see the calls.
+    /// one of the library's own (a <c>Collection</c>'s, a <c>Dictionary</c>'s, a <c>MatchCollection</c>'s, the loaded forms') and nothing is to see the calls.
     /// </summary>
     /// <remarks>
     /// Asked once, when the loop opens: whether an interceptor, or a rule of the execution policy, is to see a member's calls does not change while the

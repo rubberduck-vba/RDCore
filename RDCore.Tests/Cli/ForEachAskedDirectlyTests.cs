@@ -183,8 +183,8 @@ public sealed class ForEachAskedDirectlyTests
             "Next",
             "P Depth & \" over\"");
 
-    // the loop left holds no member: the one it goes to is held by the control variable and by the Next itself, which the end of the object before it, run by
-    // that Next, takes the control variable from.
+    // the loop left holds no member: the one the Next goes to is held by the control variable and by the Next itself. That Next runs the Terminate of the object
+    // before it, which empties the control variable.
     [TestMethod]
     public Task TheObjectANextReaches_IsHeldUntilTheNextIsOver()
         => AssertPrintsAsync("gone 1|dropped|gone 2|Empty|Noisy|Empty over|end",
@@ -202,8 +202,8 @@ public sealed class ForEachAskedDirectlyTests
             "Kept.Remove 1",
             "GoTo Back");
 
-    // the loop started again has an enumerator of its own, and the one before it is gone: its first member can't be assigned, so the Next goes on with the
-    // one that is gone, which is error 438.
+    // the loop started again has an enumerator of its own, and the one before it is gone. The new one's first member can't be assigned, so the Next goes on
+    // with the one that is gone, which is error 438.
     [TestMethod]
     public Task ALoopResumedAtItsHeader_WhoseFirstMemberIsNotAssigned_IsError438AtItsNext()
         => AssertPrintsAsync("1 id 1|1 handler 5|gone 2|gone 3|2 handler 424|2 id 1|2 handler 438|2 past|gone 9|gone 1|end",
