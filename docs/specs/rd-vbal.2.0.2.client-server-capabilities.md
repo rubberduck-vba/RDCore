@@ -873,6 +873,13 @@ A member of a class that other classes implement (**MS-VBAL §5.2.4.2**) has a s
 |Two or more implementations, or none|`rdcore.showReferences`|The URI of the document, the position of the name, and the implementations (`Location[]`).|
 |One implementation, or the member a procedure implements|`rdcore.goToLocation` ([`RefactoringCommands.GoToLocation`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Semantics.Refactoring.RefactoringCommands.html)): the client opens the document and selects the range.|The URI of the document and the range (`Range`).|
 
+A procedure that an event calls (**MS-VBAL §5.3.1.8**) has a lens that names the class of the event and the event (`handles CommandButton.Click`), answered with its command: the handler of a control of a form or of a control array, of the form itself (`Form_Load`, `UserForm_Initialize`), and of a `WithEvents` variable. A procedure named like a handler that no event calls has none: one whose parameters do not match the event's, or one in a branch of an `#If` block that is not compiled. `Class_Initialize` and `Class_Terminate` have none.
+
+|The event's class|`command.command`|`command.arguments`|
+|---|---|---|
+|In the workspace|`rdcore.goToLocation`: the lens goes to the `Event` declaration.|The URI of the document and the range (`Range`).|
+|A library's|An empty string: the lens is text.|None.|
+
 ### `textDocument/typeDefinition` and `textDocument/implementation`
 
 The language server answers `textDocument/typeDefinition` (**LSP 3.17** §Goto Type Definition Request) with where the type of the symbol named at the

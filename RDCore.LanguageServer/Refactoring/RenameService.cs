@@ -72,7 +72,14 @@ internal sealed record class RenameQuestion(ChangeAnnotationIdentifier Annotatio
 /// <param name="Implemented">
 /// Of an <see cref="SymbolLensKind.Implements"/> lens, the interface and the member the procedure implements, and where the member is declared.
 /// </param>
-internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, (string Interface, string Member, Location Declaration)? Implemented = null);
+internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, (string Interface, string Member, Location Declaration)? Implemented = null)
+{
+    /// <summary>
+    /// Of a <see cref="SymbolLensKind.Handles"/> lens, the class and the event that calls the procedure, and where the event is declared: null for an event
+    /// no document of the workspace declares.
+    /// </summary>
+    public (string Class, string Event, Location? Declaration)? Handled { get; init; }
+}
 
 /// <summary>
 /// The text of an RDForms form's document that a request has with it, which may not be the one that is open or saved.
@@ -1202,8 +1209,15 @@ internal sealed class RenameWorkspace
                 continue;
             }
 
-            foreach (var lens in SymbolLenses.In(PartOf(module).Context, source))
+            foreach (var lens in SymbolLenses.In(PartOf(module).Context, source, () => PartOf(module).Context.DeadTestOf(module.Parse)))
             {
+                if (lens.Handled is { } handled)
+                {
+                    var declared = handled.Declaration is { } site && LocationsOf([site]) is [var found] ? found : null;
+                    lenses.Add(new WorkspaceLens(module.ToTextRange(lens.NameRange), lens.Kind) { Handled = (handled.Class, handled.Event, declared) });
+                    continue;
+                }
+
                 if (lens.Implemented is { } implemented)
                 {
                     // a member of an interface no document of the workspace holds has nowhere to go to.
