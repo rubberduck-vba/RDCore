@@ -803,7 +803,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     internal object? Image => Bodies is ProgramImage program ? program.Procedures : null;
 
     /// <summary>
-    /// Whether the runtime takes the IL of <paramref name="form"/> (<see cref="Compiled.ProcedureCompiler.Prepares"/>).
+    /// Whether <paramref name="form"/>, compiled now if it wasn't, can be called (<see cref="Compiled.ProcedureCompiler.Prepares"/>).
     /// </summary>
     internal bool PreparesBare(BareForm form) => Bodies is ProgramImage image && image.Compiler.Prepares(form);
 

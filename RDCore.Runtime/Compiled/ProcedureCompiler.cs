@@ -224,12 +224,17 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         var method = type.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(RuntimeExecutionOutcome), [typeof(CompiledActivation)]);
 
         var directs = analysis.Callees.Select(callee => Link(session, evaluator, procedure, entry, list, callee, analysis.NeedsFrame)).ToArray();
-        var bare = EmitBare(type, analysis, procedure, list, entry, directs);
+        var bare = BareOf(analysis, procedure, list, entry, directs);
         ProcedureEmitter.Emit(analysis, method, entry, directs, lines);
 
         // a type of the assembly a build saves is created to be saved, and runs only once it is loaded: its typed entry is what its compiled callers call.
         if (persist is not null)
         {
+            if (bare is not null)
+            {
+                EmitBare(bare, type);
+            }
+
             _ = type.CreateType();
             persist.Add(new PersistedProcedure(type.FullName!, procedure.SemanticId.ToString(), FingerprintOf(persist.FingerprintOf(procedure.SemanticId), analysis, session.Environment.Is64Bit),
                 [.. directs.Select(direct => direct is null ? string.Empty : direct.Entry.DeclaringType!.FullName!)]));
@@ -239,24 +244,19 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         var created = type.CreateType();
         var run = created.GetMethod("Run") ?? throw new MissingMethodException(type.Name, "Run");
         var body = created.GetMethod("Body") ?? throw new MissingMethodException(type.Name, "Body");
-        if (bare is not null)
-        {
-            bare.Method = created.GetMethod("Bare") ?? throw new MissingMethodException(type.Name, "Bare");
-        }
-
         return Finish(Prepared(run, body), body, entry, analysis, procedure, directs, bare);
     }
 
-    // the second form of a small procedure, called with no activation (BareCallees), written beside its other methods; none for any other procedure, nor in a
-    // run that hands each activation over at random, which is there to run the calls that make one.
-    private BareForm? EmitBare(TypeBuilder type, ProcedureAnalysis analysis, VBTypeMemberSymbol procedure, InstructionList list, MethodInfo entry, DirectCall?[] directs)
+    // the second form of a small procedure, called with no activation (BareCallees), not written yet; none for any other procedure, nor in a run that hands
+    // each activation over at random, which is there to run the calls that make one.
+    private static BareForm? BareOf(ProcedureAnalysis analysis, VBTypeMemberSymbol procedure, InstructionList list, MethodInfo entry, DirectCall?[] directs)
     {
         if (CompiledExecution.HandsOverAtRandom)
         {
             return null;
         }
 
-        var form = new BareForm(procedure, list);
+        var form = new BareForm(procedure, list, TakenByBare(analysis)) { Source = (analysis, directs) };
         var ofItself = directs.OfType<DirectCall>().Where(direct => ReferenceEquals(direct.Entry, entry)).ToList();
         ofItself.ForEach(direct => direct.Bare = form);
         form.Writes = BareCallees.Writes(analysis, directs);
@@ -266,12 +266,45 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             return null;
         }
 
-        var method = type.DefineMethod("Bare", MethodAttributes.Public | MethodAttributes.Static, typeof(bool),
-            [typeof(CompiledActivation), typeof(int), .. ParametersOf(analysis).Skip(1), typeof(long).MakeByRefType()]);
-        form.Method = method;
         form.Reached = reached;
-        ProcedureEmitter.EmitBare(analysis, directs, method);
         return form;
+    }
+
+    private static Type[] TakenByBare(ProcedureAnalysis analysis)
+        => [typeof(CompiledActivation), typeof(int), .. ParametersOf(analysis).Skip(1), typeof(long).MakeByRefType()];
+
+    // the form's method written into type, which is to be created; the forms it calls are written already, itself apart.
+    private static void EmitBare(BareForm form, TypeBuilder type)
+    {
+        var (analysis, directs) = form.Source!.Value;
+        var method = type.DefineMethod("Bare", MethodAttributes.Public | MethodAttributes.Static, typeof(bool), form.Takes);
+        form.Method = method;
+        ProcedureEmitter.EmitBare(analysis, directs, method);
+        form.Source = null;
+    }
+
+    // the form ready to be called: written, in a type of its own, unless a build wrote it, and compiled by the runtime, after every form it reaches.
+    private void Ready(BareForm form)
+    {
+        if (form.Entry != 0)
+        {
+            return;
+        }
+
+        foreach (var reached in form.Reached.Where(reached => reached != form))
+        {
+            Ready(reached);
+        }
+
+        if (form.Source is not null)
+        {
+            var type = _module.Value.DefineType($"P{++_types}.{form.Procedure.Name}", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
+            EmitBare(form, type);
+            form.Method = type.CreateType().GetMethod("Bare") ?? throw new MissingMethodException(type.Name, "Bare");
+        }
+
+        RuntimeHelpers.PrepareMethod(form.Method!.MethodHandle);
+        form.Entry = form.Method.MethodHandle.GetFunctionPointer();
     }
 
     // the second form of a procedure a build compiled, if its type has one: its calls are of the forms of the types its links name, which are bound already.
@@ -283,7 +316,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             return null;
         }
 
-        var form = new BareForm(procedure, list) { Method = method };
+        var form = new BareForm(procedure, list, TakenByBare(analysis)) { Method = method };
         foreach (var direct in directs.OfType<DirectCall>().Where(direct => ReferenceEquals(direct.Entry, entry)))
         {
             direct.Bare = form;
@@ -295,22 +328,33 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     }
 
     /// <summary>
-    /// Whether the runtime takes the IL of <paramref name="form"/>, compiled now, before its first call, rather than with its procedure: most are never
-    /// called. One it refuses is reported as a procedure it refuses is (<see cref="Refused"/>), and its calls are made as any other.
+    /// Whether <paramref name="form"/> can be called: it is written and compiled now, before its first call, rather than with its procedure, as most are
+    /// never called. One the compiler or the runtime fails on is reported as a procedure is (<see cref="Refused"/>), and its calls are made as any other.
     /// </summary>
     /// <param name="form">The form.</param>
     public bool Prepares(BareForm form)
     {
-        try
+        Exception failure;
+        lock (_compiling)
         {
-            RuntimeHelpers.PrepareMethod(form.Method.MethodHandle);
-            return true;
+            var stopwatch = Stopwatch.StartNew();
+            try
+            {
+                Ready(form);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+            finally
+            {
+                _ = Interlocked.Add(ref _elapsedTicks, stopwatch.Elapsed.Ticks);
+            }
         }
-        catch (Exception exception)
-        {
-            Report(form.Procedure, exception);
-            return false;
-        }
+
+        Report(form.Procedure, failure);
+        return false;
     }
 
     // the type a build compiled the procedure to, when it is this procedure still and the procedures it calls directly are the ones it called: run as it was

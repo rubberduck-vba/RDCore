@@ -9,8 +9,12 @@ namespace RDCore.Runtime.Compiled;
 /// wherever the typed entry would leave compiled code (<see cref="BareCallees"/>). The call that gave up is made again, from its start, as any call is.
 /// </summary>
 /// <param name="procedure">The procedure.</param>
-/// <param name="list">The body it was compiled from.</param>
-internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList list)
+/// <param name="list">The body it is compiled from.</param>
+/// <param name="takes">
+/// What <see cref="Method"/> takes: the activation that makes the call, the places left for it on the call stack (<see cref="CompiledActivation.TryBare"/>),
+/// the arguments as the typed entry takes them, and where its answer goes. It returns whether the call was made.
+/// </param>
+internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList list, Type[] takes)
 {
     // how many times a call gives up before the procedure is called as any other is: one whose calls end in an error would be begun twice each time.
     private const int Tries = 4;
@@ -21,12 +25,20 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
 
     public InstructionList List { get; } = list;
 
+    public Type[] Takes { get; } = takes;
+
     /// <summary>
-    /// The method: whether the call was made, given the activation that makes it, the places left for it on the call stack
-    /// (<see cref="CompiledActivation.TryBare"/>), the arguments as the typed entry takes them, and where its answer goes. The one being written, until its
-    /// type is created.
+    /// What the method is written from, let go of once it is; <see langword="null"/> too for a form a build wrote.
     /// </summary>
-    public MethodInfo Method { get; set; } = null!;
+    public (ProcedureAnalysis Analysis, DirectCall?[] Directs)? Source { get; set; }
+
+    /// <summary>
+    /// The method; <see langword="null"/> until it is written, which it is when a call is first made of it (<see cref="ProcedureCompiler.Prepares"/>).
+    /// </summary>
+    public MethodInfo? Method { get; set; }
+
+    /// <summary>The address of <see cref="Method"/> once the runtime compiled it, and every other form it reaches; zero until then.</summary>
+    public nint Entry { get; set; }
 
     /// <summary>
     /// The forms a call may run, this one included: what each was compiled from is still what the program has, or the call isn't made
@@ -106,7 +118,7 @@ internal static class BareCallees
         // a variable in a cell is one a parameter passed by reference is another name for, or one the procedure gives by reference in turn: only the first
         // is held where the form finds it.
         if (analysis.NeedsFrame || analysis.HandlesErrors || analysis.Loops.Count > 0 || analysis.Selects.Count > 0
-            || analysis.CellSlots.Any(slot => !analysis.Parameters.Contains((slot, analysis.Slots[slot], true)))
+            || analysis.CellSlots.Any(slot => !analysis.Parameters.Any(parameter => parameter.Slot == slot && parameter.ByReference))
             || analysis.Fields.Count > 0 || analysis.VariantSlots.Count > 0 || analysis.ObjectSlots.Count > 0 || analysis.TextSlots.Count > 0
             || analysis.RecordSlots.Count > 0 || analysis.AliasSlots.Count > 0
             || analysis.ResultIsObject || analysis.ResultIsText || analysis.ResultIsVariant

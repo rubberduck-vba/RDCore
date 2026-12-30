@@ -13,18 +13,21 @@ public sealed partial class CompiledActivation
     /// <summary>
     /// Whether the call numbered <paramref name="callee"/> of the body is tried with no activation (<see cref="BareForm"/>), which compiled code asks before
     /// it makes one of a procedure that has such a form: when it could enter the procedure directly (<see cref="EnterDirectly"/>), no debugger is attached,
-    /// every procedure the form reaches is what the program has now, and the form has not given up too often.
+    /// the call was made before, every procedure the form reaches is what the program has now, and the form has not given up too often.
     /// </summary>
     /// <param name="callee">The number of the call among the body's callees.</param>
+    /// <param name="entry">The form's address, when it is tried.</param>
     /// <returns>
     /// How many activations the call stack has room for, the call's included, which the form counts down: it gives up where an activation would find no room,
     /// so error 28 is raised at the depth it always is. <c>0</c> when the call is made as any other is.
     /// </returns>
-    public int TryBare(int callee)
+    public int TryBare(int callee, out nint entry)
     {
         var direct = _body.Directs[callee]!;
-        if (!direct.Bare!.IsTried || !MayEnterDirectly() || IsDebugged || _stack is not { PlacesLeft: > 0 and var left }
-            || (direct.BareImage is not { } image || !ReferenceEquals(image, _invoker.Image)) && !ReachesWhatTheProgramHas(direct))
+        var form = direct.Bare!;
+        entry = form.Entry;
+        if (!form.IsTried || !MayEnterDirectly() || IsDebugged || _stack is not { PlacesLeft: > 0 and var left }
+            || (entry == 0 || direct.BareImage is not { } image || !ReferenceEquals(image, _invoker.Image)) && !ReachesWhatTheProgramHas(direct, ref entry))
         {
             return 0;
         }
@@ -34,23 +37,23 @@ public sealed partial class CompiledActivation
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool ReachesWhatTheProgramHas(DirectCall direct)
+    private bool ReachesWhatTheProgramHas(DirectCall direct, ref nint entry)
     {
-        if (_invoker.Image is not { } image)
+        if (!direct.WasMade || _invoker.Image is not { } image)
         {
+            direct.WasMade = true;
             return false;
         }
 
-        foreach (var form in direct.Bare!.Reached)
+        var form = direct.Bare!;
+        if (form.Reached.Any(reached => !ReferenceEquals(_invoker.BodyOf(reached.Procedure), reached.List)) || !_invoker.PreparesBare(form))
         {
-            if (!ReferenceEquals(_invoker.BodyOf(form.Procedure), form.List) || !_invoker.PreparesBare(form))
-            {
-                direct.Bare.Drop();
-                return false;
-            }
+            form.Drop();
+            return false;
         }
 
         direct.BareImage = image;
+        entry = form.Entry;
         return true;
     }
 

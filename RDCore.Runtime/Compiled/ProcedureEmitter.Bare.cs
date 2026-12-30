@@ -112,12 +112,13 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldarg_1);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.MayCallBare))!);
         _il.Emit(OpCodes.Brfalse, _walkBack);
-        EmitCallOfBare(callee, given, arguments, () =>
+        EmitArgumentsOfBare(given, arguments, () =>
         {
             _il.Emit(OpCodes.Ldarg_1);
             _il.Emit(OpCodes.Ldc_I4_1);
             _il.Emit(OpCodes.Sub);
         });
+        _il.Emit(OpCodes.Call, _directs[callee]!.Bare!.Method!);
         _il.Emit(OpCodes.Brfalse, _walkBack);
         var kind = _analysis.Callees[callee].Result ?? ScalarKind.Long;
         var returned = _il.DeclareLocal(ClrTypeOf(kind));
@@ -138,14 +139,20 @@ internal sealed partial class ProcedureEmitter
         var made = _il.DefineLabel();
         var gaveUp = _il.DefineLabel();
         var otherwise = _il.DefineLabel();
-        var left = _il.DeclareLocal(typeof(int));
+        var left = _bareLeft ??= _il.DeclareLocal(typeof(int));
+        var entry = _bareEntry ??= _il.DeclareLocal(typeof(nint));
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, call.Callee);
+        _il.Emit(OpCodes.Ldloca, entry);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryBare))!);
         _il.Emit(OpCodes.Stloc, left);
         _il.Emit(OpCodes.Ldloc, left);
         _il.Emit(OpCodes.Brfalse, otherwise);
-        EmitCallOfBare(call.Callee, call.Arguments, arguments, () => _il.Emit(OpCodes.Ldloc, left));
+        EmitArgumentsOfBare(call.Arguments, arguments, () => _il.Emit(OpCodes.Ldloc, left));
+
+        // by its address: the form is compiled when a call is first made of it, after the body that makes the call.
+        _il.Emit(OpCodes.Ldloc, entry);
+        _il.EmitCalli(OpCodes.Calli, System.Reflection.CallingConventions.Standard, typeof(bool), _directs[call.Callee]!.Bare!.Takes, null);
         _il.Emit(OpCodes.Brfalse, gaveUp);
         if (_analysis.Callees[call.Callee].Result is { } kind)
         {
@@ -161,8 +168,11 @@ internal sealed partial class ProcedureEmitter
         return made;
     }
 
-    // the form of callee called with the arguments, whether it returned left on the stack.
-    private void EmitCallOfBare(int callee, IReadOnlyList<PayloadNode> given, Operand[] arguments, Action loadPlacesLeft)
+    private LocalBuilder? _bareLeft;
+    private LocalBuilder? _bareEntry;
+
+    // what a form is called with, on the stack.
+    private void EmitArgumentsOfBare(IReadOnlyList<PayloadNode> given, Operand[] arguments, Action loadPlacesLeft)
     {
         arguments = EmitTemporaries(given, arguments);
         _il.Emit(OpCodes.Ldarg_0);
@@ -173,7 +183,6 @@ internal sealed partial class ProcedureEmitter
         }
 
         _il.Emit(OpCodes.Ldloca, _returnedAnswer ??= _il.DeclareLocal(typeof(long)));
-        _il.Emit(OpCodes.Call, _directs[callee]!.Bare!.Method);
     }
 
     private void EmitTakeAnswer(ScalarKind kind, LocalBuilder into)

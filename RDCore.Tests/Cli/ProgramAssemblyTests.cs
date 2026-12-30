@@ -205,7 +205,7 @@ public sealed class ProgramAssemblyTests
         Assert.AreEqual(twice == "n * 2", ReferenceEquals(run.Assembly, main?.Entry?.Module.Assembly), "Main runs the code it was built to if what it calls does");
         if (!CompiledExecution.HandsOverAtRandom)
         {
-            Assert.AreEqual(6L, main!.BareCalls);
+            Assert.AreEqual(4L, main!.BareCalls, "each of the two calls, made three times, but the first time");
         }
     }
 

@@ -1103,6 +1103,12 @@ internal sealed class DirectCall(System.Reflection.MethodInfo Entry, SDK.Model.S
     public BareForm? Bare { get; set; }
 
     /// <summary>
+    /// Whether the call was made before: the first time it is made as any other is, since most calls of a program that starts are made once, and
+    /// <see cref="Bare"/> is compiled when a call is made of it (<see cref="ProcedureCompiler.Prepares"/>).
+    /// </summary>
+    public bool WasMade { get; set; }
+
+    /// <summary>
     /// The procedures of the program in which every procedure <see cref="Bare"/> reaches was last found to be the invoker's, as <see cref="Image"/> is of
     /// the callee alone: an edit of one it calls leaves the callee's own body as it was.
     /// </summary>
