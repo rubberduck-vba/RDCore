@@ -269,7 +269,7 @@ public sealed class FormDrawingTests
     {
         var child = new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options)));
         using var drawing = Sut(() => child);
-        var sut = new DesignerRequests(drawing, NullLogger<DesignerRequests>.Instance);
+        var sut = Requests(drawing);
         var edit = new DesignerEditParams { Uri = Document, Text = Nested, Action = new DesignerAction { Moves = [Move("B", 210, 50, 50, 24)] } };
 
         _ = await sut.ShowAsync(Show(Nested), CancellationToken.None);
@@ -318,6 +318,29 @@ public sealed class FormDrawingTests
         return RefactorTextEdit.Apply(Nested, result.Edits);
     }
 
+    // nothing here asks of the code: DesignerCodeTests does.
+    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, null!, null!, null!), NullLogger<DesignerRequests>.Instance);
+
+    [TestMethod]
+    public async Task ShowSaysTheTabOrder_AndAFontIsReadAndSetByItsWeight()
+    {
+        var child = new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options)));
+        using var drawing = Sut(() => child);
+        var text = Nested.Replace("Label Name=\"B\"", "TextBox Name=\"B\"");
+
+        var shown = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerShow, Show(text))).Deserialize<DesignerShowResult>(RDCorePlatformJson.Options)!;
+        var control = shown.Controls.Single(each => each.Control?.Name == "B");
+        Assert.AreEqual((2, true), (control.TabIndex, control.IsTabStop), "after the frame and its label");
+
+        // isBold disagrees with the weight, which says.
+        var font = new DesignerFont { Name = "Arial", Size = 12, Weight = 700, IsBold = false, IsItalic = true };
+        var set = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = [new DesignerControlName { Name = "B" }], Property = "Font", Font = font });
+        var read = await AskAsync(drawing, RDCorePlatformProtocol.DesignerProperties, new DesignerPropertiesParams { Text = set, Controls = [new DesignerControlName { Name = "B" }] });
+        var property = read.Deserialize<DesignerPropertiesResult>(RDCorePlatformJson.Options)!.Properties.Single(each => each.Name == "Font");
+        Assert.AreEqual(font with { IsBold = true }, property.Font);
+        Assert.IsFalse(property.IsReadOnly);
+    }
+
     private static async Task<JsonElement> AskAsync(FormDrawing drawing, string method, object parameters)
     {
         var handlers = new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>();
@@ -327,7 +350,7 @@ public sealed class FormDrawingTests
             handlers.Add(call.ArgAt<string>(0), call.ArgAt<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>(1));
             return builder;
         });
-        new DesignerRequests(drawing, NullLogger<DesignerRequests>.Instance).Configure(builder);
+        Requests(drawing).Configure(builder);
         return (await handlers[method](JsonSerializer.SerializeToElement(parameters, RDCorePlatformJson.Options), CancellationToken.None))!.Value;
     }
 

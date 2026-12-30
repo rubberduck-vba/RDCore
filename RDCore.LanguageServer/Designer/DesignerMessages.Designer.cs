@@ -95,5 +95,104 @@ namespace RDCore.LanguageServer.Designer {
                 return ResourceManager.GetString("UnknownClass", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This editor cannot rename files, and a form is renamed with its files..
+        /// </summary>
+        internal static string ClientCannotRename {
+            get {
+                return ResourceManager.GetString("ClientCannotRename", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The code of the form, {0}, cannot be read. Its errors say why..
+        /// </summary>
+        internal static string CodeNotRead {
+            get {
+                return ResourceManager.GetString("CodeNotRead", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The code of the form has a syntax error at {0}. Correct it first, then add the event procedure..
+        /// </summary>
+        internal static string CodeNotReadAt {
+            get {
+                return ResourceManager.GetString("CodeNotReadAt", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The folder already has a file named '{0}'..
+        /// </summary>
+        internal static string FileTaken {
+            get {
+                return ResourceManager.GetString("FileTaken", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The code already has something named '{0}', but the event does not call it. The event procedure is declared '{1}'..
+        /// </summary>
+        internal static string HandlerNotCalled {
+            get {
+                return ResourceManager.GetString("HandlerNotCalled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is in the code already, in a branch of an #If block that is not compiled..
+        /// </summary>
+        internal static string HandlerNotCompiled {
+            get {
+                return ResourceManager.GetString("HandlerNotCompiled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The project already has something named '{0}'..
+        /// </summary>
+        internal static string NameTaken {
+            get {
+                return ResourceManager.GetString("NameTaken", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has no default event. Choose an event in the list of its events..
+        /// </summary>
+        internal static string NoDefaultEvent {
+            get {
+                return ResourceManager.GetString("NoDefaultEvent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has no event named {1}..
+        /// </summary>
+        internal static string NoEvent {
+            get {
+                return ResourceManager.GetString("NoEvent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The code of the form is not in a project of the workspace..
+        /// </summary>
+        internal static string NoModule {
+            get {
+                return ResourceManager.GetString("NoModule", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A form cannot be added to this folder: no project of the workspace would have it..
+        /// </summary>
+        internal static string NoProjectFolder {
+            get {
+                return ResourceManager.GetString("NoProjectFolder", resourceCulture);
+            }
+        }
     }
 }

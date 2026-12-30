@@ -1,0 +1,470 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Forms.Design;
+using RDCore.Forms.Xaml;
+using RDCore.LanguageServer.Designer;
+using RDCore.LanguageServer.Parsing;
+using RDCore.LanguageServer.Refactoring;
+using RDCore.LanguageServer.Services.Workspace;
+using RDCore.LanguageServer.Symbols;
+using RDCore.LanguageServer.Workspace;
+using RDCore.LanguageServer.Workspace.Services;
+using RDCore.Parsing;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Semantics;
+using RDCore.SDK.Semantics.Refactoring;
+using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
+using RDCore.Symbols;
+using RDCore.Tests.Runtime.Libraries;
+using System.Globalization;
+using System.IO.Abstractions.TestingHelpers;
+using System.Text;
+
+namespace RDCore.Tests.LanguageServer;
+
+/// <summary>
+/// What a form designer asks of the code of a form: the handlers of its events, a rename by name, and the files of a new form.
+/// </summary>
+[TestClass]
+public sealed class DesignerCodeTests
+{
+    private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-designer-ws");
+    private static readonly string OtherRoot = Path.Combine(Path.GetTempPath(), "rdcore-designer-other");
+
+    private const string Header = "Attribute VB_Name = \"Board\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n";
+
+    private static readonly Lazy<ReferencedLibraries> RDForms = new(()
+        => LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [new RDCoreReference { Name = "RDForms" }], SupportedLanguages.VB6));
+
+    private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
+    private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
+    private readonly IWorkspaceProjects _projects = Substitute.For<IWorkspaceProjects>();
+    private readonly OpenFormDocuments _openForms = new(NullLogger<OpenFormDocuments>.Instance);
+    private readonly MockFileSystem _files = new();
+    private readonly ModuleLiveBranches _branches;
+    private readonly DesignerCode _sut;
+
+    public DesignerCodeTests()
+    {
+        FormDesigner.Register(FormXamlDocumentReader.Instance);
+        _documents.WorkspaceRoot.Returns(Root);
+        _documents.GetAllDocuments().Returns([]);
+        _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
+        _projects.Projects.Returns([
+            new WorkspaceProject(Root, new ProjectFile(Root, new RDCoreProject { Name = "Game" })),
+            new WorkspaceProject(OtherRoot, new ProjectFile(OtherRoot, new RDCoreProject { Name = "Shared" }))]);
+        _projects.Folders.Returns(new WorkspaceFolders([Root, OtherRoot]));
+
+        IReadOnlyList<Symbol>? symbols = null;
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
+            => symbols ??= [.. new LibrarySymbolProvider(call.Arg<Uri>(), RDForms.Value, true).ProvideSymbols()]);
+        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = SupportedLanguages.VB6.Id } });
+        _branches = new ModuleLiveBranches(_documents, _parsing);
+        var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, _projects), libraries, options,
+            NullLogger<RenameService>.Instance, _projects, liveBranches: _branches, openForms: _openForms);
+        _sut = new DesignerCode(rename, _projects, _files, () => SupportedLanguages.VB6)
+        {
+            Client = new ClientCapabilities
+            {
+                Workspace = new WorkspaceClientCapabilities
+                {
+                    WorkspaceEdit = new WorkspaceEditCapability { DocumentChanges = true, ResourceOperations = new Container<ResourceOperationKind>(ResourceOperationKind.Rename) },
+                    FileOperations = new FileOperationsWorkspaceClientCapabilities { DidRename = true },
+                },
+            },
+        };
+    }
+
+    private static string Xaml(params string[] controls)
+        => "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"2\" Name=\"Board\" Width=\"300\" Height=\"200\">\n"
+            + string.Concat(controls.Select(control => $"  <{control} />\n")) + "</Form>\n";
+
+    private static readonly string Plain = Xaml("TextBox Name=\"Text1\"", "CommandButton Name=\"Choice\" Index=\"0\"", "CommandButton Name=\"Choice\" Index=\"1\"");
+
+    private static Uri At(string fileName, string? root = null) => DocumentUri.From(Path.Combine(root ?? Root, fileName)).ToUri();
+
+    private static DesignerControlName Control(string name, int? index = null) => new() { Name = name, Index = index };
+
+    // a module of the workspace, as the editor has it; an RDForms form's document is saved with a text.
+    private SDK.Model.AST.ModuleParseResult Module(string fileName, string code, string? saved = null, int version = 1, string? root = null)
+    {
+        var module = new WorkspaceDocument(fileName, root ?? Root, code, version) { Companion = saved is null ? default : Encoding.UTF8.GetBytes(saved) };
+        var uri = module.Id.Uri.ToUri();
+        var parse = new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(module));
+        if (saved is not null)
+        {
+            parse = parse with { Designer = FormXamlDocumentReader.DescriptorOf(saved) };
+        }
+
+        var all = _documents.GetAllDocuments().Where(document => document.Id != module.Id).Append(module).ToList();
+        _documents.GetAllDocuments().Returns(all);
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = module; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
+        _parsing.TryGetCached(uri, version, out Arg.Any<SDK.Model.AST.ModuleParseResult>()).Returns(call => { call[2] = parse; return true; });
+        return parse;
+    }
+
+    private Task<DesignerHandlerResult> HandlerAsync(DesignerControlName? control, string? raised, string? xaml = null)
+        => _sut.HandlerAsync(new DesignerHandlerParams { Uri = At("Board.xaml"), Text = xaml ?? Plain, Control = control, Event = raised }, CancellationToken.None);
+
+    private async Task<string[]> HandledAsync(DesignerControlName? control, string? xaml = null)
+    {
+        var answer = await _sut.EventsAsync(new DesignerEventsParams { Uri = At("Board.xaml"), Text = xaml ?? Plain, Control = control }, CancellationToken.None);
+        Assert.IsNull(answer.Problem);
+        return [.. answer.Events.Where(each => each.IsHandled).Select(each => each.Name)];
+    }
+
+    // the module once the handler's edit of it is made, with a | where the caret goes.
+    private static string Written(string code, DesignerHandlerResult answer)
+    {
+        Assert.IsNull(answer.Problem);
+        var (uri, edits) = answer.Edit!.Changes.Single();
+        Assert.AreEqual(answer.Uri!.OriginalString, uri);
+        return Caret(TextLines.Apply(code, edits).Text, answer.Position!.Value);
+    }
+
+    private static string Caret(string code, SourcePosition position) => code.Insert(TextLines.Of(code).Offset(position), "|");
+
+    // ---- the handler ----
+
+    [TestMethod]
+    [DataRow("Private Sub Text1_KeyPress(KeyAscii As Integer)\r\n    |Beep\r\nEnd Sub\r\n", DisplayName = "the first line, after its indent")]
+    [DataRow("Sub TEXT1_keypress(a%)\r\n|\r\nEnd Sub\r\n", DisplayName = "in another case, with another name for the parameter")]
+    [DataRow("Private Sub Text1_KeyPress(KeyAscii As Integer)|\r\nEnd Sub\r\n", DisplayName = "no line in it")]
+    [DataRow("Private Sub Text1_KeyPress( _\r\n  KeyAscii As Integer)\r\n\t|Beep\r\nEnd Sub\r\n", DisplayName = "a header of two lines")]
+    [DataRow("Private Sub Text1_KeyPress(KeyAscii As Integer)\r\nAttribute Text1_KeyPress.VB_Description = \"x\"\r\n  |Beep\r\nEnd Sub\r\n", DisplayName = "an attribute")]
+    [DataRow("Private Sub Text1_KeyPress(KeyAscii As Integer)|: Beep: End Sub\r\n", DisplayName = "one line")]
+    public async Task AHandlerTheEventCalls_IsFound(string procedure)
+    {
+        var code = Header + procedure.Replace("|", string.Empty);
+        Module("Board.rdform", code, Plain);
+
+        var answer = await HandlerAsync(Control("Text1"), "keyPRESS");
+
+        Assert.IsNull(answer.Problem);
+        Assert.IsNull(answer.Edit);
+        Assert.AreEqual(At("Board.rdform"), answer.Uri);
+        Assert.AreEqual(Header + procedure, Caret(code, answer.Position!.Value));
+        CollectionAssert.AreEqual(new[] { "KeyPress" }, await HandledAsync(Control("Text1")));
+    }
+
+    [TestMethod]
+    [DataRow("Option Explicit\n", "Option Explicit\n\nPrivate Sub Text1_KeyPress(KeyAscii As Integer)\n    |\nEnd Sub\n", DisplayName = "no procedure, line feeds")]
+    [DataRow("Option Explicit", "Option Explicit\r\n\r\nPrivate Sub Text1_KeyPress(KeyAscii As Integer)\r\n    |\r\nEnd Sub\r\n", DisplayName = "no line end")]
+    [DataRow("Sub A()\r\nEnd Sub\r\n' last\r\n", "Sub A()\r\nEnd Sub\r\n\r\nPrivate Sub Text1_KeyPress(KeyAscii As Integer)\r\n    |\r\nEnd Sub\r\n' last\r\n", DisplayName = "after the last procedure")]
+    [DataRow("#If True Then\r\nSub A()\r\nEnd Sub\r\n#End If\r\n\r\n",
+        "#If True Then\r\nSub A()\r\nEnd Sub\r\n#End If\r\n\r\nPrivate Sub Text1_KeyPress(KeyAscii As Integer)\r\n    |\r\nEnd Sub\r\n\r\n", DisplayName = "the last procedure is in a #If block")]
+    public async Task ANewHandler_IsWrittenAfterTheLastProcedure_WithTheLineEndsOfTheModule(string code, string expected)
+    {
+        Module("Board.rdform", code, Plain);
+
+        Assert.AreEqual(expected, Written(code, await HandlerAsync(Control("Text1"), "KeyPress")));
+    }
+
+    [TestMethod]
+    [DataRow(null, null, null, "Form_Load()", DisplayName = "the form's default event")]
+    [DataRow(null, null, "Unload", "Form_Unload(Cancel As Integer)", DisplayName = "an event of the form")]
+    [DataRow("Text1", null, null, "Text1_Changed()", DisplayName = "a control's default event")]
+    [DataRow("Choice", 1, "Click", "Choice_Click(Index As Integer)", DisplayName = "a control array")]
+    [DataRow("Tabs", 0, "DblClick", "Tabs_DblClick(Index As Integer, ItemIndex As Long, Cancel As Boolean)", DisplayName = "an array's event that has an Index")]
+    public async Task ANewHandler_HasTheParametersOfTheEvent(string? control, int? index, string? raised, string expected)
+    {
+        var xaml = Xaml("TextBox Name=\"Text1\"", "CommandButton Name=\"Choice\" Index=\"1\"", "TabStrip Name=\"Tabs\" Index=\"0\"");
+        Module("Board.rdform", Header, xaml);
+
+        var written = Written(Header, await HandlerAsync(control is null ? null : Control(control, index), raised, xaml));
+
+        StringAssert.Contains(written, $"\r\nPrivate Sub {expected}\r\n    |\r\nEnd Sub\r\n");
+    }
+
+    // a page is in a MultiPage only, whose events are about it: it has none of its own.
+    public static IEnumerable<object?[]> Classes
+        => FormDesign.Classes(CultureInfo.InvariantCulture).Where(each => each.ClassName != "Page")
+            .SelectMany(each => new object?[][] { [each.ClassName, null], [each.ClassName, 0] })
+            .Prepend([null, null]);
+
+    // the handlers of all of a class's events are written one after the other: each is then the one its event calls, where it was written.
+    [TestMethod]
+    [DynamicData(nameof(Classes))]
+    public async Task EachHandlerThatIsWritten_IsTheOneItsEventCalls(string? className, int? index)
+    {
+        var xaml = className is null ? Xaml() : Xaml($"{className} Name=\"It\"{(index is null ? string.Empty : $" Index=\"{index}\"")}");
+        var control = className is null ? null : Control("It", index);
+        var code = Header;
+        Module("Board.rdform", code, xaml);
+        var events = FormDesign.EventsOf(xaml, control is null ? null : new DesignControl("It", index), CultureInfo.InvariantCulture)!;
+        var version = 1;
+        foreach (var raised in events)
+        {
+            var added = await HandlerAsync(control, raised.Name, xaml);
+            Assert.IsNull(added.Problem);
+            code = TextLines.Apply(code, added.Edit!.Changes.Single().Value).Text;
+            Module("Board.rdform", code, xaml, ++version);
+
+            var found = await HandlerAsync(control, raised.Name, xaml);
+
+            Assert.IsNull(found.Problem, $"{raised.Name}: {found.Problem}");
+            Assert.IsNull(found.Edit, raised.Name);
+            Assert.AreEqual(added.Position, found.Position, raised.Name);
+        }
+
+        CollectionAssert.AreEqual(events.Select(each => each.Name).ToArray(), await HandledAsync(control, xaml));
+    }
+
+    [TestMethod]
+    [DataRow("Private Sub Text1_KeyPress(ByVal KeyAscii As Long)\r\nEnd Sub\r\n", nameof(DesignerMessages.HandlerNotCalled), DisplayName = "another signature")]
+    [DataRow("Private Function Text1_KeyPress(KeyAscii As Integer)\r\nEnd Function\r\n", nameof(DesignerMessages.HandlerNotCalled), DisplayName = "a function")]
+    [DataRow("Private Sub Other()\r\n    x = (\r\nEnd Sub\r\n", nameof(DesignerMessages.CodeNotReadAt), DisplayName = "a syntax error")]
+    public async Task AProcedureThatWouldNotCompile_IsNotWritten(string code, string problem)
+    {
+        Module("Board.rdform", Header + code, Plain);
+
+        var answer = await HandlerAsync(Control("Text1"), "KeyPress");
+
+        Assert.IsNull(answer.Edit);
+        Assert.IsNull(answer.Uri);
+        AssertSays(problem, answer.Problem);
+        Assert.IsEmpty(await HandledAsync(Control("Text1")));
+    }
+
+    // a message, up to the first thing it says of its own.
+    private static void AssertSays(string message, string? problem)
+        => StringAssert.StartsWith(problem, DesignerMessages.ResourceManager.GetString(message)!.Split('{')[0]);
+
+    [TestMethod]
+    public async Task AHandlerWhereTheCodeHasASyntaxErrorElsewhere_IsFound()
+    {
+        Module("Board.rdform", Header + "Private Sub Text1_Changed()\r\n    Beep\r\nEnd Sub\r\nPrivate Sub Other()\r\n    x = (\r\nEnd Sub\r\n", Plain);
+
+        Assert.AreEqual(new SourcePosition(4, 4), (await HandlerAsync(Control("Text1"), "Changed")).Position);
+    }
+
+    // MS-VBAL §3.4: a procedure of a branch that is not live is none of the program's.
+    [TestMethod]
+    [DataRow(0, DisplayName = "the first branch is dead")]
+    [DataRow(1, DisplayName = "the second is")]
+    public async Task AHandlerInABranch_IsFoundWhenTheBranchIsLive(int dead)
+    {
+        var parse = Module("Board.rdform", Header + "#If Win64 Then\r\nSub Text1_Changed()\r\n Beep\r\nEnd Sub\r\n#End If\r\n#If Win32 Then\r\nSub Text1_KeyPress(a%)\r\n Beep\r\nEnd Sub\r\n#End If\r\n", Plain);
+        _branches.Record(parse, [parse.PrecompilerTrivia.SelectMany(node => node.Descendants().Prepend(node)).OfType<PrecompilerIfBlockStatementNode>().ElementAt(dead)
+            .Children.OfType<PrecompilerTriviaNode>().First().SourceLocation]);
+        string[] names = ["Changed", "KeyPress"];
+
+        var live = await HandlerAsync(Control("Text1"), names[1 - dead]);
+        var notCompiled = await HandlerAsync(Control("Text1"), names[dead]);
+
+        Assert.AreEqual(new SourcePosition(dead == 0 ? 10 : 5, 1), live.Position);
+        Assert.IsNull(live.Edit);
+        Assert.AreEqual(string.Format(CultureInfo.InvariantCulture, DesignerMessages.HandlerNotCompiled, $"Text1_{names[dead]}"), notCompiled.Problem);
+        CollectionAssert.AreEqual(new[] { names[1 - dead] }, await HandledAsync(Control("Text1")));
+    }
+
+    [TestMethod]
+    [DataRow("Text1", "Nope", nameof(DesignerMessages.NoEvent), DisplayName = "an event the class does not have")]
+    [DataRow("Text9", "Changed", nameof(DesignerMessages.NoProperties), DisplayName = "a control the form does not have")]
+    public async Task WhatTheFormDoesNotHave_IsRefused(string control, string raised, string problem)
+    {
+        Module("Board.rdform", Header, Plain);
+
+        Assert.AreEqual(string.Format(CultureInfo.InvariantCulture, DesignerMessages.ResourceManager.GetString(problem)!, control, raised),
+            (await HandlerAsync(Control(control), raised)).Problem);
+    }
+
+    [TestMethod]
+    public async Task AFormWhoseModuleNoProjectHas_HasEvents_AndNoHandler()
+    {
+        Assert.AreEqual(DesignerMessages.NoModule, (await HandlerAsync(Control("Text1"), "Changed")).Problem);
+        Assert.IsEmpty(await HandledAsync(Control("Text1")));
+    }
+
+    // the runtime calls the one procedure for both.
+    [TestMethod]
+    public async Task AControlNamedForm_SharesTheHandlersOfTheForm()
+    {
+        var xaml = Xaml("PictureBox Name=\"Form\"");
+        Module("Board.rdform", Header + "Sub Form_Click()\r\nEnd Sub\r\n", xaml);
+
+        CollectionAssert.AreEqual(new[] { "Click" }, await HandledAsync(Control("Form"), xaml));
+        CollectionAssert.AreEqual(new[] { "Click" }, await HandledAsync(null, xaml));
+    }
+
+    // a control the user has just added, or renamed, is in the text the client sends and not in the file.
+    [TestMethod]
+    public async Task AControlOfTheTextThatIsSent_HasItsHandlers()
+    {
+        Module("Board.rdform", Header + "Sub New1_Changed()\r\nEnd Sub\r\n", Plain);
+
+        CollectionAssert.AreEqual(new[] { "Changed" }, await HandledAsync(Control("New1"), Xaml("TextBox Name=\"New1\"")));
+    }
+
+    // ---- the rename ----
+
+    private const string BoardCode = Header + "Private Sub Text1_Changed()\r\n    Choice(0).Caption = Text1.Text\r\nEnd Sub\r\nPrivate Sub Choice_Click(Index As Integer)\r\nEnd Sub\r\n";
+
+    private Task<DesignerRenameResult> RenameAsync(DesignerControlName? control, string newName, string? xaml = null)
+        => _sut.RenameAsync(new DesignerRenameParams { Uri = At("Board.xaml"), Text = xaml ?? Plain, Control = control, NewName = newName }, CancellationToken.None);
+
+    private static (string Text, int? Version) Edited(DesignerRenameResult answer, string fileName, string text)
+    {
+        Assert.IsNull(answer.Problem);
+        var change = answer.Edit!.DocumentChanges.Single(each => each.TextDocument is { } document && DocumentUri.From(document.Uri!) == DocumentUri.From(At(fileName)));
+        return (TextLines.Apply(text, change.Edits).Text, change.TextDocument!.Version);
+    }
+
+    [TestMethod]
+    [DataRow("Text1", null, "Title", DisplayName = "a control")]
+    [DataRow("Choice", 1, "Answer", DisplayName = "a control array")]
+    public async Task ARename_IsOfTheHandlersTheCodeAndTheDocument(string name, int? index, string newName)
+    {
+        Module("Board.rdform", BoardCode, Plain, version: 3);
+        _openForms.Opened(DocumentUri.From(At("Board.xaml")), Plain, 7);
+
+        var answer = await RenameAsync(Control(name, index), newName);
+
+        Assert.AreEqual((Plain.Replace($"\"{name}\"", $"\"{newName}\""), (int?)7), Edited(answer, "Board.xaml", Plain));
+        Assert.AreEqual((BoardCode.Replace(name, newName), (int?)3), Edited(answer, "Board.rdform", BoardCode));
+        Assert.AreEqual(Control(newName, index), answer.Select);
+    }
+
+    // the edits are of the text that is sent: no version of the document says which one that is.
+    [TestMethod]
+    public async Task ARenameWithANewerText_EditsThatText()
+    {
+        Module("Board.rdform", BoardCode, Plain);
+        _openForms.Opened(DocumentUri.From(At("Board.xaml")), Plain, 7);
+        var newer = "<!-- newer -->\n" + Xaml("TextBox Name=\"Text1\"", "TextBox Name=\"Text2\"");
+
+        Assert.AreEqual((newer.Replace("Text2", "Note"), (int?)null), Edited(await RenameAsync(Control("Text2"), "Note", newer), "Board.xaml", newer));
+        Assert.AreEqual(newer.Replace("Text1", "Title"), Edited(await RenameAsync(Control("Text1"), "Title", newer), "Board.xaml", newer).Text);
+    }
+
+    [TestMethod]
+    [DataRow("Choice", DisplayName = "another control's name")]
+    [DataRow("2nd", DisplayName = "not a name")]
+    [DataRow("", DisplayName = "nothing")]
+    public async Task ARefusedRename_SaysWhy(string newName)
+    {
+        Module("Board.rdform", BoardCode, Plain);
+
+        var answer = await RenameAsync(Control("Text1"), newName);
+
+        Assert.IsFalse(string.IsNullOrEmpty(answer.Problem));
+        Assert.IsNull(answer.Edit);
+        Assert.IsNull(answer.Select);
+    }
+
+    // nobody is asked whether the string is the control's name.
+    [TestMethod]
+    public async Task AStringThatMayNameTheControl_IsLeftAsItIs()
+    {
+        var code = BoardCode + "Private Sub Mark(ByVal it As Object)\r\n    CallByName it, \"Text1\", VbGet\r\nEnd Sub\r\n";
+        Module("Board.rdform", code, Plain);
+
+        Assert.AreEqual(code.Replace("Text1_", "Title_").Replace("= Text1", "= Title"), Edited(await RenameAsync(Control("Text1"), "Title"), "Board.rdform", code).Text);
+    }
+
+    [TestMethod]
+    public async Task TheFormsRename_RenamesEachOfItsFiles_ThenEditsIt()
+    {
+        Module("Board.rdform", BoardCode, Plain);
+
+        var answer = await RenameAsync(null, "Panel");
+
+        Assert.IsNull(answer.Problem);
+        Assert.IsNull(answer.Select);
+        var changes = answer.Edit!.DocumentChanges;
+        CollectionAssert.AreEqual(new[] { ("rename", "Board.rdform", "Panel.rdform"), ("rename", "Board.xaml", "Panel.xaml") },
+            changes.Where(change => change.Kind is not null).Select(change => (change.Kind, Path.GetFileName(change.OldUri!.LocalPath), Path.GetFileName(change.NewUri!.LocalPath))).ToArray());
+        // a client applies the changes in their order: a text is edited where its file is by then.
+        CollectionAssert.AreEqual(new[] { "rename Panel.rdform", "Panel.rdform", "rename Panel.xaml", "Panel.xaml" },
+            changes.Select(change => $"{change.Kind} {Path.GetFileName((change.NewUri ?? change.TextDocument!.Uri)!.LocalPath)}".TrimStart()).ToArray());
+        Assert.AreEqual(BoardCode.Replace("Board", "Panel"), Edited(answer, "Panel.rdform", BoardCode).Text);
+        Assert.AreEqual(Plain.Replace("Board", "Panel"), Edited(answer, "Panel.xaml", Plain).Text);
+    }
+
+    [TestMethod]
+    public async Task TheFormsRename_IsRefusedForAClientThatRenamesNoFile_AndAControlsIsNot()
+    {
+        Module("Board.rdform", BoardCode, Plain);
+        _sut.Client = new ClientCapabilities();
+
+        Assert.AreEqual(DesignerMessages.ClientCannotRename, (await RenameAsync(null, "Panel")).Problem);
+        Assert.IsNull((await RenameAsync(Control("Text1"), "Title")).Problem);
+    }
+
+    // ---- a new form ----
+
+    private Task<DesignerNewFormResult> NewFormAsync(string? name, string? folder = null)
+        => _sut.NewFormAsync(new DesignerNewFormParams { Folder = new Uri(folder ?? Root), Name = name }, CancellationToken.None);
+
+    [TestMethod]
+    public async Task TheNameProposed_IsTheFirstThatIsFree()
+    {
+        Module("Any.bas", "Attribute VB_Name = \"form1\"\r\n");
+        _files.AddFile(Path.Combine(Root, "Form2.xaml"), new MockFileData(string.Empty));
+        _files.AddFile(Path.Combine(Root, "Form3.rdform"), new MockFileData(string.Empty));
+
+        var answer = await NewFormAsync(null);
+
+        Assert.AreEqual("Form4", answer.Name);
+        Assert.IsNull(answer.Problem);
+        Assert.IsEmpty(answer.Files);
+        Assert.AreEqual("Form1", (await NewFormAsync(null, OtherRoot)).Name, "the names of one project are not taken in another");
+    }
+
+    [TestMethod]
+    [DataRow("", DisplayName = "the folder")]
+    [DataRow("/", DisplayName = "with a slash")]
+    public async Task ANewForm_IsAModuleAndAnEmptyForm(string end)
+    {
+        var folder = Path.Combine(Root, "My forms");
+        var answer = await _sut.NewFormAsync(new DesignerNewFormParams { Folder = new Uri(new Uri(folder).AbsoluteUri + end), Name = "Menu" }, CancellationToken.None);
+
+        Assert.IsNull(answer.Problem);
+        var (module, document) = (answer.Files[0], answer.Files[1]);
+        CollectionAssert.AreEqual(new[] { Path.Combine(folder, "Menu.rdform"), Path.Combine(folder, "Menu.xaml") }, answer.Files.Select(file => file.Uri!.LocalPath).ToArray());
+        Assert.AreEqual(document.Uri, answer.Open);
+        Assert.AreEqual("Attribute VB_Name = \"Menu\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\n"
+            + "Attribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n", module.Text);
+        Assert.AreEqual(FormDesign.EmptyForm("Menu").TrimEnd() + "\n", document.Text);
+        Assert.IsEmpty(_files.AllFiles, "the client writes the files");
+    }
+
+    [TestMethod]
+    [DataRow("Any", DisplayName = "a module's name")]
+    [DataRow("game", DisplayName = "the project's name")]
+    [DataRow("Level", DisplayName = "a public Enum's name")]
+    [DataRow("Taken", DisplayName = "a file's name")]
+    [DataRow("a b", DisplayName = "not a name")]
+    [DataRow("Sub", DisplayName = "a keyword")]
+    [DataRow("A2345678901234567890123456789012", DisplayName = "a name of 32 characters")]
+    public async Task ANameThatCannotBeTheForms_IsRefused(string name)
+    {
+        Module("Any.bas", "Attribute VB_Name = \"Any\"\r\nPublic Enum Level\r\n    Low\r\nEnd Enum\r\n");
+        _files.AddFile(Path.Combine(Root, "Taken.xaml"), new MockFileData(string.Empty));
+
+        var answer = await NewFormAsync(name);
+
+        Assert.IsFalse(string.IsNullOrEmpty(answer.Problem));
+        Assert.IsEmpty(answer.Files);
+        Assert.IsNull(answer.Open);
+    }
+
+    [TestMethod]
+    [DataRow("..", DisplayName = "outside the projects")]
+    [DataRow(".git", DisplayName = "a folder whose name starts with a dot")]
+    public async Task AFolderNoProjectHas_IsRefused(string folder)
+        => Assert.AreEqual(DesignerMessages.NoProjectFolder, (await NewFormAsync("Menu", Path.GetFullPath(Path.Combine(Root, folder)))).Problem);
+}

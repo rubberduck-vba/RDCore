@@ -129,4 +129,37 @@
   <data name="UnknownClass" xml:space="preserve">
     <value>RDForms n'a pas la classe de {0} : le concepteur ne peut ni afficher ses propriétés, ni le modifier.</value>
   </data>
+  <data name="ClientCannotRename" xml:space="preserve">
+    <value>Cet éditeur ne peut pas renommer de fichiers, et un formulaire est renommé avec ses fichiers.</value>
+  </data>
+  <data name="CodeNotRead" xml:space="preserve">
+    <value>Le code du formulaire, {0}, ne peut pas être lu. Ses erreurs disent pourquoi.</value>
+  </data>
+  <data name="CodeNotReadAt" xml:space="preserve">
+    <value>Le code du formulaire a une erreur de syntaxe à {0}. Corrigez-la d'abord, puis ajoutez la procédure d'événement.</value>
+  </data>
+  <data name="FileTaken" xml:space="preserve">
+    <value>Le dossier a déjà un fichier nommé « {0} ».</value>
+  </data>
+  <data name="HandlerNotCalled" xml:space="preserve">
+    <value>Le code a déjà quelque chose qui se nomme « {0} », mais l'événement ne l'appelle pas. La procédure d'événement se déclare « {1} ».</value>
+  </data>
+  <data name="HandlerNotCompiled" xml:space="preserve">
+    <value>« {0} » est déjà dans le code, dans une branche d'un bloc #If qui n'est pas compilée.</value>
+  </data>
+  <data name="NameTaken" xml:space="preserve">
+    <value>Le projet a déjà quelque chose qui se nomme « {0} ».</value>
+  </data>
+  <data name="NoDefaultEvent" xml:space="preserve">
+    <value>{0} n'a pas d'événement par défaut. Choisissez un événement dans la liste de ses événements.</value>
+  </data>
+  <data name="NoEvent" xml:space="preserve">
+    <value>{0} n'a pas d'événement nommé {1}.</value>
+  </data>
+  <data name="NoModule" xml:space="preserve">
+    <value>Le code du formulaire n'est dans aucun projet de l'espace de travail.</value>
+  </data>
+  <data name="NoProjectFolder" xml:space="preserve">
+    <value>Un formulaire ne peut pas être ajouté à ce dossier : aucun projet de l'espace de travail ne l'aurait.</value>
+  </data>
 </root>

@@ -258,7 +258,10 @@ internal sealed class CoreLanguageServerApp(
     }
 
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
-        => ClientCapabilityDefaults.Complete(clientCapabilities);
+    {
+        ClientCapabilityDefaults.Complete(clientCapabilities);
+        ExternalServices.GetRequiredService<Designer.DesignerCode>().Client = clientCapabilities;
+    }
 
     protected override async Task OnLanguageServerInitializeAsync(ILanguageServer server, InitializeParams request, CancellationToken cancellationToken)
     {
