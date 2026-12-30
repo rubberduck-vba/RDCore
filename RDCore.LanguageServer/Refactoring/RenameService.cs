@@ -75,6 +75,19 @@ internal sealed record class RenameQuestion(ChangeAnnotationIdentifier Annotatio
 internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, (string Interface, string Member, Location Declaration)? Implemented = null);
 
 /// <summary>
+/// The text of an RDForms form's document that a request has with it, which may not be the one that is open or saved.
+/// </summary>
+/// <param name="Path">The path of the document's file.</param>
+/// <param name="Text">The whole text.</param>
+internal sealed record class SentForm(string Path, string Text)
+{
+    /// <summary>
+    /// Whether it is the text of the file at a path.
+    /// </summary>
+    public bool IsAt(string path) => string.Equals(Path, path, WorkspacePaths.Comparison);
+}
+
+/// <summary>
 /// Renames a symbol of the workspace (<strong>LSP 3.17</strong> §Rename Request, §Prepare Rename Request): the names that refer to it in every document,
 /// and no other name (<see cref="SymbolRename"/>).
 /// </summary>
@@ -148,9 +161,15 @@ internal sealed class RenameService(
     /// document as it is now: a request that asks several things composes it once.
     /// </summary>
     /// <param name="token">A token that cancels the parses.</param>
+    /// <param name="sent">
+    /// The text of a form's document a request has with it, which is read in the place of the one that is open or saved: an edit of the document is of this
+    /// text, and has a version only when it is the text that is open. None to read each document as it is open.
+    /// </param>
     /// <returns>The workspace; <see langword="null"/> when the server holds none.</returns>
-    public async Task<RenameWorkspace?> ComposeAsync(CancellationToken token)
+    public async Task<RenameWorkspace?> ComposeAsync(CancellationToken token, SentForm? sent = null)
     {
+        // the text a client just told of is composed once for all that is asked of it, as the one it has open.
+        var newer = sent is not null && openForms?.Of(sent.Path)?.Text != sent.Text ? sent : null;
         var lone = documents.GetOpenLoneDocuments().ToList();
         var hasWorkspace = !string.IsNullOrEmpty(documents.WorkspaceRoot);
         if (!hasWorkspace && lone.Count == 0)
@@ -176,20 +195,20 @@ internal sealed class RenameService(
 
             foreach (var root in roots)
             {
-                parts.Add(await ComposeProjectAsync(root, token));
+                parts.Add(await ComposeProjectAsync(root, token, newer));
             }
         }
 
         // a document that is a module of no project is a project of its own, of its own module: a name of it is renamed there, and nowhere else.
         foreach (var document in lone)
         {
-            parts.Add(await ComposeProjectAsync(document.ProjectRoot, string.Empty, [document], token));
+            parts.Add(await ComposeProjectAsync(document.ProjectRoot, string.Empty, [document], token, newer));
         }
 
         var described = hasWorkspace ? SymbolUri.Root(documents.WorkspaceRoot) : lone[0].ProjectRoot;
         return new RenameWorkspace(parts)
         {
-            IsOpen = documents.IsOpen, OpenForm = path => openForms?.Of(path),
+            IsOpen = documents.IsOpen, OpenForm = path => newer?.IsAt(path) == true ? (newer.Text, null) : openForms?.Of(path),
             ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
             Libraries = librarySource, WorkspaceOptions = options.Value.Workspace,
             Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
@@ -233,27 +252,30 @@ internal sealed class RenameService(
     // a form's controls are declared by its document, which the client may have open with another text than the saved one the parse read: the workspace is
     // composed of the form as it is open. A text that cannot be read keeps the controls of the parse, and the rename of one then finds no place for it in the
     // text.
-    private SDK.Model.AST.ModuleParseResult WithOpenForm(WorkspaceDocument document, SDK.Model.AST.ModuleParseResult parse)
+    private SDK.Model.AST.ModuleParseResult WithOpenForm(WorkspaceDocument document, SDK.Model.AST.ModuleParseResult parse, SentForm? newer)
     {
         var path = document.Id.Uri.GetFileSystemPath();
-        if (openForms is null || !ProjectModuleKinds.IsRDFormsModule(path))
+        if (!ProjectModuleKinds.IsRDFormsModule(path))
         {
             return parse;
         }
 
-        return openForms.ParseOf(FormDesigner.RDFormsDocumentOf(path), parse, text
+        var form = FormDesigner.RDFormsDocumentOf(path);
+        return newer?.IsAt(form) == true ? Read(newer.Text) : openForms?.ParseOf(form, parse, Read) ?? parse;
+
+        SDK.Model.AST.ModuleParseResult Read(string text)
             => FormDesigner.Read(document.RelativePath, document.Text, System.Text.Encoding.UTF8.GetBytes(text), out _) is { } designer
                 ? parse with { Designer = designer }
-                : parse);
+                : parse;
     }
 
-    private Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token)
-        => ComposeProjectAsync(SymbolUri.Root(root), root, documents.GetProjectDocuments(root), token);
+    private Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token, SentForm? newer)
+        => ComposeProjectAsync(SymbolUri.Root(root), root, documents.GetProjectDocuments(root), token, newer);
 
     // the project of the documents, addressed under the root: a folder's, or the address of the one document of a project of its own
     // (WorkspaceDocument.ProjectRoot).
     private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(
-        Uri workspaceRoot, string root, IEnumerable<WorkspaceDocument> projectDocuments, CancellationToken token)
+        Uri workspaceRoot, string root, IEnumerable<WorkspaceDocument> projectDocuments, CancellationToken token, SentForm? newer)
     {
         var modules = new List<RenameWorkspace.DocumentModule>();
         var parts = new List<ModulePart>();
@@ -266,7 +288,7 @@ internal sealed class RenameService(
             // the editor reads the module as written; the one predicate of the split-block refusal is whether the program reads it otherwise
             // (MS-VBAL §3.4).
             var saved = chosen.First ?? chosen;
-            var parse = WithOpenForm(document, saved);
+            var parse = WithOpenForm(document, saved, newer);
             asSaved &= ReferenceEquals(parse, saved);
             if (parse.SyntaxTree is null)
             {
@@ -329,6 +351,7 @@ internal sealed class RenameService(
         };
         return new RenameWorkspace.ProjectPart(context, modules, Recompose)
         {
+            Root = root,
             Project = referencedProjects.NameOf(root),
             References = [.. referencedProjects.ProjectsReferencedBy(root).Select(each => each.Name)],
             Composed = new(composition, [.. assembled, .. unread]),
@@ -357,6 +380,11 @@ internal sealed class RenameWorkspace
     /// </summary>
     internal sealed record class ProjectPart(RenameContext Context, IReadOnlyList<DocumentModule> Modules, Recomposition? Recompose = null)
     {
+        /// <summary>
+        /// The project's folder; empty for a document of no project.
+        /// </summary>
+        public string Root { get; init; } = string.Empty;
+
         /// <summary>
         /// The project's name, as its project file gives it; none when no file gives one.
         /// </summary>
@@ -493,7 +521,7 @@ internal sealed class RenameWorkspace
     internal Func<TextDocumentIdentifier, bool> IsOpen { get; init; } = static _ => true;
 
     // the text and version of an RDForms form's document that the client has open, by the path of its file (OpenFormDocuments).
-    internal Func<string, (string Text, int Version)?> OpenForm { get; init; } = static _ => null;
+    internal Func<string, (string Text, int? Version)?> OpenForm { get; init; } = static _ => null;
 
     // what the workspace's libraries describe: the class CreateObject creates by its ProgID, and the symbols of a library's description by its name. A hover
     // says the classes an object may be of from them (NameCandidates).
@@ -553,8 +581,10 @@ internal sealed class RenameWorkspace
 
     // what a rename at a position renames: a UserForm's control only for a client that puts its .frx back when the edit fails.
     private static RenamePreparation Prepared(ProjectPart part, DocumentModule module, Position position, bool replacesFiles)
+        => Allowed(part, module, SymbolRename.Prepare(part.Context, module.Module, module.ToModulePosition(position), module.WrittenIn), replacesFiles);
+
+    private static RenamePreparation Allowed(ProjectPart part, DocumentModule module, RenamePreparation preparation, bool replacesFiles)
     {
-        var preparation = SymbolRename.Prepare(part.Context, module.Module, module.ToModulePosition(position), module.WrittenIn);
         if (preparation.Target is not { } target)
         {
             return preparation;
@@ -586,7 +616,66 @@ internal sealed class RenameWorkspace
         }
 
         var part = PartOf(module);
-        var preparation = Prepared(part, module, position, replacesFiles);
+        return Rename(part, module, Prepared(part, module, position, replacesFiles), newName);
+    }
+
+    /// <summary>
+    /// The edits that rename an RDForms form, or a control its document declares, to <paramref name="newName"/>: those of a rename of its name in the code.
+    /// </summary>
+    /// <param name="document">The form's document.</param>
+    /// <param name="control">The control's name; <see langword="null"/> for the form.</param>
+    /// <param name="newName">The new name.</param>
+    /// <returns>The edits, or why there are none; <see langword="null"/> when no module is there, or it has no such control.</returns>
+    public RenameAnswer<WorkspaceEdit>? RenameForm(SentForm document, string? control, string newName)
+    {
+        if (FormOf(document) is not (var part, var module) || ClassOf(part, module) is not { } form)
+        {
+            return null;
+        }
+
+        return (Symbol?)(control is null ? form : ControlOf(form, control)) is { } symbol
+            && part.Context.Modules.FirstOrDefault(candidate => candidate.Is(module.Module, module.WrittenIn)) is { } source
+            ? Rename(part, module, Allowed(part, module, SymbolRename.Prepare(part.Context, source, symbol), replacesFiles: false), newName)
+            : null;
+    }
+
+    /// <summary>
+    /// The project and the module of an RDForms form's document; <see langword="null"/> when no project has the module, or it has no syntax tree.
+    /// </summary>
+    internal (ProjectPart Part, DocumentModule Module)? FormOf(SentForm document)
+        => _parts.SelectMany(part => part.Modules).FirstOrDefault(module => module.Range is null && IsTheFormOf(module.Document, document)) is { } module
+            ? (PartOf(module), module)
+            : null;
+
+    /// <summary>
+    /// The module of an RDForms form's document that a project has and that has no syntax tree.
+    /// </summary>
+    internal WorkspaceDocument? UnreadFormOf(SentForm document)
+        => _parts.SelectMany(part => part.WithoutTree).FirstOrDefault(module => IsTheFormOf(module, document));
+
+    private static bool IsTheFormOf(WorkspaceDocument module, SentForm document)
+        => module.Id.Uri.GetFileSystemPath() is var path && ProjectModuleKinds.IsRDFormsModule(path) && document.IsAt(FormDesigner.RDFormsDocumentOf(path));
+
+    /// <summary>
+    /// The project whose folder is <paramref name="root"/>.
+    /// </summary>
+    internal ProjectPart? PartAt(string root) => _parts.FirstOrDefault(part => part.Root.Length > 0 && WorkspacePaths.Same(part.Root, root));
+
+    /// <summary>
+    /// The class of a module, as its project is composed.
+    /// </summary>
+    internal static VBClassModuleSymbol? ClassOf(ProjectPart part, DocumentModule module)
+        => NameOccurrences.SymbolOf(part.Context, new SemanticId(module.Module)) as VBClassModuleSymbol;
+
+    /// <summary>
+    /// The control of a form's document, among the members of its class.
+    /// </summary>
+    internal static VBTypeMemberSymbol? ControlOf(VBClassModuleSymbol form, string name)
+        => form.Members.FirstOrDefault(member => member.GetProperty(SymbolProperties.DesignerControl)
+            && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private RenameAnswer<WorkspaceEdit> Rename(ProjectPart part, DocumentModule module, RenamePreparation preparation, string newName)
+    {
         if (preparation.Target is not { } target)
         {
             return new(null, Say(part, preparation.Refusal!));
