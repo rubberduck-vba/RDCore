@@ -191,7 +191,7 @@ internal sealed class RenameService(
         {
             IsOpen = documents.IsOpen, OpenForm = path => openForms?.Of(path),
             ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
-            Libraries = librarySource, WorkspaceOptions = options.Value.Workspace,
+            Libraries = librarySource,
             Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
         };
     }
@@ -507,9 +507,6 @@ internal sealed class RenameWorkspace
     // writes a file's new content beside it, given the file, what it was made of and the content, for the edit to put in its place; none for a workspace
     // that writes no file, which renames no UserForm control.
     internal StageFile? Stage { get; init; }
-
-    // the options of the workspace, which say what files declare modules in blocks.
-    internal SdkWorkspaceOptions WorkspaceOptions { get; init; } = new();
 
     internal delegate StagedFile? StageFile(DocumentUri target, ReadOnlySpan<byte> original, ReadOnlySpan<byte> content);
 
