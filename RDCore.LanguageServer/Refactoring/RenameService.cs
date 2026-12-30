@@ -1021,6 +1021,9 @@ internal sealed class RenameWorkspace
         }
     }
 
+    // the version of a module's text that the client knows; none when the client has not opened it.
+    internal int? VersionOf(DocumentModule module) => IsOpen(module.Document.Id) ? module.Document.Version : null;
+
     // each document's edits name the version they are edits of, so that a client that takes documentChanges applies them to that text and to no other; one
     // that does not is sent them as changes, which name no version (WorkspaceEditExtensions.For). A document the client has not opened has no version the
     // client knows, and its edits name none: they are of the file as it is on disk (LSP 3.17 OptionalVersionedTextDocumentIdentifier).
@@ -1033,7 +1036,7 @@ internal sealed class RenameWorkspace
             TextDocument = new OptionalVersionedTextDocumentIdentifier
             {
                 Uri = group.First().Module.Document.Id.Uri,
-                Version = IsOpen(group.First().Module.Document.Id) ? group.First().Module.Document.Version : null,
+                Version = VersionOf(group.First().Module),
             },
             Edits = new TextEditContainer(group
                 .Select(edited => AnnotationOf(edited.Edit) is { } annotation

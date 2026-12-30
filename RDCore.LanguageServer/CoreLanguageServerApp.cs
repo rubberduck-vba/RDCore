@@ -260,7 +260,8 @@ internal sealed class CoreLanguageServerApp(
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
     {
         ClientCapabilityDefaults.Complete(clientCapabilities);
-        ExternalServices.GetRequiredService<Designer.DesignerCode>().Client = clientCapabilities;
+        var designer = ExternalServices.GetRequiredService<Designer.DesignerCode>();
+        (designer.Client, designer.Server) = (clientCapabilities, server);
         ExternalServices.GetRequiredService<Designer.DesignerFiles>().Server = server;
     }
 

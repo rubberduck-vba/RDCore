@@ -1,6 +1,9 @@
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using RDCore.Forms.Design;
 using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Refactoring;
@@ -33,6 +36,9 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
     // what the client said it can do, as it initialized.
     public ClientCapabilities? Client { get; set; }
 
+    // the client, once it is connected: no request is read before that.
+    public ILanguageServer? Server { get; set; }
+
     // a form as a request has it, in the workspace composed with it. Module is null where no project has it, or where its text has no tree.
     private sealed record FormCode(RenameWorkspace? Workspace, SentForm? Form, RenameWorkspace.ProjectPart? Part, RenameWorkspace.DocumentModule? Module);
 
@@ -64,9 +70,10 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
 
         var text = TextLines.Of(module.Source);
         var uri = module.Document.Id.Uri.ToUri();
+        var version = code.Workspace!.VersionOf(module);
         if (call.In(MembersOf(part, module, form)) is { } handler)
         {
-            return new DesignerHandlerResult { Uri = uri, Position = BodyOf(module, text, handler) };
+            return new DesignerHandlerResult { Uri = uri, Version = version, Position = BodyOf(module, text, handler) };
         }
 
         var header = HeaderOf(call, handled, IsArray(form, request.Control?.Name));
@@ -81,6 +88,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         return new DesignerHandlerResult
         {
             Uri = uri,
+            Version = version,
             Position = new SourcePosition(written + 1, indent.Length),
             Edit = new DesignerWorkspaceEdit { Changes = new Dictionary<string, IReadOnlyList<RefactorTextEdit>> { [uri.OriginalString] = [edit] } },
         };
@@ -135,15 +143,33 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
             return Refused(DesignerRequests.ProblemOf(request.Text, request.Control));
         }
 
-        if (answer.Value is not { } edit)
+        if (answer.Value is not { } renamed)
         {
             return Refused(answer.Refusal ?? string.Empty);
         }
 
-        // nobody is asked here: a string, or a late-bound access, that may name the control is left as it is, as for a client with no user.
-        foreach (var question in answer.Questions ?? [])
+        // a string, or a late-bound access, that may name the control is the user's to confirm, as in a rename from the code. The answer has no change
+        // annotations, so it is always the server that asks.
+        var name = request.Control?.Name ?? code.Module.Document.Name;
+        WorkspaceEdit? edit;
+        try
         {
-            edit = edit.Without(question.Annotation);
+            edit = await RenameConfirmation.ConfirmedAsync(renamed, answer.Questions, Server!, Server!.Services, sendsAnnotations: false, token);
+        }
+        catch (Exception exception) when (exception is JsonRpcException or MethodNotSupportedException)
+        {
+            return Refused(Say(DesignerMessages.ClientCannotAsk, name));
+        }
+
+        if (edit is null)
+        {
+            return new DesignerRenameResult();
+        }
+
+        // with nobody to ask, those uses are left as they are, and the client is told.
+        if (answer.Questions is { Count: > 0 } && RenameConfirmation.IsUnattended(Server.Services))
+        {
+            Server.Window.ShowMessage(new ShowMessageParams { Type = MessageType.Warning, Message = Say(DesignerMessages.UsesLeft, name) });
         }
 
         return new DesignerRenameResult

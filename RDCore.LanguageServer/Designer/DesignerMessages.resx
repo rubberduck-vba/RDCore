@@ -162,4 +162,13 @@
   <data name="NoProjectFolder" xml:space="preserve">
     <value>A form cannot be added to this folder: no project of the workspace would have it.</value>
   </data>
+  <data name="ClientCannotAsk" xml:space="preserve">
+    <value>'{0}' was not renamed. A string, or an object whose class is not declared, may use it by its name alone, and this editor cannot ask whether to rename it there.</value>
+  </data>
+  <data name="UnknownAction" xml:space="preserve">
+    <value>The installed version of RDCore cannot make this change to a form.</value>
+  </data>
+  <data name="UsesLeft" xml:space="preserve">
+    <value>The new name of '{0}' is not written in the strings that may name it, or on the objects whose class is not declared. Check those uses.</value>
+  </data>
 </root>

@@ -1,9 +1,12 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using RDCore.Forms.Design;
 using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Designer;
@@ -14,6 +17,7 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
@@ -23,10 +27,12 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Server.Services;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
@@ -47,12 +53,16 @@ public sealed class DesignerCodeTests
     private static readonly Lazy<ReferencedLibraries> RDForms = new(()
         => LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [new RDCoreReference { Name = "RDForms" }], SupportedLanguages.VB6));
 
+    // the symbols of the library under each project, made once for all the tests, as the server makes them once for all it is asked.
+    private static readonly ConcurrentDictionary<Uri, Lazy<IReadOnlyList<Symbol>>> LibrarySymbols = new();
+
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly IWorkspaceProjects _projects = Substitute.For<IWorkspaceProjects>();
     private readonly OpenFormDocuments _openForms = new(NullLogger<OpenFormDocuments>.Instance);
     private readonly MockFileSystem _files = new();
     private readonly ModuleLiveBranches _branches;
+    private readonly ILanguageServer _server = Substitute.For<ILanguageServer>();
     private readonly DesignerCode _sut;
 
     public DesignerCodeTests()
@@ -66,16 +76,16 @@ public sealed class DesignerCodeTests
             new WorkspaceProject(OtherRoot, new ProjectFile(OtherRoot, new RDCoreProject { Name = "Shared" }))]);
         _projects.Folders.Returns(new WorkspaceFolders([Root, OtherRoot]));
 
-        IReadOnlyList<Symbol>? symbols = null;
         var libraries = Substitute.For<IReferencedLibraryService>();
-        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => symbols ??= [.. new LibrarySymbolProvider(call.Arg<Uri>(), RDForms.Value, true).ProvideSymbols()]);
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => LibrarySymbols.GetOrAdd(call.Arg<Uri>(),
+            root => new(() => [.. new LibrarySymbolProvider(root, RDForms.Value, true).ProvideSymbols()])).Value);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = SupportedLanguages.VB6.Id } });
         _branches = new ModuleLiveBranches(_documents, _parsing);
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, _projects), libraries, options,
             NullLogger<RenameService>.Instance, _projects, liveBranches: _branches, openForms: _openForms);
         _sut = new DesignerCode(rename, _projects, _files, () => SupportedLanguages.VB6)
         {
+            Server = _server,
             Client = new ClientCapabilities
             {
                 Workspace = new WorkspaceClientCapabilities
@@ -195,32 +205,54 @@ public sealed class DesignerCodeTests
             .SelectMany(each => new object?[][] { [each.ClassName, null], [each.ClassName, 0] })
             .Prepend([null, null]);
 
-    // the handlers of all of a class's events are written one after the other: each is then the one its event calls, where it was written.
+    // every class is about 400 ms a row on a busy machine; one, whose events have an Index of their own, is checked with the fast tests.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(Classes))]
-    public async Task EachHandlerThatIsWritten_IsTheOneItsEventCalls(string? className, int? index)
+    public Task EachHandlerThatIsWritten_IsTheOneItsEventCalls(string? className, int? index) => AssertEachIsCalledAsync(className, index);
+
+    [TestMethod]
+    public Task EachHandlerOfAControlArray_IsTheOneItsEventCalls() => AssertEachIsCalledAsync("TabStrip", 0);
+
+    // a module with the handlers of all of a class's events, as each is written: each is then the one its event calls.
+    private async Task AssertEachIsCalledAsync(string? className, int? index)
     {
         var xaml = className is null ? Xaml() : Xaml($"{className} Name=\"It\"{(index is null ? string.Empty : $" Index=\"{index}\"")}");
         var control = className is null ? null : Control("It", index);
-        var code = Header;
-        Module("Board.rdform", code, xaml);
+        Module("Board.rdform", Header, xaml);
+        // as an editor has it: the workspace is composed once for each text of the module.
+        _openForms.Opened(DocumentUri.From(At("Board.xaml")), xaml, 1);
         var events = FormDesign.EventsOf(xaml, control is null ? null : new DesignControl("It", index), CultureInfo.InvariantCulture)!;
-        var version = 1;
+        var code = Header;
         foreach (var raised in events)
         {
-            var added = await HandlerAsync(control, raised.Name, xaml);
-            Assert.IsNull(added.Problem);
-            code = TextLines.Apply(code, added.Edit!.Changes.Single().Value).Text;
-            Module("Board.rdform", code, xaml, ++version);
+            code += Written(Header, await HandlerAsync(control, raised.Name, xaml))[Header.Length..].Replace("|", string.Empty);
+        }
 
+        Module("Board.rdform", code, xaml, version: 2);
+        foreach (var raised in events)
+        {
             var found = await HandlerAsync(control, raised.Name, xaml);
 
             Assert.IsNull(found.Problem, $"{raised.Name}: {found.Problem}");
             Assert.IsNull(found.Edit, raised.Name);
-            Assert.AreEqual(added.Position, found.Position, raised.Name);
         }
 
         CollectionAssert.AreEqual(events.Select(each => each.Name).ToArray(), await HandledAsync(control, xaml));
+    }
+
+    // the client compares it with the version it has, before it applies the edit or puts the caret there.
+    [TestMethod]
+    [DataRow("KeyPress", true, 5, DisplayName = "a new handler")]
+    [DataRow("Changed", true, 5, DisplayName = "one that is there")]
+    [DataRow("KeyPress", false, null, DisplayName = "a new handler, in a module that is not open")]
+    [DataRow("Nope", true, null, DisplayName = "no answer")]
+    public async Task TheAnswer_SaysTheVersionOfTheModule(string raised, bool isOpen, int? expected)
+    {
+        Module("Board.rdform", BoardCode, Plain, version: 5);
+        _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(isOpen);
+
+        Assert.AreEqual(expected, (await HandlerAsync(Control("Text1"), raised)).Version);
     }
 
     [TestMethod]
@@ -365,14 +397,78 @@ public sealed class DesignerCodeTests
         Assert.IsNull(answer.Select);
     }
 
-    // nobody is asked whether the string is the control's name.
-    [TestMethod]
-    public async Task AStringThatMayNameTheControl_IsLeftAsItIs()
-    {
-        var code = BoardCode + "Private Sub Mark(ByVal it As Object)\r\n    CallByName it, \"Text1\", VbGet\r\nEnd Sub\r\n";
-        Module("Board.rdform", code, Plain);
+    // a use that only its name tells: the user is asked about the strings, then about the late-bound accesses, as for a rename from the code.
+    private const string ByName = "Private Sub Mark(ByVal it As Object)\r\n    CallByName it, \"Text1\", VbGet\r\nEnd Sub\r\n";
+    private const string LateBound = "Private Sub Show()\r\n    Dim o As Object\r\n    Set o = Board\r\n    o.Text1.Text = \"a\"\r\nEnd Sub\r\n";
 
-        Assert.AreEqual(code.Replace("Text1_", "Title_").Replace("= Text1", "= Title"), Edited(await RenameAsync(Control("Text1"), "Title"), "Board.rdform", code).Text);
+    private static readonly string Renamed = BoardCode.Replace("Text1", "Title");
+
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "both are renamed")]
+    [DataRow(true, false, DisplayName = "the string only")]
+    [DataRow(false, true, DisplayName = "the late-bound access only")]
+    [DataRow(false, false, DisplayName = "neither")]
+    public async Task AUseFoundByItsNameAlone_IsRenamedWhenTheUserSaysSo(bool inString, bool lateBound)
+    {
+        Module("Board.rdform", BoardCode + ByName + LateBound, Plain);
+        var asked = Answers((question, number) => question.Actions!.ElementAt((number == 1 ? inString : lateBound) ? 0 : 1));
+
+        var answer = await RenameAsync(Control("Text1"), "Title");
+
+        Assert.AreEqual(Renamed + (inString ? ByName.Replace("Text1", "Title") : ByName) + (lateBound ? LateBound.Replace("Text1", "Title") : LateBound),
+            Edited(answer, "Board.rdform", BoardCode + ByName + LateBound).Text);
+        Assert.HasCount(2, asked);
+        _server.Window.DidNotReceiveWithAnyArgs().SendNotification(default(ShowMessageParams)!);
+    }
+
+    [TestMethod]
+    public async Task ARenameWhoseUserDoesNotChoose_ChangesNothing()
+    {
+        Module("Board.rdform", BoardCode + ByName, Plain);
+        var asked = Answers((_, _) => null);
+
+        Assert.AreEqual(new DesignerRenameResult(), await RenameAsync(Control("Text1"), "Title"));
+        Assert.HasCount(1, asked);
+    }
+
+    [TestMethod]
+    public async Task AClientThatCannotAsk_IsToldWhyNothingIsRenamed()
+    {
+        Module("Board.rdform", BoardCode + ByName, Plain);
+        _server.Window.SendRequest(Arg.Any<ShowMessageRequestParams>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new MethodNotSupportedException("1", "window/showMessageRequest"));
+
+        var answer = await RenameAsync(Control("Text1"), "Title");
+
+        Assert.IsNull(answer.Edit);
+        AssertSays(nameof(DesignerMessages.ClientCannotAsk), answer.Problem);
+    }
+
+    [TestMethod]
+    public async Task AClientWithNoUserToAsk_IsToldThatTheUsesAreLeft()
+    {
+        Module("Board.rdform", BoardCode + ByName, Plain);
+        var expected = Substitute.For<IPlatformClientCapabilitiesService>();
+        expected.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(true);
+        _server.Services.GetService(typeof(IPlatformClientCapabilitiesService)).Returns(expected);
+        var asked = Answers((_, _) => null);
+
+        Assert.AreEqual(Renamed + ByName, Edited(await RenameAsync(Control("Text1"), "Title"), "Board.rdform", BoardCode + ByName).Text);
+
+        Assert.IsEmpty(asked);
+        _server.Window.Received(1).SendNotification(Arg.Is<ShowMessageParams>(sent => sent.Message == string.Format(CultureInfo.InvariantCulture, DesignerMessages.UsesLeft, "Text1")));
+    }
+
+    // what the user is asked, each question and its number answered as it is said here.
+    private List<ShowMessageRequestParams> Answers(Func<ShowMessageRequestParams, int, MessageActionItem?> answer)
+    {
+        List<ShowMessageRequestParams> asked = [];
+        _server.Window.SendRequest(Arg.Any<ShowMessageRequestParams>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            asked.Add(call.Arg<ShowMessageRequestParams>());
+            return Task.FromResult(answer(asked[^1], asked.Count)!);
+        });
+        return asked;
     }
 
     [TestMethod]

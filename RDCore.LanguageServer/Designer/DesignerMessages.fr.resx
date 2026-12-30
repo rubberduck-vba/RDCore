@@ -162,4 +162,13 @@
   <data name="NoProjectFolder" xml:space="preserve">
     <value>Un formulaire ne peut pas être ajouté à ce dossier : aucun projet de l'espace de travail ne l'aurait.</value>
   </data>
+  <data name="ClientCannotAsk" xml:space="preserve">
+    <value>« {0} » n'a pas été renommé. Une chaîne, ou un objet dont la classe n'est pas déclarée, l'utilise peut-être par son seul nom, et cet éditeur ne peut pas demander s'il faut l'y renommer.</value>
+  </data>
+  <data name="UnknownAction" xml:space="preserve">
+    <value>La version installée de RDCore ne peut pas apporter cette modification à un formulaire.</value>
+  </data>
+  <data name="UsesLeft" xml:space="preserve">
+    <value>Le nouveau nom de « {0} » n'est pas écrit dans les chaînes qui le nomment peut-être, ni sur les objets dont la classe n'est pas déclarée. Vérifiez ces utilisations.</value>
+  </data>
 </root>

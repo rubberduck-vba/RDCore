@@ -194,5 +194,32 @@ namespace RDCore.LanguageServer.Designer {
                 return ResourceManager.GetString("NoProjectFolder", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' was not renamed. A string, or an object whose class is not declared, may use it by its name alone, and this editor cannot ask whether to rename it there..
+        /// </summary>
+        internal static string ClientCannotAsk {
+            get {
+                return ResourceManager.GetString("ClientCannotAsk", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The installed version of RDCore cannot make this change to a form..
+        /// </summary>
+        internal static string UnknownAction {
+            get {
+                return ResourceManager.GetString("UnknownAction", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The new name of '{0}' is not written in the strings that may name it, or on the objects whose class is not declared. Check those uses..
+        /// </summary>
+        internal static string UsesLeft {
+            get {
+                return ResourceManager.GetString("UsesLeft", resourceCulture);
+            }
+        }
     }
 }
