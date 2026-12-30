@@ -16,7 +16,7 @@ namespace RDCore.LanguageServer.Designer;
 
 // rdcore/designer/*: what a form designer asks. Each request has the whole text of the form's document. What is kept: the process that
 // draws, and where the controls of the last form shown are.
-internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, ILogger<DesignerRequests> logger)
+internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, DesignerFiles files, ILogger<DesignerRequests> logger)
 {
     // the places an edit is measured from: a client edits the form it has just been shown.
     private volatile Places? _shown;
@@ -34,6 +34,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, I
         Answer<DesignerEventsParams, DesignerEventsResult>(RDCorePlatformProtocol.DesignerEvents, code.EventsAsync);
         Answer<DesignerRenameParams, DesignerRenameResult>(RDCorePlatformProtocol.DesignerRename, code.RenameAsync);
         Answer<DesignerNewFormParams, DesignerNewFormResult>(RDCorePlatformProtocol.DesignerNewForm, code.NewFormAsync);
+        Answer<DesignerFilesParams, DesignerFilesResult>(RDCorePlatformProtocol.DesignerFiles, files.FilesAsync);
 
         void Answer<TParams, TResult>(string method, Func<TParams, CancellationToken, Task<TResult>> handler) where TParams : new()
             => builder.WithJsonRequest(method, async (parameters, token) => JsonSerializer.SerializeToElement(

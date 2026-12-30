@@ -78,6 +78,18 @@ internal static class WorkspaceFileOperationFilters
     /// </summary>
     public static async Task ReportAsync(Task<WorkspaceFileOperationResult?> operation, ILanguageServerFacade server, ILogger logger)
     {
+        foreach (var problem in await ProblemsOfAsync(operation, server, logger))
+        {
+            server.Window.ShowMessage(problem);
+        }
+    }
+
+    /// <summary>
+    /// What a file operation could not make of the project, once it is done, for the caller to tell the client; empty when nothing went wrong. The client is told what the
+    /// environment host and the symbols made of the workspace, as <see cref="ReportAsync"/> does.
+    /// </summary>
+    public static async Task<IReadOnlyList<ShowMessageParams>> ProblemsOfAsync(Task<WorkspaceFileOperationResult?> operation, ILanguageServerFacade server, ILogger logger)
+    {
         try
         {
             // the operation was started by the handler that received the notification, in the service that puts the client's operations in order.
@@ -85,24 +97,21 @@ internal static class WorkspaceFileOperationFilters
             if (await operation is not { } result)
 #pragma warning restore VSTHRD003
             {
-                return;
+                return [];
             }
 
             // the end of the operation is watched before anything the client is told can fail.
             _ = ReportCompletedAsync(result.Completed, server, logger);
-            foreach (var (relativeUri, moduleName) in result.NotAdded)
+            return [.. result.NotAdded.Select(file => new ShowMessageParams
             {
-                server.Window.ShowMessage(new ShowMessageParams
-                {
-                    Type = MessageType.Warning,
-                    Message = string.Format(WorkspaceMessages.FileNotAddedModuleNameTaken, relativeUri, moduleName),
-                });
-            }
+                Type = MessageType.Warning,
+                Message = string.Format(WorkspaceMessages.FileNotAddedModuleNameTaken, file.RelativeUri, file.ModuleName),
+            })];
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "❌ The client's file operations could not be made the project's.");
-            server.Window.ShowMessage(new ShowMessageParams { Type = MessageType.Error, Message = string.Format(WorkspaceMessages.ProjectFileNotWritten, exception.Message) });
+            return [new ShowMessageParams { Type = MessageType.Error, Message = string.Format(WorkspaceMessages.ProjectFileNotWritten, exception.Message) }];
         }
     }
 }

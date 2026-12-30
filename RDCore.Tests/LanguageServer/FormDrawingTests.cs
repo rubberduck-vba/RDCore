@@ -319,7 +319,7 @@ public sealed class FormDrawingTests
     }
 
     // nothing here asks of the code: DesignerCodeTests does.
-    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, null!, null!, null!), NullLogger<DesignerRequests>.Instance);
+    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, null!, null!, null!), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance);
 
     [TestMethod]
     public async Task ShowSaysTheTabOrder_AndAFontIsReadAndSetByItsWeight()
