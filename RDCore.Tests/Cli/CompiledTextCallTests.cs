@@ -42,6 +42,11 @@ public sealed class CompiledTextCallTests
             Addressed = VarPtr(C) <> 0
             C = C & "@"
         End Function
+        Private Function AddressedLocal() As Long
+            Dim L As String
+            L = L & "q"
+            If Addressed(L) Then AddressedLocal = Len(L)
+        End Function
 
         """;
 
@@ -57,8 +62,12 @@ public sealed class CompiledTextCallTests
     // the call returns a String in a Variant, which the interpreter goes on with: the comparison made before the call is not made again.
     [DataRow("If s = \"pear\" And Answer(s) Then n = 1 Else n = 2", "1 | pear! |  |", DisplayName = "a comparison made before a call the interpreter goes on after")]
     [DataRow("t = Twice(\"ab\") & Twice(\"c\") & Twice(vbNullString)", "0 | pear | ababcc |", DisplayName = "a local empty as each call begins")]
+    [DataRow("t = Twice(Marked(s) & s)", "0 | pear* | pear*pear*pear*pear* |", DisplayName = "a call given the text of a call")]
+    // the inner call wrote the variable once, whatever fails after it.
+    [DataRow("On Error Resume Next : t = Twice(Marked(s) & Mid$(s, 0))", "0 | pear* |  |", DisplayName = "a text that fails after its call")]
     [DataRow("n = Grown(s) + Grown(\"x\") + Grown(s)", "13 | pear++ |  |", DisplayName = "a parameter given a variable, then a value, then the variable")]
     [DataRow("If Addressed(\"x\") And Addressed(s) And Addressed(\"y\") Then n = 1", "1 | pear@ |  |", DisplayName = "a parameter whose address is taken")]
+    [DataRow("n = AddressedLocal() * 10 + AddressedLocal()", "22 | pear |  |", DisplayName = "a local whose address is taken, in each of two calls")]
     public async Task ACallGivenAString_InsideAnExpression_IsWhatTheInterpreterMakes(string statement, string? printed)
     {
         CompiledExecutionTests.RequirePayloads();

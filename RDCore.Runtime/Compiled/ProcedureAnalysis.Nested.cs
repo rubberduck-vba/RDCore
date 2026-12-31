@@ -625,19 +625,12 @@ internal sealed partial class ProcedureAnalysis
         TruthNode truth => Admits(truth.Value),
         // what a call returns, compared with Nothing or with what another returns: an object read (of a variable, a field, an element) is not known.
         ElementIsNode compared => Admits(compared.Left) && Admits(compared.Right),
-        // a String given to a call by value: its text, evaluated as the call is made, where the interpreter evaluates it, when it calls nothing. A text that
-        // calls is the interpreter's.
-        TextArgumentNode { Value: var text } => CallsNothing(text),
+        // a String given to a call by value: its text, evaluated where the interpreter evaluates it.
+        TextArgumentNode { Value: var text } => Admits(text),
         // the elements of a ParamArray, collected as the call is made: none of them calls (ParamArrayOf).
         ParamArrayArgumentNode collected => collected.Elements.All(Admits),
         _ => false,
     };
-
-    private static bool CallsNothing(TextNode text)
-    {
-        var calls = false;
-        return Admits(text, ref calls) && !calls;
-    }
 
     private static bool Admits(ObjectOperand? operand) => operand switch
     {
