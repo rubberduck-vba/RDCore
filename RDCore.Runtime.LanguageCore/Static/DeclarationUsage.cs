@@ -35,19 +35,22 @@ public static class DeclarationUsage
         var unanalyzedNames = namesInUnanalyzedCode?.Select(Normalized).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var references = Tally(CodeOf(models, declarations, byRefArguments));
 
-        // the accessors of a property are one declaration, though each has the identity of its own that an expression can be bound to: it is the first one
-        // that stands for it.
+        // the accessors of a property are one declaration, though each has the identity of its own that an expression can be bound to: it is the one
+        // written first that stands for it, in whatever order an edited session holds them.
         var candidates = declared
             .Select(symbol => (Symbol: symbol, Kind: KindOf(symbol)))
             .Where(candidate => candidate.Kind is not null)
             .DistinctBy(candidate => candidate.Symbol.SemanticId)
             .ToList();
-        var seenProperties = new HashSet<(string Module, string Name)>();
+        var properties = candidates.Where(candidate => candidate.Kind is DeclarationKind.Property).Select(candidate => candidate.Symbol)
+            .GroupBy(symbol => (symbol.ParentUri.AbsoluteUri, symbol.Name.ToUpperInvariant()))
+            .Select(accessors => accessors.OrderBy(accessor => LocationOf(accessor).Range.Start).ThenBy(OrderOfAccessor).First().SemanticId)
+            .ToHashSet();
 
         var facts = ImmutableArray.CreateBuilder<DeclarationFact>();
         foreach (var (symbol, kind) in candidates)
         {
-            if (kind is DeclarationKind.Property && !seenProperties.Add((symbol.ParentUri.AbsoluteUri, symbol.Name.ToUpperInvariant())))
+            if (kind is DeclarationKind.Property && !properties.Contains(symbol.SemanticId))
             {
                 continue;
             }
@@ -699,6 +702,14 @@ public static class DeclarationUsage
     // a local that no statement declares, or a variable of the module that a name declares by being written (SymbolBuilder.BuildImplicitModuleVariable).
     private static bool IsImplicit(Symbol symbol) => symbol is VBLocalVariableSymbol { DeclaredBy: var kind } && kind.IsImplicit()
         || symbol.GetProperty(SymbolProperties.ImplicitlyDeclared);
+
+    // the accessors of a property that no source declares, a form's Caption, are all at one place.
+    private static int OrderOfAccessor(Symbol accessor) => accessor switch
+    {
+        VBPropertyGetMemberSymbol => 0,
+        VBPropertyLetMemberSymbol => 1,
+        _ => 2,
+    };
 
     private static SourceLocation LocationOf(Symbol symbol)
         => new(symbol.ParentUri, symbol switch
