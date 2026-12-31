@@ -142,7 +142,10 @@ public interface IAutomationServer : SDK.Runtime.Abstract.Execution.IExternalObj
     /// wrote when this returns.
     /// </param>
     /// <param name="byReference">Whether each argument is passed by reference; the same length as <paramref name="arguments"/>.</param>
-    /// <returns>What the member returned: <see langword="null"/> for a member that returns nothing, or an <c>Empty</c>.</returns>
+    /// <returns>
+    /// What the member returned: <see langword="null"/> for a member that returns nothing, or an <c>Empty</c>; an empty
+    /// <see cref="System.Runtime.InteropServices.DispatchWrapper"/> for <c>Nothing</c>.
+    /// </returns>
     /// <exception cref="AutomationException">The member does not exist, would not accept the arguments, or failed.</exception>
     /// <param name="culture">
     /// The locale the call is made in: how a server reads a number or a date it is given as text, and the language it answers in. The environment's own;
@@ -163,7 +166,10 @@ public interface IAutomationServer : SDK.Runtime.Abstract.Execution.IExternalObj
     /// <param name="byReference">Whether each argument is passed by reference; the same length as <paramref name="arguments"/>.</param>
     /// <param name="names">The names of the arguments that are named; none for a call that names none.</param>
     /// <param name="culture">The locale the call is made in, as for the call without names.</param>
-    /// <returns>What the member returned: <see langword="null"/> for a member that returns nothing, or an <c>Empty</c>.</returns>
+    /// <returns>
+    /// What the member returned: <see langword="null"/> for a member that returns nothing, or an <c>Empty</c>; an empty
+    /// <see cref="System.Runtime.InteropServices.DispatchWrapper"/> for <c>Nothing</c>.
+    /// </returns>
     /// <exception cref="AutomationException">
     /// The member does not exist, would not accept the arguments, or failed. A server that cannot be given names fails with error 446 (<c>0x800A01BE</c>),
     /// as an object that does not support named arguments does.
