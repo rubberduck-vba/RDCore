@@ -169,6 +169,6 @@
     <value>La version installée de RDCore ne peut pas apporter cette modification à un formulaire.</value>
   </data>
   <data name="UsesLeft" xml:space="preserve">
-    <value>Le nouveau nom de « {0} » n'est pas écrit dans les chaînes qui le nomment peut-être, ni sur les objets dont la classe n'est pas déclarée. Vérifiez ces utilisations.</value>
+    <value>« {0} » est peut-être encore utilisé par son seul nom, dans une chaîne ou sur un objet dont la classe n'est pas déclarée. Ces utilisations ne sont pas renommées : vérifiez-les.</value>
   </data>
 </root>

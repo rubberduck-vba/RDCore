@@ -214,7 +214,7 @@ namespace RDCore.LanguageServer.Designer {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The new name of '{0}' is not written in the strings that may name it, or on the objects whose class is not declared. Check those uses..
+        ///   Looks up a localized string similar to '{0}' may still be used by its name alone, in a string or on an object whose class is not declared. Those uses are not renamed: check them..
         /// </summary>
         internal static string UsesLeft {
             get {

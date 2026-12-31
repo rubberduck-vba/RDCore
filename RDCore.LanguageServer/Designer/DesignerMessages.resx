@@ -169,6 +169,6 @@
     <value>The installed version of RDCore cannot make this change to a form.</value>
   </data>
   <data name="UsesLeft" xml:space="preserve">
-    <value>The new name of '{0}' is not written in the strings that may name it, or on the objects whose class is not declared. Check those uses.</value>
+    <value>'{0}' may still be used by its name alone, in a string or on an object whose class is not declared. Those uses are not renamed: check them.</value>
   </data>
 </root>

@@ -106,7 +106,7 @@ public static class ClassModuleEventSemantics
     internal readonly record struct NamedHandler(
         VBTypeMemberSymbol Procedure, Symbol Source, VBEventMemberSymbol Handled, VBClassModuleSymbol Declaring, string? Mismatch);
 
-    // isDead: where the branches of the module that are not compiled are (MS-VBAL §3.4), a variable or a procedure that is only in them is none; null
+    // isDead: where the branches of the module that are not compiled are (MS-VBAL §3.4), whose variables and procedures are left out; null
     // reads every declaration.
     internal static IEnumerable<NamedHandler> HandlersIn(
         VBClassModuleSymbol module, ISymbolResolver resolver, FormDescriptor? designer, Func<SourceLocation, bool>? isDead = null)
