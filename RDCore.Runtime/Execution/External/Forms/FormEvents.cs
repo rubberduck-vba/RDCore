@@ -4,6 +4,7 @@ using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -36,6 +37,8 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// </remarks>
 internal static class FormEvents
 {
+    private const string ControlsMember = "Controls";
+
     /// <summary>
     /// Listens to the events of <paramref name="form"/>, hosted for the instance <paramref name="identity"/>, and of each control its designer declares.
     /// </summary>
@@ -57,6 +60,7 @@ internal static class FormEvents
         var objects = new ServerObjects(session, server);
         var listened = new List<(object Handle, VBRuntimeObjectId Control, IBindingHandle Holder)>();
         var extender = FormControlExtender.Of(resolver, StaticSymbol.GlobalUri);
+        (VBRuntimeObjectId Identity, IBindingHandle Holder)? collection = null;
 
         using (session.Turn.Yield())
         {
@@ -90,9 +94,16 @@ internal static class FormEvents
                     return FormHandlers.Unload(session, callables, identity, mode);
                 }));
 
-            // the form's collection of its controls, whose designer's controls Controls.Remove cannot remove.
-            if (HandleOf(server, form, "Controls", session) is { } controls)
+            // the form's collection of its controls, whose designer's controls Controls.Remove cannot remove. It is held for as long as the form is, as the object
+            // Me.Controls is: it is known by its handle, and an external host holds the form for as long as it holds a handle of its collection.
+            if (HandleOf(server, form, ControlsMember, session) is { } controls)
             {
+                var declared = classes.SelectMany(of => of.DefaultInterfaceMembers)
+                    .FirstOrDefault(member => string.Equals(member.Name, ControlsMember, StringComparison.OrdinalIgnoreCase)) as ITypedSymbol;
+                var wrapped = (VBObjectValue)objects.Wrap(controls, declared?.ResolvedType ?? VBObjectType.TypeInfo, resolver, handedOutBy: identity);
+                var holder = new ValueBindingHandle(wrapped.RuntimeValue);
+                session.Objects.AddRef(wrapped.Value, holder);
+                collection = (wrapped.Value, holder);
                 forms.Designed(identity, controls, designer.AllControls().Select(control => control.Name));
             }
 
@@ -170,6 +181,11 @@ internal static class FormEvents
             {
                 _ = session.ExternalObjects.TryEndListening(control);
                 _ = session.ReleaseReference(control, holder);
+            }
+
+            if (collection is var (held, heldBy))
+            {
+                _ = session.ReleaseReference(held, heldBy);
             }
         });
     }
