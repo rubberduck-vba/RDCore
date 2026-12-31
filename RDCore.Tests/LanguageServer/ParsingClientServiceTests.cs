@@ -279,6 +279,37 @@ public sealed class ParsingClientServiceTests
         await parser.Received(2).SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(Arg.Any<ParseDocumentParams>(), Arg.Any<CancellationToken>());
     }
 
+    // the workspace is defined with the last parse there is of each module: one that is being parsed again, as the client has just opened it, is not left out.
+    [TestMethod]
+    public async Task AnInvalidatedParse_IsTheLastOneThereIs_UntilTheDocumentIsParsedAgain()
+    {
+        var (sut, _, documents) = Build();
+        StubDocument(documents, Mod1, new WorkspaceDocument("Mod1.bas", Root, "x", version: 3));
+        var parsed = await sut.ParseDocumentAsync(Mod1, CancellationToken.None);
+
+        sut.Invalidate(Mod1);
+
+        Assert.IsFalse(sut.TryGetCached(Mod1, 3, out _), "it is the parse of no version");
+        Assert.IsTrue(sut.TryGetCached(Mod1, out var last));
+        Assert.AreSame(parsed, last);
+        var again = await sut.ParseDocumentAsync(Mod1, CancellationToken.None);
+        Assert.IsTrue(sut.TryGetCached(Mod1, out last));
+        Assert.AreSame(again, last);
+    }
+
+    [TestMethod]
+    public async Task AnInvalidatedParse_OfADocumentThatIsGone_IsForgotten()
+    {
+        var (sut, _, documents) = Build();
+        StubDocument(documents, Mod1, new WorkspaceDocument("Mod1.bas", Root, "x", version: 3));
+        await sut.ParseDocumentAsync(Mod1, CancellationToken.None);
+        documents.TryGetDocument(Mod1, out Arg.Any<WorkspaceDocument>()).Returns(false);
+
+        sut.Invalidate(Mod1);
+
+        Assert.IsFalse(sut.TryGetCached(Mod1, out _));
+    }
+
     [TestMethod]
     public async Task AProgramOfTheBasic_IsParsedAsTheModuleItIs()
     {
@@ -504,6 +535,32 @@ public sealed class ParsingClientServiceTests
             Arg.Is<ParseDocumentParams>(request => request.Fragment!.Contains("Client")), Arg.Any<CancellationToken>());
         Assert.IsTrue(sut.TryGetCached(uri, 1, out var kept));
         Assert.AreSame(await opened, kept);
+    }
+
+    [TestMethod]
+    public async Task ParseDocumentAsync_OfAFormWhoseDocumentIsAnotherMeanwhile_IsGivenTheControlsItDeclaresNow()
+    {
+        FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
+        var (sut, parser, documents) = Build();
+        var asked = new TaskCompletionSource();
+        var first = new TaskCompletionSource<PlatformJsonEnvelope>();
+        parser.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(default!, default)
+            .ReturnsForAnyArgs(_ => asked.TrySetResult() ? first.Task : Task.FromResult(SampleEnvelope));
+        var uri = new Uri("file:///c:/ws/Forms/Form1.rdform");
+        WorkspaceDocument Declaring(string control) => new("Forms/Form1.rdform", Root, PortedCode)
+        {
+            Companion = System.Text.Encoding.UTF8.GetBytes(PortedDocument.Replace("Text1", control)),
+        };
+        StubDocument(documents, uri, Declaring("Before"));
+
+        var before = sut.ParseDocumentAsync(uri, CancellationToken.None);
+        await asked.Task.WaitAsync(SafetyCap);
+        StubDocument(documents, uri, Declaring("After"));
+        var after = sut.ParseDocumentAsync(uri, CancellationToken.None);
+        first.SetResult(SampleEnvelope);
+
+        Assert.AreEqual("After", (await after).Designer!.DeclaredControls().Single().Name);
+        Assert.AreEqual("After", (await before).Designer!.DeclaredControls().Single().Name);
     }
 
     [TestMethod]

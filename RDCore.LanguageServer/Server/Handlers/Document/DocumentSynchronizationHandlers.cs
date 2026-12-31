@@ -32,7 +32,8 @@ internal sealed class DidOpenTextDocumentHandler(
         if (OpenFormDocuments.Is(request.TextDocument.Uri))
         {
             openForms.Opened(request.TextDocument.Uri, request.TextDocument.Text, request.TextDocument.Version ?? 0);
-            return Unit.Task; // never the lifecycle service's, which would parse it as a module
+            lifecycle.FormDocumentChanged(request.TextDocument.Uri.ToUri()); // never as a module, which would be parsed
+            return Unit.Task;
         }
 
         var document = request.TextDocument.Uri.ToUri();
@@ -63,6 +64,7 @@ internal sealed class DidChangeTextDocumentHandler(
         if (OpenFormDocuments.Is(request.TextDocument.Uri))
         {
             openForms.Changed(request.TextDocument.Uri, request.TextDocument.Version ?? 0, request.ContentChanges);
+            lifecycle.FormDocumentChanged(request.TextDocument.Uri.ToUri(), isEdit: true);
             return Unit.Task;
         }
 
@@ -137,6 +139,7 @@ internal sealed class DidCloseTextDocumentHandler(
         if (OpenFormDocuments.Is(request.TextDocument.Uri))
         {
             openForms.Closed(request.TextDocument.Uri);
+            lifecycle.FormDocumentChanged(request.TextDocument.Uri.ToUri());
             return Unit.Value;
         }
 

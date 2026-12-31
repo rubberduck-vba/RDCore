@@ -123,6 +123,35 @@ public sealed class WorkspaceReloadServiceTests
         _refresh.Received(1).Changed();
     }
 
+    // an editor may rename a file it has open and never say it closed it at its old path, as when a rename is done again: what it holds there has no file and is
+    // no module, until an undo of the rename puts the file back, when its text is the client's again.
+    [TestMethod]
+    public async Task AFileRenamed_ThatIsNeverClosedAtItsOldPath_IsNoDocumentThere_UntilItIsBack()
+    {
+        await LoadAsync("A.bas");
+        _documents.Open(UriOf("A.bas"), "Attribute VB_Name = \"A\"\r\n", 3);
+        _files.File.Move(Path.Combine(Root, "A.bas"), Path.Combine(Root, "C.bas"));
+        _documents.Open(UriOf("C.bas"), "Attribute VB_Name = \"A\"\r\n", 1);
+        WriteProject("C.bas");
+
+        await _sut.ReloadAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "C.bas" }, _documents.GetAllDocuments().Select(document => document.RelativePath).ToArray());
+        Assert.IsFalse(_documents.TryGetDocument(UriOf("A.bas"), out _), "it has no findings to give");
+        Assert.IsEmpty(_documents.GetOpenLoneDocuments());
+
+        _files.File.Move(Path.Combine(Root, "C.bas"), Path.Combine(Root, "A.bas"));
+        Assert.AreEqual(DocumentChangeOutcome.Applied, _documents.Change(UriOf("A.bas"), 4, [new TextDocumentContentChangeEvent { Text = "Attribute VB_Name = \"A\"\r\n'undone" }]));
+        WriteProject("A.bas");
+        await _sut.ReloadAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "A.bas" }, _documents.GetProjectDocuments(Root).Select(document => document.RelativePath).ToArray());
+        Assert.IsTrue(_documents.TryGetDocument(UriOf("A.bas"), out var back));
+        StringAssert.EndsWith(back.Text, "'undone");
+        Assert.AreEqual(4, back.Version);
+        Assert.IsFalse(_documents.TryGetDocument(UriOf("C.bas"), out _));
+    }
+
     // a project imported from a Visual Basic 6 project once the workspace is open: its file says VB6, which the workspace is written in from then on, and
     // the host composes its session in it. A reload that keeps the language names none.
     [TestMethod]
@@ -882,12 +911,7 @@ public sealed class WorkspaceReloadServiceTests
         Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var after));
         Assert.AreEqual(before.Text, after.Text);
         Assert.AreEqual(before.Version, after.Version);
-        // the version is what the parse is kept by: the parse of the old controls is forgotten, and then the module is parsed.
-        Received.InOrder(() =>
-        {
-            _parsing.Invalidate(id.Uri.ToUri());
-            _ = _parsing.ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
-        });
+        await _parsing.Received(1).ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
         await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(1).Changed();
     }
@@ -924,7 +948,7 @@ public sealed class WorkspaceReloadServiceTests
         }
 
         Assert.AreSame(WorkspaceReloadResult.Unchanged, await _sut.ReloadFilesAsync([UriOf("Form1.xaml")], CancellationToken.None));
-        _parsing.DidNotReceive().Invalidate(Arg.Any<Uri>());
+        await _parsing.DidNotReceive().ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

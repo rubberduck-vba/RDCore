@@ -66,6 +66,82 @@ public sealed class WorkspaceDocumentLifecycleTests
         CollectionAssert.AreEqual(kept ? new byte[] { 1, 2, 3 } : [], document.Companion.ToArray());
     }
 
+    // ---- an open document whose file is gone ----
+
+    private async Task<(WorkspaceDocumentService Sut, TextDocumentIdentifier Id)> OpenAndGoneAsync()
+    {
+        _files.AddFile(Path.Combine(Root, "Mod1.bas"), new MockFileData("on disk"));
+        var sut = Sut();
+        var id = new TextDocumentIdentifier(UriOf("Mod1.bas"));
+        _state.Initialize([id]);
+        await sut.TryLoadAsync(id);
+        sut.Open(id.Uri.ToUri(), "the client's", version: 2);
+        _files.RemoveFile(Path.Combine(Root, "Mod1.bas"));
+        sut.Leave(id, Root);
+        Assert.IsFalse(sut.TryGetDocument(id.Uri.ToUri(), out _));
+        return (sut, id);
+    }
+
+    [TestMethod]
+    public async Task AnOpenDocumentWhoseFileIsGone_IsADocumentAgain_OnceItIsSaved()
+    {
+        var (sut, id) = await OpenAndGoneAsync();
+
+        Assert.IsTrue(sut.Saved(id.Uri.ToUri(), null));
+
+        Assert.IsTrue(sut.TryGetDocument(id.Uri.ToUri(), out var document));
+        Assert.AreEqual("the client's", document.Text);
+        Assert.IsTrue(document.IsLone);
+    }
+
+    [TestMethod]
+    public async Task AnOpenDocumentWhoseFileIsGone_IsNothingAnyMore_OnceItIsClosed()
+    {
+        var (sut, id) = await OpenAndGoneAsync();
+
+        Assert.IsNull(await sut.CloseAsync(id.Uri.ToUri()));
+
+        Assert.IsFalse(_state.IsTracked(id));
+        Assert.AreEqual(DocumentChangeOutcome.NotOpen, sut.Change(id.Uri.ToUri(), 3, [Full("late")]));
+    }
+
+    [TestMethod]
+    public async Task AnOpenDocumentWhoseFileIsGone_IsWhatTheClientOpensThereNext()
+    {
+        var (sut, id) = await OpenAndGoneAsync();
+
+        sut.Open(id.Uri.ToUri(), "opened again", version: 1);
+
+        Assert.AreEqual(DocumentChangeOutcome.Applied, sut.Change(id.Uri.ToUri(), 2, [Full("edited")]));
+        Assert.IsTrue(sut.TryGetDocument(id.Uri.ToUri(), out var document));
+        Assert.AreEqual("edited", document.Text);
+        Assert.IsFalse(document.IsLone);
+    }
+
+    // a project that is not the workspace's first moves its documents (Move): the one the client keeps open at the old path is set aside as well.
+    [TestMethod]
+    public async Task AMovedDocument_ThatIsOpenAtBothPaths_IsTheOneOfTheNewPath_AndOfTheOldOneWhenItIsMovedBack()
+    {
+        _files.AddFile(Path.Combine(Root, "Mod1.bas"), new MockFileData("on disk"));
+        var sut = Sut();
+        var id = new TextDocumentIdentifier(UriOf("Mod1.bas"));
+        var moved = new TextDocumentIdentifier(UriOf("Mod2.bas"));
+        _state.Initialize([id]);
+        await sut.TryLoadAsync(id);
+        sut.Open(id.Uri.ToUri(), "old path", version: 7);
+        sut.Open(moved.Uri.ToUri(), "new path", version: 1);
+
+        Assert.IsTrue(sut.Move(id, moved));
+        Assert.IsFalse(sut.TryGetDocument(id.Uri.ToUri(), out _));
+
+        Assert.AreEqual(DocumentChangeOutcome.Applied, sut.Change(id.Uri.ToUri(), 8, [Full("undone")]));
+        Assert.IsTrue(sut.Move(moved, id));
+        Assert.IsTrue(sut.TryGetDocument(id.Uri.ToUri(), out var document));
+        Assert.AreEqual("undone", document.Text);
+        Assert.IsFalse(document.IsLone);
+        Assert.IsFalse(sut.TryGetDocument(moved.Uri.ToUri(), out _));
+    }
+
     // ---- didOpen ----
 
     [TestMethod]
