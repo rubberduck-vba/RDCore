@@ -207,7 +207,8 @@ internal sealed class SessionObjectHost : ISessionObjectHost
         var objects = new ServerObjects(_session, exported.Server);
         var resolver = _session.Symbols.Resolver;
         var arguments = call.Arguments
-            .Select(argument => new VBVariantValue(AutomationMarshaller.FromAutomation(argument, VBVariantType.TypeInfo, (handle, declared) => objects.Wrap(handle, declared, resolver))))
+            .Select(argument => new VBVariantValue(AutomationMarshaller.FromAutomation(
+                argument, VBVariantType.TypeInfo, _session.Environment.Regional, (handle, declared) => objects.Wrap(handle, declared, resolver))))
             .ToArray();
 
         var callType = call.Invocation switch

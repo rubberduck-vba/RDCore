@@ -598,16 +598,14 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     private RuntimeSemanticsEvaluationResult ShowVisualBasic6(object hosted, VBRuntimeObjectId identity, ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var modal = false;
-        if (request.Arguments.Length > 1 && VariantOf(request.Arguments[1]) is { } argument and not VBMissingValue)
+        if (NumberIn(request, 1, VBIntegerType.TypeInfo, "style") is { } style)
         {
-            var style = ValueConversions.ToNumeric(argument, VBIntegerType.TypeInfo, session.Environment.Regional);
             if (!style.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(style.Error ?? VBRuntimeErrorId.TypeMismatch, request.CallSite,
-                    $"{request.Describe()}: a value of type {argument.TypeInfo.Name} is no style."));
+                return style;
             }
 
-            switch (ValueConversions.WholeValueOf(style.Value!))
+            switch (ValueConversions.WholeValueOf(style.Result!))
             {
                 case 0:
                     break;
@@ -678,18 +676,16 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     {
         // Left, Top, Width and Height, which follow the form in the arguments.
         var sides = new float?[4];
-        for (var index = 0; index < sides.Length && index + 1 < request.Arguments.Length; index++)
+        for (var index = 0; index < sides.Length; index++)
         {
-            if (VariantOf(request.Arguments[index + 1]) is { } argument and not VBMissingValue)
+            if (NumberIn(request, index + 1, VBSingleType.TypeInfo, "position or size") is { } side)
             {
-                var side = ValueConversions.ToNumeric(argument, VBSingleType.TypeInfo, session.Environment.Regional);
                 if (!side.IsSuccess)
                 {
-                    return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(side.Error ?? VBRuntimeErrorId.TypeMismatch, request.CallSite,
-                        $"{request.Describe()}: a value of type {argument.TypeInfo.Name} is no position or size."));
+                    return side;
                 }
 
-                sides[index] = (float)((VBNumericTypedValue)side.Value!).AsDouble;
+                sides[index] = (float)((VBNumericTypedValue)side.Result!).AsDouble;
             }
         }
 
@@ -742,8 +738,14 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     // program gives its turn up while it does: what the form raises meanwhile is the answer to the call.
     private RuntimeSemanticsEvaluationResult Show(object hosted, ExternalCallRequest request, FormDescriptor? designer)
     {
-        var modal = request.Arguments.Length > 1 && VariantOf(request.Arguments[1]) is { } argument and not VBMissingValue
-            ? Convert.ToInt32(argument.RuntimeValue.BoxedValue, System.Globalization.CultureInfo.InvariantCulture) != 0
+        var style = NumberIn(request, 1, VBLongType.TypeInfo, "style");
+        if (style is { IsSuccess: false } refused)
+        {
+            return refused;
+        }
+
+        var modal = style is { Result: { } given }
+            ? ValueConversions.WholeValueOf(given) != 0
             : designer is null || (designer.ShowModal ?? !designer.HasVisualBasic6FormModel);
 
         ShowHosted(hosted, modal, owner: null, request.Cancellation);
@@ -834,6 +836,22 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         }
 
         return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+    }
+
+    // an argument of a form's method that is a number, let-coerced to the type the method reads it as (MS-VBAL §5.5.1.2): the number, or the error the
+    // coercion raises; null for an argument left out.
+    private RuntimeSemanticsEvaluationResult? NumberIn(ExternalCallRequest request, int position, VBNumericType type, string wanted)
+    {
+        if (position >= request.Arguments.Length || VariantOf(request.Arguments[position]) is not { } argument || argument is VBMissingValue)
+        {
+            return null;
+        }
+
+        var number = ValueConversions.ToNumeric(argument, type, session.Environment.Regional);
+        return number.IsSuccess
+            ? RuntimeSemanticsEvaluationResult.Success(number.Value!)
+            : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(number.Error ?? VBRuntimeErrorId.TypeMismatch, request.CallSite,
+                $"{request.Describe()}: a value of type {argument.TypeInfo.Name} is no {wanted}."));
     }
 
     private static VBTypedValue? VariantOf(IRuntimeValue argument)

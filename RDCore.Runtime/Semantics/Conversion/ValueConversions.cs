@@ -75,6 +75,22 @@ public readonly record struct ValueConversionResult(VBTypedValue? Value, VBRunti
 public static partial class ValueConversions
 {
     /// <summary>
+    /// Converts <paramref name="source"/> to a declared type (<strong>MS-VBAL §5.5.1.2</strong>), by the conversion of that type: a numeric type
+    /// (<see cref="ToNumeric"/>), <c>String</c> (<see cref="ToText"/>), <c>Boolean</c> (<see cref="ToBoolean"/>) or <c>Date</c> (<see cref="ToDate"/>).
+    /// </summary>
+    /// <param name="source">The value, unwrapped from any <c>Variant</c> that held it.</param>
+    /// <param name="declared">The declared type to convert to; there is no conversion to any other type than these.</param>
+    /// <param name="regional">The regional settings a <c>String</c> is read by, and a number or a date is written in.</param>
+    internal static ValueConversionResult ToDeclared(VBTypedValue source, VBType declared, RegionalSettings regional) => declared switch
+    {
+        VBNumericType numeric => ToNumeric(source, numeric, regional),
+        VBStringType => ToText(source, regional: regional),
+        VBBooleanType => ToBoolean(source, regional),
+        VBDateType => ToDate(source, regional),
+        _ => ValueConversionResult.NotApplicable,
+    };
+
+    /// <summary>
     /// Converts <paramref name="source"/> to the numeric type <paramref name="destination"/>
     /// (<strong>MS-VBAL §5.5.1.2.1</strong>), and from a <c>String</c>, <c>Boolean</c>, <c>Date</c> or
     /// <c>Empty</c> (<strong>§5.5.1.2.2</strong>, <strong>§5.5.1.2.3</strong>, <strong>§5.5.1.2.4</strong>,
