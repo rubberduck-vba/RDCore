@@ -233,7 +233,7 @@ A document is addressed by the URI the client gives it (**LSP 3.17** §URI), of 
 
 A URI is the document's however the client spells it: `file:///c%3A/Work/Module1.bas` is the document `file:///C:/Work/Module1.bas` is, and a root of a project given as a URI is the root its path is ([`SymbolUri.Root`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html)). A relative path is no URI, and addresses no root.
 
-The server also asks for the open, change and close notifications (`textDocument/didOpen`, `didChange`, `didClose`) of `.xaml` files. An open `.xaml` is not a module: the server keeps its text, parses nothing as it is edited, and reads it only for the `.rdform` beside it.
+The server also asks for the open, change and close notifications (`textDocument/didOpen`, `didChange`, `didClose`) of `.xaml` files. An open `.xaml` is not a module: the server keeps its text, parses nothing as it is edited, and reads it for the `.rdform` beside it and for [the findings of the form's document](rd-vbal.2.6.5.diagnostics-pipeline.md#the-document-of-an-rdforms-form).
 
 ### Requests while the client edits
 
@@ -253,7 +253,7 @@ In HexIDE, a completion sent right after a keystroke, while the diagnostics and 
 
 ### `workspace/diagnostic`
 
-The language server answers `workspace/diagnostic` (**LSP 3.17** §Workspace Diagnostics) with a report for every module of the workspace, whether the client has it open or not: the modules a client never opened are analyzed as they are on disk (`diagnosticProvider.workspaceDiagnostics = true`). The files a project lists as other files are none of them ([**RD-VBAL §2.2.3.4**](rd-vbal.2.2.3.projectfile.md#2234-rdcorefile)).
+The language server answers `workspace/diagnostic` (**LSP 3.17** §Workspace Diagnostics) with a report for every module of the workspace, whether the client has it open or not: the modules a client never opened are analyzed as they are on disk (`diagnosticProvider.workspaceDiagnostics = true`). The files a project lists as other files are none of them ([**RD-VBAL §2.2.3.4**](rd-vbal.2.2.3.projectfile.md#2234-rdcorefile)). The `.xaml` document of an RDForms form has a report of its own, after its module's.
 
 |Each module's report|Is|
 |---|---|

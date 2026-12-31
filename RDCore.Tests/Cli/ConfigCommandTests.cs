@@ -95,7 +95,11 @@ public sealed class ConfigCommandTests
         Sut.Run("Diagnostics.MeaningfulNames.AllowedNames i, j, k");
 
         CollectionAssert.AreEqual(
-            new[] { "  Diagnostics.MeaningfulNames.AllowedNames = i, j, k", "  Diagnostics.HungarianNotation.AllowedNames", "  Diagnostics.ForStep", "  Diagnostics.ByRefModifier" },
+            new[]
+            {
+                "  Diagnostics.MeaningfulNames.AllowedNames = i, j, k", "  Diagnostics.HungarianNotation.AllowedPrefixes",
+                "  Diagnostics.HungarianNotation.ControlNames", "  Diagnostics.HungarianNotation.AllowedNames", "  Diagnostics.ForStep", "  Diagnostics.ByRefModifier",
+            },
             Texts(Sut.Run("diagnostics")));
     }
 

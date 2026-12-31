@@ -143,7 +143,8 @@ internal sealed class DocumentDiagnosticsService(
     Workspace.Services.IProjectFileService? projectFile = null,
     PlatformAnnotations? annotations = null,
     Func<SupportedLanguage>? language = null,
-    RDCore.SDK.Server.Configuration.ILiveSettings? live = null) : IDocumentDiagnosticsService
+    RDCore.SDK.Server.Configuration.ILiveSettings? live = null,
+    OpenFormDocuments? openForms = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -169,6 +170,7 @@ internal sealed class DocumentDiagnosticsService(
         if (documentUri is null)
         {
             Look();
+            Interlocked.Increment(ref _settingsRead);
         }
 
         _kept.Forget(documentUri);
@@ -194,6 +196,9 @@ internal sealed class DocumentDiagnosticsService(
 
         _looked = true;
     }
+
+    // how many times the settings of the extensions were said to have changed: part of the result id of a form's document.
+    private long _settingsRead;
 
     // the section of the core extension's settings (DiagnosticsOptions.Section, which this server does not reference).
     private const string CoreExtensionSettings = "Diagnostics:";
@@ -322,6 +327,11 @@ internal sealed class DocumentDiagnosticsService(
 
     public async Task<DocumentDiagnosticsResult> GetAsync(Uri documentUri, string? previousResultId, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
+        if (OpenFormDocuments.Is(documentUri))
+        {
+            return await OfFormDocumentAsync(documentUri, previousResultId, token);
+        }
+
         var document = Resolve(documentUri);
         var version = document?.Version ?? 0;
         var generation = refresh.Generation;
@@ -333,6 +343,51 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         return await AnalyzePhaseAsync(document, AnalysisPhase.All, token, progress) ?? throw IncomingDocumentChanges.ContentModified();
+    }
+
+    // what the core extension finds in the document of an RDForms form, which is not a module: the form is all it is sent, with no code. The findings are of
+    // that text and the settings alone, and so is their result id: a change of another document asks the extension nothing about this one.
+    private async Task<DocumentDiagnosticsResult> OfFormDocumentAsync(Uri documentUri, string? previousResultId, CancellationToken token)
+    {
+        // with no result id, so that the next pull looks again: there is no form yet, or nobody answered.
+        var nothing = new DocumentDiagnosticsResult(string.Empty, Unchanged: false, []);
+        var path = DocumentUri.From(documentUri).GetFileSystemPath();
+        if (documents.GetAllDocuments().FirstOrDefault(document => document.Id.Uri.GetFileSystemPath() is var module
+                && ProjectModuleKinds.IsRDFormsModule(module) && WorkspacePaths.Same(FormDesigner.RDFormsDocumentOf(module), path)) is not { } form
+            || TextOf() is not { IsEmpty: false } text)
+        {
+            return nothing;
+        }
+
+        var resultId = ResultIdOf(text);
+        if (resultId == previousResultId)
+        {
+            return new(resultId, Unchanged: true, []);
+        }
+
+        if (DiagnosticsProviders().FirstOrDefault(provider => provider.ExtensionInfo?.IsCoreExtension == true) is not { } core
+            || FormDesigner.Read(form.RelativePath, form.Text, text, out _) is not { } designer)
+        {
+            return nothing;
+        }
+
+        var payload = new DiagnoseDocumentPayload(documentUri, 0, new ModuleParseResult { Designer = designer }, null, AnalysisPhase.Static)
+        {
+            DisabledCodes = [.. Disabled],
+            ModuleKind = ParsingClientService.ModuleTypeOf(form),
+            ModuleName = form.Name,
+        };
+        var found = await AnalyzeAsync(core, documentUri, PlatformJson.Serialize(payload), token);
+        return ResultIdOf(TextOf()) != resultId ? throw IncomingDocumentChanges.ContentModified()
+            : found is null ? nothing
+            : new(resultId, Unchanged: false, found);
+
+        // as the client has it open, or as it was saved.
+        ReadOnlyMemory<byte> TextOf() => openForms?.Of(path) is { } open ? System.Text.Encoding.UTF8.GetBytes(open.Text)
+            : documents.TryGetDocument(form!.Id.Uri.ToUri(), out var current) ? current.Companion : default;
+
+        string ResultIdOf(ReadOnlyMemory<byte> ofText) => "form:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            [.. ofText.Span, .. System.Text.Encoding.UTF8.GetBytes($"\n{Interlocked.Read(ref _settingsRead)} {string.Join(' ', Disabled.Select(code => code.ToString()).Order())}")]));
     }
 
     // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse, and the host's facts are not joined to its tree before it is.

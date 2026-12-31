@@ -216,5 +216,8 @@ public sealed class DocumentDiagnosticHandlerTests
         Assert.AreEqual("rdcore", options.Identifier);
         Assert.IsTrue(options.InterFileDependencies, "a module's diagnostics depend on what the others declare");
         Assert.IsTrue(options.WorkspaceDiagnostics, "workspace/diagnostic is served (WorkspaceDiagnosticHandler)");
+        var patterns = options.DocumentSelector!.Select(filter => filter.Pattern).ToArray();
+        CollectionAssert.Contains(patterns, "**/*.xaml", "a form's document has findings of its own");
+        CollectionAssert.Contains(patterns, "**/*.bas");
     }
 }

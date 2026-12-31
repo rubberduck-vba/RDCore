@@ -208,6 +208,22 @@ public sealed class CodeActionHandlerTests
         }
     }
 
+    // the document of a form is not code: its findings are allowed or disabled, and no refactoring is offered there.
+    [TestMethod]
+    public async Task AFindingInTheDocumentOfAForm_IsOfferedTheSettingsThatQuietenIt()
+    {
+        ClientTakesListChanges();
+        var finding = Coded("RDC01001", new Range(0, 7, 0, 14)) with
+        {
+            Data = new DiagnosticFixes { Setting = new SettingFix { Title = "Allow", Key = "Diagnostics.MeaningfulNames.AllowedNames", Value = "Command1" } }.ToData(),
+        };
+
+        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, "Board.xaml")), new Range(0, 7, 0, 14), null, finding);
+
+        CollectionAssert.AreEqual(new[] { "Allow", "Disable RDC01001 in every workspace", "Disable RDC01001 in this workspace" },
+            actions.Select(action => action.Title).ToArray());
+    }
+
     [TestMethod]
     [DataRow("VBC00013", DisplayName = "a compile error")]
     [DataRow("VBR00013", DisplayName = "a run-time error")]

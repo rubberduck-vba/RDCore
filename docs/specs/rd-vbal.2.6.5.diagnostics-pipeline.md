@@ -70,6 +70,18 @@ Diagnostic results are staleness-gated:
 2. The version is re-checked after the fan-out.
 3. A report that raced a later edit is dropped rather than returned, and the pull is answered `ContentModified` (-32801), which the client asks again after. No report is made of text that is not there any more: its `resultId`, sent again, would be answered `unchanged` for findings the client never had.
 
+## The document of an RDForms form
+
+The `.xaml` document of an RDForms form is not a module, and has findings of its own: those about the names of its controls (`RDC01001`, `RDC01002`). A client pulls them as it pulls a module's.
+
+- Only RDCore.Diagnostics is asked. The `rdcore/diagnostics/document` request carries the form (`Designer`), with no syntax tree and no semantics.
+- The form is read from the text the client has open, saved or not, or from the saved file.
+- The `resultId` is of that text, the disabled codes and the settings of the extensions. A change of another document does not have the form analyzed again.
+- `'@Ignore` and `'@IgnoreModule` are annotations of code, and suppress nothing in the document. A name is allowed, or the code disabled, by a setting.
+
+> [!NOTE]
+> **Not implemented.** A client that is pushed diagnostics is not sent those of the document of a form.
+
 ## Start-up
 
 Loading the workspace asks no provider for the diagnostics of its modules. What happens once it is loaded depends on the client:

@@ -13,6 +13,8 @@ using RDCore.LanguageServer.Workspace.States;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Server.Serialization;
+using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.LanguageServer.Diagnostics;
 
@@ -50,7 +52,8 @@ internal sealed class WorkspaceDiagnosticHandler(
     ILanguageServerFacade server,
     ISerializer serializer,
     OpenDialogs dialogs,
-    ProjectFileDiagnostics? projectFiles = null) : WorkspaceDiagnosticHandlerBase
+    ProjectFileDiagnostics? projectFiles = null,
+    OpenFormDocuments? openForms = null) : WorkspaceDiagnosticHandlerBase
 {
     public override async Task<WorkspaceDiagnosticReport> Handle(WorkspaceDiagnosticParams request, CancellationToken cancellationToken)
     {
@@ -69,6 +72,7 @@ internal sealed class WorkspaceDiagnosticHandler(
             await lifecycle.WhenAllSyncedAsync(token);
             var modules =documents.GetAllDocuments().OrderBy(document => document.Id.Uri.ToString(), StringComparer.Ordinal).ToList();
             var answered = new List<WorkspaceDocumentDiagnosticReport>();
+            var formDocuments = new List<DocumentUri>();
             for (var index = 0; index < modules.Count; index++)
             {
                 token.ThrowIfCancellationRequested();
@@ -76,6 +80,14 @@ internal sealed class WorkspaceDiagnosticHandler(
                 work.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, module.Name, index + 1, modules.Count), 100 * index / modules.Count));
 
                 Answer(await ReportOfAsync(module, previous.GetValueOrDefault(module.Id.Uri), token));
+
+                // the document of an RDForms form is not a module, and has findings of its own.
+                if (module.Id.Uri.GetFileSystemPath() is var path && ProjectModuleKinds.IsRDFormsModule(path))
+                {
+                    var form = DocumentUri.FromFileSystemPath(FormDesigner.RDFormsDocumentOf(path));
+                    formDocuments.Add(form);
+                    Answer(ReportOf(form, await diagnostics.GetAsync(form.ToUri(), previous.GetValueOrDefault(form), token), openForms?.Of(form.GetFileSystemPath())?.Version));
+                }
             }
 
             // a project's .rdproj that has something wrong with it (RDC31001); one that has nothing now, and was reported, is cleared as a module that is
@@ -88,7 +100,7 @@ internal sealed class WorkspaceDiagnosticHandler(
 
             // a module the client has a result of and the workspace no longer has - taken out of the project, deleted - has nothing wrong with it any more: its
             // findings are cleared, with no result id to send again. A document the server still holds is the document pull's.
-            var reported = modules.Select(module => module.Id.Uri).Concat(projectReports.Select(report => report.Uri)).ToHashSet();
+            var reported = modules.Select(module => module.Id.Uri).Concat(formDocuments).Concat(projectReports.Select(report => report.Uri)).ToHashSet();
             foreach (var gone in previous.Keys.Where(uri => !reported.Contains(uri) && !documents.TryGetDocument(uri.ToUri(), out _)))
             {
                 Answer(new WorkspaceFullDocumentDiagnosticReport { Uri = gone, Version = null, Items = new Container<Diagnostic>() });
@@ -118,10 +130,13 @@ internal sealed class WorkspaceDiagnosticHandler(
     {
         var result = await diagnostics.GetAsync(module.Id.Uri.ToUri(), previousResultId, token);
         var version = states.IsTracked(module.Id) && states.GetCurrentState(module.Id) is OpenedDocumentState ? module.Version : (int?)null;
-        return result.Unchanged
-            ? new WorkspaceUnchangedDocumentDiagnosticReport { Uri = module.Id.Uri, Version = version, ResultId = result.ResultId }
-            : new WorkspaceFullDocumentDiagnosticReport { Uri = module.Id.Uri, Version = version, ResultId = result.ResultId, Items = new Container<Diagnostic>(result.Diagnostics) };
+        return ReportOf(module.Id.Uri, result, version);
     }
+
+    private static WorkspaceDocumentDiagnosticReport ReportOf(DocumentUri uri, DocumentDiagnosticsResult result, int? version)
+        => result.Unchanged
+            ? new WorkspaceUnchangedDocumentDiagnosticReport { Uri = uri, Version = version, ResultId = result.ResultId }
+            : new WorkspaceFullDocumentDiagnosticReport { Uri = uri, Version = version, ResultId = result.ResultId, Items = new Container<Diagnostic>(result.Diagnostics) };
 
     // a .rdproj's report, which no client has open as a document: its result id is what it says, so the client sends it back and is told when it changes.
     private static WorkspaceDocumentDiagnosticReport ReportOf(DocumentUri uri, IReadOnlyList<Diagnostic> items, string? previousResultId)

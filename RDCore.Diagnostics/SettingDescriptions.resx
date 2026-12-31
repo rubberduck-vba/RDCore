@@ -19,6 +19,12 @@
   <data name="Diagnostics_HungarianNotation_AllowedNames" xml:space="preserve">
     <value>The names RDC01002 accepts although they begin with a prefix that states a type, separated by commas: colWidth.</value>
   </data>
+  <data name="Diagnostics_HungarianNotation_AllowedPrefixes" xml:space="preserve">
+    <value>The prefixes RDC01002 accepts on any name, in lowercase and separated by commas: m, g.</value>
+  </data>
+  <data name="Diagnostics_HungarianNotation_ControlNames" xml:space="preserve">
+    <value>Whether the names of a form's controls may begin with a prefix that states a type. Allowed (the default): RDC01002 does not report cmdBuy. Reported: it does, where the form declares the control.</value>
+  </data>
   <data name="Diagnostics_ForStep" xml:space="preserve">
     <value>How a For loop whose step is 1 is written. Implicit (the default): with no Step, and RDC00313 reports Step 1. Explicit: with Step 1, and RDC00116 reports a loop with no Step.</value>
   </data>

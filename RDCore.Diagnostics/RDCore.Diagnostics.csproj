@@ -17,6 +17,11 @@
 
   <ItemGroup>
     <PackageReference Include="RDCore.SDK" Version="$(RDCoreSdkVersion)" />
+    <!-- where an RDForms form's document writes the name of a control. Only the form model is used, which needs no Avalonia: the package's one assembly is
+         referenced by its file, and the packages it depends on are not the extension's. -->
+    <PackageDownload Include="RDCore.Forms" Version="[$(RDCoreFormsVersion)]" />
+    <Reference Include="RDCore.Forms" HintPath="$(NuGetPackageRoot)rdcore.forms\$(RDCoreFormsVersion)\lib\$(TargetFramework)\RDCore.Forms.dll" />
+    <Compile Include="..\RDCore.Symbols\Forms\ControlNamePlaces.cs" Link="Analyzers\ControlNamePlaces.cs" />
     <ProjectReference Include="..\RDCore.Runtime.LanguageCore\RDCore.Runtime.LanguageCore.csproj" />
   </ItemGroup>
 

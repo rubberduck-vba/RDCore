@@ -15,8 +15,8 @@ using MemberKind = RDCore.SDK.Runtime.Libraries.MemberKind;
 namespace RDCore.Tests.Diagnostics;
 
 /// <summary>
-/// The names of handlers and implementations that <c>RDC01001</c> and <c>RDC01002</c> judge: those bound to an event, an interface or a control of the
-/// workspace, which are renamed with it. Those bound to what a library declares are named by the library, and are not reported.
+/// The names of handlers and implementations, for <c>RDC01001</c> and <c>RDC01002</c>: the implementation of a workspace interface is judged, and is renamed
+/// with it; that of a library's is named by the library. A handler is never judged: what it is named for is, where it is declared.
 /// </summary>
 [TestClass]
 public sealed class BoundNameAnalyzerTests
@@ -63,9 +63,9 @@ public sealed class BoundNameAnalyzerTests
     }
 
     [TestMethod]
-    public async Task TheHandlerOfAWorkspaceEvent_IsJudged_AtTheHandler()
+    public async Task TheHandlerOfAWorkspaceEvent_IsNotJudged_AndItsVariableIs()
         => CollectionAssert.AreEqual(
-            new[] { "txtName", "txtName_Change" },
+            new[] { "txtName" },
             Names(await FindingsAsync(new HungarianNotationAnalyzer(Defaults),
                 "Private WithEvents txtName As Field", "Private Sub txtName_Change()", "End Sub")));
 
@@ -84,10 +84,10 @@ public sealed class BoundNameAnalyzerTests
     public async Task ALifecycleHandler_IsNotJudged()
         => Assert.IsEmpty(await FindingsAsync(new UseMeaningfulIdentifierNamesAnalyzer(Defaults), "Private Sub Class_Initialize()", "End Sub"));
 
-    // a Visual Basic 6.0 form with a command button: its Click is the VB library's event, and the control is the form's own, renamed with its handlers.
+    // a Visual Basic 6.0 form with two command buttons: a handler is not judged whether or not its control has the event (cmdSave_Click2 matches none).
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    public async Task TheHandlerOfAFormsControl_IsJudged_ThoughItsEventIsALibrarys()
+    public async Task TheHandlerOfAFormsControl_IsNotJudged_AndItsControlIs()
     {
         var form = string.Join("\r\n", [
             "VERSION 5.00",
@@ -95,6 +95,8 @@ public sealed class BoundNameAnalyzerTests
             "   Caption         =   \"Form1\"",
             "   Begin VB.CommandButton cmdSave ",
             "      Caption         =   \"Save\"",
+            "   End",
+            "   Begin VB.CommandButton Command1 ",
             "   End",
             "End",
             "Attribute VB_Name = \"Form1\"",
@@ -104,6 +106,10 @@ public sealed class BoundNameAnalyzerTests
             "Attribute VB_Exposed = False",
             "Option Explicit",
             "Private Sub cmdSave_Click()",
+            "End Sub",
+            "Private Sub cmdSave_Click2()",
+            "End Sub",
+            "Private Sub Command1_Click()",
             "End Sub",
             "Private Sub Form_Load()",
             "End Sub",
@@ -117,8 +123,9 @@ public sealed class BoundNameAnalyzerTests
 
         var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Form1.frm"));
         var parse = new ModuleParser().Parse(uri, form) with { Designer = designer };
-        var findings = new HungarianNotationAnalyzer(Defaults).Analyze(new ModuleAnalysisContext(uri, parse, model)).ToArray();
+        var context = new ModuleAnalysisContext(uri, parse, model);
 
-        CollectionAssert.AreEqual(new[] { "cmdSave_Click" }, Names(findings));
+        Assert.IsEmpty(Names(new HungarianNotationAnalyzer(Defaults).Analyze(context)));
+        CollectionAssert.AreEqual(new[] { "Form1", "Command1" }, Names(new UseMeaningfulIdentifierNamesAnalyzer(Defaults).Analyze(context)));
     }
 }
