@@ -2459,7 +2459,9 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// </summary>
     public long DirectCalls => Interlocked.Read(ref _directCalls) + BareCalls;
 
-    /// <summary>The body's second form, called with no activation; <see langword="null"/> when it can have none (<see cref="BareCallees"/>).</summary>
+    /// <summary>
+    /// The body's second form, called with no activation; <see langword="null"/> when it can have none (<see cref="BareCallees"/>).
+    /// </summary>
     public BareForm? Bare { get; init; }
 
     private long _bareCalls;
@@ -2475,7 +2477,9 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
 
     private long _bareCallsGivenUp;
 
-    /// <summary>How many calls the body tried to make with no activation gave up, and were made through the typed entry or the invoker.</summary>
+    /// <summary>
+    /// How many calls the body tried to make with no activation gave up, and were made through the typed entry or the invoker.
+    /// </summary>
     public long BareCallsGivenUp => Volatile.Read(ref _bareCallsGivenUp);
 
     internal void CountGivenUp()

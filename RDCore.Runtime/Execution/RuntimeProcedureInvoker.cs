@@ -805,6 +805,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <summary>
     /// Whether <paramref name="form"/>, compiled now if it wasn't, can be called (<see cref="Compiled.ProcedureCompiler.Prepares"/>).
     /// </summary>
+    /// <param name="form">The form.</param>
     internal bool PreparesBare(BareForm form) => Bodies is ProgramImage image && image.Compiler.Prepares(form);
 
     /// <summary>

@@ -57,7 +57,9 @@ public sealed partial class CompiledActivation
         return true;
     }
 
-    /// <summary>The call numbered <paramref name="callee"/> of the body, tried with no activation, gave up: it is about to be made as any other is.</summary>
+    /// <summary>
+    /// The call numbered <paramref name="callee"/> of the body, tried with no activation, gave up: it is about to be made as any other is.
+    /// </summary>
     /// <param name="callee">The number of the call among the body's callees.</param>
     public void GaveUp(int callee)
     {
@@ -67,7 +69,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Whether a bare form, with <paramref name="left"/> places left on the call stack, its own included, may make a call of another. Not when the stack has
-    /// no room for one more; nor, looked at every 16 places, when the thread is near the end of its own; nor, looked at every few thousand calls, when the
+    /// no room for one more; nor, looked at every 16 places, when the thread is near the end of its own; nor, looked at every 10,000 calls, when the
     /// program is to stop. A debugger is given the program before it starts, so none is attached meanwhile.
     /// </summary>
     /// <param name="left">The places left.</param>

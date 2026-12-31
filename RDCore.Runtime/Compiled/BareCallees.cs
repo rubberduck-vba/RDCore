@@ -43,7 +43,9 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// </summary>
     public MethodInfo? Method { get; set; }
 
-    /// <summary>The address of <see cref="Method"/> once the runtime compiled it, and every other form it reaches; zero until then.</summary>
+    /// <summary>
+    /// The address of <see cref="Method"/> once the runtime compiled it, and every other form it reaches; zero until then.
+    /// </summary>
     public nint Entry { get; set; }
 
     /// <summary>
@@ -57,13 +59,19 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// </summary>
     public bool Writes { get; set; }
 
-    /// <summary>Whether calls are still made this way.</summary>
+    /// <summary>
+    /// Whether calls are still made this way.
+    /// </summary>
     public bool IsTried => _givenUp < Tries;
 
-    /// <summary>A call gave up.</summary>
+    /// <summary>
+    /// A call gave up.
+    /// </summary>
     public void GiveUp() => Interlocked.Increment(ref _givenUp);
 
-    /// <summary>No call is made this way any more.</summary>
+    /// <summary>
+    /// No call is made this way any more.
+    /// </summary>
     public void Drop() => Volatile.Write(ref _givenUp, Tries);
 }
 
@@ -71,9 +79,10 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
 /// Which procedures have a second compiled form called with no activation (<see cref="BareForm"/>): a list of what is allowed, which anything else refuses.
 /// </summary>
 /// <remarks>
-/// An activation is there for what looks at it: an error, a debugger, the interpreter. A procedure of scalars that calls nothing else has none of these
-/// unless an operation of it fails, and then its bare form gives up before anything it did can be seen. What it does that can be seen is to write a variable
-/// given to it by reference, itself or by a procedure it calls: from there to its end, on every path, nothing it runs can fail.
+/// An activation is there for what looks at it: an error, a debugger, the interpreter. A procedure of scalars that calls nothing but
+/// procedures like it has none of these unless an operation of it fails, and then its bare form gives up before anything it did can be seen. What it does that
+/// can be seen is to write a variable given to it by reference, itself or by a procedure it calls: from there to its end, on every path, nothing it runs can
+/// fail.
 /// </remarks>
 internal static class BareCallees
 {
@@ -191,6 +200,9 @@ internal static class BareCallees
     /// <summary>
     /// Whether the bare form runs <paramref name="step"/>: it gives up at any other.
     /// </summary>
+    /// <param name="step">The step.</param>
+    /// <param name="analysis">The procedure.</param>
+    /// <param name="directs">For each of its callees, the compiled procedure it calls through its typed entry, or none.</param>
     public static bool Takes(CompiledStep step, ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs) => step switch
     {
         JumpStep or ExitStep => true,
