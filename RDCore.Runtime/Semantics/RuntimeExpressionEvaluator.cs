@@ -2226,9 +2226,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return failed;
             }
 
+            // no subscript: an empty argument list of what is not declared as an array, a Variant that holds one (`v()`), is error 9 (MS-VBA agrees).
             if (argumentResult is null)
             {
-                return RuntimeSemanticsEvaluationResult.InternalError();
+                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, arguments[i].SourceLocation,
+                    Exceptions.VBIndex_MissingSubscript_Verbose));
             }
 
             var value = argumentResult.Value.Result!;
@@ -5036,9 +5038,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             : EvaluateIndexArgument(session, argument, context);
     }
 
-    // MissingArgumentNode is a placeholder, not a value - element access needs every subscript, so it
-    // reports as unresolved rather than being silently skipped the way the static evaluator's own
-    // type-checking pass can afford to.
+    // MissingArgumentNode is a placeholder, not a value: null, which is error 9 where a subscript is needed (EvaluateSubscripts) - it is not silently
+    // skipped the way the static evaluator's own type-checking pass can afford to.
     private RuntimeSemanticsEvaluationResult? EvaluateIndexArgument(IRuntimeSession session, ExpressionNode argument, RuntimeEvaluationContext context)
         => argument switch
         {
