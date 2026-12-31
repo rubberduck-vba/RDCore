@@ -1,3 +1,4 @@
+using RDCore.Runtime.Compiled;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Tests.Cli;
@@ -70,6 +71,25 @@ public sealed class CompiledTextCallTests
     [DataRow("n = AddressedLocal() * 10 + AddressedLocal()", "22 | pear |  |", DisplayName = "a local whose address is taken, in each of two calls")]
     public async Task ACallGivenAString_InsideAnExpression_IsWhatTheInterpreterMakes(string statement, string? printed)
     {
+        var compiled = await AssertAlikeAsync(statement);
+        if (printed is not null)
+        {
+            StringAssert.Contains(compiled.Observed, printed);
+            Assert.IsEmpty(compiled.Compiled["Outer"].Stepped, string.Join("; ", compiled.Compiled["Outer"].Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        }
+    }
+
+    // MS-VBA reads an operand of a Double's operation when the operation is computed (RD-VBAL §5.6.9.2): the interpreter reads the String, which is named.
+    [TestMethod]
+    public async Task AStringTheCallChanges_ReadForADouble_IsNamedAsWhatTheInterpreterReads()
+    {
+        var compiled = await AssertAlikeAsync("If Val(t & \"1\") * Grown(s) > 1 And Val(s) < 2 Then n = 1");
+        Assert.IsTrue(compiled.Compiled["Outer"].Stepped.Any(reason => reason is { Kind: IneligibilityKind.OperandPassedByReference, Detail: "s" }),
+            string.Join("; ", compiled.Compiled["Outer"].Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
+    private static async Task<CompiledNestedCallTests.Run> AssertAlikeAsync(string statement)
+    {
         CompiledExecutionTests.RequirePayloads();
         var program = Callees.ReplaceLineEndings("\r\n") + string.Join("\r\n",
             "Public Sub Main()",
@@ -86,10 +106,6 @@ public sealed class CompiledTextCallTests
         var compiled = await CompiledNestedCallTests.RunAsync(program, VBExecutionEngine.Compiled);
 
         Assert.AreEqual(interpreted.Observed, compiled.Observed);
-        if (printed is not null)
-        {
-            StringAssert.Contains(compiled.Observed, printed);
-            Assert.IsEmpty(compiled.Compiled["Outer"].Stepped, string.Join("; ", compiled.Compiled["Outer"].Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
-        }
+        return compiled;
     }
 }

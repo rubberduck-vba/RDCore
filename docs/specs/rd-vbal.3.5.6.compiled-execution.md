@@ -155,7 +155,8 @@ a `String` is the interpreter's.
 
 Compiled code calls a procedure of a standard module with a `String` parameter as the interpreter does (MS-VBAL §5.3.1.11). Given by value, the
 parameter gets the text of the `String`s given (`vbNullString` stays `vbNullString`). Given by reference, it is a second name for the `String`
-variable given, a `String` field of `Me` or of a module among them. In a statement that calls inside an expression (see Calls inside an expression, below), a `String` given by reference is the interpreter's. Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
+variable given, a `String` field of `Me` or of a module among them. It is given the same way in a statement that calls inside an expression
+(`If IsVowel(C) Then`, see Calls inside an expression, below). Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
 below). A whole number given by value is given its digits, and a `Variant` variable or element the text it is let-coerced to, as above. Any other number
 given to a `String` parameter, a `Variant` that holds anything else, a fixed-length `String`, and a field of a record or an element of an array given by
 reference are the interpreter's to give, and it makes the call.
@@ -491,17 +492,20 @@ holds the object until it is over, and then lets go of it, as the interpreter do
 A member of a call that returns `Nothing` is the interpreter's, which raises error 91, and so is a member of what a call returns as `Object` or
 `Variant`, which is late-bound. A call that returns an object may itself be given objects that calls return or `New` makes
 (`Set P = Pick(Make("a"), New Part)`): the statement lets go of them in the order MS-VBA does (**RD-VBAL §5.3.1.11**). Where compiled code cannot make
-a call that returns an object, such as one given a `String` that another call returns (`Take Make(NameOf(1))`), the statement is translated as if the
+a call that returns an object, the statement is translated as if the
 call returned no object, and the interpreter makes the call, as it makes any call compiled code does not.
 
 Every operand of such a statement must be one compiled code keeps as it evaluated it: a literal, a constant, a scalar variable of the procedure, the
 function's result variable, a scalar field of a record (see Records, above), an element of an array of a scalar type, at subscripts that are such
 operands too (`State = this.State(Position.X, Position.Y)`, see Arrays, above), a scalar public variable of an object (see Objects, above),
 `Err.Number`, `LBound` or `UBound` of an array, a call, `IIf` of these (see Functions of the standard library, below), or an operation of these, the
-operations of the `Variant` `IIf` returns included. The interpreter runs a statement with any other operand on its own, as described below: a
-`Variant` variable, a `String` or an object. Such an operand would be read a second time after a call that may have changed it.
-In a `Let` of a `String` and in a `Debug.Print`, a `String` (a variable of the procedure, a public variable of an object, `Err.Description`) is
-an operand too, when no call comes after it in the statement (`S = "a" & G.Size & S`). A `String` is read when the operation of it is computed
+operations of the `Variant` `IIf` returns included. So are the comparison of two `String`s, and the typed form of a function of the standard library
+(see Strings, above) when no argument calls a procedure of the workspace, or when it has one argument: `If S = "a" Or IsVowel(S) Then`,
+`I <= Len(S) And IsDigit(Mid$(S, I, 1))`, `Len(Trimmed(S)) > 0`. The interpreter runs a statement with any other operand on its own, as described below:
+a `Variant` variable, a `String` let-coerced to a number, or an object. Such an operand would be read a second time after a call that may have changed it.
+In a `Let` of a `String`, in a `Debug.Print`, in the text given to a parameter and in a comparison, a `String` (a variable of the procedure, a public
+variable of an object, `Err.Description`, the `String` a typed form returns) is an operand too, when no call comes after it in the same text or comparison
+(`S = "a" & G.Size & S`, `T = Tag("td", Escaped(S))`). A `String` is read when the operation of it is computed
 ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)), after a call right of it that may change it, so the
 interpreter runs a statement that reads one left of a call on its own (`S = T & G.Size`). A whole number joined to a `String` is an operand of an
 operation of the `String` type: one that a call in the statement may change is the interpreter's to read, as below.
