@@ -561,7 +561,7 @@ the position is bound the way a rename binds it (table above), so a navigation l
 |A property|Each of its procedures: its `Property Get`, `Let` and `Set`.|
 |A class or a module, after `As`, `New`, `TypeOf ... Is` or `Implements`|Its document, at its start.|
 |A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**). Asked on the declaration in a branch that is not compiled: that declaration.|
-|A control, also by a string or a key given to its form's controls (`Controls("Text1")`, `Me!Text1`), where the library says which members give them ([rename](#textdocumentrename-and-textdocumentpreparerename))|Its name in the text of its form: the document (`.xaml`) of an RDForms form, as it is open in the client, or the designer block of a Visual Basic 6.0 form's module. The first element, for a control array. A `UserForm` keeps its controls in its `.frx`: the form's module, at its start.|
+|A control, also by a string or a key given to its form's controls (`Controls("Text1")`, `Me!Text1`), where the library says which members give them ([rename](#textdocumentrename-and-textdocumentpreparerename))|Its name in the text of its form: the document (`.xaml`) of an RDForms form, as it is open in the client (as it last was, while a tag of it is half typed), or the designer block of a Visual Basic 6.0 form's module. The first element, for a control array. A `UserForm` keeps its controls in its `.frx`: the form's module, at its start.|
 |A member of a library, or a member accessed late-bound (on an `Object` or a `Variant`)|Nothing: the answer is empty.|
 
 A client that reads links (`definition.linkSupport`) is answered `LocationLink`s: the name the navigation starts from (`originSelectionRange`), the whole
@@ -576,7 +576,7 @@ symbol would rename (table above), and, for a class, a module, a `Type` or an `E
 `Implements`. For a class with a default instance, the names that mean the class and those that mean the instance are listed together. The names its
 declarations declare are references when the client asks for them (`context.includeDeclaration`), and so are the attributes of a member
 (`Attribute Foo.VB_Description`) and a module's own name: in its `VB_Name`, in the header of a block, on the first `Begin` line
-of a form's designer. A control's declaration is its name in the text of its form, as in `textDocument/definition`. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
+of a form's designer. A control's declaration is its name in the text of its form, as in `textDocument/definition`; a `UserForm`'s has none. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
 
