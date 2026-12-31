@@ -222,6 +222,7 @@ public sealed class CodeActionHandlerTests
 
         CollectionAssert.AreEqual(new[] { "Allow", "Disable RDC01001 in every workspace", "Disable RDC01001 in this workspace" },
             actions.Select(action => action.Title).ToArray());
+        CollectionAssert.Contains(CodeActionHandler.Selector.Select(filter => filter.Pattern).ToArray(), "**/*.xaml", "a client asks for them there");
     }
 
     [TestMethod]

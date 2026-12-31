@@ -170,13 +170,6 @@ internal sealed class CodeActions(
     public async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, CancellationToken cancellationToken)
     {
         var documentUri = request.TextDocument.Uri.ToUri();
-
-        // the document of a form is not code, and nothing else is done to it here: its findings are quietened by a setting.
-        if (OpenFormDocuments.Is(request.TextDocument.Uri))
-        {
-            return [.. request.Context.Diagnostics.SelectMany(diagnostic => SettingActions(diagnostic, documentUri)), .. DisableActions(request.Context.Diagnostics, documentUri)];
-        }
-
         if (await rename.ComposeAsync(cancellationToken) is not { } workspace)
         {
             return [];
@@ -335,7 +328,15 @@ internal sealed class CodeActions(
                 });
             }
 
-            actions.AddRange(SettingActions(diagnostic, documentUri));
+            // an item the fix adds to the list of a setting is added to the user's list: a command that asks the client to, for a client that takes it.
+            if (fixes?.Setting is { Key.Length: > 0, Value.Length: > 0 } settingFix && clientCapabilities.Expects(group => group.ListSettingValue))
+            {
+                var change = new ListSettingValueParams
+                {
+                    Key = settingFix.Key, Value = settingFix.Value, Scope = SettingScope.Platform, Document = documentUri,
+                };
+                actions.Add(ListSettingAction(settingFix.Title, change, [diagnostic]));
+            }
 
             if (fixes?.Rename is not { } fix || workspace.Prepare(documentUri, diagnostic.Range.Start).Value is not { } target)
             {
@@ -561,16 +562,6 @@ internal sealed class CodeActions(
                 yield return ListSettingAction(
                     RefactoringTitles.DisableDiagnostic(code, scope), change, diagnostics.Where(other => other.Code?.String == diagnostic.Code?.String));
             }
-        }
-    }
-
-    // an item the fix adds to the list of a setting is added to the user's list: a command that asks the client to, for a client that takes it.
-    private IEnumerable<CodeAction> SettingActions(Diagnostic diagnostic, Uri documentUri)
-    {
-        if (DiagnosticFixes.Of(diagnostic)?.Setting is { Key.Length: > 0, Value.Length: > 0 } fix && clientCapabilities.Expects(group => group.ListSettingValue))
-        {
-            var change = new ListSettingValueParams { Key = fix.Key, Value = fix.Value, Scope = SettingScope.Platform, Document = documentUri };
-            yield return ListSettingAction(fix.Title, change, [diagnostic]);
         }
     }
 

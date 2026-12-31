@@ -111,6 +111,7 @@ public sealed class FormDocumentDiagnosticsTests
 
         var open = await PullAsync(saved.ResultId);
 
+        Assert.HasCount(1, saved.Diagnostics);
         Assert.IsFalse(open.Unchanged);
         Assert.IsEmpty(open.Diagnostics);
     }
