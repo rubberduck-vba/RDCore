@@ -19,7 +19,7 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <para>
 /// The names of the controls of a form (<c>txtName</c>, <c>cmdOK</c>) are reported only when <see cref="HungarianNotationOptions.ControlNames"/> says so, where
 /// the form's designer declares them (<see cref="FormControlNames"/>), and never at a handler (<c>txtName_Change</c>). A variable named like a control is
-/// reported all the same. A control is renamed in its form's designer: its finding offers no rename. Every finding offers to allow its name.
+/// reported all the same. A control is not renamed from where its form names it: its finding offers no rename. Every finding offers to allow its name.
 /// </para>
 /// </remarks>
 /// <param name="options">The settings of the extension.</param>

@@ -676,8 +676,8 @@ An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rub
 
 |Diagnostic|Fixed by|
 |---|---|
-|[RDC01001](../diagnostics/rdc01001.md): a name that does not say what it is|A rename to a name the user chooses.|
-|[RDC01002](../diagnostics/rdc01002.md): Hungarian notation|A rename to the word after the prefix (`strName` to `Name`), or to a name the user chooses.|
+|[RDC01001](../diagnostics/rdc01001.md): a name that does not say what it is|A rename to a name the user chooses. The name of a module or of a form's control has none.|
+|[RDC01002](../diagnostics/rdc01002.md): Hungarian notation|A rename to the word after the prefix (`strName` to `Name`), or to a name the user chooses. The name of a module or of a form's control has none.|
 |[RDC01013](../diagnostics/rdc01013.md): a parameter not used|A removal of the parameter.|
 |[RDC00319](../diagnostics/rdc00319.md): the accessors of a property written out of order|A move of the accessor up.|
 |[RDC00311](../diagnostics/rdc00311.md): a `CreateObject` call of a class the project references|A declaration of the variable as the class.|

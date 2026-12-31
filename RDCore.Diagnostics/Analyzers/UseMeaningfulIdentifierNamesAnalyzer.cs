@@ -14,8 +14,8 @@ namespace RDCore.Diagnostics.Analyzers;
 /// The rules are those of Rubberduck's <em>meaningful names</em> inspection. A name that breaks one and that is approved is listed in
 /// <see cref="DiagnosticsOptions.MeaningfulNames"/>: the counter of a loop is <c>i</c>, and not worth a diagnostic everywhere it is written. The names this applies to are
 /// those the module chooses (<see cref="DeclaredNames"/>), and those of the controls of a form, where its designer declares them
-/// (<see cref="FormControlNames"/>). A control is renamed in its form's designer: its finding offers no rename. Every finding offers to allow its name. The
-/// first rule a name breaks is the one reported.
+/// (<see cref="FormControlNames"/>). A control is not renamed from where its form names it: its finding offers no rename. Every finding offers to allow
+/// its name. The first rule a name breaks is the one reported.
 /// </remarks>
 /// <param name="options">The settings of the extension.</param>
 internal sealed class UseMeaningfulIdentifierNamesAnalyzer(IOptions<DiagnosticsOptions> options) : IModuleAnalyzer
@@ -47,8 +47,8 @@ internal sealed class UseMeaningfulIdentifierNamesAnalyzer(IOptions<DiagnosticsO
                 DiagnosticSeverity.Information,
                 AnalyzerMessages.Format(MessageFor(declared.Name)!, declared.Name))
             {
-                // only the user can say what the name means; a module is renamed where the project names it, and a control in its form's designer: neither by a
-                // rename of its name. Any name can be allowed.
+                // only the user can say what the name means; a module is renamed where the project names it, and a control where the code names it: neither by a
+                // rename where the finding is. Any name can be allowed.
                 Fixes = new DiagnosticFixes
                 {
                     Rename = declared.HasRename ? new RenameFix() : null,
