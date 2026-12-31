@@ -77,7 +77,10 @@ internal sealed class WorkspaceDiagnosticHandler(
             {
                 token.ThrowIfCancellationRequested();
                 var module = modules[index];
-                work.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, module.Name, index + 1, modules.Count), 100 * index / modules.Count));
+                if (request.WorkDoneToken is not null)
+                {
+                    work.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, module.Name, index + 1, modules.Count), 100 * index / modules.Count));
+                }
 
                 Answer(await ReportOfAsync(module, previous.GetValueOrDefault(module.Id.Uri), token));
 

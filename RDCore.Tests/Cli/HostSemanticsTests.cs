@@ -5,6 +5,7 @@ using NSubstitute;
 using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 
@@ -50,6 +51,63 @@ public sealed class HostSemanticsTests
 
             return Task.CompletedTask;
         });
+    }
+
+    // one model asked for is one copied, and its declarations are counted over the whole project all the same.
+    [TestMethod]
+    public async Task OnlyTheModelsAskedFor_AreMade_CountedOverTheWholeProject()
+        => await ModuleWorkspace.WithHostAsync([Widget], Program("Private W As Widget", "Public Sub Main()", "Set W = New Widget", "W.Size = 1", "End Sub"), provider =>
+        {
+            var all = provider.Image.ModelsAcrossProject(provider.Session);
+            var widget = all.Single(model => model.Module.Fragment == "#Widget");
+
+            var asked = provider.Image.ModelsAcrossProject(provider.Session, modules: [widget.Module, SymbolUri.Module(new Uri(widget.Module.GetLeftPart(UriPartial.Query)), "Nowhere")]);
+
+            var only = Assert.ContainsSingle(asked);
+            Assert.AreEqual(widget.Module, only.Module);
+            Assert.IsNotNull(only.Declarations.Single(fact => fact.Name == "Size").References, "counted over the project");
+            Assert.IsTrue(widget.Declarations == only.Declarations, "the declarations of the one count of the project");
+            return Task.CompletedTask;
+        });
+
+    // the address of a module is asked for as the client's files spell it, which is not always as the model's is.
+    [TestMethod]
+    [DataRow("Widget")]
+    [DataRow("WIDGET")]
+    public async Task AModule_IsFoundByItsAddress_HoweverItsNameIsCased(string name)
+        => await ModuleWorkspace.WithHostAsync([Widget], Program("Public Sub Main()", "End Sub"), async provider =>
+        {
+            var result = await new HostSemanticsHandler(provider, Substitute.For<IProjectAnalysisSessions>())
+                .Handle(new HostSemanticsParams { ModuleName = name, ModuleUri = SymbolUri.Module(provider.WorkspaceRoot!, name) }, CancellationToken.None);
+
+            Assert.AreEqual("#Widget", Assert.ContainsSingle(PlatformJson.Deserialize<SemanticsPayload>(result.Json)!.Modules).Module.Fragment);
+        });
+
+    // the procedures the project declares are listed once for all its modules, and again once a module that declares one is.
+    [TestMethod]
+    public async Task ACallOfADeclaredProcedure_IsOfThePlatformsItIsDeclaredOnNow()
+    {
+        const string declare = "Public Declare PtrSafe Function Ticks Lib \"kernel32\" () As Long";
+        var program = Program("Public Sub Main()", "Debug.Print Ticks()", "End Sub");
+        var everywhere = ModuleWorkspace.StandardModule("Api", declare);
+        var guarded = ModuleWorkspace.StandardModule("Api", "#If Is64BitEnv Then", declare, "#End If");
+        await ModuleWorkspace.WithHostAsync([], program, async provider =>
+        {
+            var before = await DeclaredOnAsync(provider);
+            Assert.AreEqual(before, await DeclaredOnAsync(provider));
+
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Api"], ("Api", ModuleType.StdModule, guarded), ("Program", ModuleType.StdModule, program));
+
+            Assert.AreNotEqual(before, await DeclaredOnAsync(provider), "the platforms of the declaration that is there no more");
+        }, modules: [("Api", everywhere)]);
+    }
+
+    // the platforms of the one procedure Program calls.
+    private static async Task<CompiledPlatforms> DeclaredOnAsync(EnvironmentSessionProvider provider)
+    {
+        var payload = await ModuleWorkspace.SemanticsAsync(provider, "Program");
+        return payload.Modules.Single().Procedures.SelectMany(procedure => procedure.Expressions)
+            .Select(fact => fact.NativeCall).OfType<NativeCallPlatforms>().Select(call => call.Declared).Distinct().Single();
     }
 
     [TestMethod]

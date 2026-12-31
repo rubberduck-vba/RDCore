@@ -175,7 +175,8 @@ internal sealed class SymbolSyncService(
     IWorkspaceProjects projects,
     IReferencedProjectService referencedProjects,
     ModuleLiveBranches? liveBranches = null,
-    WorkspaceCompositionCache? compositions = null) : ISymbolSyncService
+    WorkspaceCompositionCache? compositions = null,
+    RefusedModules? refusedModules = null) : ISymbolSyncService
 {
     // the other projects the host analyzes, by their root, as each was when its analysis session was composed: one that changed is composed again. Of the host
     // they were sent to: a host started again has none.
@@ -335,7 +336,8 @@ internal sealed class SymbolSyncService(
 
             // an invalid module, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
             // why.
-            foreach (var (name, error) in ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token).Values.SelectMany(errors => errors))
+            var refused = refusedModules?.Of(documents.WorkspaceRoot, token) ?? ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token);
+            foreach (var (name, error) in refused.Values.SelectMany(errors => errors))
             {
                 failed.TryAdd(name, $"{error.Description}: {error.Verbose}");
             }
