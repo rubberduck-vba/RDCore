@@ -1,16 +1,24 @@
 {
-  "formatVersion": 8,
+  "formatVersion": 12,
   "name": "Excel",
   "description": "Microsoft Excel 16.0 Object Library",
   "origin": {
     "guid": "{00020813-0000-0000-C000-000000000046}",
     "version": "1.9",
     "file": "EXCEL.EXE",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.7"
   },
   "dependsOn": [
-    "Office",
-    "VBIDE"
+    {
+      "name": "Office",
+      "guid": "{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}",
+      "version": "2.8"
+    },
+    {
+      "name": "VBIDE",
+      "guid": "{0002E157-0000-0000-C000-000000000046}",
+      "version": "5.3"
+    }
   ],
   "enums": [
     {
@@ -10648,6 +10656,7 @@
   "classes": [
     {
       "name": "Adjustments",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -10703,6 +10712,7 @@
     },
     {
       "name": "CalloutFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -10872,6 +10882,7 @@
     },
     {
       "name": "ColorFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -10979,6 +10990,7 @@
     },
     {
       "name": "LineFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -11239,6 +11251,7 @@
     },
     {
       "name": "ShapeNode",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -11274,6 +11287,7 @@
     },
     {
       "name": "ShapeNodes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -11436,6 +11450,7 @@
     },
     {
       "name": "PictureFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -11625,6 +11640,7 @@
     },
     {
       "name": "ShadowFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -11841,6 +11857,7 @@
     },
     {
       "name": "TextEffectFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -12056,6 +12073,7 @@
     },
     {
       "name": "ThreeDFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -12536,6 +12554,7 @@
     },
     {
       "name": "FillFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -12911,6 +12930,7 @@
     {
       "name": "DiagramNodes",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -12959,6 +12979,7 @@
     {
       "name": "DiagramNodeChildren",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -13037,6 +13058,7 @@
     {
       "name": "DiagramNode",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -13204,6 +13226,7 @@
     },
     {
       "name": "IRTDUpdateEvent",
+      "isExtensible": true,
       "members": [
         {
           "name": "UpdateNotify"
@@ -13231,6 +13254,7 @@
     },
     {
       "name": "IRtdServer",
+      "isExtensible": true,
       "members": [
         {
           "name": "ServerStart",
@@ -13293,6 +13317,7 @@
     },
     {
       "name": "TextFrame2",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -13549,6 +13574,7 @@
     },
     {
       "name": "Model3DFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -13788,6 +13814,7 @@
     {
       "name": "IFont",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -14085,6 +14112,7 @@
     {
       "name": "IWindow",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -15077,6 +15105,7 @@
     {
       "name": "IWindows",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -15201,6 +15230,7 @@
     {
       "name": "IAppEvents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "NewWorkbook",
@@ -16029,6 +16059,7 @@
     {
       "name": "IWorksheetFunction",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -32703,6 +32734,7 @@
     {
       "name": "IRange",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -33467,7 +33499,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -33974,7 +34007,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -35258,7 +35292,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -36244,6 +36279,7 @@
     {
       "name": "IChartEvents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Activate"
@@ -36432,6 +36468,7 @@
     },
     {
       "name": "Sheets",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -36814,6 +36851,7 @@
     {
       "name": "IVPageBreak",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -36890,6 +36928,7 @@
     {
       "name": "IHPageBreak",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -36966,6 +37005,7 @@
     {
       "name": "IHPageBreaks",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37036,6 +37076,7 @@
     {
       "name": "IVPageBreaks",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37106,6 +37147,7 @@
     {
       "name": "IRecentFile",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37149,6 +37191,7 @@
     {
       "name": "IRecentFiles",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37235,6 +37278,7 @@
     {
       "name": "IDocEvents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "SelectionChange",
@@ -37464,6 +37508,7 @@
     {
       "name": "IStyle",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37835,6 +37880,7 @@
     {
       "name": "IStyles",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37922,6 +37968,7 @@
     {
       "name": "IBorders",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38093,6 +38140,7 @@
     {
       "name": "IAddIn",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38190,6 +38238,7 @@
     {
       "name": "IAddIns",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38266,6 +38315,7 @@
     {
       "name": "IToolbar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38420,6 +38470,7 @@
     {
       "name": "IToolbars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38491,6 +38542,7 @@
     {
       "name": "IToolbarButton",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38716,6 +38768,7 @@
     {
       "name": "IToolbarButtons",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38829,6 +38882,7 @@
     {
       "name": "IAreas",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -38888,6 +38942,7 @@
     {
       "name": "IWorkbookEvents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Open"
@@ -39511,6 +39566,7 @@
     },
     {
       "name": "Workbooks",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40166,6 +40222,7 @@
     {
       "name": "IMenuBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -40237,6 +40294,7 @@
     {
       "name": "IMenuBar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -40298,6 +40356,7 @@
     {
       "name": "IMenus",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -40380,6 +40439,7 @@
     {
       "name": "IMenu",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -40446,6 +40506,7 @@
     {
       "name": "IMenuItems",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -40581,6 +40642,7 @@
     {
       "name": "IMenuItem",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -40722,6 +40784,7 @@
     {
       "name": "ICharts",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -41076,6 +41139,7 @@
     {
       "name": "IDrawingObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -42103,6 +42167,7 @@
     {
       "name": "IPivotCache",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -42596,6 +42661,7 @@
     {
       "name": "IPivotCaches",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -42694,6 +42760,7 @@
     {
       "name": "IPivotFormula",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -42802,6 +42869,7 @@
     {
       "name": "IPivotFormulas",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -42888,6 +42956,7 @@
     {
       "name": "IPivotTable",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -45176,6 +45245,7 @@
     {
       "name": "IPivotTables",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -45253,6 +45323,7 @@
     {
       "name": "IPivotField",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -45529,7 +45600,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -46322,6 +46394,7 @@
     {
       "name": "IPivotFields",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -46365,6 +46438,7 @@
     {
       "name": "ICalculatedFields",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -46461,6 +46535,7 @@
     {
       "name": "IPivotItem",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -46712,6 +46787,7 @@
     {
       "name": "IPivotItems",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -46765,6 +46841,7 @@
     {
       "name": "ICalculatedItems",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -46861,6 +46938,7 @@
     {
       "name": "ICharacters",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -46955,6 +47033,7 @@
     {
       "name": "IDialogs",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -47014,6 +47093,7 @@
     {
       "name": "IDialog",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -47221,6 +47301,7 @@
     {
       "name": "ISoundNote",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -47265,6 +47346,7 @@
     {
       "name": "IButton",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -47871,6 +47953,7 @@
     {
       "name": "IButtons",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -48498,6 +48581,7 @@
     {
       "name": "ICheckBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -48985,6 +49069,7 @@
     {
       "name": "ICheckBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -49493,6 +49578,7 @@
     {
       "name": "IOptionButton",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -49985,6 +50071,7 @@
     {
       "name": "IOptionButtons",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -50498,6 +50585,7 @@
     {
       "name": "IEditBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -50944,6 +51032,7 @@
     {
       "name": "IEditBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -51406,6 +51495,7 @@
     {
       "name": "IScrollBar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -51818,6 +51908,7 @@
     {
       "name": "IScrollBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -52251,6 +52342,7 @@
     {
       "name": "IListBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -52626,7 +52718,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -52730,7 +52823,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -52755,6 +52849,7 @@
     {
       "name": "IListBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -53094,7 +53189,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -53193,7 +53289,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -53270,6 +53367,7 @@
     {
       "name": "IGroupBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -53695,6 +53793,7 @@
     {
       "name": "IGroupBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -54141,6 +54240,7 @@
     {
       "name": "IDropDown",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -54516,7 +54616,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -54604,7 +54705,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -54696,6 +54798,7 @@
     {
       "name": "IDropDowns",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -55035,7 +55138,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -55118,7 +55222,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -55268,6 +55373,7 @@
     {
       "name": "ISpinner",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -55664,6 +55770,7 @@
     {
       "name": "ISpinners",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -56081,6 +56188,7 @@
     {
       "name": "IDialogFrame",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -56350,6 +56458,7 @@
     {
       "name": "ILabel",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -56759,6 +56868,7 @@
     {
       "name": "ILabels",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -57189,6 +57299,7 @@
     {
       "name": "IPanes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -57241,6 +57352,7 @@
     {
       "name": "IPane",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -57421,6 +57533,7 @@
     {
       "name": "IScenarios",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -57534,6 +57647,7 @@
     {
       "name": "IScenario",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -57667,6 +57781,7 @@
     {
       "name": "IGroupObject",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -58192,6 +58307,7 @@
     {
       "name": "IGroupObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -58712,6 +58828,7 @@
     {
       "name": "ILine",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -59045,6 +59162,7 @@
     {
       "name": "ILines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -59399,6 +59517,7 @@
     {
       "name": "IRectangle",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -59951,6 +60070,7 @@
     {
       "name": "IRectangles",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -60524,6 +60644,7 @@
     {
       "name": "IOval",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -61060,6 +61181,7 @@
     {
       "name": "IOvals",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -61617,6 +61739,7 @@
     {
       "name": "IArc",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -62137,6 +62260,7 @@
     {
       "name": "IArcs",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -62678,6 +62802,7 @@
     {
       "name": "IOLEObjectEvents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "GotFocus"
@@ -62690,6 +62815,7 @@
     {
       "name": "_IOLEObject",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -63130,6 +63256,7 @@
     {
       "name": "IOLEObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -63536,6 +63663,7 @@
     {
       "name": "ITextBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -64088,6 +64216,7 @@
     {
       "name": "ITextBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -64661,6 +64790,7 @@
     {
       "name": "IPicture",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -64983,6 +65113,7 @@
     {
       "name": "IPictures",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -65355,6 +65486,7 @@
     {
       "name": "IDrawing",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -65954,6 +66086,7 @@
     {
       "name": "IDrawings",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -66544,6 +66677,7 @@
     {
       "name": "IRoutingSlip",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -66618,7 +66752,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -66684,6 +66819,7 @@
     {
       "name": "IOutline",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -66771,6 +66907,7 @@
     {
       "name": "IModule",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -67405,6 +67542,7 @@
     {
       "name": "IModules",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -67753,6 +67891,7 @@
     {
       "name": "IDialogSheet",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69417,6 +69556,7 @@
     {
       "name": "IDialogSheets",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69770,6 +69910,7 @@
     {
       "name": "IWorksheets",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -70152,6 +70293,7 @@
     {
       "name": "IPageSetup",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -70564,7 +70706,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -70826,6 +70969,7 @@
     {
       "name": "INames",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -70981,6 +71125,7 @@
     {
       "name": "IName",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -71251,6 +71396,7 @@
     {
       "name": "IChartObject",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -71607,6 +71753,7 @@
     {
       "name": "IChartObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -71990,6 +72137,7 @@
     {
       "name": "IMailer",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72122,6 +72270,7 @@
     {
       "name": "ICustomViews",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72203,6 +72352,7 @@
     {
       "name": "ICustomView",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72245,6 +72395,7 @@
     {
       "name": "IFormatConditions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72390,6 +72541,7 @@
     {
       "name": "IFormatCondition",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72656,6 +72808,7 @@
     {
       "name": "IComments",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72714,6 +72867,7 @@
     {
       "name": "IComment",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72796,6 +72950,7 @@
     {
       "name": "IRefreshEvents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BeforeRefresh",
@@ -72821,6 +72976,7 @@
     {
       "name": "_IQueryTable",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -73790,6 +73946,7 @@
     {
       "name": "IQueryTables",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -73869,6 +74026,7 @@
     {
       "name": "IParameter",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -73973,6 +74131,7 @@
     {
       "name": "IParameters",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74050,6 +74209,7 @@
     {
       "name": "IODBCError",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74081,6 +74241,7 @@
     {
       "name": "IODBCErrors",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74138,6 +74299,7 @@
     {
       "name": "IValidation",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74405,6 +74567,7 @@
     {
       "name": "IHyperlinks",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74501,6 +74664,7 @@
     {
       "name": "IHyperlink",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74683,6 +74847,7 @@
     {
       "name": "IAutoFilter",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74736,6 +74901,7 @@
     {
       "name": "IFilters",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74795,6 +74961,7 @@
     {
       "name": "IFilter",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74858,6 +75025,7 @@
     {
       "name": "IAutoCorrect",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -74943,7 +75111,8 @@
             {
               "name": "RHS",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -75118,6 +75287,7 @@
     {
       "name": "IBorder",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -75235,6 +75405,7 @@
     {
       "name": "IInterior",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -75421,6 +75592,7 @@
     {
       "name": "IChartFillFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -75635,6 +75807,7 @@
     {
       "name": "IChartColorFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -75689,6 +75862,7 @@
     {
       "name": "IAxis",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -76348,6 +76522,7 @@
     {
       "name": "IChartTitle",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -76724,6 +76899,7 @@
     {
       "name": "IAxisTitle",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -77100,6 +77276,7 @@
     {
       "name": "IChartGroup",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -77628,6 +77805,7 @@
     {
       "name": "IChartGroups",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -77671,6 +77849,7 @@
     {
       "name": "IAxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -77741,6 +77920,7 @@
     {
       "name": "IPoints",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -77797,6 +77977,7 @@
     {
       "name": "IPoint",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -78340,6 +78521,7 @@
     {
       "name": "ISeries",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79329,6 +79511,7 @@
     {
       "name": "ISeriesCollection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79485,6 +79668,7 @@
     {
       "name": "IDataLabel",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -80089,6 +80273,7 @@
     {
       "name": "IDataLabels",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -80547,6 +80732,7 @@
     {
       "name": "ILegendEntry",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -80634,6 +80820,7 @@
     {
       "name": "ILegendEntries",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -80690,6 +80877,7 @@
     {
       "name": "ILegendKey",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -80961,6 +81149,7 @@
     {
       "name": "ITrendlines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81080,6 +81269,7 @@
     {
       "name": "ITrendline",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81371,6 +81561,7 @@
     {
       "name": "ICorners",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81404,6 +81595,7 @@
     {
       "name": "ISeriesLines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81474,6 +81666,7 @@
     {
       "name": "IHiLoLines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81518,6 +81711,7 @@
     {
       "name": "IGridlines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81588,6 +81782,7 @@
     {
       "name": "IDropLines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81632,6 +81827,7 @@
     {
       "name": "ILeaderLines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81669,6 +81865,7 @@
     {
       "name": "IUpBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81752,6 +81949,7 @@
     {
       "name": "IDownBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81835,6 +82033,7 @@
     {
       "name": "IFloor",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -81927,6 +82126,7 @@
     {
       "name": "IWalls",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -82035,6 +82235,7 @@
     {
       "name": "ITickLabels",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -82230,6 +82431,7 @@
     {
       "name": "IPlotArea",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -82481,6 +82683,7 @@
     {
       "name": "IChartArea",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -82675,6 +82878,7 @@
     {
       "name": "ILegend",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -82910,6 +83114,7 @@
     {
       "name": "IErrorBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -83000,6 +83205,7 @@
     {
       "name": "IDataTable",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -83124,6 +83330,7 @@
     {
       "name": "IPhonetic",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -83214,6 +83421,7 @@
     {
       "name": "IShape",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -83967,6 +84175,7 @@
     {
       "name": "IShapes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -84725,6 +84934,7 @@
     {
       "name": "IShapeRange",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -85421,6 +85631,7 @@
     {
       "name": "IGroupShapes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -85490,6 +85701,7 @@
     {
       "name": "ITextFrame",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -85721,6 +85933,7 @@
     {
       "name": "IConnectorFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -85824,6 +86037,7 @@
     {
       "name": "IFreeformBuilder",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -85898,6 +86112,7 @@
     {
       "name": "IControlFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86210,6 +86425,7 @@
     {
       "name": "IOLEFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86255,6 +86471,7 @@
     {
       "name": "ILinkFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86311,6 +86528,7 @@
     {
       "name": "IPublishObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86421,6 +86639,7 @@
     },
     {
       "name": "PublishObject",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -86540,6 +86759,7 @@
     {
       "name": "IOLEDBError",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86586,6 +86806,7 @@
     {
       "name": "IOLEDBErrors",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86643,6 +86864,7 @@
     {
       "name": "IPhonetics",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -86803,6 +87025,7 @@
     },
     {
       "name": "DefaultWebOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -87105,6 +87328,7 @@
     },
     {
       "name": "WebOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -87310,6 +87534,7 @@
     {
       "name": "IPivotLayout",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -87493,6 +87718,7 @@
     },
     {
       "name": "TreeviewControl",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -87545,6 +87771,7 @@
     },
     {
       "name": "CubeField",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -87955,6 +88182,7 @@
     },
     {
       "name": "CubeFields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88052,6 +88280,7 @@
     {
       "name": "IDisplayUnitLabel",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -88412,6 +88641,7 @@
     {
       "name": "ICellFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -88676,6 +88906,7 @@
     {
       "name": "IUsedObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -88735,6 +88966,7 @@
     {
       "name": "ICustomProperties",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -88810,6 +89042,7 @@
     {
       "name": "ICustomProperty",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -88873,6 +89106,7 @@
     {
       "name": "ICalculatedMembers",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89065,6 +89299,7 @@
     {
       "name": "ICalculatedMember",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89188,6 +89423,7 @@
     {
       "name": "IWatches",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89261,6 +89497,7 @@
     {
       "name": "IWatch",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89290,6 +89527,7 @@
     {
       "name": "IPivotCell",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89398,6 +89636,7 @@
     {
       "name": "IGraphic",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89595,6 +89834,7 @@
     {
       "name": "IAutoRecover",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89664,6 +89904,7 @@
     {
       "name": "IErrorCheckingOptions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89895,6 +90136,7 @@
     {
       "name": "IErrors",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89942,6 +90184,7 @@
     {
       "name": "IError",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -89984,6 +90227,7 @@
     {
       "name": "ISmartTagAction",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90115,6 +90359,7 @@
     {
       "name": "ISmartTagActions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90174,6 +90419,7 @@
     {
       "name": "ISmartTag",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90235,6 +90481,7 @@
     {
       "name": "ISmartTags",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90293,6 +90540,7 @@
     {
       "name": "ISmartTagRecognizer",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90347,6 +90595,7 @@
     {
       "name": "ISmartTagRecognizers",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90422,6 +90671,7 @@
     {
       "name": "ISmartTagOptions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90475,6 +90725,7 @@
     {
       "name": "ISpellingOptions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "DictLang",
@@ -90785,6 +91036,7 @@
     {
       "name": "ISpeech",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Speak",
@@ -90851,6 +91103,7 @@
     {
       "name": "IProtection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AllowFormattingCells",
@@ -90917,6 +91170,7 @@
     {
       "name": "IPivotItemList",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90974,6 +91228,7 @@
     {
       "name": "ITab",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -91059,6 +91314,7 @@
     {
       "name": "IAllowEditRanges",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -91125,6 +91381,7 @@
     {
       "name": "IAllowEditRange",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Title",
@@ -91192,6 +91449,7 @@
     {
       "name": "IUserAccessList",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -91255,6 +91513,7 @@
     {
       "name": "IUserAccess",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -91285,6 +91544,7 @@
     {
       "name": "IRTD",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "ThrottleInterval",
@@ -91313,6 +91573,7 @@
     {
       "name": "IDiagram",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -91405,6 +91666,7 @@
     {
       "name": "IListObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -91547,6 +91809,7 @@
     {
       "name": "IListObject",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -91950,6 +92213,7 @@
     {
       "name": "IListColumns",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92021,6 +92285,7 @@
     {
       "name": "IListColumn",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92121,6 +92386,7 @@
     {
       "name": "IListRows",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92211,6 +92477,7 @@
     {
       "name": "IListRow",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92251,6 +92518,7 @@
     {
       "name": "IXmlNamespace",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92289,6 +92557,7 @@
     {
       "name": "IXmlNamespaces",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92369,6 +92638,7 @@
     {
       "name": "IXmlDataBinding",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92419,6 +92689,7 @@
     {
       "name": "IXmlSchema",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92455,6 +92726,7 @@
     {
       "name": "IXmlSchemas",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92514,6 +92786,7 @@
     {
       "name": "IXmlMap",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92748,6 +93021,7 @@
     {
       "name": "IXmlMaps",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92824,6 +93098,7 @@
     {
       "name": "IListDataFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92912,6 +93187,7 @@
     {
       "name": "IXPath",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -92985,6 +93261,7 @@
     {
       "name": "IPivotLineCells",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93049,6 +93326,7 @@
     {
       "name": "IPivotLine",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93090,6 +93368,7 @@
     {
       "name": "IPivotLines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93149,6 +93428,7 @@
     {
       "name": "IPivotAxis",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93175,6 +93455,7 @@
     {
       "name": "IPivotFilter",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93286,6 +93567,7 @@
     {
       "name": "IPivotFilters",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93458,6 +93740,7 @@
     {
       "name": "IWorkbookConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93603,6 +93886,7 @@
     {
       "name": "IConnections",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93773,6 +94057,7 @@
     {
       "name": "IWorksheetView",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93895,6 +94180,7 @@
     {
       "name": "IChartView",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93921,6 +94207,7 @@
     {
       "name": "IModuleView",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93947,6 +94234,7 @@
     {
       "name": "IDialogSheetView",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93973,6 +94261,7 @@
     {
       "name": "ISheetViews",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -94031,6 +94320,7 @@
     {
       "name": "IOLEDBConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -94500,6 +94790,7 @@
     {
       "name": "IODBCConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -94799,6 +95090,7 @@
     {
       "name": "IAction",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -94848,6 +95140,7 @@
     {
       "name": "IActions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -94907,6 +95200,7 @@
     {
       "name": "IFormatColor",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -94992,6 +95286,7 @@
     {
       "name": "IConditionValue",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95039,6 +95334,7 @@
     {
       "name": "IColorScale",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95152,6 +95448,7 @@
     {
       "name": "IColorScaleCriteria",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -95196,6 +95493,7 @@
     {
       "name": "IColorScaleCriterion",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Index",
@@ -95244,6 +95542,7 @@
     {
       "name": "IDatabar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95478,6 +95777,7 @@
     {
       "name": "IIconSetCondition",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95655,6 +95955,7 @@
     {
       "name": "IIconCriteria",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -95699,6 +96000,7 @@
     {
       "name": "IIconCriterion",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Index",
@@ -95774,6 +96076,7 @@
     {
       "name": "IIcon",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95800,6 +96103,7 @@
     {
       "name": "IIconSet",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95864,6 +96168,7 @@
     {
       "name": "IIconSets",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -95923,6 +96228,7 @@
     {
       "name": "ITop10",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96121,6 +96427,7 @@
     {
       "name": "IAboveAverage",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96303,6 +96610,7 @@
     {
       "name": "IUniqueValues",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96453,6 +96761,7 @@
     {
       "name": "IRanges",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96512,6 +96821,7 @@
     {
       "name": "IHeaderFooter",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Text",
@@ -96539,6 +96849,7 @@
     {
       "name": "IPage",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "LeftHeader",
@@ -96575,6 +96886,7 @@
     {
       "name": "IPages",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -96619,6 +96931,7 @@
     {
       "name": "IServerViewableItems",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96701,6 +97014,7 @@
     {
       "name": "ITableStyleElement",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96761,6 +97075,7 @@
     {
       "name": "ITableStyleElements",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96819,6 +97134,7 @@
     {
       "name": "ITableStyle",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -96946,6 +97262,7 @@
     {
       "name": "ITableStyles",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97015,6 +97332,7 @@
     {
       "name": "ISortField",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97165,6 +97483,7 @@
     {
       "name": "ISortFields",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97303,6 +97622,7 @@
     {
       "name": "ISort",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97411,6 +97731,7 @@
     {
       "name": "IResearch",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97494,6 +97815,7 @@
     {
       "name": "IColorStop",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97582,6 +97904,7 @@
     {
       "name": "IColorStops",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97654,6 +97977,7 @@
     {
       "name": "ILinearGradient",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97696,6 +98020,7 @@
     {
       "name": "IRectangularGradient",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97786,6 +98111,7 @@
     {
       "name": "IMultiThreadedCalculation",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97855,6 +98181,7 @@
     {
       "name": "IChartFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97937,6 +98264,7 @@
     {
       "name": "IFileExportConverter",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -97973,6 +98301,7 @@
     {
       "name": "IFileExportConverters",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98032,6 +98361,7 @@
     {
       "name": "IAddIns2",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98108,6 +98438,7 @@
     {
       "name": "ISparklineGroups",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98202,6 +98533,7 @@
     {
       "name": "ISparklineGroup",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98438,6 +98770,7 @@
     {
       "name": "ISparkPoints",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98489,6 +98822,7 @@
     {
       "name": "ISparkline",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98562,6 +98896,7 @@
     {
       "name": "ISparkAxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98593,6 +98928,7 @@
     {
       "name": "ISparkHorizontalAxis",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98640,6 +98976,7 @@
     {
       "name": "ISparkVerticalAxis",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98725,6 +99062,7 @@
     {
       "name": "ISparkColor",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98767,6 +99105,7 @@
     {
       "name": "IDataBarBorder",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98809,6 +99148,7 @@
     {
       "name": "INegativeBarFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98872,6 +99212,7 @@
     {
       "name": "IValueChange",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -98936,6 +99277,7 @@
     {
       "name": "IPivotTableChangeList",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99029,6 +99371,7 @@
     {
       "name": "IDisplayFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99154,6 +99497,7 @@
     {
       "name": "ISlicerCaches",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99264,6 +99608,7 @@
     {
       "name": "ISlicerCache",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99484,6 +99829,7 @@
     {
       "name": "ISlicerCacheLevels",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99545,6 +99891,7 @@
     {
       "name": "ISlicerCacheLevel",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99623,6 +99970,7 @@
     {
       "name": "ISlicers",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99735,6 +100083,7 @@
     {
       "name": "ISlicer",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100003,6 +100352,7 @@
     {
       "name": "ISlicerItem",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100070,6 +100420,7 @@
     {
       "name": "ISlicerItems",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100129,6 +100480,7 @@
     {
       "name": "ISlicerPivotTables",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100208,6 +100560,7 @@
     {
       "name": "IProtectedViewWindows",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100296,6 +100649,7 @@
     {
       "name": "IProtectedViewWindow",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "_Default",
@@ -100477,6 +100831,7 @@
     {
       "name": "ITableObject",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100642,6 +100997,7 @@
     {
       "name": "IPivotValueCell",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100681,6 +101037,7 @@
     {
       "name": "IQuickAnalysis",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100726,6 +101083,7 @@
     {
       "name": "IModelConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100789,6 +101147,7 @@
     {
       "name": "IWorksheetDataConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -100847,6 +101206,7 @@
     {
       "name": "ITextConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101172,6 +101532,7 @@
     {
       "name": "IDataFeedConnection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101407,6 +101768,7 @@
     {
       "name": "IModelTableColumn",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101449,6 +101811,7 @@
     {
       "name": "IModelTableColumns",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101507,6 +101870,7 @@
     {
       "name": "IModelTable",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101567,6 +101931,7 @@
     {
       "name": "IModelTables",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101625,6 +101990,7 @@
     {
       "name": "IModelRelationship",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101685,6 +102051,7 @@
     {
       "name": "IModelRelationships",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101769,6 +102136,7 @@
     {
       "name": "IModel",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -101949,6 +102317,7 @@
     {
       "name": "IFullSeriesCollection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102005,6 +102374,7 @@
     {
       "name": "IChartCategory",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102047,6 +102417,7 @@
     {
       "name": "ICategoryCollection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102097,6 +102468,7 @@
     {
       "name": "ITimelineState",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102164,6 +102536,7 @@
     {
       "name": "ITimelineViewState",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102265,6 +102638,7 @@
     {
       "name": "IModelTableNames",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102316,6 +102690,7 @@
     {
       "name": "IModelTableNameChange",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102347,6 +102722,7 @@
     {
       "name": "IModelTableNameChanges",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102405,6 +102781,7 @@
     {
       "name": "IModelChanges",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102481,6 +102858,7 @@
     {
       "name": "IModelColumnName",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102512,6 +102890,7 @@
     {
       "name": "IModelColumnNames",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102570,6 +102949,7 @@
     {
       "name": "IModelColumnChange",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102601,6 +102981,7 @@
     {
       "name": "IModelColumnChanges",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102659,6 +103040,7 @@
     {
       "name": "IModelMeasureName",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102690,6 +103072,7 @@
     {
       "name": "IModelMeasureNames",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102748,6 +103131,7 @@
     {
       "name": "IWorkbookQuery",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102851,6 +103235,7 @@
     {
       "name": "IQueries",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -102947,6 +103332,7 @@
     {
       "name": "IModelMeasure",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103051,6 +103437,7 @@
     {
       "name": "IModelMeasures",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103141,6 +103528,7 @@
     {
       "name": "IModelFormatGeneral",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103162,6 +103550,7 @@
     {
       "name": "IModelFormatDate",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103199,6 +103588,7 @@
     {
       "name": "IModelFormatDecimalNumber",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103252,6 +103642,7 @@
     {
       "name": "IModelFormatWholeNumber",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103289,6 +103680,7 @@
     {
       "name": "IModelFormatPercentageNumber",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103342,6 +103734,7 @@
     {
       "name": "IModelFormatScientificNumber",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103379,6 +103772,7 @@
     {
       "name": "IModelFormatCurrency",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103432,6 +103826,7 @@
     {
       "name": "IModelFormatBoolean",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103453,6 +103848,7 @@
     {
       "name": "IPublishedDocs",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103510,6 +103906,7 @@
     {
       "name": "IPublishedDoc",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103551,6 +103948,7 @@
     {
       "name": "ISeriesGradientStopColorFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103641,6 +104039,7 @@
     {
       "name": "IChartSeriesGradientStopData",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -103699,6 +104098,7 @@
     {
       "name": "IDefaultPivotTableLayoutOptions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104408,6 +104808,7 @@
     {
       "name": "ICommentsThreaded",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104466,6 +104867,7 @@
     {
       "name": "ICommentThreaded",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104565,6 +104967,7 @@
     {
       "name": "IAuthor",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104601,6 +105004,7 @@
     {
       "name": "INamedSheetViewCollection",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104678,6 +105082,7 @@
     {
       "name": "INamedSheetView",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104733,6 +105138,7 @@
     {
       "name": "ICellControl",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -104761,6 +105167,7 @@
     },
     {
       "name": "Font",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -105057,6 +105464,7 @@
     },
     {
       "name": "Window",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -106048,6 +106456,7 @@
     },
     {
       "name": "Windows",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -106171,6 +106580,7 @@
     },
     {
       "name": "WorksheetFunction",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -122844,6 +123254,7 @@
     },
     {
       "name": "Range",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -123608,7 +124019,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -124115,7 +124527,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -125399,7 +125812,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -126384,6 +126798,7 @@
     },
     {
       "name": "VPageBreak",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -126459,6 +126874,7 @@
     },
     {
       "name": "HPageBreak",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -126534,6 +126950,7 @@
     },
     {
       "name": "HPageBreaks",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -126603,6 +127020,7 @@
     },
     {
       "name": "VPageBreaks",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -126672,6 +127090,7 @@
     },
     {
       "name": "RecentFile",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -126714,6 +127133,7 @@
     },
     {
       "name": "RecentFiles",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -126799,6 +127219,7 @@
     },
     {
       "name": "Style",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127169,6 +127590,7 @@
     },
     {
       "name": "Styles",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127255,6 +127677,7 @@
     },
     {
       "name": "Borders",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127425,6 +127848,7 @@
     },
     {
       "name": "AddIn",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127521,6 +127945,7 @@
     },
     {
       "name": "AddIns",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127597,6 +128022,7 @@
     {
       "name": "Toolbar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127751,6 +128177,7 @@
     {
       "name": "Toolbars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -127822,6 +128249,7 @@
     {
       "name": "ToolbarButton",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128048,6 +128476,7 @@
     {
       "name": "ToolbarButtons",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128160,6 +128589,7 @@
     },
     {
       "name": "Areas",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128219,6 +128649,7 @@
     {
       "name": "MenuBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128290,6 +128721,7 @@
     {
       "name": "MenuBar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128351,6 +128783,7 @@
     {
       "name": "Menus",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128433,6 +128866,7 @@
     {
       "name": "Menu",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128499,6 +128933,7 @@
     {
       "name": "MenuItems",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128634,6 +129069,7 @@
     {
       "name": "MenuItem",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -128775,6 +129211,7 @@
     },
     {
       "name": "Charts",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -129129,6 +129566,7 @@
     {
       "name": "DrawingObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -130156,6 +130594,7 @@
     },
     {
       "name": "PivotCache",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -130648,6 +131087,7 @@
     },
     {
       "name": "PivotCaches",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -130745,6 +131185,7 @@
     },
     {
       "name": "PivotFormula",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -130852,6 +131293,7 @@
     },
     {
       "name": "PivotFormulas",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -130937,6 +131379,7 @@
     },
     {
       "name": "PivotTable",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -133224,6 +133667,7 @@
     },
     {
       "name": "PivotTables",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -133300,6 +133744,7 @@
     },
     {
       "name": "PivotField",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -133576,7 +134021,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -134368,6 +134814,7 @@
     },
     {
       "name": "PivotFields",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -134410,6 +134857,7 @@
     },
     {
       "name": "CalculatedFields",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -134505,6 +134953,7 @@
     },
     {
       "name": "PivotItem",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -134755,6 +135204,7 @@
     },
     {
       "name": "PivotItems",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -134807,6 +135257,7 @@
     },
     {
       "name": "CalculatedItems",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -134902,6 +135353,7 @@
     },
     {
       "name": "Characters",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -134995,6 +135447,7 @@
     },
     {
       "name": "Dialogs",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -135053,6 +135506,7 @@
     },
     {
       "name": "Dialog",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -135259,6 +135713,7 @@
     },
     {
       "name": "SoundNote",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -135303,6 +135758,7 @@
     {
       "name": "Button",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -135910,6 +136366,7 @@
     {
       "name": "Buttons",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -136538,6 +136995,7 @@
     {
       "name": "CheckBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -137026,6 +137484,7 @@
     {
       "name": "CheckBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -137535,6 +137994,7 @@
     {
       "name": "OptionButton",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -138028,6 +138488,7 @@
     {
       "name": "OptionButtons",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -138542,6 +139003,7 @@
     {
       "name": "EditBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -138989,6 +139451,7 @@
     {
       "name": "EditBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -139452,6 +139915,7 @@
     {
       "name": "ScrollBar",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -139865,6 +140329,7 @@
     {
       "name": "ScrollBars",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -140299,6 +140764,7 @@
     {
       "name": "ListBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -140675,7 +141141,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -140779,7 +141246,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -140804,6 +141272,7 @@
     {
       "name": "ListBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -141144,7 +141613,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -141243,7 +141713,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -141320,6 +141791,7 @@
     {
       "name": "GroupBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -141746,6 +142218,7 @@
     {
       "name": "GroupBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -142193,6 +142666,7 @@
     {
       "name": "DropDown",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -142569,7 +143043,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -142657,7 +143132,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -142749,6 +143225,7 @@
     {
       "name": "DropDowns",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -143089,7 +143566,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -143172,7 +143650,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -143322,6 +143801,7 @@
     {
       "name": "Spinner",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -143719,6 +144199,7 @@
     {
       "name": "Spinners",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -144137,6 +144618,7 @@
     {
       "name": "DialogFrame",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -144407,6 +144889,7 @@
     {
       "name": "Label",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -144817,6 +145300,7 @@
     {
       "name": "Labels",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -145247,6 +145731,7 @@
     },
     {
       "name": "Panes",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -145298,6 +145783,7 @@
     },
     {
       "name": "Pane",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -145477,6 +145963,7 @@
     },
     {
       "name": "Scenarios",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -145589,6 +146076,7 @@
     },
     {
       "name": "Scenario",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -145722,6 +146210,7 @@
     {
       "name": "GroupObject",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -146248,6 +146737,7 @@
     {
       "name": "GroupObjects",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -146769,6 +147259,7 @@
     {
       "name": "Line",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -147103,6 +147594,7 @@
     {
       "name": "Lines",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -147458,6 +147950,7 @@
     {
       "name": "Rectangle",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -148011,6 +148504,7 @@
     {
       "name": "Rectangles",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -148585,6 +149079,7 @@
     {
       "name": "Oval",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -149122,6 +149617,7 @@
     {
       "name": "Ovals",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -149680,6 +150176,7 @@
     {
       "name": "Arc",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -150201,6 +150698,7 @@
     {
       "name": "Arcs",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -150742,6 +151240,7 @@
     },
     {
       "name": "OLEObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -151149,6 +151648,7 @@
     {
       "name": "TextBox",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -151702,6 +152202,7 @@
     {
       "name": "TextBoxes",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -152276,6 +152777,7 @@
     {
       "name": "Picture",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -152599,6 +153101,7 @@
     {
       "name": "Pictures",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -152972,6 +153475,7 @@
     {
       "name": "Drawing",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -153572,6 +154076,7 @@
     {
       "name": "Drawings",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -154162,6 +154667,7 @@
     },
     {
       "name": "RoutingSlip",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -154236,7 +154742,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -154301,6 +154808,7 @@
     },
     {
       "name": "Outline",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -154388,6 +154896,7 @@
     {
       "name": "Module",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -155022,6 +155531,7 @@
     {
       "name": "Modules",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -155370,6 +155880,7 @@
     {
       "name": "DialogSheet",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -157034,6 +157545,7 @@
     {
       "name": "DialogSheets",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -157386,6 +157898,7 @@
     },
     {
       "name": "Worksheets",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -157767,6 +158280,7 @@
     },
     {
       "name": "PageSetup",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -158179,7 +158693,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -158440,6 +158955,7 @@
     },
     {
       "name": "Names",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -158594,6 +159110,7 @@
     },
     {
       "name": "Name",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -158863,6 +159380,7 @@
     },
     {
       "name": "ChartObject",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -159219,6 +159737,7 @@
     },
     {
       "name": "ChartObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -159602,6 +160121,7 @@
     },
     {
       "name": "Mailer",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -159733,6 +160253,7 @@
     },
     {
       "name": "CustomViews",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -159813,6 +160334,7 @@
     },
     {
       "name": "CustomView",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -159854,6 +160376,7 @@
     },
     {
       "name": "FormatConditions",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -159998,6 +160521,7 @@
     },
     {
       "name": "FormatCondition",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160263,6 +160787,7 @@
     },
     {
       "name": "Comments",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160320,6 +160845,7 @@
     },
     {
       "name": "Comment",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160401,6 +160927,7 @@
     },
     {
       "name": "QueryTables",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160479,6 +161006,7 @@
     },
     {
       "name": "Parameter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160582,6 +161110,7 @@
     },
     {
       "name": "Parameters",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160658,6 +161187,7 @@
     },
     {
       "name": "ODBCError",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160688,6 +161218,7 @@
     },
     {
       "name": "ODBCErrors",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -160744,6 +161275,7 @@
     },
     {
       "name": "Validation",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161010,6 +161542,7 @@
     },
     {
       "name": "Hyperlinks",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161105,6 +161638,7 @@
     },
     {
       "name": "Hyperlink",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161286,6 +161820,7 @@
     },
     {
       "name": "AutoFilter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161338,6 +161873,7 @@
     },
     {
       "name": "Filters",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161396,6 +161932,7 @@
     },
     {
       "name": "Filter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161458,6 +161995,7 @@
     },
     {
       "name": "AutoCorrect",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161543,7 +162081,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -161717,6 +162256,7 @@
     },
     {
       "name": "Border",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -161833,6 +162373,7 @@
     },
     {
       "name": "Interior",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -162019,6 +162560,7 @@
     {
       "name": "ChartFillFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -162233,6 +162775,7 @@
     {
       "name": "ChartColorFormat",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -162286,6 +162829,7 @@
     },
     {
       "name": "Axis",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -162944,6 +163488,7 @@
     },
     {
       "name": "ChartTitle",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -163319,6 +163864,7 @@
     },
     {
       "name": "AxisTitle",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -163694,6 +164240,7 @@
     },
     {
       "name": "ChartGroup",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -164221,6 +164768,7 @@
     },
     {
       "name": "ChartGroups",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -164263,6 +164811,7 @@
     },
     {
       "name": "Axes",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -164332,6 +164881,7 @@
     },
     {
       "name": "Points",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -164387,6 +164937,7 @@
     },
     {
       "name": "Point",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -164929,6 +165480,7 @@
     },
     {
       "name": "Series",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -165917,6 +166469,7 @@
     },
     {
       "name": "SeriesCollection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -166072,6 +166625,7 @@
     },
     {
       "name": "DataLabel",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -166675,6 +167229,7 @@
     },
     {
       "name": "DataLabels",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167132,6 +167687,7 @@
     },
     {
       "name": "LegendEntry",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167218,6 +167774,7 @@
     },
     {
       "name": "LegendEntries",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167273,6 +167830,7 @@
     },
     {
       "name": "LegendKey",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167543,6 +168101,7 @@
     },
     {
       "name": "Trendlines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167661,6 +168220,7 @@
     },
     {
       "name": "Trendline",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167952,6 +168512,7 @@
     {
       "name": "Corners",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -167984,6 +168545,7 @@
     },
     {
       "name": "SeriesLines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168053,6 +168615,7 @@
     },
     {
       "name": "HiLoLines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168096,6 +168659,7 @@
     },
     {
       "name": "Gridlines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168165,6 +168729,7 @@
     },
     {
       "name": "DropLines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168208,6 +168773,7 @@
     },
     {
       "name": "LeaderLines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168244,6 +168810,7 @@
     },
     {
       "name": "UpBars",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168326,6 +168893,7 @@
     },
     {
       "name": "DownBars",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168408,6 +168976,7 @@
     },
     {
       "name": "Floor",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168499,6 +169068,7 @@
     },
     {
       "name": "Walls",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168606,6 +169176,7 @@
     },
     {
       "name": "TickLabels",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -168800,6 +169371,7 @@
     },
     {
       "name": "PlotArea",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -169050,6 +169622,7 @@
     },
     {
       "name": "ChartArea",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -169243,6 +169816,7 @@
     },
     {
       "name": "Legend",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -169477,6 +170051,7 @@
     },
     {
       "name": "ErrorBars",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -169566,6 +170141,7 @@
     },
     {
       "name": "DataTable",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -169689,6 +170265,7 @@
     },
     {
       "name": "Phonetic",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -169778,6 +170355,7 @@
     },
     {
       "name": "Shape",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -170531,6 +171109,7 @@
     },
     {
       "name": "Shapes",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -171288,6 +171867,7 @@
     },
     {
       "name": "ShapeRange",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -171983,6 +172563,7 @@
     },
     {
       "name": "GroupShapes",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172051,6 +172632,7 @@
     },
     {
       "name": "TextFrame",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172281,6 +172863,7 @@
     },
     {
       "name": "ConnectorFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172383,6 +172966,7 @@
     },
     {
       "name": "FreeformBuilder",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172456,6 +173040,7 @@
     },
     {
       "name": "ControlFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172767,6 +173352,7 @@
     },
     {
       "name": "OLEFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172811,6 +173397,7 @@
     },
     {
       "name": "LinkFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172866,6 +173453,7 @@
     },
     {
       "name": "PublishObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -172976,6 +173564,7 @@
     },
     {
       "name": "OLEDBError",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -173021,6 +173610,7 @@
     },
     {
       "name": "OLEDBErrors",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -173077,6 +173667,7 @@
     },
     {
       "name": "Phonetics",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -173237,6 +173828,7 @@
     },
     {
       "name": "PivotLayout",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -173420,6 +174012,7 @@
     },
     {
       "name": "DisplayUnitLabel",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -173779,6 +174372,7 @@
     },
     {
       "name": "CellFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174042,6 +174636,7 @@
     },
     {
       "name": "UsedObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174100,6 +174695,7 @@
     },
     {
       "name": "CustomProperties",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174174,6 +174770,7 @@
     },
     {
       "name": "CustomProperty",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174236,6 +174833,7 @@
     },
     {
       "name": "CalculatedMembers",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174427,6 +175025,7 @@
     },
     {
       "name": "CalculatedMember",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174549,6 +175148,7 @@
     },
     {
       "name": "Watches",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174621,6 +175221,7 @@
     },
     {
       "name": "Watch",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174649,6 +175250,7 @@
     },
     {
       "name": "PivotCell",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174756,6 +175358,7 @@
     },
     {
       "name": "Graphic",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -174952,6 +175555,7 @@
     },
     {
       "name": "AutoRecover",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175020,6 +175624,7 @@
     },
     {
       "name": "ErrorCheckingOptions",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175250,6 +175855,7 @@
     },
     {
       "name": "Errors",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175296,6 +175902,7 @@
     },
     {
       "name": "Error",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175338,6 +175945,7 @@
     {
       "name": "SmartTagAction",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175469,6 +176077,7 @@
     {
       "name": "SmartTagActions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175528,6 +176137,7 @@
     {
       "name": "SmartTag",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175589,6 +176199,7 @@
     {
       "name": "SmartTags",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175647,6 +176258,7 @@
     {
       "name": "SmartTagRecognizer",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175701,6 +176313,7 @@
     {
       "name": "SmartTagRecognizers",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175776,6 +176389,7 @@
     {
       "name": "SmartTagOptions",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -175828,6 +176442,7 @@
     },
     {
       "name": "SpellingOptions",
+      "isExtensible": true,
       "members": [
         {
           "name": "DictLang",
@@ -176137,6 +176752,7 @@
     },
     {
       "name": "Speech",
+      "isExtensible": true,
       "members": [
         {
           "name": "Speak",
@@ -176202,6 +176818,7 @@
     },
     {
       "name": "Protection",
+      "isExtensible": true,
       "members": [
         {
           "name": "AllowFormattingCells",
@@ -176267,6 +176884,7 @@
     },
     {
       "name": "PivotItemList",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -176323,6 +176941,7 @@
     },
     {
       "name": "Tab",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -176407,6 +177026,7 @@
     },
     {
       "name": "AllowEditRanges",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -176472,6 +177092,7 @@
     },
     {
       "name": "AllowEditRange",
+      "isExtensible": true,
       "members": [
         {
           "name": "Title",
@@ -176538,6 +177159,7 @@
     },
     {
       "name": "UserAccessList",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -176600,6 +177222,7 @@
     },
     {
       "name": "UserAccess",
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -176629,6 +177252,7 @@
     },
     {
       "name": "RTD",
+      "isExtensible": true,
       "members": [
         {
           "name": "ThrottleInterval",
@@ -176657,6 +177281,7 @@
     {
       "name": "Diagram",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -176748,6 +177373,7 @@
     },
     {
       "name": "ListObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -176889,6 +177515,7 @@
     },
     {
       "name": "ListObject",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177291,6 +177918,7 @@
     },
     {
       "name": "ListColumns",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177361,6 +177989,7 @@
     },
     {
       "name": "ListColumn",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177460,6 +178089,7 @@
     },
     {
       "name": "ListRows",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177549,6 +178179,7 @@
     },
     {
       "name": "ListRow",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177588,6 +178219,7 @@
     },
     {
       "name": "XmlNamespace",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177625,6 +178257,7 @@
     },
     {
       "name": "XmlNamespaces",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177704,6 +178337,7 @@
     },
     {
       "name": "XmlDataBinding",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177753,6 +178387,7 @@
     },
     {
       "name": "XmlSchema",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177788,6 +178423,7 @@
     },
     {
       "name": "XmlSchemas",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -177846,6 +178482,7 @@
     },
     {
       "name": "XmlMap",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178079,6 +178716,7 @@
     },
     {
       "name": "XmlMaps",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178154,6 +178792,7 @@
     },
     {
       "name": "ListDataFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178241,6 +178880,7 @@
     },
     {
       "name": "XPath",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178313,6 +178953,7 @@
     },
     {
       "name": "PivotLineCells",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178376,6 +179017,7 @@
     },
     {
       "name": "PivotLine",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178416,6 +179058,7 @@
     },
     {
       "name": "PivotLines",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178474,6 +179117,7 @@
     },
     {
       "name": "PivotAxis",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178499,6 +179143,7 @@
     },
     {
       "name": "PivotFilter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178609,6 +179254,7 @@
     },
     {
       "name": "PivotFilters",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178780,6 +179426,7 @@
     },
     {
       "name": "WorkbookConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -178924,6 +179571,7 @@
     },
     {
       "name": "Connections",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179093,6 +179741,7 @@
     },
     {
       "name": "WorksheetView",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179214,6 +179863,7 @@
     },
     {
       "name": "ChartView",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179239,6 +179889,7 @@
     },
     {
       "name": "ModuleView",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179264,6 +179915,7 @@
     },
     {
       "name": "DialogSheetView",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179289,6 +179941,7 @@
     },
     {
       "name": "SheetViews",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179346,6 +179999,7 @@
     },
     {
       "name": "OLEDBConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -179814,6 +180468,7 @@
     },
     {
       "name": "ODBCConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180112,6 +180767,7 @@
     },
     {
       "name": "Action",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180160,6 +180816,7 @@
     },
     {
       "name": "Actions",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180218,6 +180875,7 @@
     },
     {
       "name": "FormatColor",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180302,6 +180960,7 @@
     },
     {
       "name": "ConditionValue",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180348,6 +181007,7 @@
     },
     {
       "name": "ColorScale",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180460,6 +181120,7 @@
     },
     {
       "name": "ColorScaleCriteria",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -180503,6 +181164,7 @@
     },
     {
       "name": "ColorScaleCriterion",
+      "isExtensible": true,
       "members": [
         {
           "name": "Index",
@@ -180550,6 +181212,7 @@
     },
     {
       "name": "Databar",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180783,6 +181446,7 @@
     },
     {
       "name": "IconSetCondition",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -180959,6 +181623,7 @@
     },
     {
       "name": "IconCriteria",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -181002,6 +181667,7 @@
     },
     {
       "name": "IconCriterion",
+      "isExtensible": true,
       "members": [
         {
           "name": "Index",
@@ -181076,6 +181742,7 @@
     },
     {
       "name": "Icon",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181101,6 +181768,7 @@
     },
     {
       "name": "IconSet",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181164,6 +181832,7 @@
     },
     {
       "name": "IconSets",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181222,6 +181891,7 @@
     },
     {
       "name": "Top10",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181419,6 +182089,7 @@
     },
     {
       "name": "AboveAverage",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181600,6 +182271,7 @@
     },
     {
       "name": "UniqueValues",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181749,6 +182421,7 @@
     },
     {
       "name": "Ranges",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181807,6 +182480,7 @@
     },
     {
       "name": "HeaderFooter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Text",
@@ -181833,6 +182507,7 @@
     },
     {
       "name": "Page",
+      "isExtensible": true,
       "members": [
         {
           "name": "LeftHeader",
@@ -181868,6 +182543,7 @@
     },
     {
       "name": "Pages",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -181911,6 +182587,7 @@
     },
     {
       "name": "ServerViewableItems",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -181992,6 +182669,7 @@
     },
     {
       "name": "TableStyleElement",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182051,6 +182729,7 @@
     },
     {
       "name": "TableStyleElements",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182108,6 +182787,7 @@
     },
     {
       "name": "TableStyle",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182234,6 +182914,7 @@
     },
     {
       "name": "TableStyles",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182302,6 +182983,7 @@
     },
     {
       "name": "SortField",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182451,6 +183133,7 @@
     },
     {
       "name": "SortFields",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182588,6 +183271,7 @@
     },
     {
       "name": "Sort",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182695,6 +183379,7 @@
     },
     {
       "name": "Research",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182777,6 +183462,7 @@
     },
     {
       "name": "ColorStop",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182864,6 +183550,7 @@
     },
     {
       "name": "ColorStops",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182935,6 +183622,7 @@
     },
     {
       "name": "LinearGradient",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -182976,6 +183664,7 @@
     },
     {
       "name": "RectangularGradient",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183065,6 +183754,7 @@
     },
     {
       "name": "MultiThreadedCalculation",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183133,6 +183823,7 @@
     },
     {
       "name": "ChartFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183214,6 +183905,7 @@
     },
     {
       "name": "FileExportConverter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183249,6 +183941,7 @@
     },
     {
       "name": "FileExportConverters",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183307,6 +184000,7 @@
     },
     {
       "name": "AddIns2",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183382,6 +184076,7 @@
     },
     {
       "name": "SparklineGroups",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183475,6 +184170,7 @@
     },
     {
       "name": "SparklineGroup",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183710,6 +184406,7 @@
     },
     {
       "name": "SparkPoints",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183760,6 +184457,7 @@
     },
     {
       "name": "Sparkline",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183832,6 +184530,7 @@
     },
     {
       "name": "SparkAxes",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183862,6 +184561,7 @@
     },
     {
       "name": "SparkHorizontalAxis",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183908,6 +184608,7 @@
     },
     {
       "name": "SparkVerticalAxis",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -183992,6 +184693,7 @@
     },
     {
       "name": "SparkColor",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184033,6 +184735,7 @@
     },
     {
       "name": "DataBarBorder",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184074,6 +184777,7 @@
     },
     {
       "name": "NegativeBarFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184136,6 +184840,7 @@
     },
     {
       "name": "ValueChange",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184199,6 +184904,7 @@
     },
     {
       "name": "PivotTableChangeList",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184291,6 +184997,7 @@
     },
     {
       "name": "DisplayFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184415,6 +185122,7 @@
     },
     {
       "name": "SlicerCaches",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184524,6 +185232,7 @@
     },
     {
       "name": "SlicerCache",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184743,6 +185452,7 @@
     },
     {
       "name": "SlicerCacheLevels",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184803,6 +185513,7 @@
     },
     {
       "name": "SlicerCacheLevel",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184880,6 +185591,7 @@
     },
     {
       "name": "Slicers",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -184991,6 +185703,7 @@
     },
     {
       "name": "Slicer",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185258,6 +185971,7 @@
     },
     {
       "name": "SlicerItem",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185324,6 +186038,7 @@
     },
     {
       "name": "SlicerItems",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185382,6 +186097,7 @@
     },
     {
       "name": "SlicerPivotTables",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185460,6 +186176,7 @@
     },
     {
       "name": "ProtectedViewWindows",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185547,6 +186264,7 @@
     },
     {
       "name": "ProtectedViewWindow",
+      "isExtensible": true,
       "members": [
         {
           "name": "_Default",
@@ -185727,6 +186445,7 @@
     },
     {
       "name": "TableObject",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185891,6 +186610,7 @@
     },
     {
       "name": "PivotValueCell",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185929,6 +186649,7 @@
     },
     {
       "name": "QuickAnalysis",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -185973,6 +186694,7 @@
     },
     {
       "name": "ModelConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186035,6 +186757,7 @@
     },
     {
       "name": "WorksheetDataConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186092,6 +186815,7 @@
     },
     {
       "name": "TextConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186416,6 +187140,7 @@
     },
     {
       "name": "DataFeedConnection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186650,6 +187375,7 @@
     },
     {
       "name": "ModelTableColumn",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186691,6 +187417,7 @@
     },
     {
       "name": "ModelTableColumns",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186748,6 +187475,7 @@
     },
     {
       "name": "ModelTable",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186807,6 +187535,7 @@
     },
     {
       "name": "ModelTables",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186864,6 +187593,7 @@
     },
     {
       "name": "ModelRelationship",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -186923,6 +187653,7 @@
     },
     {
       "name": "ModelRelationships",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187006,6 +187737,7 @@
     },
     {
       "name": "Model",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187185,6 +187917,7 @@
     },
     {
       "name": "FullSeriesCollection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187240,6 +187973,7 @@
     },
     {
       "name": "ChartCategory",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187281,6 +188015,7 @@
     },
     {
       "name": "CategoryCollection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187330,6 +188065,7 @@
     },
     {
       "name": "TimelineState",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187396,6 +188132,7 @@
     },
     {
       "name": "TimelineViewState",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187496,6 +188233,7 @@
     },
     {
       "name": "ModelTableNames",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187546,6 +188284,7 @@
     },
     {
       "name": "ModelTableNameChange",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187576,6 +188315,7 @@
     },
     {
       "name": "ModelTableNameChanges",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187633,6 +188373,7 @@
     },
     {
       "name": "ModelChanges",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187708,6 +188449,7 @@
     },
     {
       "name": "ModelColumnName",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187738,6 +188480,7 @@
     },
     {
       "name": "ModelColumnNames",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187795,6 +188538,7 @@
     },
     {
       "name": "ModelColumnChange",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187825,6 +188569,7 @@
     },
     {
       "name": "ModelColumnChanges",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187882,6 +188627,7 @@
     },
     {
       "name": "ModelMeasureName",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187912,6 +188658,7 @@
     },
     {
       "name": "ModelMeasureNames",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -187969,6 +188716,7 @@
     },
     {
       "name": "WorkbookQuery",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188071,6 +188819,7 @@
     },
     {
       "name": "Queries",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188166,6 +188915,7 @@
     },
     {
       "name": "ModelMeasure",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188269,6 +189019,7 @@
     },
     {
       "name": "ModelMeasures",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188358,6 +189109,7 @@
     },
     {
       "name": "ModelFormatGeneral",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188378,6 +189130,7 @@
     },
     {
       "name": "ModelFormatDate",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188414,6 +189167,7 @@
     },
     {
       "name": "ModelFormatDecimalNumber",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188466,6 +189220,7 @@
     },
     {
       "name": "ModelFormatWholeNumber",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188502,6 +189257,7 @@
     },
     {
       "name": "ModelFormatPercentageNumber",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188554,6 +189310,7 @@
     },
     {
       "name": "ModelFormatScientificNumber",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188590,6 +189347,7 @@
     },
     {
       "name": "ModelFormatCurrency",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188642,6 +189400,7 @@
     },
     {
       "name": "ModelFormatBoolean",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188663,6 +189422,7 @@
     {
       "name": "PublishedDocs",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188720,6 +189480,7 @@
     {
       "name": "PublishedDoc",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188760,6 +189521,7 @@
     },
     {
       "name": "SeriesGradientStopColorFormat",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188849,6 +189611,7 @@
     },
     {
       "name": "ChartSeriesGradientStopData",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -188906,6 +189669,7 @@
     },
     {
       "name": "DefaultPivotTableLayoutOptions",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189614,6 +190378,7 @@
     },
     {
       "name": "CommentsThreaded",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189671,6 +190436,7 @@
     },
     {
       "name": "CommentThreaded",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189769,6 +190535,7 @@
     },
     {
       "name": "Author",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189804,6 +190571,7 @@
     },
     {
       "name": "NamedSheetViewCollection",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189880,6 +190648,7 @@
     },
     {
       "name": "NamedSheetView",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189934,6 +190703,7 @@
     },
     {
       "name": "CellControl",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -189963,6 +190733,7 @@
     {
       "name": "IDummy",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "_ActiveSheetOrChart",
@@ -190037,12 +190808,14 @@
     },
     {
       "name": "ICanvasShapes",
-      "isHidden": true
+      "isHidden": true,
+      "isExtensible": true
     },
     {
       "name": "QueryTable",
       "isCreatable": true,
       "defaultInterface": "_QueryTable",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -191035,6 +191808,7 @@
       "progId": "Excel.Application",
       "isCreatable": true,
       "defaultInterface": "_Application",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -197157,6 +197931,7 @@
       "progId": "Excel.Chart",
       "isCreatable": true,
       "defaultInterface": "_Chart",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -198160,7 +198935,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -199898,6 +200674,7 @@
       "progId": "Excel.Sheet.8",
       "isCreatable": true,
       "defaultInterface": "_Worksheet",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -202121,6 +202898,7 @@
       "isApplication": true,
       "defaultInterface": "_Global",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -203227,6 +204005,7 @@
       "name": "Workbook",
       "isCreatable": true,
       "defaultInterface": "_Workbook",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -203466,7 +204245,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -206928,6 +207708,7 @@
       "name": "OLEObject",
       "isCreatable": true,
       "defaultInterface": "_OLEObject",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",

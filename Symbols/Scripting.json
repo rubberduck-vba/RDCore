@@ -1,12 +1,12 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 12,
   "name": "Scripting",
   "description": "Microsoft Scripting Runtime",
   "origin": {
     "guid": "{420B2830-E718-11CF-893D-00A0C9054228}",
     "version": "1.0",
     "file": "scrrun.dll",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.7"
   },
   "enums": [
     {
@@ -171,6 +171,7 @@
       "isCreatable": true,
       "defaultInterface": "IDictionary",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -329,6 +330,7 @@
       "name": "IFileSystem",
       "description": "FileSystemObject",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Drives",
@@ -707,6 +709,7 @@
       "progId": "Scripting.FileSystemObject",
       "isCreatable": true,
       "defaultInterface": "IFileSystem3",
+      "isExtensible": false,
       "members": [
         {
           "name": "Drives",
@@ -1115,6 +1118,7 @@
       "description": "Drive Object",
       "defaultInterface": "IDrive",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Path",
@@ -1208,6 +1212,7 @@
       "description": "Collection of drives associated with drive letters",
       "defaultInterface": "IDriveCollection",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -1243,6 +1248,7 @@
       "description": "Folder object",
       "defaultInterface": "IFolder",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Path",
@@ -1434,6 +1440,7 @@
       "description": "Collection of subfolders in a folder",
       "defaultInterface": "IFolderCollection",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Add",
@@ -1481,6 +1488,7 @@
       "description": "File object",
       "defaultInterface": "IFile",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Path",
@@ -1649,6 +1657,7 @@
       "description": "Collection of files in a folder",
       "defaultInterface": "IFileCollection",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -1684,6 +1693,7 @@
       "description": "TextStream object",
       "defaultInterface": "ITextStream",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Line",
@@ -1793,6 +1803,7 @@
       "progId": "Scripting.Encoder",
       "isCreatable": true,
       "defaultInterface": "IScriptEncoder",
+      "isExtensible": true,
       "members": [
         {
           "name": "EncodeScriptFile",

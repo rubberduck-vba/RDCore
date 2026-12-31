@@ -1,15 +1,19 @@
 {
-  "formatVersion": 10,
+  "formatVersion": 12,
   "name": "MSForms",
   "description": "Microsoft Forms 2.0 Object Library",
   "origin": {
     "guid": "{0D452EE1-E08F-101A-852E-02608C4D0BB4}",
     "version": "2.0",
     "file": "FM20.DLL",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.7"
   },
   "dependsOn": [
-    "stdole"
+    {
+      "name": "stdole",
+      "guid": "{00020430-0000-0000-C000-000000000046}",
+      "version": "2.0"
+    }
   ],
   "enums": [
     {
@@ -1150,6 +1154,7 @@
     {
       "name": "IFont",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -1347,6 +1352,7 @@
       "isCreatable": true,
       "defaultInterface": "IReturnInteger",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -1373,6 +1379,7 @@
       "isCreatable": true,
       "defaultInterface": "IReturnBoolean",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -1399,6 +1406,7 @@
       "isCreatable": true,
       "defaultInterface": "IReturnString",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -1425,6 +1433,7 @@
       "isCreatable": true,
       "defaultInterface": "IReturnSingle",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -1451,6 +1460,7 @@
       "isCreatable": true,
       "defaultInterface": "IReturnEffect",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -1477,6 +1487,7 @@
       "isCreatable": true,
       "defaultInterface": "IDataAutoWrapper",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Clear"
@@ -1542,6 +1553,7 @@
     },
     {
       "name": "Controls",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -1721,6 +1733,7 @@
       "name": "Control",
       "isCreatable": true,
       "defaultInterface": "IControl",
+      "isExtensible": true,
       "members": [
         {
           "name": "Cancel",
@@ -2313,6 +2326,7 @@
       "name": "UserForm",
       "defaultInterface": "_UserForm",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "ActiveControl",
@@ -3400,6 +3414,7 @@
       "name": "Frame",
       "defaultInterface": "IOptionFrame",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "ActiveControl",
@@ -4469,6 +4484,7 @@
     },
     {
       "name": "Tab",
+      "isExtensible": true,
       "members": [
         {
           "name": "Caption",
@@ -4602,6 +4618,7 @@
     },
     {
       "name": "Tabs",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -4737,6 +4754,7 @@
       "name": "Label",
       "defaultInterface": "ILabelControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -5406,6 +5424,7 @@
       "name": "CommandButton",
       "defaultInterface": "ICommandButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -6083,6 +6102,7 @@
       "name": "TextBox",
       "defaultInterface": "IMdcText",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -7172,6 +7192,7 @@
       "name": "ListBox",
       "defaultInterface": "IMdcList",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -7784,7 +7805,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -7821,7 +7843,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -8175,6 +8198,7 @@
       "name": "ComboBox",
       "defaultInterface": "IMdcCombo",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -9056,7 +9080,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -9093,7 +9118,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -9452,6 +9478,7 @@
       "name": "CheckBox",
       "defaultInterface": "IMdcCheckBox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Accelerator",
@@ -10241,6 +10268,7 @@
       "name": "OptionButton",
       "defaultInterface": "IMdcOptionButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Accelerator",
@@ -11030,6 +11058,7 @@
       "name": "ToggleButton",
       "defaultInterface": "IMdcToggleButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Accelerator",
@@ -11819,6 +11848,7 @@
       "name": "NewFont",
       "isCreatable": true,
       "defaultInterface": "Font",
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -11955,6 +11985,7 @@
       "name": "ScrollBar",
       "defaultInterface": "IScrollbar",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -12351,6 +12382,7 @@
       "name": "TabStrip",
       "defaultInterface": "ITabStrip",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -13102,6 +13134,7 @@
       "name": "SpinButton",
       "defaultInterface": "ISpinbutton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -13471,6 +13504,7 @@
       "isCreatable": true,
       "defaultInterface": "IImage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Enabled",
@@ -13918,6 +13952,7 @@
       "name": "HTMLSubmit",
       "defaultInterface": "IWHTMLSubmitButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Action",
@@ -14028,6 +14063,7 @@
       "name": "HTMLImage",
       "defaultInterface": "IWHTMLImage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Action",
@@ -14138,6 +14174,7 @@
       "name": "HTMLReset",
       "defaultInterface": "IWHTMLReset",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Caption",
@@ -14200,6 +14237,7 @@
       "name": "HTMLCheckbox",
       "defaultInterface": "IWHTMLCheckbox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14280,6 +14318,7 @@
       "name": "HTMLOption",
       "defaultInterface": "IWHTMLOption",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14366,6 +14405,7 @@
       "name": "HTMLText",
       "defaultInterface": "IWHTMLText",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14462,6 +14502,7 @@
       "name": "HTMLHidden",
       "defaultInterface": "IWHTMLHidden",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14526,6 +14567,7 @@
       "name": "HTMLPassword",
       "defaultInterface": "IWHTMLPassword",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14622,6 +14664,7 @@
       "name": "HTMLSelect",
       "defaultInterface": "IWHTMLSelect",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14728,6 +14771,7 @@
       "name": "HTMLTextArea",
       "defaultInterface": "IWHTMLTextArea",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -14820,6 +14864,7 @@
     },
     {
       "name": "Pages",
+      "isExtensible": true,
       "members": [
         {
           "name": "Count",
@@ -14963,6 +15008,7 @@
       "name": "MultiPage",
       "defaultInterface": "IMultiPage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -15721,6 +15767,7 @@
       "isCreatable": true,
       "defaultInterface": "IPage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Controls",
@@ -16448,6 +16495,7 @@
       "isHidden": true,
       "defaultInterface": "IMdcText",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -17538,6 +17586,7 @@
       "isHidden": true,
       "defaultInterface": "ICommandButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -18218,6 +18267,7 @@
       "isHidden": true,
       "defaultInterface": "IImage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Enabled",
@@ -18666,6 +18716,7 @@
       "isHidden": true,
       "defaultInterface": "ILabelControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -19336,6 +19387,7 @@
       "isHidden": true,
       "defaultInterface": "IScrollbar",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -19733,6 +19785,7 @@
       "isHidden": true,
       "defaultInterface": "ISpinbutton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -20101,6 +20154,7 @@
       "isHidden": true,
       "defaultInterface": "ITabStrip",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -20853,6 +20907,7 @@
       "isHidden": true,
       "defaultInterface": "IMdcList",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -21465,7 +21520,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -21502,7 +21558,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -21857,6 +21914,7 @@
       "isHidden": true,
       "defaultInterface": "IMdcCombo",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AutoSize",
@@ -22738,7 +22796,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -22775,7 +22834,8 @@
             },
             {
               "name": "Value",
-              "type": "Variant"
+              "type": "Variant",
+              "isOptional": true
             }
           ]
         },
@@ -23135,6 +23195,7 @@
       "isHidden": true,
       "defaultInterface": "IMdcCheckBox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Accelerator",
@@ -23925,6 +23986,7 @@
       "isHidden": true,
       "defaultInterface": "IMdcOptionButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Accelerator",
@@ -24715,6 +24777,7 @@
       "isHidden": true,
       "defaultInterface": "IMdcToggleButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Accelerator",
@@ -25505,6 +25568,7 @@
       "isHidden": true,
       "defaultInterface": "_UserForm",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "ActiveControl",
@@ -26593,6 +26657,7 @@
       "isHidden": true,
       "defaultInterface": "IOptionFrame",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "ActiveControl",
@@ -27665,6 +27730,7 @@
       "isHidden": true,
       "defaultInterface": "IDataAutoWrapper",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Clear"
@@ -27733,6 +27799,7 @@
       "isHidden": true,
       "defaultInterface": "IMultiPage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -28491,6 +28558,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLSubmitButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Action",
@@ -28602,6 +28670,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLImage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Action",
@@ -28713,6 +28782,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLReset",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Caption",
@@ -28776,6 +28846,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLCheckbox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -28857,6 +28928,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLOption",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -28944,6 +29016,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLText",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -29041,6 +29114,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLHidden",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -29106,6 +29180,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLPassword",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -29203,6 +29278,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLSelect",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",
@@ -29310,6 +29386,7 @@
       "isHidden": true,
       "defaultInterface": "IWHTMLTextArea",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "HTMLName",

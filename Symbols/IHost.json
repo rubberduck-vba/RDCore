@@ -1,12 +1,12 @@
 {
-  "formatVersion": 7,
+  "formatVersion": 12,
   "name": "IHost",
   "description": "Windows Script Host (Ver 5.6)",
   "origin": {
     "guid": "{60254CA0-953B-11CF-8C96-00AA00B8708C}",
     "version": "5.6",
     "file": "wscript.exe",
-    "exportedBy": "rdc export-library 0.2"
+    "exportedBy": "rdc export-library 0.7"
   },
   "enums": [
     {
@@ -167,6 +167,7 @@
     {
       "name": "IArguments",
       "description": "Arguments Collection Object Interface",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -200,6 +201,7 @@
     {
       "name": "IFileSystem",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Drives",
@@ -552,6 +554,7 @@
       "progId": "Scripting.FileSystemObject",
       "isCreatable": true,
       "defaultInterface": "IFileSystem3",
+      "isExtensible": false,
       "members": [
         {
           "name": "Drives",
@@ -932,6 +935,7 @@
       "name": "Drive",
       "defaultInterface": "IDrive",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Path",
@@ -1011,6 +1015,7 @@
       "name": "Drives",
       "defaultInterface": "IDriveCollection",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -1043,6 +1048,7 @@
       "name": "Folder",
       "defaultInterface": "IFolder",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Path",
@@ -1212,6 +1218,7 @@
       "name": "Folders",
       "defaultInterface": "IFolderCollection",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Add",
@@ -1255,6 +1262,7 @@
       "name": "File",
       "defaultInterface": "IFile",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Path",
@@ -1404,6 +1412,7 @@
       "name": "Files",
       "defaultInterface": "IFileCollection",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -1436,6 +1445,7 @@
       "name": "TextStream",
       "defaultInterface": "ITextStream",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Line",
@@ -1531,6 +1541,7 @@
       "description": "Windows Script Host Object",
       "isCreatable": true,
       "defaultInterface": "IHost",
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -1733,6 +1744,7 @@
       "description": "Arguments Collection Object",
       "isCreatable": true,
       "defaultInterface": "IArguments2",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1781,6 +1793,7 @@
       "description": "Named Arguments Collection Object",
       "isCreatable": true,
       "defaultInterface": "IWSHNamedArguments",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1829,6 +1842,7 @@
       "description": "Unnamed Arguments Collection Object",
       "isCreatable": true,
       "defaultInterface": "IWSHUnnamedArguments",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
