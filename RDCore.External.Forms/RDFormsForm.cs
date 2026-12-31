@@ -34,6 +34,7 @@ internal sealed class RDFormsForm : IComponentEventSink
     private readonly Dictionary<object, RDFormsArray> _arrays = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, IAutomationEventSink> _arraySinks = new(ReferenceEqualityComparer.Instance);
     private DispatcherFrame? _modal;
+    private RDFormsFormWindow? _window;
 
     // `program` is the RDForms program of the form's own program: another program's window taking the activation raises nothing on this one.
     public RDFormsForm(Model.FormDefinition model, CodeUnit unit, RDFormsProgram program)
@@ -41,8 +42,8 @@ internal sealed class RDFormsForm : IComponentEventSink
         Model = model;
         Unit = unit;
         Program = program;
-        Window = new RDFormsFormWindow(model) { UnloadRequestHandler = AskToUnload, Program = program };
-        ShowCommonDialog = Window.ShowCommonDialogAsync;
+        _window = new RDFormsFormWindow(model) { UnloadRequestHandler = AskToUnload, Program = program };
+        ShowCommonDialog = (dialog, method, given) => Window.ShowCommonDialogAsync(dialog, method, given);
         RDFormsControl.SetEventSink(Window, this);
         Handle = HandleOf(model.Root);
         Controls = new RDFormsControls(this);
@@ -66,7 +67,9 @@ internal sealed class RDFormsForm : IComponentEventSink
     // the program the form is an object of, whose calls the form's events are the answer to (RDFormsUI.IsInCallOf).
     public RDFormsProgram Program { get; }
 
-    public RDFormsFormWindow Window { get; }
+    // the form's window, until the form is destroyed: the program can hold the form's object for as long as it runs, in a cycle of references for one, and its
+    // window is not to stay for that.
+    public RDFormsFormWindow Window => _window ?? throw RDFormsAutomationServer.Destroyed(Handle);
 
     // what shows a CommonDialog's dialog, the system's: the window, or a test's stand-in.
     public Func<ComponentInstance, MethodDefinition, IReadOnlyList<FormValue?>, Task<bool>> ShowCommonDialog { get; set; }
@@ -161,12 +164,14 @@ internal sealed class RDFormsForm : IComponentEventSink
     public void ShowModal(IEnumerable<RDFormsForm> others, RDFormsForm? owner)
     {
         // this window takes input while it is modal, even if an outer modal form or an open dialog had disabled it, and then goes back to that state.
-        var enabled = Window.IsEnabled;
-        Window.IsEnabled = true;
-        var waiting = others.Where(other => other.Window.IsEnabled).ToList();
+        // Each window is asked for once: the program can destroy any of the forms before this returns.
+        var window = Window;
+        var enabled = window.IsEnabled;
+        window.IsEnabled = true;
+        var waiting = others.Select(other => other.Window).Where(other => other.IsEnabled).ToList();
         foreach (var other in waiting)
         {
-            other.Window.IsEnabled = false;
+            other.IsEnabled = false;
         }
 
         try
@@ -175,7 +180,7 @@ internal sealed class RDFormsForm : IComponentEventSink
             var frame = new DispatcherFrame();
             _modal = frame;
             Show(owner);
-            if (frame.Continue && Window.IsVisible)
+            if (frame.Continue && window.IsVisible)
             {
                 Dispatcher.UIThread.PushFrame(frame);
             }
@@ -183,10 +188,10 @@ internal sealed class RDFormsForm : IComponentEventSink
         finally
         {
             _modal = null;
-            Window.IsEnabled = enabled;
+            window.IsEnabled = enabled;
             foreach (var other in waiting)
             {
-                other.Window.IsEnabled = true;
+                other.IsEnabled = true;
             }
         }
     }
@@ -216,10 +221,18 @@ internal sealed class RDFormsForm : IComponentEventSink
         _sinks.Clear();
         Pictures.ReleaseAll();
         Fonts.ReleaseAll();
-        RDFormsControl.SetEventSink(Window, null);
+        var window = Window;
+        RDFormsControl.SetEventSink(window, null);
 
         // closed from code, the window raises nothing: the program has unloaded the form already.
-        Window.Close();
+        try
+        {
+            window.Close();
+        }
+        finally
+        {
+            _window = null;
+        }
     }
 
     private void EndModal()

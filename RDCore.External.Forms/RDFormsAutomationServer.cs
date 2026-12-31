@@ -1005,7 +1005,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     {
         if (handle.Form.IsDestroyed)
         {
-            throw new AutomationException(unchecked((int)0x80010108), $"{handle}: its form was destroyed.");
+            throw Destroyed(handle);
         }
 
         // a control Controls.Remove took out of the form, or one a control it took out held: any use of it is 735, whatever still holds its object.
@@ -1014,6 +1014,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             throw FormFailure(FormError.ControlRemoved);
         }
     }
+
+    internal static AutomationException Destroyed(RDFormsObject handle) => new(unchecked((int)0x80010108), $"{handle}: its form was destroyed.");
 
     // what a form raises, as the program's Err has it.
     internal static AutomationException FormFailure(FormError error) => new(VisualBasicError | error.Number, error.Description);
