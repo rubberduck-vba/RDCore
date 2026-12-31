@@ -70,7 +70,7 @@ public sealed class FormsAreLetGoOfTests
     [DataRow(FormDesignerKind.VisualBasic6, true)]
     [DataRow(FormDesignerKind.RDForms, false)]
     [DataRow(FormDesignerKind.RDForms, true)]
-    public async Task AFormTheProgramLetGoOf_IsDestroyedByItsFormHost(FormDesignerKind kind, bool external)
+    public async Task AFormTheProgramLetGoOf_IsReleased(FormDesignerKind kind, bool external)
     {
         var seen = new Seen();
         await RunAsync(kind, external, seen, Ways(kind), Code(kind), result =>
@@ -78,7 +78,7 @@ public sealed class FormsAreLetGoOfTests
             var added = kind == FormDesignerKind.MSForms ? 1 : 0;
             Assert.AreEqual($"1000 True | 1000 | {(added > 0 ? "1000 | " : "")}done 0", string.Join(" | ", result.Output.Select(line => line.Trim())), result.ErrorMessage);
             Assert.HasCount(6 + added, seen.Made, "premise: the forms that were made");
-            Assert.AreEqual("", seen.NotDestroyed(), "the forms the form host was not told to destroy");
+            Assert.AreEqual("", seen.Kept(), "the forms the server was not told to release");
         });
     }
 
@@ -89,7 +89,7 @@ public sealed class FormsAreLetGoOfTests
     [SupportedOSPlatform("windows")]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task AUserFormOfMicrosoftForms_IsDestroyedByItsFormHost_OnceTheProgramLetGoOfIt(bool external)
+    public async Task AUserFormOfMicrosoftForms_IsReleased_OnceTheProgramLetGoOfIt(bool external)
     {
         FormHostingTests.RequireMicrosoftForms();
         using var apartment = new ComApartment();
@@ -98,7 +98,7 @@ public sealed class FormsAreLetGoOfTests
         {
             Assert.AreEqual("1000 True | 1000 | 1000 | done 0", string.Join(" | ", result.Output.Select(line => line.Trim())), result.ErrorMessage);
             Assert.HasCount(6, seen.Made, "premise: the forms that were made");
-            Assert.AreEqual("", seen.NotDestroyed(), "the forms the form host was not told to destroy");
+            Assert.AreEqual("", seen.Kept(), "the forms the server was not told to release");
         }, new ComAutomationServer(apartment), new WindowsFormHost(apartment));
     }
 
@@ -169,6 +169,8 @@ public sealed class FormsAreLetGoOfTests
         var userForms = new UserForms();
         var (automation, forms) = RDFormsHosting.Compose(servers ?? userForms, microsoftForms ?? userForms, new FormsOptions { Headless = true });
         forms = Watched.Of(forms, seen);
+        // a form goes when the server that answers for it is told to release it.
+        automation = ControlsItemsInRDFormsTests.Releases.Of(automation, seen.Released);
         using var host = external ? ExternalHosts.InThisProcess(automation, forms) : null;
         var remote = host is null ? null : new RemoteAutomationServer(host);
         var outside = remote is null
@@ -202,18 +204,18 @@ public sealed class FormsAreLetGoOfTests
             new Dictionary<string, string> { ["Caption"] = "View" }, [])
     );
 
-    // the forms the form host made, and those it was told to destroy.
+    // the forms the form host made, and what the server was told to release.
     public sealed class Seen
     {
         public ConcurrentQueue<object> Made { get; } = new();
 
-        public ConcurrentQueue<object> Destroyed { get; } = new();
+        public ConcurrentQueue<object> Released { get; } = new();
 
         // by the order they were made in.
-        public string NotDestroyed() => string.Join(", ", Made.Index().Where(of => !Destroyed.Contains(of.Item)).Select(of => of.Index));
+        public string Kept() => string.Join(", ", Made.Index().Where(of => !Released.Contains(of.Item)).Select(of => of.Index));
     }
 
-    // a form host that says which forms it makes and destroys.
+    // a form host that says which forms it makes.
     public class Watched : DispatchProxy
     {
         private IFormHost _forms = null!;
@@ -233,10 +235,6 @@ public sealed class FormsAreLetGoOfTests
             if (method.Name == nameof(IFormHost.Create))
             {
                 _seen.Made.Enqueue(result!);
-            }
-            else if (method.Name == nameof(IFormHost.Destroy))
-            {
-                _seen.Destroyed.Enqueue(arguments![0]!);
             }
 
             return result;
