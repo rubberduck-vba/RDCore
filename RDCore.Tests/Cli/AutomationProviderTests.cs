@@ -214,7 +214,7 @@ public sealed class AutomationProviderTests
 
         // an array of each element type a server can make: those of the server the Excel rows were recorded with.
         // CS0618: a Currency is a CurrencyWrapper, as a server gives one.
-#pragma warning disable CS0618
+#pragma warning disable CS0618, CA1416
         public object Rack(string kind) => kind switch
         {
             "Byte" => Bytes,
@@ -235,7 +235,7 @@ public sealed class AutomationProviderTests
             "Grid" => Grid(),
             _ => Array.Empty<byte>(),
         };
-#pragma warning restore CS0618
+#pragma warning restore CS0618, CA1416
 
         private static Array FromFive(params int[] values)
         {
