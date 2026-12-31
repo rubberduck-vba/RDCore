@@ -1197,11 +1197,12 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <returns>The callee's activation, which its entry is called with; <see langword="null"/> when the call is to be made through the invoker.</returns>
     public CompiledActivation? EnterDirectly(int pc, int callee)
     {
-        if (_body.Directs[callee] is not { Body: { } body } direct || !MayEnterDirectly() || !IsCurrent(direct))
+        if (_body.Directs[callee] is not { } direct || !MayEnterDirectly() || !IsCurrent(direct) || (direct.Body ?? LateBodyOf(direct)) is not { } body)
         {
             return null;
         }
 
+        _foundEntry = direct.Pointer;
         SetCall(pc, callee);
         _failed = null;
 
@@ -1245,14 +1246,34 @@ public sealed partial class CompiledActivation : ILightActivation
         return activation;
     }
 
+    // the body of a procedure that was not compiled when its caller was (DirectCall.IsLate), once its first calls were made: compiled now, if it isn't. None
+    // for one of them, nor for a procedure whose calls stay the invoker's.
+    private CompiledBody? LateBodyOf(DirectCall direct)
+    {
+        if (direct.IsRefused || _invoker.CompilationOf(direct.Procedure, direct.List) is not { } result)
+        {
+            return null;
+        }
+
+        if (result.Body is not { Entry: { } method, NeedsFrame: false } body)
+        {
+            direct.IsRefused = true;
+            return null;
+        }
+
+        (direct.Pointer, direct.Bare) = (method.MethodHandle.GetFunctionPointer(), body.Bare);
+        direct.Body = body;
+        return body;
+    }
+
     // the member of a class the activation is of, entered directly on an object (EnterMemberDirectly): its end lets go of Me and of what its locals hold.
     private VBTypeMemberSymbol? _entered;
 
-    // the typed entry of the member EnterMemberDirectly entered last, which compiled code calls next.
-    private nint _memberEntry;
+    // the typed entry EnterMemberDirectly or EnterDirectly found last as the call was made, which compiled code calls next.
+    private nint _foundEntry;
 
     /// <summary>
-    /// The activation of the member <see cref="CanCallMember"/> found, which compiled code is about to call through its typed entry (<see cref="MemberEntry"/>)
+    /// The activation of the member <see cref="CanCallMember"/> found, which compiled code is about to call through its typed entry (<see cref="FoundEntry"/>)
     /// with the arguments as it holds them, on the object it found, the object its <c>Me</c>: on the stack without a frame, as
     /// <see cref="EnterDirectly"/> makes one, when the frame would hold nothing compiled code does not but <c>Me</c> (<see cref="CompiledBody.EntersWithoutFrame"/>)
     /// and no debugger is to see it (<c>Me</c> is in its own cell, and its frame, once something is to see it, is the one the invoker would have made); with
@@ -1321,7 +1342,7 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         activation.EnteredBy(this);
-        (_member, _receiver, _memberInstance, _memberEntry) = (null, null, null, entry.Entry);
+        (_member, _receiver, _memberInstance, _foundEntry) = (null, null, null, entry.Entry);
         _body.CountDirectCall();
         _suspensionsBeforeCall = Suspensions;
         return activation;
@@ -1381,9 +1402,10 @@ public sealed partial class CompiledActivation : ILightActivation
     private ValueBindingHandle? _spareMe;
 
     /// <summary>
-    /// The typed entry of the member <see cref="EnterMemberDirectly"/> entered, which compiled code calls with its activation and its arguments.
+    /// The typed entry of the member <see cref="EnterMemberDirectly"/> entered, or of the procedure <see cref="EnterDirectly"/> did that was not compiled
+    /// when its caller was, which compiled code calls with its activation and its arguments.
     /// </summary>
-    public nint MemberEntry => _memberEntry;
+    public nint FoundEntry => _foundEntry;
 
     // the compiled member a call enters directly: the one it entered last, while its body is the one the invoker runs; else the member compiled now, when it
     // is the workspace's to run - its binding is this invoker's.
@@ -1399,7 +1421,7 @@ public sealed partial class CompiledActivation : ILightActivation
             ? bindings.ForMember(member) is CallableBindingHandle { Receiver: null } handle ? handle.Invoker : null
             : expressions.ProcedureInvoker;
         if (!ReferenceEquals(invoker, _invoker) || _invoker.BodyOf(member) is not { } list
-            || _invoker.CompiledBodyOf(member, list) is not { Entry: { } method } body)
+            || _invoker.CompilationOf(member, list) is not { Body: { Entry: { } method } body })
         {
             return null;
         }

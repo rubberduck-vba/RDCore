@@ -61,7 +61,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
         remove => Compiler.Refused -= value;
     }
 
-    /// <summary>How long compiling the procedures of the image to IL took, all told: each was compiled the first time it was called.</summary>
+    /// <summary>How long compiling the procedures of the image to IL took, all told: each was compiled at one of its first calls.</summary>
     public TimeSpan CompilationTime => Compiler.Elapsed;
 
     /// <summary>

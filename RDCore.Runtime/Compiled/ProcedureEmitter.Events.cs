@@ -111,7 +111,7 @@ internal sealed partial class ProcedureEmitter
         }
 
         _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.MemberEntry))!.GetMethod!);
+        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.FoundEntry))!.GetMethod!);
         _il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(long),
             [typeof(CompiledActivation), .. scalars.Select(i => ClrTypeOf(raise.Arguments[i].Kind))], null);
         _il.Emit(OpCodes.Stloc, answer);

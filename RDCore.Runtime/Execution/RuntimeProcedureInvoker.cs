@@ -987,15 +987,15 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
                 || !session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
 
     /// <summary>
-    /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, as this invoker would run it (<see cref="Run"/>);
-    /// <see langword="null"/> when it is not compiled, or not yet: its first calls are made through the invoker, which counts them
+    /// What <paramref name="procedure"/>, whose body is <paramref name="list"/>, was compiled to, compiled now if it wasn't, as this invoker would run it
+    /// (<see cref="Run"/>); <see langword="null"/> while its first calls are to be made, through the invoker, which counts them
     /// (<see cref="ProcedureCompiler.FirstCalls"/>).
     /// </summary>
     /// <param name="procedure">The procedure.</param>
     /// <param name="list">The procedure's lowered body.</param>
-    /// <returns>The compiled body; <see langword="null"/> when it is not compiled.</returns>
-    internal CompiledBody? CompiledBodyOf(VBTypeMemberSymbol procedure, InstructionList list)
-        => Bodies is ProgramImage image ? image.Compiler.AfterFirstCalls(Session, Executor.Expressions, procedure, list, isCall: false)?.Body : null;
+    /// <returns>What it was compiled to, or why it is not compiled; <see langword="null"/> when it is not yet.</returns>
+    internal CompilationResult? CompilationOf(VBTypeMemberSymbol procedure, InstructionList list)
+        => Bodies is ProgramImage image ? image.Compiler.AfterFirstCalls(Session, Executor.Expressions, procedure, list, isCall: false) : null;
 
     // MS-VBAL 5.2.1: a procedure's code runs under the Option directives of the module declaring it, whichever module called it. A StaticSymbol has no link
     // back to its module, so the frame is what carries them.
