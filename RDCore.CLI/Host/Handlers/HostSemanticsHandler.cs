@@ -57,9 +57,7 @@ internal sealed class HostSemanticsHandler(
         }
 
         // a declaration that only the modules of the project can refer to is counted over all of them, whichever modules are asked for.
-        var named = asked.Select(module => module.AbsoluteUri).ToHashSet(StringComparer.Ordinal);
-        var models = image.ModelsAcrossProject(session, extensionAnnotations)
-            .Where(model => named.Contains(model.Module.AbsoluteUri))
+        var models = image.ModelsAcrossProject(session, extensionAnnotations, asked)
             .Select(store.WithNativeCalls)
             .Select(model => image.WithTrustedDeclaresKeptExternal(session, model))
             .Select(ModuleSemanticsDto.From);
@@ -86,9 +84,10 @@ internal sealed class HostSemanticsHandler(
         return sessionProvider.IsComposed ? (sessionProvider.Image, sessionProvider.Session) : null;
     }
 
-    // the modules asked for: the one at the address, the ones of the name, or every one the session has a model of, when neither is given.
+    // the modules asked for: the one at the address, the ones of the name, or every one the session has a model of, when neither is given. An address may be
+    // spelled otherwise than the model's, and the models are searched for it only then.
     private static List<Uri> Asked(SemanticModelStore store, HostSemanticsParams request)
-        => [.. store.All
+        => request.ModuleUri is { } address && store.TryGet(address, out var found) ? [found.Module] : [.. store.All
             .Where(model => request.ModuleUri is { } moduleUri
                 ? SymbolUri.SameRoot(model.Module, moduleUri)
                     && string.Equals(SymbolUri.ModuleNameOf(model.Module), SymbolUri.ModuleNameOf(moduleUri), StringComparison.OrdinalIgnoreCase)

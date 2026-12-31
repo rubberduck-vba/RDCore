@@ -133,9 +133,10 @@ internal sealed class OpenDialogs
     }
 
     /// <summary>
-    /// The error a diagnostics pull is answered with while a dialog is open: <c>ServerCancelled</c> (-32802), with <c>retriggerRequest: false</c>, so that the
-    /// client waits to be asked to pull again.
+    /// The error a declined diagnostics pull is answered with: <c>ServerCancelled</c> (-32802), with <c>retriggerRequest: false</c>, so that the client waits to
+    /// be asked to pull again.
     /// </summary>
-    public static RpcErrorException Declined()
-        => new(ErrorCodes.ServerCancelled, new DiagnosticServerCancellationData { RetriggerRequest = false }, WorkspaceMessages.PullDeclinedWhileADialogIsOpen);
+    /// <param name="why">What the client is told; that a dialog is open, when omitted.</param>
+    public static RpcErrorException Declined(string? why = null)
+        => new(ErrorCodes.ServerCancelled, new DiagnosticServerCancellationData { RetriggerRequest = false }, why ?? WorkspaceMessages.PullDeclinedWhileADialogIsOpen);
 }

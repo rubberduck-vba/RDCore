@@ -144,7 +144,8 @@ internal sealed class DocumentDiagnosticsService(
     PlatformAnnotations? annotations = null,
     Func<SupportedLanguage>? language = null,
     RDCore.SDK.Server.Configuration.ILiveSettings? live = null,
-    OpenFormDocuments? openForms = null) : IDocumentDiagnosticsService
+    OpenFormDocuments? openForms = null,
+    RefusedModules? refusedModules = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -590,11 +591,11 @@ internal sealed class DocumentDiagnosticsService(
 
     private static readonly RDCoreDiagnosticCode HostLibraryNotReferenced = new(RDCoreDiagnosticCode.CorePrefix, 1007);
 
-    // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
+    // the errors of the modules the document's project refuses, by the document each is in (RefusedModules); none for a document of no project.
     private IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> RefusedOf(
         WorkspaceDocument document, CancellationToken token)
         => document.WorkspaceRoot.Length > 0
-            ? ProjectModules.Refused(documents, parsing, document.WorkspaceRoot, token)
+            ? refusedModules?.Of(document.WorkspaceRoot, token) ?? ProjectModules.Refused(documents, parsing, document.WorkspaceRoot, token)
             : new Dictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>();
 
     // VBC09386 written in the document, which the language server reports itself: a refused module is not the host's, so no analysis

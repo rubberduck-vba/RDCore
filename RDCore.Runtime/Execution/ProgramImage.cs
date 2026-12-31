@@ -212,12 +212,17 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     /// </summary>
     /// <param name="session">The session the modules are defined in.</param>
     /// <param name="annotations">The annotations the platform's extensions declare; none when omitted.</param>
+    /// <param name="modules">
+    /// The modules whose models are asked for, by their <see cref="Symbol.Uri"/>; every module's when omitted. One that has no model is left out. The references are
+    /// counted over all of the project's modules either way.
+    /// </param>
     /// <remarks>
     /// The project is counted once, and again when a symbol of the session, what a module declares or which models are stored changes, or a call gives another
     /// session or other annotations. Symbols that don't say when they change are counted at each call. The facts that come of evaluating the code are those the
     /// models have at the call.
     /// </remarks>
-    public IReadOnlyCollection<ModuleSemanticModel> ModelsAcrossProject(IRuntimeSession session, AnnotationCatalogue? annotations = null)
+    public IReadOnlyCollection<ModuleSemanticModel> ModelsAcrossProject(
+        IRuntimeSession session, AnnotationCatalogue? annotations = null, IReadOnlyCollection<Uri>? modules = null)
     {
         ArgumentNullException.ThrowIfNull(session);
 
@@ -243,11 +248,12 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
             }
         }
 
-        return [.. state.Models.Select(stored => stored.Value.Model with
-        {
-            Declarations = count.Modules[stored.Key].Declarations,
-            Class = count.Modules[stored.Key].Class,
-        })];
+        return [.. (modules is null ? state.Models.Keys : modules.Select(module => module.AbsoluteUri).Where(state.Models.ContainsKey))
+            .Select(module => state.Models[module].Model with
+            {
+                Declarations = count.Modules[module].Declarations,
+                Class = count.Modules[module].Class,
+            })];
     }
 
     // what counting over the project changes of each model, by the address of its module.

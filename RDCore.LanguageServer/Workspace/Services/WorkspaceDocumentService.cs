@@ -7,7 +7,6 @@ using RDCore.LanguageServer.Workspace.States;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
-using System.Collections.Concurrent;
 using System.Text;
 using TextDocumentRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -26,6 +25,12 @@ internal interface IWorkspaceDocumentService
     /// that then resolves to neither of them.
     /// </remarks>
     string WorkspaceRoot { get; }
+
+    /// <summary>
+    /// A number that is another one once a document is, or once the documents that are other files are (<see cref="SetOtherFiles"/>): what is made of the documents stands while it is
+    /// the same. It moves after the change, so it is read before the documents are (<see cref="CountedMap{TKey, TValue}"/>).
+    /// </summary>
+    long Changes { get; }
 
     /// <summary>
     /// Every file whose text is the workspace's code: the modules of the project, and the files a client opens. The files the project lists as other files
@@ -208,7 +213,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
     // a concurrent dictionary: the workspace's documents are loaded in parallel (WorkspaceService.LoadAsync) while requests the server answers in parallel
     // look them up, and a plain dictionary must not be read while it is written.
-    private readonly ConcurrentDictionary<TextDocumentIdentifier, WorkspaceDocument> _documents = [];
+    private readonly CountedMap<TextDocumentIdentifier, WorkspaceDocument> _documents = new();
 
     // the documents the client has open at a path whose file is gone, renamed or deleted, and which no project lists: an editor may keep one without saying it
     // closed it, and send its edits when an undo puts the file back. None is a document of the workspace meanwhile. Read and written with the lock held.
@@ -243,6 +248,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
     public string WorkspaceRoot { get; private set; } = string.Empty;
 
+    public long Changes => _documents.Changes;
+
     public void Initialize(string workspaceRoot)
     {
         WorkspaceRoot = workspaceRoot;
@@ -265,7 +272,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
     public IEnumerable<WorkspaceDocument> GetOpenLoneDocuments()
         => [.. _documents.Values.Where(document => document.IsLone && IsOpen(document.Id))];
 
-    public void SetOtherFiles(IEnumerable<TextDocumentIdentifier> ids) => _otherFiles = new HashSet<TextDocumentIdentifier>(ids);
+    public void SetOtherFiles(IEnumerable<TextDocumentIdentifier> ids)
+    {
+        _otherFiles = new HashSet<TextDocumentIdentifier>(ids);
+        _documents.Changed();
+    }
 
     // the document modules each project lists, by document, in the order the projects said them: one project's are replaced whole each time it is applied,
     // and what they say is stamped on each document as it is written.
@@ -490,7 +501,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             if (remaining.Count == 0 && !IsOpen(id))
             {
                 documentStateProvider.Forget(id);
-                _documents.TryRemove(id, out _);
+                _documents.TryRemove(id);
                 return;
             }
 
@@ -502,7 +513,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             if (left.IsLone && left.IsFile && !hasFile)
             {
                 _withoutFile[id] = left;
-                _documents.TryRemove(id, out _);
+                _documents.TryRemove(id);
                 return;
             }
 
@@ -564,7 +575,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             }
 
             // the document is at its new path before it is gone from the old one: there is no moment it is at neither.
-            _documents.TryRemove(id, out _);
+            _documents.TryRemove(id);
             if (wasOpen && keptTheOneThere)
             {
                 _withoutFile[id] = AddressedFrom(document, string.Empty, id.Uri.GetFileSystemPath(), []);
@@ -823,7 +834,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 return reopened;
             }
 
-            _documents.TryRemove(id, out _);
+            _documents.TryRemove(id);
             documentStateProvider.Forget(id);
         }
 

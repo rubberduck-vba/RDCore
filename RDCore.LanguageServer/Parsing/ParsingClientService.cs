@@ -67,6 +67,12 @@ internal interface IParsingClientService
     Task ParseWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null);
 
     /// <summary>
+    /// A number that is another one once the parse kept of a document is: what is made of the parses stands while it is the same. It moves after the change, so
+    /// it is read before the parses are (<see cref="CountedMap{TKey, TValue}"/>).
+    /// </summary>
+    long Changes { get; }
+
+    /// <summary>
     /// Gets the last <see cref="ModuleParseResult"/> cached for <paramref name="documentUri"/>.
     /// </summary>
     bool TryGetCached(Uri documentUri, out ModuleParseResult result);
@@ -123,7 +129,9 @@ internal sealed class ParsingClientService(
     ILogger<ParsingClientService> logger) : IParsingClientService
 {
     // the last parse of each document, the version of the text it is a parse of, and the companion its designer was read from.
-    private readonly ConcurrentDictionary<Uri, (int Version, ModuleParseResult Result, ReadOnlyMemory<byte> Companion)> _cache = new();
+    private readonly CountedMap<Uri, (int Version, ModuleParseResult Result, ReadOnlyMemory<byte> Companion)> _cache = new();
+
+    public long Changes => _cache.Changes;
 
     public bool TryGetCached(Uri documentUri, out ModuleParseResult result)
     {
@@ -148,7 +156,7 @@ internal sealed class ParsingClientService(
         {
             if (!documents.TryGetDocument(documentUri, out _))
             {
-                _ = _cache.TryRemove(documentUri, out _);
+                _ = _cache.TryRemove(documentUri);
             }
             else if (_cache.TryGetValue(documentUri, out var last))
             {
