@@ -147,6 +147,14 @@ public sealed class ExportLibraryTests
         Assert.AreEqual("Value", dictionary.Members.First(member => member.Name == "Item" && member.Kind == MemberKind.PropertyLet).Parameters[^1].Name);
     }
 
+    // the library flags IFileSystem3, the default interface of FileSystemObject, as nonextensible, and not IDictionary, that of Dictionary.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow("FileSystemObject", false)]
+    [DataRow("Dictionary", true)]
+    public void AClass_IsExtensible_UnlessItsDefaultInterfaceIsFlaggedNonextensible(string name, bool expected)
+        => Assert.AreEqual(expected, Export().Classes.Single(declared => declared.Name == name).IsExtensible);
+
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public void TheEnumeratorOfACollection_IsDescribed_ThoughTheLibraryMarksItRestricted()
