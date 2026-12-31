@@ -71,7 +71,7 @@ function Get-BuiltPackageVersion([string]$Package) {
     $versions[0]
 }
 
-# the RDCore.SDK package, and the RDCore.SDK.Protocols one the platform ships with (it comes in through the SDK, whose release may run ahead of it).
+# the RDCore.SDK package, and the RDCore.SDK.Protocols one the platform ships with (which may be a later one than the SDK depends on).
 # an installer reads the Protocols one to offer only a release whose Protocols its own is compatible with.
 $SdkVersion = Get-BuiltPackageVersion "RDCore.SDK"
 $ProtocolsVersion = Get-BuiltPackageVersion "RDCore.SDK.Protocols"
