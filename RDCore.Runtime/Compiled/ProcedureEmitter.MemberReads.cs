@@ -1,4 +1,5 @@
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using System.Reflection.Emit;
 
 namespace RDCore.Runtime.Compiled;
@@ -53,11 +54,27 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, Fail(member.Receiver is { } receiver ? ReceiverFailure(receiver, failure) : failure));
     }
 
-    // where an instruction goes when what it reads or calls a member of is the default instance of a class and no member compiled code calls or reads: one
-    // that holds no object yet, or none since a Set of it to Nothing, is no error, but an object the interpreter makes (MS-VBAL §5.2.3.1.4) - it runs the
-    // instruction alone, and compiled code goes on after it. Of any other object, failure.
-    private Label ReceiverFailure(int receiver, Label failure)
-        => _analysis.SlotSymbols.TryGetValue(receiver, out var symbol) && symbol is VBPredeclaredInstanceSymbol ? RecoverAt(_knowingAt) : failure;
+    // where an instruction goes when compiled code cannot read or call a member of the variable in receiver. For one whose object is made when it is read
+    // (IsMadeWhenRead), holding no object yet, or none since a Set of it to Nothing, is not an error: the interpreter runs the instruction alone, which makes
+    // the object (MS-VBAL §5.2.3.1.4), and compiled code goes on after it. For any other variable, failure.
+    private Label ReceiverFailure(int receiver, Label failure) => IsMadeWhenRead(receiver) ? RecoverAt(_knowingAt) : failure;
+
+    // whether the variable in slot is the default instance of a class, or one declared As New.
+    private bool IsMadeWhenRead(int slot)
+        => _analysis.SlotSymbols.TryGetValue(slot, out var symbol)
+            && (symbol is VBPredeclaredInstanceSymbol || symbol.GetProperty(SymbolProperties.AutoInstantiated));
+
+    // for a member of a class of the standard library, called on the object in instance, read from the variable in slot: where that is one whose object is
+    // made when it is read, and instance is null, the interpreter runs the instruction alone (as ReceiverFailure says), before the arguments of the call
+    // are evaluated.
+    private void EmitMissingReceiver(int? slot, LocalBuilder instance)
+    {
+        if (slot is { } receiver && IsMadeWhenRead(receiver))
+        {
+            _il.Emit(OpCodes.Ldloc, instance);
+            _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(_knowingAt)));
+        }
+    }
 
     // the object a member is read, assigned or called on, as the activation's support method is given it (ProcedureAnalysis.ReceiverOf): the offset of the
     // With statement of the enclosing With block, whose object the activation finds where the interpreter holds it, or else the cell held (the one a

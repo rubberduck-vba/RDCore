@@ -97,7 +97,7 @@ public sealed class DocumentSynchronizationHandlerTests
     }
 
     [TestMethod]
-    public async Task AXaml_IsKept_AndNeverOpenedAsAModule()
+    public async Task AXaml_IsKept_AndIsNotOpenedAsAModule()
     {
         await new DidOpenTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms).Handle(
             new DidOpenTextDocumentParams { TextDocument = new TextDocumentItem { Uri = Xaml, Text = "<Form />", Version = 1, LanguageId = "xml" } },
@@ -118,7 +118,13 @@ public sealed class DocumentSynchronizationHandlerTests
         Assert.AreEqual(("<Form />", 1), opened);
         Assert.AreEqual(("<Panel />", 2), changed);
         Assert.IsNull(_openForms.Of(Xaml.GetFileSystemPath()));
-        Assert.IsEmpty(_lifecycle.ReceivedCalls());
+        Received.InOrder(() =>
+        {
+            _lifecycle.FormDocumentChanged(Xaml.ToUri());
+            _lifecycle.FormDocumentChanged(Xaml.ToUri(), true);
+            _lifecycle.FormDocumentChanged(Xaml.ToUri());
+        });
+        Assert.HasCount(3, _lifecycle.ReceivedCalls());
     }
 
     [TestMethod]
@@ -145,7 +151,7 @@ public sealed class DocumentSynchronizationHandlerTests
             CollectionAssert.AreEqual(new[] { "**/*.bas", xaml }, Patterns(selector));
         }
 
-        foreach (var selector in new[] { willSave, willSaveWaitUntil, save, CodeActionHandler.Selector })
+        foreach (var selector in new[] { willSave, willSaveWaitUntil, save })
         {
             CollectionAssert.DoesNotContain(Patterns(selector), xaml);
         }

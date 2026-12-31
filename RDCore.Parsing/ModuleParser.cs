@@ -138,13 +138,6 @@ public partial class ModuleParser(
         var modules = ImmutableArray.CreateBuilder<BlockModule>(blocks.Count);
         foreach (var block in blocks)
         {
-            if (block.IsPartial)
-            {
-                var word = HeaderWordAt(content, starts, block.HeaderLine, block.PartialColumn, anchorOffset)!.Value;
-                errors.Add(VBSyntaxErrorInfo.For(VBCompileErrorId.SyntaxError, new SourceLocation(uri, word), Exceptions.VBCompileError_PartialNotSupported_Verbose));
-                continue;
-            }
-
             var module = RDCoreDocument.BlockUri(uri, block.Name);
             var first = block.HeaderLine + 1;
             var from = starts[first];

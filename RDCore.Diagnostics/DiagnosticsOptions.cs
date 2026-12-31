@@ -31,7 +31,7 @@ public sealed record class DiagnosticsOptions
     /// <summary>
     /// The settings of the <c>RDC01002</c> diagnostic: a name that begins with a prefix that states its type.
     /// </summary>
-    public NameRuleOptions HungarianNotation { get; set; } = new();
+    public HungarianNotationOptions HungarianNotation { get; set; } = new();
 
     /// <summary>
     /// Whether a <c>For</c> loop whose step is <c>1</c> states it. <see cref="ForStepConvention.Implicit"/>, the default, reports <c>Step 1</c> (<c>RDC00313</c>);
@@ -79,13 +79,47 @@ public enum ByRefConvention
 }
 
 /// <summary>
+/// Whether the names of the controls of a form may begin with a prefix that states a type.
+/// </summary>
+public enum ControlNamesConvention
+{
+    /// <summary>
+    /// They may: <c>cmdBuy</c> and <c>txtName</c> are not reported.
+    /// </summary>
+    Allowed,
+
+    /// <summary>
+    /// They are reported like any other name.
+    /// </summary>
+    Reported,
+}
+
+/// <summary>
 /// The settings of a diagnostic about the names of declarations.
 /// </summary>
-public sealed record class NameRuleOptions
+public record class NameRuleOptions
 {
     /// <summary>
     /// The names the diagnostic accepts although they break its rule: the bad names that are approved, such as <c>i</c> for the counter of a loop. A name is compared
     /// without regard to case, like every identifier of the language.
     /// </summary>
     public string[] AllowedNames { get; set; } = [];
+}
+
+/// <summary>
+/// The settings of the <c>RDC01002</c> diagnostic: a name that begins with a prefix that states its type.
+/// </summary>
+public sealed record class HungarianNotationOptions : NameRuleOptions
+{
+    /// <summary>
+    /// The prefixes the diagnostic accepts on any name, such as <c>m</c> for the fields of a class (<c>mCount</c>). A prefix is one of the diagnostic's own,
+    /// written as it is, in lowercase; any other has no effect. None by default.
+    /// </summary>
+    public string[] AllowedPrefixes { get; set; } = [];
+
+    /// <summary>
+    /// Whether the names of the controls of a form may begin with such a prefix. <see cref="ControlNamesConvention.Allowed"/>, the default, reports none of
+    /// them; <see cref="ControlNamesConvention.Reported"/> reports them like any other name, where the form declares the control.
+    /// </summary>
+    public ControlNamesConvention ControlNames { get; set; } = ControlNamesConvention.Allowed;
 }

@@ -8,9 +8,13 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Server;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Runtime;
+using RDCore.LanguageServer.Server.Handlers.Document;
+using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.LanguageServer.Workspace.States;
+using RDCore.Parsing;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Server.Serialization;
@@ -44,6 +48,7 @@ public sealed class WorkspaceDiagnosticWireTests
     private readonly IDocumentLifecycleService _lifecycle = Substitute.For<IDocumentLifecycleService>();
     private readonly IncomingDocumentChanges _incoming = new();
     private readonly OpenDialogs _dialogs = new();
+    private ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
 
     public WorkspaceDiagnosticWireTests()
     {
@@ -105,10 +110,13 @@ public sealed class WorkspaceDiagnosticWireTests
                 .AddSingleton<IDocumentStateProvider>(_states)
                 .AddSingleton(_diagnostics)
                 .AddSingleton(_lifecycle)
+                .AddSingleton(_symbols)
                 .AddSingleton<IWorkProgressReporter>(new WorkProgressReporter())
                 .AddSingleton(_incoming)
                 .AddSingleton(_dialogs))
-            .WithHandler<WorkspaceDiagnosticHandler>(), token);
+            .WithEveryRequestAnswered()
+            .WithHandler<WorkspaceDiagnosticHandler>()
+            .AddHandler(new DidSaveTextDocumentHandler(_lifecycle, new TextDocumentSelector(new TextDocumentFilter { Pattern = "**/*.bas" }))), token);
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer), token);
         await Task.WhenAll(serving, connecting);
         return (await serving, await connecting, wire);
@@ -159,6 +167,28 @@ public sealed class WorkspaceDiagnosticWireTests
                 new PreviousResultId { Uri = _closed.Id.Uri, Value = "v1.0" }),
         }, timeout.Token);
         CollectionAssert.AreEqual(new[] { "Closed.bas unchanged v1.0 v=null 0", "Open.bas unchanged v3.0 v=3 0" }, Reported(second["items"]!));
+    }
+
+    // the document of a form is not a module of the workspace, and is reported after the form's: by its own pull, and never cleared as a module that is gone.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task TheDocumentOfAForm_IsReportedAfterItsModule()
+    {
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        _documents.GetAllDocuments().Returns([_closed, new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\n", version: 1)]);
+        var form = DocumentUri.FromFileSystemPath(Path.Combine(Root, "Board.xaml"));
+        _diagnostics.GetAsync(form.ToUri(), "form:1", Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>())
+            .Returns(new DocumentDiagnosticsResult("form:1", Unchanged: true, []));
+        var (server, client, _) = await ConnectAsync(timeout.Token);
+        using var _server = server;
+        using var _client = client;
+
+        var answer = await PullAsync(client, new WorkspaceDiagnosticParams
+        {
+            PreviousResultIds = new Container<PreviousResultId>(new PreviousResultId { Uri = form, Value = "form:1" }),
+        }, timeout.Token);
+
+        CollectionAssert.AreEqual(new[] { "Board.rdform full v1.0 v=null 1", "Board.xaml unchanged form:1 v=null 0", "Closed.bas full v1.0 v=null 1" }, Reported(answer["items"]!));
     }
 
     // a module the project no longer lists: what the client shows of it is cleared, and there is no result id for it to send again.
@@ -233,6 +263,36 @@ public sealed class WorkspaceDiagnosticWireTests
 
         Assert.AreEqual(-32802, error.Value<int>("code"), "ServerCancelled: " + error);
         Assert.IsTrue(error["data"]!.Value<bool>("retriggerRequest"), "to be retriggered: " + error);
+    }
+
+    // the save is read after the requests that came before it are answered: a pull that waited for the sync would hold it back, and what comes after it.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task ASaveSentBehindAPull_IsReadWhileTheWorkspaceIsBeingDefined()
+    {
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        var defining = new TaskCompletionSource<DefineSymbolsResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (symbols, host) = SymbolSyncServiceTests.Build(new ModuleParser().Parse(new Uri(Path.Combine(Root, "Open.bas")), "Public Sub Foo()\r\nEnd Sub"));
+        host.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>()).Returns(defining.Task);
+        _symbols = symbols;
+        var syncing = symbols.SyncWorkspaceAsync(timeout.Token);
+        var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _lifecycle.When(lifecycle => lifecycle.Saved(Arg.Any<Uri>(), Arg.Any<string?>())).Do(_ => saved.TrySetResult());
+        var (server, client, _) = await ConnectAsync(timeout.Token);
+        using var _server = server;
+        using var _client = client;
+
+        var pulling = PullAsync(client, new WorkspaceDiagnosticParams { PreviousResultIds = new Container<PreviousResultId>() }, timeout.Token);
+        client.SendNotification("textDocument/didSave", new DidSaveTextDocumentParams { TextDocument = new TextDocumentIdentifier(_open.Id.Uri) });
+
+        await saved.Task.WaitAsync(timeout.Token);
+        Assert.IsFalse(syncing.IsCompleted, "the save is read during the sync");
+        await Assert.ThrowsAsync<Exception>(() => pulling);
+
+        defining.SetResult(new DefineSymbolsResult { Defined = 1 });
+        await syncing.WaitAsync(timeout.Token);
+        var again = await PullAsync(client, new WorkspaceDiagnosticParams { PreviousResultIds = new Container<PreviousResultId>() }, timeout.Token);
+        CollectionAssert.AreEqual(new[] { "Closed.bas full v1.0 v=null 1", "Open.bas full v3.0 v=3 1" }, Reported(again["items"]!));
     }
 
     // a program that waits for its client to answer a dialog: the host takes no other text until it is answered. The pull would wait for it, and is

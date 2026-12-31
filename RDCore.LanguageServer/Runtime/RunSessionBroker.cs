@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
+using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform.Components;
@@ -11,7 +12,8 @@ namespace RDCore.LanguageServer.Runtime;
 // the run sessions extensions open in the environment host, through the language server: an extension names its sessions by the ids the broker gave it, and
 // never the host's, so that one extension cannot address another's session and the host can be restarted without an extension knowing its ids. Its runs go
 // to the host in the one lane of the host's programs, behind the shell's; its sessions are closed when it exits.
-internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestration, HostProgramLane lane, ILogger<RunSessionBroker> logger)
+internal sealed class RunSessionBroker(
+    IPlatformOrchestrationService orchestration, HostProgramLane lane, ISymbolSyncService symbols, ILogger<RunSessionBroker> logger)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<ExtensionInfo, Sessions> _extensions = [];
@@ -27,6 +29,7 @@ internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestrati
     public async Task<HostRunSessionOpenResult> OpenAsync(ExtensionInfo extension, HostRunSessionOpenParams request, CancellationToken token)
     {
         var environment = await EnvironmentAsync(token);
+        await symbols.SyncDeferredAsync(token);
         var opened = await environment.SendRequestAsync<HostRunSessionOpenParams, HostRunSessionOpenResult>(request, token).RelayedAsync();
         lock (_gate)
         {

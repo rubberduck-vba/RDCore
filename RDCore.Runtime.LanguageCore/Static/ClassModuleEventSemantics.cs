@@ -106,11 +106,22 @@ public static class ClassModuleEventSemantics
     internal readonly record struct NamedHandler(
         VBTypeMemberSymbol Procedure, Symbol Source, VBEventMemberSymbol Handled, VBClassModuleSymbol Declaring, string? Mismatch);
 
-    internal static IEnumerable<NamedHandler> HandlersIn(VBClassModuleSymbol module, ISymbolResolver resolver, FormDescriptor? designer)
+    // isDead: where the branches of the module that are not compiled are (MS-VBAL §3.4), whose variables and procedures are left out; null
+    // reads every declaration.
+    internal static IEnumerable<NamedHandler> HandlersIn(
+        VBClassModuleSymbol module, ISymbolResolver resolver, FormDescriptor? designer, Func<SourceLocation, bool>? isDead = null)
     {
+        var variables = Compiled(module.WithEventsVariables, isDead);
+        if (designer is null && !variables.Any())
+        {
+            yield break;
+        }
+
+        // the procedures by their name, which is found for each event of each control of a form.
+        var procedures = Compiled(module.Members, isDead).Where(IsProcedure).ToLookup(member => member.Name, StringComparer.OrdinalIgnoreCase);
         // a UserForm's control raises the events of the extender it is wrapped in too (Enter, Exit, BeforeUpdate, AfterUpdate)
         var extender = designer is null ? null : FormClasses.ExtenderOf(designer, resolver, module.Uri);
-        foreach (var variable in module.WithEventsVariables)
+        foreach (var variable in variables)
         {
             // the events of a control array are those of its controls' class, each given the control's index first
             var array = FormControlArray.ElementOf(variable.ResolvedType);
@@ -129,10 +140,10 @@ public static class ClassModuleEventSemantics
             var isControl = variable.GetProperty(SymbolProperties.DesignerControl);
             foreach (var handled in FormControlExtender.EventsOf(variable, source, extender))
             {
-                var byCount = IsComparedByCount(source) && (isControl || IsAMouseOrKeyEvent(handled));
-                var required = array is not null ? MemberRoles.WithIndex(handled) : handled.Parameters;
-                foreach (var candidate in NamedFor(module, variable.Name, handled))
+                foreach (var candidate in procedures[$"{variable.Name}_{handled.Name}"])
                 {
+                    var byCount = IsComparedByCount(source) && (isControl || IsAMouseOrKeyEvent(handled));
+                    var required = array is not null ? MemberRoles.WithIndex(handled) : handled.Parameters;
                     yield return new(candidate, variable, handled, source, Mismatch(candidate, required, byCount));
                 }
             }
@@ -149,7 +160,7 @@ public static class ClassModuleEventSemantics
         {
             foreach (var handled in form.Events)
             {
-                foreach (var candidate in NamedFor(module, prefix, handled))
+                foreach (var candidate in procedures[$"{prefix}_{handled.Name}"])
                 {
                     yield return new(candidate, form, handled, form, Mismatch(candidate, handled.Parameters));
                 }
@@ -157,9 +168,8 @@ public static class ClassModuleEventSemantics
         }
     }
 
-    private static IEnumerable<VBTypeMemberSymbol> NamedFor(VBClassModuleSymbol module, string prefix, VBEventMemberSymbol handled)
-        => module.Members.Where(member => IsProcedure(member)
-            && string.Equals(member.Name, $"{prefix}_{handled.Name}", StringComparison.OrdinalIgnoreCase));
+    private static IEnumerable<VBTypeMemberSymbol> Compiled(IEnumerable<VBTypeMemberSymbol> members, Func<SourceLocation, bool>? isDead)
+        => isDead is null ? members : [.. members.Select(member => member.LiveDeclaration(isDead)).OfType<VBTypeMemberSymbol>()];
 
     // the procedure of a class that an event raised by the object of a WithEvents variable calls: the one the check binds to it, by the same comparison.
     internal static VBProcedureMemberSymbol? HandlerOf(
@@ -174,6 +184,27 @@ public static class ClassModuleEventSemantics
         var handled = source?.FindEvent(raised.Name) ?? raised;
         return Matches(handler, handled.Parameters, source is not null && IsComparedByCount(source) && IsAMouseOrKeyEvent(handled)) ? handler : null;
     }
+
+    // the call of a form's code that an event makes: the name of the event procedure, and what its parameters are compared with (Matches). What runs a form's
+    // handlers and what looks for them in the editor both ask here.
+    internal readonly record struct FormEventCall(string Name, ImmutableArray<VBParameterSymbol> Required, bool ByCount)
+    {
+        // the procedure the event calls, among the members of the form's code: the first of the event procedure's name, when it matches the event, as the static
+        // check compares them. An event calls no other, as the hint RDC00407 says.
+        public VBProcedureMemberSymbol? In(IEnumerable<VBTypeMemberSymbol> members)
+        {
+            var name = Name;
+            return members.OfType<VBProcedureMemberSymbol>().FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) is { } handler
+                && Matches(handler, Required, ByCount) ? handler : null;
+        }
+    }
+
+    // an event of a control: the controls of a control array share one handler, which is given the index of the control that raised it first.
+    internal static FormEventCall CallOf(string control, VBClassModuleSymbol controlClass, VBEventMemberSymbol raised, bool isArray)
+        => new($"{control}_{raised.Name}", isArray ? MemberRoles.WithIndex(raised) : raised.Parameters, IsComparedByCount(controlClass));
+
+    // an event of the form itself, whose handlers are named after its class (Form_Load, UserForm_Click).
+    internal static FormEventCall CallOf(string prefix, string name, ImmutableArray<VBParameterSymbol> required) => new($"{prefix}_{name}", required, ByCount: false);
 
     // VB6 declares the mouse and key events of another library's control otherwise than its type library describes them (a ListView's positions are Singles,
     // passed by reference), and nothing here knows how: only the number of parameters is compared. Any event of such a control on a form is, and the mouse

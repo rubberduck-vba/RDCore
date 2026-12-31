@@ -437,6 +437,7 @@ public sealed class RuntimeExecutionPipeline
         var app = new AppCallProvider(session) { Forms = world.Forms };
         var screen = new ScreenCallProvider(session) { Forms = world.Forms };
         var clipboard = new ClipboardCallProvider(session) { Forms = world.Forms };
+        var units = new UnitsCallProvider();
         var script = new ScriptHostCallProvider(session);
         var scripting = new External.Scripting.ScriptingCallProvider(session);
         var json = new Hosting.Json.JsonCallProvider(session);
@@ -461,6 +462,8 @@ public sealed class RuntimeExecutionPipeline
                     app,
                     // and its Screen, whose size the form host reads.
                     screen,
+                    // and RDForms' Units, whose arithmetic asks no host.
+                    units,
                     // and RDForms' Clipboard, which the form host reads and writes.
                     clipboard,
                     // and Windows Script Host's WScript, which says what the session knows of its script.
@@ -480,9 +483,10 @@ public sealed class RuntimeExecutionPipeline
                     new DeclaredProcedureProvider(session, world, bodies),
                 ],
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
-                // and fonts, App, Screen, Clipboard, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
+                // and fonts, App, Screen, Units, Clipboard, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
                 world.Interceptors,
-                implementations: [pictures, fonts, app, screen, clipboard, script, scripting, json, .. extensions]) with { Run = executor, Calls = calls };
+                implementations: [pictures, fonts, app, screen, units, clipboard, script, scripting, json, .. extensions])
+                with { Run = executor, Calls = calls };
         running.Interprets = external.HasOtherInterceptors;
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.

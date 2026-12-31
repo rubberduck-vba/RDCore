@@ -104,6 +104,7 @@ public sealed class AutomationProviderTests
                     },
                     new MemberDescription { Name = "Bytes", Kind = MemberKind.PropertyGet, Type = "Byte()" },
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Comment", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Measure", Kind = MemberKind.Method, Type = "Object" },
                     new MemberDescription { Name = "When", Kind = MemberKind.PropertyGet, Type = "Date" },
                     new MemberDescription { Name = "Price", Kind = MemberKind.PropertyGet, Type = "Currency" },
@@ -173,6 +174,11 @@ public sealed class AutomationProviderTests
 
         public object Contents => new object[] { "a", 2, true };
 
+        // CA1416: a wrapper of no object asks nothing of COM; it is how a server gives Nothing, whatever the platform.
+#pragma warning disable CA1416
+        public object Comment => new DispatchWrapper(null);
+#pragma warning restore CA1416
+
         public void Boom() => throw new AutomationException(unchecked((int)0x800A03EC), "The beaker is cracked.");
 
         public object Measure() => new Gauge();
@@ -208,7 +214,7 @@ public sealed class AutomationProviderTests
 
         // an array of each element type a server can make: those of the server the Excel rows were recorded with.
         // CS0618: a Currency is a CurrencyWrapper, as a server gives one.
-#pragma warning disable CS0618
+#pragma warning disable CS0618, CA1416
         public object Rack(string kind) => kind switch
         {
             "Byte" => Bytes,
@@ -223,12 +229,13 @@ public sealed class AutomationProviderTests
             "String" => new[] { null, "x" },
             "Object" => new[] { new UnknownWrapper(null), new UnknownWrapper(new Beaker { Volume = 7 }) },
             "Variant" => new object?[] { null, 1.5m },
+            "Absent" => new object?[] { new DispatchWrapper(null), null },
             "Object in a Variant" => new object?[] { null, new Beaker { Volume = 7 } },
             "Nested" => new object[] { Bytes, new[] { null, "x" }, (short)5 },
             "Grid" => Grid(),
             _ => Array.Empty<byte>(),
         };
-#pragma warning restore CS0618
+#pragma warning restore CS0618, CA1416
 
         private static Array FromFive(params int[] values)
         {
@@ -982,6 +989,35 @@ public sealed class AutomationProviderTests
 
         CollectionAssert.AreEqual(new[] { "4", "5", "0" }, output);
         CollectionAssert.AreEqual(new[] { 3, 4, 5, 0 }, server.Released.Cast<Beaker>().Select(beaker => beaker.Volume).ToArray());
+    }
+
+    // MS-VBA: a late-bound member that returns no object gives Nothing, and a Let of it to a Variant is error 91.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker", false)]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Object", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Object", false)]
+    public async Task AMemberThatReturnsNothing_IsNothing_InTheProgram(VBExecutionEngine engine, string declared, bool outside)
+    {
+        var output = await RunRack(engine, declared, outside,
+            "Public Sub Main()",
+            $"Dim b As {declared}, c As Object, v As Variant, e As Variant",
+            "Set b = New Lab.Beaker",
+            "Debug.Print TypeName(b.Comment)",
+            "Debug.Print b.Comment Is Nothing",
+            "Set c = b.Comment",
+            "Debug.Print c Is Nothing",
+            "v = b.Rack(\"Absent\")",
+            "Debug.Print TypeName(v(0)) & \" \" & TypeName(v(1))",
+            "For Each e In v",
+            "Debug.Print TypeName(e)",
+            "Next",
+            "On Error Resume Next",
+            "v = b.Comment",
+            "Debug.Print Err.Number",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { "Nothing", "True", "True", "Nothing Empty", "Nothing", "Empty", "91" }, output);
     }
 
     private static async Task<string[]> RunModule(VBExecutionEngine engine, (string Name, string Source)[] classes, params string[] module)

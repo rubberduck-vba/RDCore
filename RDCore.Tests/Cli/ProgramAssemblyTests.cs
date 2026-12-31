@@ -170,6 +170,45 @@ public sealed class ProgramAssemblyTests
         }
     }
 
+    // the second form of a small procedure of scalars, called with no activation, is part of what is built: a session bound to the assembly makes the calls
+    // the build did, and none of what a procedure it calls was built to once that one changed.
+    [TestMethod]
+    [DataRow("n * 2", DisplayName = "as it was built")]
+    [DataRow("n * 3", DisplayName = "the innermost procedure changed after the build")]
+    public async Task ACallWithNoActivation_IsMadeOfWhatWasBuilt(string twice)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        static string Calling(string twice) => Program(
+            "Public Sub Main()",
+            "    Dim i As Long, s As Long",
+            "    For i = 1 To 3",
+            "        s = s + Middle(i)",
+            "        Add s, 100",
+            "    Next",
+            "    Debug.Print s",
+            "End Sub",
+            "Private Function Middle(ByVal n As Long) As Long",
+            "    If n > 1 Then Middle = Middle(n - 1) + Twice(n) Else Middle = Twice(n)",
+            "End Function",
+            "Private Function Twice(ByVal n As Long) As Long",
+            $"    Twice = {twice}",
+            "End Function",
+            "Private Sub Add(ByRef total As Long, ByVal n As Long)",
+            "    total = total + n",
+            "End Sub");
+        var built = await BuildAsync(Calling("n * 2"));
+
+        var run = await RunBoundAsync(Calling(twice), built);
+
+        Assert.AreEqual(Observed(run.Interpreted), Observed(run.Bound));
+        var main = run.Compiled["Main"].Body;
+        Assert.AreEqual(twice == "n * 2", ReferenceEquals(run.Assembly, main?.Entry?.Module.Assembly), "Main runs the code it was built to if what it calls does");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(4L, main!.BareCalls, "each of the two calls, made three times, but the first time");
+        }
+    }
+
     // a constant of another module is folded into the code of the procedure that names it: one passed as an argument, which changed after the build, makes
     // the procedure another than the one built, compiled at its first call, though its body is the same.
     [TestMethod]

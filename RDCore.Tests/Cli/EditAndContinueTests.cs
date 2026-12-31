@@ -1184,6 +1184,49 @@ public sealed class EditAndContinueTests
         CollectionAssert.AreEqual(new[] { "4 2" }, again);
     }
 
+    // MS-VBAL §5.5.2.2.1: an object is Set-coerced to an interface its class implements, as the class is when the Set runs: that of an object that lives through
+    // the edit is the edited class, whatever the object was found to be before.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, true)]
+    [DataRow(VBExecutionEngine.Interpreter, false)]
+    [DataRow(VBExecutionEngine.Compiled, true)]
+    [DataRow(VBExecutionEngine.Compiled, false)]
+    public async Task AnInterfaceOfAClass_RemovedOrAddedBetweenTwoRuns_IsWhatASetOfAnObjectThatLivesOnFinds(VBExecutionEngine engine, bool removed)
+    {
+        var (implementing, plain) = (ModuleWorkspace.ClassModule("Shape", "Option Explicit", "Implements IShape"), ModuleWorkspace.ClassModule("Shape", "Option Explicit"));
+        var (before, after) = removed ? (implementing, plain) : (plain, implementing);
+        var shape = ModuleWorkspace.ClassModule("IShape", "Option Explicit");
+        var program = Lines(
+            "Option Explicit",
+            "Private Held As Object",
+            "Public Sub Main()",
+            "    Debug.Print Held Is Nothing",
+            "    If Held Is Nothing Then Set Held = New Shape",
+            "    Keep Held",
+            "    Keep Held",
+            "End Sub",
+            "Private Sub Keep(ByVal Given As Object)",
+            "    Dim S As IShape",
+            "    On Error Resume Next",
+            "    Set S = Given",
+            "    Debug.Print Err.Number; S Is Nothing",
+            "End Sub");
+        string[] accepted = ["0 False", "0 False"], refused = ["13 True", "13 True"];
+        ExecuteResult? first = null, again = null;
+        await ModuleWorkspace.InspectAsync([("IShape", shape), ("Shape", before)], program, async (provider, ran, runAgain) =>
+        {
+            first = ran;
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Shape"],
+                ("IShape", ModuleType.ClassModule, shape), ("Shape", ModuleType.ClassModule, after), ("Program", ModuleType.StdModule, program));
+            again = await RunWithAsync(provider, program);
+        }, debug: true, engine: engine);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, first!.Outcome, first.ErrorMessage);
+        Assert.AreEqual(ExecutionOutcome.Completed, again!.Outcome, again.ErrorMessage);
+        CollectionAssert.AreEqual((string[])["True", .. removed ? accepted : refused], Output(first));
+        CollectionAssert.AreEqual((string[])["False", .. removed ? refused : accepted], Output(again));
+    }
+
     // values of the Type are laid out by its bounds: the session is reset, as for a field added to it.
     [TestMethod]
     public async Task AnArrayFieldOfAType_ResizedBetweenTwoRuns_ResetsTheProject()

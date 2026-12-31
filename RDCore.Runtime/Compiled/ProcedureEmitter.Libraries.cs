@@ -92,7 +92,8 @@ internal sealed partial class ProcedureEmitter
 
     // the object a member of a class of the standard library is called on, read before the arguments are evaluated, as the interpreter reads it
     // (MS-VBAL §5.6.13.1); then the arguments and the call into result, as EmitLibraryVariantCall makes a function's call. An object compiled code does
-    // not call the member on gives the interpreter the call, as an error does.
+    // not call the member on gives the interpreter the call, as an error does; a variable that holds none yet, and is given one when it is read, gives it the
+    // instruction alone (EmitMissingReceiver).
     // For the Let of a Variant the call is the whole value of (assigned), the call is CompiledActivation.CallLibraryMemberForLet: what is no value of a
     // scalar type it assigns itself, and compiled code goes on at assigned.
     // Elsewhere, the Item of a Collection given an expression of Strings is given the text, not a Variant holding it (CallLibraryMemberByKey).
@@ -105,6 +106,7 @@ internal sealed partial class ProcedureEmitter
         var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
         _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
         _il.Emit(OpCodes.Stloc, receiver);
+        EmitMissingReceiver(node.Receiver, receiver);
         if (assigned is null && node.Arguments is [VariantTextNode { Text: var key }]
             && _analysis.Libraries[node.Library].Function.GetProperty(SymbolProperties.ExternalTarget) == StdCollection.ItemKey)
         {

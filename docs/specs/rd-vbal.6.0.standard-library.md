@@ -32,6 +32,7 @@ The following standard-library topics are described with their module or class:
 |The OLE Automation library's `StdFont` and `StdPicture`, and `LoadPicture`|[**RD-VBAL §6.4** OLE Automation Library](rd-vbal.6.4.ole-automation-library.md)|
 |The `Screen` objects of Visual Basic 6.0 and of RDForms|[**RD-VBAL §6.5** Screen Object](rd-vbal.6.5.vb-screen-object.md)|
 |The `Clipboard` object, RDForms' and Visual Basic 6.0's|[**RD-VBAL §6.6** RDForms Clipboard Object](rd-vbal.6.6.clipboard-object.md)|
+|RDForms' `Units` module|[**RD-VBAL §6.7** RDForms Units Module](rd-vbal.6.7.units-module.md)|
 
 
 ## Standard-Library Calls

@@ -19,6 +19,11 @@ internal static class EveryAnalyzer
         .Select(Create)
         .OfType<IModuleAnalyzer>()];
 
+    /// <summary>
+    /// The analyzers, for a test that runs them itself.
+    /// </summary>
+    public static IReadOnlyList<IModuleAnalyzer> All => Analyzers;
+
     // an analyzer takes nothing, the settings of the extension, which are their defaults here, or the installed annotations, the core's alone here.
     private static IModuleAnalyzer? Create(Type type)
         => type.GetConstructor(Type.EmptyTypes) is { } none

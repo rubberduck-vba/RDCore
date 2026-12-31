@@ -2703,9 +2703,9 @@ public sealed class SymbolRenameTests
     [TestMethod]
     public void TheConfirmation_IsAskedInTheLanguageOfTheReader()
     {
-        Assert.AreEqual("'Foo' is called by its name in 2 strings, the first at Main 5:17. Rename it there too?",
+        Assert.AreEqual("'Foo' is named in 2 strings, the first at Main 5:17. Rename it there too?",
             RefactoringTitles.RenameInStringQuestion("Foo", 2, "Main 5:17", CultureInfo.InvariantCulture));
-        Assert.AreEqual("« Foo » est appelé par son nom dans une chaîne, à Main 5:17. Le renommer là aussi?",
+        Assert.AreEqual("« Foo » est nommé dans une chaîne, à Main 5:17. Le renommer là aussi?",
             RefactoringTitles.RenameInStringQuestion("Foo", 1, "Main 5:17", new CultureInfo("fr-CA")));
     }
 
@@ -2775,6 +2775,10 @@ public sealed class SymbolRenameTests
     [TestMethod]
     [DataRow("Private [Moved] As Long|Public Sub Run()|    [Moved] = Moved + 1|End Sub", "Moved", DisplayName = "a variable, in brackets or not")]
     [DataRow("Public Sub Run()|    Dim [My Total] As Long|    [My Total] = [My Total] + 1|End Sub", "My Total", DisplayName = "a name that needs its brackets")]
+    [DataRow("Private Enum E|    [1.5 mm] = 1|End Enum|Public Sub Run()|    Debug.Print [1.5 mm], E.[1.5 mm]|End Sub", "1.5 mm", DisplayName = "an Enum's constant, with a dot")]
+    [DataRow("Private [1.5 mm] As Long|Public Sub Run()|    [1.5 mm] = [1.5 mm] + 1|End Sub", "1.5 mm", DisplayName = "a field, with a dot")]
+    [DataRow("Public Sub Run()|    Dim [1.5 mm] As Long|    [1.5 mm] = [1.5 mm] + 1|End Sub", "1.5 mm", DisplayName = "a local, with a dot")]
+    [DataRow("Private Const [1.5 mm] = 2|Public Sub Run()|    Debug.Print [1.5 mm]|End Sub", "1.5 mm", DisplayName = "a Const, with a dot")]
     [DataRow("Private Type Rec|    [Moved] As Long|End Type|Public Sub Run()|    Dim r As Rec|    r.[Moved] = 1|End Sub", "Moved", DisplayName = "a field of a Type")]
     [DataRow("Private Enum [Moved]|    One = 1|End Enum|Public Sub Run()|    Debug.Print [Moved].One, Moved.One|End Sub", "Moved", DisplayName = "an Enum")]
     [DataRow("Private Sub Take([Moved] As Long)|End Sub|Public Sub Run()|    Take [Moved]:=1|    Take Moved:=2|End Sub", "Moved", DisplayName = "a parameter, and the named arguments given to it")]

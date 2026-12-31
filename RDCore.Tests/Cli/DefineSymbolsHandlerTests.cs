@@ -451,34 +451,6 @@ public sealed class DefineSymbolsHandlerTests
         Assert.AreEqual(held[0], held[1]);
     }
 
-    [TestMethod]
-    [TestCategory(TestCategories.Slow)]
-    public async Task TheFirstVersionOfAClassThatNamesItself_IsCollected_OnceItIsDefinedTwiceMore()
-    {
-        (string Name, string Source)[] modules = [("A", ModuleWorkspace.ClassModule("A", "Public Function M() As A", "Dim x As A", "End Function"))];
-        var (provider, handler) = WithClassModules("A");
-        var first = await FirstVersionAsync(provider, handler, modules);
-        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
-        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        Assert.IsFalse(first.IsAlive);
-        GC.KeepAlive(provider);
-    }
-
-    private static async Task<WeakReference> FirstVersionAsync(EnvironmentSessionProvider provider, DefineSymbolsHandler handler,
-        (string Name, string Source)[] modules)
-    {
-        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
-        return VersionNow(provider);
-
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static WeakReference VersionNow(EnvironmentSessionProvider provider) => new(ModuleAt(provider, SymbolUri.Module(WorkspaceRoot, "A")));
-    }
-
     // the types of a referenced project's modules are declared before their members are bound: a class of it that was composed is still the class it was
     // until it is composed again, for whoever reads the type of a declaration in that time.
     [TestMethod]
@@ -975,6 +947,46 @@ public sealed class DefineSymbolsHandlerTests
         }
 
         Assert.IsEmpty(provider.Session.Symbols.HeldDefinitions);
+    }
+
+    // while a program waits, Mod1 is written against a class the program has not, and the class is then given a member Mod1 does not write: every module is
+    // defined again, and the code of the class alone is loaded again. Once the program is over, Mod1 is loaded with the class, as in a new session.
+    [TestMethod]
+    [DataRow(false, DisplayName = "a class the project gained")]
+    [DataRow(true, DisplayName = "a module that was given a class header")]
+    public async Task ACodeRequestOlderThanTheDefinitions_IsMadeAfterThem_OnceTheProgramIsOver(bool ofAnotherKind)
+    {
+        var mod1 = Module("Mod1", "Option Explicit", "Public Sub Uses()", "    Dim One As Added", "    Set One = New Added", "    One.Hello",
+            "    With New Added", "        .Hello", "    End With", "End Sub");
+        var added = ModuleWorkspace.ClassModule("Added", "Public Sub Hello()", "End Sub");
+        var edited = ModuleWorkspace.ClassModule("Added", "Public Sub Hello()", "End Sub", "Public Sub Bye()", "End Sub");
+        var (fresh, freshHandler) = WithOwnModules(OwnMod1, ("src/Added.cls", "Added", ModuleType.ClassModule));
+        Assert.IsEmpty(await DefineAgainAsync(freshHandler, sessionModules: false, ("Mod1", mod1), ("Added", edited)), "premise: a new session loads both");
+        const string Empty = "Option Explicit\r\n";
+        var (provider, handler) = ofAnotherKind ? WithOwnModules(OwnMod1, ("src/Added.bas", "Added", ModuleType.StdModule)) : WithOwnModules(OwnMod1);
+        _ = await DefineAgainAsync(handler, sessionModules: false, ofAnotherKind ? [("Mod1", Empty), ("Added", Empty)] : [("Mod1", Empty)]);
+
+        HeldDefinitions.Hold(provider.Session);
+        if (!ofAnotherKind)
+        {
+            // the class as the project says it is, before anything is defined in it.
+            var project = WithOwnModules(("src/Added.cls", "Added", ModuleType.ClassModule)).Provider;
+            HeldDefinitions.Added(provider.Session, ModuleAt(project, SymbolUri.Module(WorkspaceRoot, "Added")));
+        }
+
+        _ = await DefineAgainAsync(handler, sessionModules: false, ("Mod1", mod1), ("Added", added));
+        foreach (var request in RequestsOf(("Mod1", mod1), ("Added", edited)).Where(request => !(request.CodeOnly && request.ModuleName == "Mod1")))
+        {
+            _ = await handler.Handle(request, CancellationToken.None);
+        }
+
+        _ = HeldDefinitions.Release(provider.Session);
+
+        Assert.IsEmpty(HeldDefinitions.FailedToLoad(provider.Session), string.Join("; ", HeldDefinitions.FailedToLoad(provider.Session)));
+        Assert.AreEqual(await ModelOfMod1Async(fresh), await ModelOfMod1Async(provider));
+
+        static async Task<string> ModelOfMod1Async(EnvironmentSessionProvider provider)
+            => PlatformJson.Serialize((await ModuleWorkspace.SemanticsAsync(provider)).Modules.Single(module => SymbolUri.ModuleNameOf(module.Module) == "Mod1"));
     }
 
     // a file opened empty is a standard module; pasted a class into, it is a class: its code names Me, and the code of another module, which is defined

@@ -134,7 +134,8 @@ public static class RuntimeSessionComposer
         // the file system is already abstracted platform-wide, so a session composed with a fake one does real
         // VBA file I/O against nothing on disk - which is what a test and a CI run both want.
         // text written to a file is in the environment's own ANSI code page (RuntimeEnvironmentProfile.AnsiEncoding).
-        var files = new SessionFileChannels(fileSystem ?? new FileSystem(), environment.AnsiEncoding);
+        // a Get that sizes an array gives each element what a declared variable of its type starts as, which the session is given later (IVariableDefaults).
+        var files = new SessionFileChannels(fileSystem ?? new FileSystem(), environment.AnsiEncoding, () => symbols.Defaults);
 
         var session = new RuntimeSession(environment, memory, storage, symbols, objects, errors, files, callStack, new SessionHalt(), references, output ?? NullRuntimeOutput.Instance)
         {

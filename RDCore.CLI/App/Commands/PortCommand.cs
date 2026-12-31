@@ -8,6 +8,7 @@ using RDCore.SDK.Client;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using System.Globalization;
 using System.IO.Abstractions;
@@ -211,7 +212,7 @@ internal sealed class PortCommand(
                     ProjectInfo = project.ProjectInfo with
                     {
                         Modules = [.. project.ProjectInfo.Modules.Select(module => IsAt(folder, module, form)
-                            ? module with { RelativeUri = fileSystem.Path.ChangeExtension(module.RelativeUri, ProjectModuleKinds.RDFormsModuleExtension) }
+                            ? module with { RelativeUri = FormDesigner.RDFormsModuleOf(FormDesigner.RDFormsDocumentOf(module.RelativeUri)) }
                             : module)],
                         OtherFiles = [.. project.ProjectInfo.OtherFiles.Where(other => !deleted.Any(path => IsAt(folder, other, path)))],
                     },

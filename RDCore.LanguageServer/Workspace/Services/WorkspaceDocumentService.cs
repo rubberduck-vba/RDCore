@@ -7,7 +7,6 @@ using RDCore.LanguageServer.Workspace.States;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
-using System.Collections.Concurrent;
 using System.Text;
 using TextDocumentRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -26,6 +25,12 @@ internal interface IWorkspaceDocumentService
     /// that then resolves to neither of them.
     /// </remarks>
     string WorkspaceRoot { get; }
+
+    /// <summary>
+    /// A number that is another one once a document is, or once the documents that are other files are (<see cref="SetOtherFiles"/>): what is made of the documents stands while it is
+    /// the same. It moves after the change, so it is read before the documents are (<see cref="CountedMap{TKey, TValue}"/>).
+    /// </summary>
+    long Changes { get; }
 
     /// <summary>
     /// Every file whose text is the workspace's code: the modules of the project, and the files a client opens. The files the project lists as other files
@@ -102,8 +107,8 @@ internal interface IWorkspaceDocumentService
     bool Reset(TextDocumentIdentifier id);
 
     /// <summary>
-    /// Reads again the companion file (a form's <c>.frx</c> or <c>.xaml</c>) of a document, as its text names it: the text, the version and the state of the
-    /// document stay what they are, so that whatever was parsed of it is the caller's to forget.
+    /// Reads again the companion file (a form's <c>.frx</c> or <c>.xaml</c>) of a document, as its text names it, and an RDForms form's document as the client
+    /// has it open. The text, the version and the state of the document stay what they are; the next parse asked for has the controls of the companion.
     /// </summary>
     /// <param name="id">The document.</param>
     /// <returns>
@@ -196,7 +201,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
     System.IO.Abstractions.IPath ioPath,
     System.IO.Abstractions.IFile ioFile,
     IOptions<SdkAppOptions>? options = null,
-    RDCore.SDK.Server.StagedFiles? staged = null) : IWorkspaceDocumentService
+    RDCore.SDK.Server.StagedFiles? staged = null,
+    OpenFormDocuments? openForms = null) : IWorkspaceDocumentService
 {
     // a module file is read in its own encoding (ModuleFileText): the one its byte order mark names, else UTF-8 where its bytes are valid UTF-8, else the
     // environment's ANSI code page, which a file VBA exported is in.
@@ -207,7 +213,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
     // a concurrent dictionary: the workspace's documents are loaded in parallel (WorkspaceService.LoadAsync) while requests the server answers in parallel
     // look them up, and a plain dictionary must not be read while it is written.
-    private readonly ConcurrentDictionary<TextDocumentIdentifier, WorkspaceDocument> _documents = [];
+    private readonly CountedMap<TextDocumentIdentifier, WorkspaceDocument> _documents = new();
+
+    // the documents the client has open at a path whose file is gone, renamed or deleted, and which no project lists: an editor may keep one without saying it
+    // closed it, and send its edits when an undo puts the file back. None is a document of the workspace meanwhile. Read and written with the lock held.
+    private readonly Dictionary<TextDocumentIdentifier, WorkspaceDocument> _withoutFile = [];
 
     // the changes of a document that read it and write it back - the client's, the project's, a move to another path - are made one at a time, with the state they leave it
     // in: one never overwrites another with what it read before, and nothing sees a document that is at neither of two paths.
@@ -238,6 +248,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
     public string WorkspaceRoot { get; private set; } = string.Empty;
 
+    public long Changes => _documents.Changes;
+
     public void Initialize(string workspaceRoot)
     {
         WorkspaceRoot = workspaceRoot;
@@ -260,7 +272,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
     public IEnumerable<WorkspaceDocument> GetOpenLoneDocuments()
         => [.. _documents.Values.Where(document => document.IsLone && IsOpen(document.Id))];
 
-    public void SetOtherFiles(IEnumerable<TextDocumentIdentifier> ids) => _otherFiles = new HashSet<TextDocumentIdentifier>(ids);
+    public void SetOtherFiles(IEnumerable<TextDocumentIdentifier> ids)
+    {
+        _otherFiles = new HashSet<TextDocumentIdentifier>(ids);
+        _documents.Changed();
+    }
 
     // the document modules each project lists, by document, in the order the projects said them: one project's are replaced whole each time it is applied,
     // and what they say is stamped on each document as it is written.
@@ -334,6 +350,12 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         // a file another project listed is the same document: it has the text, the version and the state it has, and is a module of this project too.
         using (Locked())
         {
+            if (_withoutFile.Remove(id, out var back))
+            {
+                _documents[id] = AddressedFrom(back, projectRoot, path, [projectRoot]) with { Super = SuperOf(id) };
+                return true;
+            }
+
             if (_documents.TryGetValue(id, out var listed) && !listed.Projects.Any(root => WorkspacePaths.Same(root, projectRoot)))
             {
                 // a document that was a module of no project has no folder to be addressed from: the project that lists it first is the one it is
@@ -443,7 +465,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         ReadOnlyMemory<byte> companion;
         try
         {
-            companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath());
+            companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath(), document.Companion);
         }
         catch (UnauthorizedAccessException exception)
         {
@@ -466,6 +488,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
     public void Leave(TextDocumentIdentifier id, string projectRoot)
     {
+        var path = id.Uri.GetFileSystemPath();
+        var hasFile = ioFile.Exists(path);
         using (Locked())
         {
             if (!_documents.TryGetValue(id, out var document))
@@ -477,15 +501,23 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             if (remaining.Count == 0 && !IsOpen(id))
             {
                 documentStateProvider.Forget(id);
-                _documents.TryRemove(id, out _);
+                _documents.TryRemove(id);
                 return;
             }
 
             // another project lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client
-            // keeps it open: a lone document, addressed from no folder.
-            _documents[id] = remaining.Count == 0 && id.Uri.ToUri().IsFile
-                ? AddressedFrom(document, string.Empty, id.Uri.GetFileSystemPath(), [])
+            // keeps it open: a lone document, addressed from no folder, if it has a file.
+            var left = remaining.Count == 0 && id.Uri.ToUri().IsFile
+                ? AddressedFrom(document, string.Empty, path, [])
                 : document with { Projects = remaining };
+            if (left.IsLone && left.IsFile && !hasFile)
+            {
+                _withoutFile[id] = left;
+                _documents.TryRemove(id);
+                return;
+            }
+
+            _documents[id] = left;
         }
     }
 
@@ -524,6 +556,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             // a client closes the old path and opens the new one before it says the file was renamed: a document the client has open at the new path is the client's - its text,
             // its version, and that it is open - and is a module of the projects the old one was. One that is not open was only read from disk, and the document that was moved
             // is the document.
+            if (_withoutFile.Remove(moved.Id, out var back))
+            {
+                _documents[moved.Id] = AddressedFrom(back, root, newPath, []);
+            }
+
             var keptTheOneThere = _documents.TryGetValue(moved.Id, out var there) && IsOpen(moved.Id);
             if (there is not null)
             {
@@ -538,8 +575,15 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             }
 
             // the document is at its new path before it is gone from the old one: there is no moment it is at neither.
-            _documents.TryRemove(id, out _);
-            documentStateProvider.Forget(id);
+            _documents.TryRemove(id);
+            if (wasOpen && keptTheOneThere)
+            {
+                _withoutFile[id] = AddressedFrom(document, string.Empty, id.Uri.GetFileSystemPath(), []);
+            }
+            else
+            {
+                documentStateProvider.Forget(id);
+            }
 
             if (!keptTheOneThere)
             {
@@ -557,10 +601,10 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
     }
 
     // a form module keeps designer data in a companion file next to it (its .frx, which its text names), read with the text: it is the document's too, and no
-    // client has it to send. A UserForm whose companion cannot be read declares no controls, and the parse of its designer says so; a Visual Basic 6.0 form's
-    // controls are in its text.
+    // client has it to send, but for an RDForms form's .xaml, which is the client's while it is open. A UserForm whose companion cannot be read declares no
+    // controls, and the parse of its designer says so; a Visual Basic 6.0 form's controls are in its text.
     // It is read before the document is written, and with no lock held: it is file I/O.
-    private ReadOnlyMemory<byte> ReadCompanion(string text, string path)
+    private ReadOnlyMemory<byte> ReadCompanion(string text, string path, ReadOnlyMemory<byte>? last = null)
     {
         var companion = FormDesigner.ReadCompanion(ioFile.FileSystem, path, text, out var problem);
         if (problem is not null)
@@ -584,7 +628,15 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             }
         }
 
-        return companion;
+        if (!ProjectModuleKinds.IsRDFormsModule(path) || openForms?.Of(FormDesigner.RDFormsDocumentOf(path)) is not { } open
+            || string.Equals(open.Text, ProjectModuleKinds.ReadText(companion.ToArray()), StringComparison.Ordinal))
+        {
+            return companion;
+        }
+
+        // a text that is not a form yet, as when a tag of it is half typed, declares what the last one did: the form's code would lose every control meanwhile.
+        ReadOnlyMemory<byte> typed = System.Text.Encoding.UTF8.GetBytes(open.Text);
+        return FormDesigner.Read(path, text, typed, out _) is null ? last ?? companion : typed;
     }
 
     public WorkspaceDocument Open(Uri documentUri, string text, int version, string? languageId = null)
@@ -592,7 +644,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         var id = new TextDocumentIdentifier(documentUri);
         // a document that is no file is addressed by the URI the client gives it, and has no companion file.
         var path = documentUri.IsFile ? DocumentUri.From(documentUri).GetFileSystemPath() : documentUri.ToString();
-        var companion = documentUri.IsFile ? ReadCompanion(text, path) : default;
+        _ = _documents.TryGetValue(id, out var held);
+        var companion = documentUri.IsFile ? ReadCompanion(text, path, held?.Companion) : default;
 
         // the document is the client's from the moment it is open, with the projects it was a module of at that moment: a move to this path, or out of it, is made before it or after it.
         using (Locked())
@@ -629,6 +682,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 document = new WorkspaceDocument(documentUri, text, version);
             }
 
+            _withoutFile.Remove(id);
             _documents[id] = document with { LanguageId = languageId };
             documentStateProvider.OnDocumentOpenedByClient(id);
 
@@ -644,20 +698,30 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         // read and written back in one step, with the projects the document is a module of when it is written: a project that took or left it meanwhile keeps its say.
         using (Locked())
         {
-            if (!_documents.TryGetValue(id, out var document)
+            var hasFile = !_withoutFile.TryGetValue(id, out var document);
+            if ((hasFile && !_documents.TryGetValue(id, out document))
                 || !documentStateProvider.IsTracked(id) || documentStateProvider.GetCurrentState(id) is not OpenedDocumentState)
             {
                 logger.LogWarning("🐛 A change to '{uri}' (v{version}) was ignored: the document is not open.", documentUri, version);
                 return DocumentChangeOutcome.NotOpen;
             }
 
-            if (version <= document.Version)
+            if (version <= document!.Version)
             {
                 logger.LogWarning("🐛 A change to '{uri}' was ignored: v{version} is not later than v{current}.", documentUri, version, document.Version);
                 return DocumentChangeOutcome.OutOfDate;
             }
 
-            _documents[id] = document.WithText(DocumentText.Apply(document.Text, changes), version);
+            var changed = document.WithText(DocumentText.Apply(document.Text, changes), version);
+            if (hasFile)
+            {
+                _documents[id] = changed;
+            }
+            else
+            {
+                _withoutFile[id] = changed;
+            }
+
             return DocumentChangeOutcome.Applied;
         }
     }
@@ -667,6 +731,12 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         var id = new TextDocumentIdentifier(documentUri);
         using (Locked())
         {
+            // what is saved has a file again.
+            if (_withoutFile.Remove(id, out var back))
+            {
+                _documents[id] = back;
+            }
+
             if (!_documents.TryGetValue(id, out var document))
             {
                 return false;
@@ -685,6 +755,12 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         WorkspaceDocument document;
         using (Locked())
         {
+            if (_withoutFile.Remove(id))
+            {
+                documentStateProvider.Forget(id);
+                return null;
+            }
+
             if (!_documents.TryGetValue(id, out var found))
             {
                 return null;
@@ -710,7 +786,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 // what is on disk is the document again, and it may not be what the client had: a later version, so that whatever was derived from the text of
                 // the client is derived again.
                 var content = await ReadModuleTextAsync(path);
-                var companion = ReadCompanion(content, path);
+                var companion = ReadCompanion(content, path, document.Companion);
 
                 // the document is what it is when this is written, not what it was before the file was read: it may have moved on, or a project may have taken it.
                 using (Locked())
@@ -758,7 +834,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 return reopened;
             }
 
-            _documents.TryRemove(id, out _);
+            _documents.TryRemove(id);
             documentStateProvider.Forget(id);
         }
 

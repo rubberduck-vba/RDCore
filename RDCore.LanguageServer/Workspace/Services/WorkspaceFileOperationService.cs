@@ -38,7 +38,8 @@ internal sealed record class WorkspaceFileOperationResult(WorkspaceReloadResult 
 /// <para>
 /// The server is the project file's only writer: a client tells it what it did to the file system, and does not write the project file itself. A source file
 /// of the workspace's language is a module of the project, and a folder that holds one is a folder of the project; what a folder whose name starts with a dot
-/// holds (<c>.git</c>, <c>.github</c>) is not, and neither is anything outside the workspace root.
+/// holds (<c>.git</c>, <c>.github</c>) is not, and neither is anything outside the workspace root. A created file is a module of the project whose folder holds it,
+/// the closest one.
 /// </para>
 /// <para>
 /// A companion file that was deleted on its own and is created again, as the undo of a deletion creates it, is listed in the workspace's first project as it
@@ -75,21 +76,81 @@ internal sealed class WorkspaceFileOperationService(
     private readonly Dictionary<string, (int At, RDCoreFile? Entry)> _deletedCompanions = new(WorkspacePaths.Comparer);
 
     // a folder is added with every source file it holds. A companion file comes last: its form may be created with it.
-    public Task<WorkspaceFileOperationResult?> CreatedAsync(IEnumerable<Uri> uris, CancellationToken token)
+    public async Task<WorkspaceFileOperationResult?> CreatedAsync(IEnumerable<Uri> uris, CancellationToken token)
     {
         var created = uris.OrderBy(IsCompanionFile).ToList();
-        return ChangeAsync((project, notAdded) =>
+        return await InOrderAsync(async () =>
         {
-            foreach (var uri in created)
+            // a file is a module of the project whose folder holds it. As for a rename, a primary project file that cannot be read does not leave the other
+            // projects without theirs.
+            var ofOthers = created.ToLookup(uri => OtherProjectOf(uri)?.Root);
+            ServerCommandRefusedException? unreadable = null;
+            WorkspaceFileOperationResult? result = null;
+            try
             {
-                if (RelativeUriOf(project, uri) is { } path)
+                result = await ChangeInOrderAsync((project, notAdded) =>
                 {
-                    project = IsCompanionFile(uri) ? AddCompanion(project, path) : Add(project, path, notAdded);
+                    foreach (var uri in ofOthers[null])
+                    {
+                        if (RelativeUriOf(project, uri) is { } path)
+                        {
+                            project = IsCompanionFile(uri) ? AddCompanion(project, path) : Add(project, path, notAdded);
+                        }
+                    }
+
+                    return project;
+                }, token);
+            }
+            catch (ServerCommandRefusedException refused)
+            {
+                unreadable = refused;
+            }
+
+            var refusedNames = await AddToOtherProjectsAsync(ofOthers, token);
+            return unreadable is null ? result is null ? null : result with { NotAdded = [.. result.NotAdded, .. refusedNames] } : throw unreadable;
+        });
+    }
+
+    // the project other than the primary one whose folder a file is in; none for a file of the primary project, and for one of no project.
+    private WorkspaceProject? OtherProjectOf(Uri uri)
+        => uri.IsFile && workspaceProjects.ClosestTo(uri.LocalPath) is { } closest && workspaceProjects.Projects.Skip(1).Any(other => ReferenceEquals(other, closest))
+            ? closest
+            : null;
+
+    // the source files created in the folder of a project other than the primary one are modules of it, written to its own .rdproj, and its documents.
+    private async Task<IReadOnlyList<(string RelativeUri, string ModuleName)>> AddToOtherProjectsAsync(ILookup<string?, Uri> created, CancellationToken token)
+    {
+        var notAdded = new List<(string, string)>();
+        foreach (var project in workspaceProjects.Projects.Skip(1))
+        {
+            var changed = project.Project;
+            foreach (var uri in created[project.Root].Where(uri => !IsCompanionFile(uri)))
+            {
+                if (RelativeUriOf(changed, uri) is { } path)
+                {
+                    changed = Add(changed, path, notAdded);
                 }
             }
 
-            return project;
-        }, token);
+            var added = changed.ProjectInfo.Modules.Except(project.Project.ProjectInfo.Modules).ToList();
+            if (added.Count == 0)
+            {
+                continue;
+            }
+
+            await projectFileWriter.SaveAsync(changed, token);
+            workspaceProjects.Replace(project.Root, changed);
+            foreach (var module in added)
+            {
+                var id = new TextDocumentIdentifier(new Uri(ioPath.GetFullPath(ioPath.Combine(project.Root, module.RelativeUri))));
+                documentStates.Track(id);
+                await documents.TryLoadAsync(id, project.Root);
+            }
+
+            logger.LogInformation("🗂️ Project '{project}' lists {files} file(s) more, which the client created.", project.Root, added.Count);
+        }
+
+        return notAdded;
     }
 
     private static bool IsCompanionFile(Uri uri)
@@ -363,9 +424,6 @@ internal sealed class WorkspaceFileOperationService(
     // the operations are done in the order the client did them, each from what the one before made of the project: a file created and then renamed is renamed.
     private readonly object _gate = new();
     private Task _last = Task.CompletedTask;
-
-    private Task<WorkspaceFileOperationResult?> ChangeAsync(Func<ProjectFile, List<(string, string)>, ProjectFile> change, CancellationToken token)
-        => InOrderAsync(() => ChangeInOrderAsync(change, token));
 
     private Task<TResult> InOrderAsync<TResult>(Func<Task<TResult>> operation)
     {

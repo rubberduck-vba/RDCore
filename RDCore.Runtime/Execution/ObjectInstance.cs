@@ -1,5 +1,6 @@
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
@@ -77,8 +78,9 @@ public sealed class ObjectInstance : IObjectInstance
     // what its class is now (ClassTraits).
     internal ClassTraits Traits => Declared.Traits;
 
-    // the objects of a layout are of one class, which each finds at a version as the first found it.
-    private DeclaredClass Declared
+    // the objects of a layout are of one class, which each finds at a version as the first found it. The version is read before the class is, so a class found
+    // while another thread changes the table has the number from before the change, and is found again.
+    internal DeclaredClass Declared
     {
         get
         {
@@ -88,14 +90,53 @@ public sealed class ObjectInstance : IObjectInstance
                 return known;
             }
 
+            var version = table?.Version ?? 0;
             var created = _layout.Created;
             var found = table is not null && table.TryGet(created, created.ScopeKind, out var current) && current is VBClassModuleSymbol declared ? declared : created;
-            return _layout.Declared = new DeclaredClass(table?.Version ?? 0, found, ClassTraits.Of(found));
+            return _layout.Declared = new DeclaredClass(version, found, ClassTraits.Of(found));
         }
     }
 
-    // the class the layout's table declared, at a version, kept together so a thread that reads them while another replaces them reads them as one.
-    internal sealed record class DeclaredClass(int Version, VBClassModuleSymbol Class, ClassTraits Traits);
+    // the class the layout's table declared, at a version, kept together so a thread that reads them while another replaces them reads them as one; and the
+    // types its objects are known to be of (SetCoercionRuntimeSemantics.IsObjectOf), which go with it when the table changes.
+    internal sealed class DeclaredClass(int version, VBClassModuleSymbol classModule, ClassTraits traits)
+    {
+        private const int Places = 8;
+
+        // the types last accepted, searched in order; _next goes round them. Two threads that write at once can lose one, which is asked about again.
+        private VBType?[]? _accepted;
+        private int _next;
+
+        public int Version { get; } = version;
+
+        public VBClassModuleSymbol Class { get; } = classModule;
+
+        public ClassTraits Traits { get; } = traits;
+
+        // by reference: record equality compares what the types hold, at a cost, and only the type asked about is known to be accepted.
+        public bool Accepts(VBType type)
+        {
+            if (_accepted is { } accepted)
+            {
+                foreach (var known in accepted)
+                {
+                    if (ReferenceEquals(known, type))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        public void Accept(VBType type)
+        {
+            var next = _next;
+            (_accepted ??= new VBType?[Places])[next] = type;
+            _next = (next + 1) % Places;
+        }
+    }
 
     /// <summary>
     /// Whether none of the object's variables, the <c>Static</c> locals of its members included, can hold an object: it lets go of nothing as it is destroyed.

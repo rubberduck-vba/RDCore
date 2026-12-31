@@ -144,7 +144,7 @@ internal static class DispatchCall
             {
                 if (references[position] != IntPtr.Zero)
                 {
-                    arguments[order[position]] = NativeVariant.ReadBack(references[position]);
+                    arguments[order[position]] = NativeVariant.Read(references[position]);
                 }
             }
 

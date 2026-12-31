@@ -28,7 +28,7 @@ internal sealed partial class ProcedureEmitter
     // its start; after one, a label that gives the activation what was evaluated until there, and goes to failure.
     private Label Fail(Label failure)
     {
-        if (!_called)
+        if (!_called || _isBare)
         {
             return failure;
         }
@@ -120,8 +120,13 @@ internal sealed partial class ProcedureEmitter
     // were defined again - the activation written into its frame (CompiledActivation.WantsInterpreterAfterCall).
     private Operand EmitNestedCall(CallNode node, Label failure)
     {
+        if (_isBare)
+        {
+            return EmitBareCall(node.Callee, node.Arguments);
+        }
+
         var offset = _knowingAt;
-        var (integral, floating) = EmitCallOf(new CallStep(offset, node.Callee, node.Arguments, CallStep.NoResult, node.Receiver)
+        var (integral, floating, bare) = EmitCallOf(new CallStep(offset, node.Callee, node.Arguments, CallStep.NoResult, node.Receiver)
         {
             WithAt = node.WithAt, ReceiverField = node.ReceiverField, ReceiverCall = node.ReceiverCall,
         }, failure);
@@ -129,6 +134,11 @@ internal sealed partial class ProcedureEmitter
         _called = true;
         _known.Add(new KnownLocal(node.Syntax, node.Kind, returned));
         EmitAfterNestedCall(offset);
+        if (bare is { } made)
+        {
+            _il.MarkLabel(made);
+        }
+
         return new Operand(returned, 0, 0);
     }
 

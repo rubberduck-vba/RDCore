@@ -214,6 +214,15 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The modules of the project are being loaded: their diagnostics are given once they are..
+        /// </summary>
+        internal static string PullDeclinedDuringASync {
+            get {
+                return ResourceManager.GetString("PullDeclinedDuringASync", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The program waits for a dialog to be answered: its diagnostics are given once the dialog is closed..
         /// </summary>
         internal static string PullDeclinedWhileADialogIsOpen {

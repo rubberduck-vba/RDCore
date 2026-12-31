@@ -4,12 +4,10 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
-using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.ProtocolExtensions;
-using RDCore.SDK.Server.Services;
 
 namespace RDCore.LanguageServer.Refactoring;
 
@@ -39,36 +37,11 @@ internal sealed class RenameHandler(RenameService rename, ILanguageServerFacade 
     public override async Task<WorkspaceEdit?> Handle(RenameParams request, CancellationToken cancellationToken)
     {
         var answer = await rename.RenameAsync(request.TextDocument.Uri.ToUri(), request.Position, request.NewName, cancellationToken, _client);
-        var edit = answer.ValueOrRefusal();
-        foreach (var question in answer.Questions ?? [])
+        if (await RenameConfirmation.ConfirmedAsync(answer.ValueOrRefusal(), answer.Questions, server, services, _client.TakesChangeAnnotations(), cancellationToken)
+            is not { } edit)
         {
-            // an edit that no user can confirm is not made: what a string names, and which member a late-bound access calls, are only known when the code runs.
-            if (IsUnattended())
-            {
-                edit = edit.Without(question.Annotation);
-                continue;
-            }
-
-            if (_client.TakesChangeAnnotations())
-            {
-                continue;
-            }
-
-            var chosen = await server.Window.ShowMessageRequest(new ShowMessageRequestParams
-            {
-                Type = MessageType.Warning,
-                Message = question.Message,
-                Actions = new Container<MessageActionItem>(new MessageActionItem { Title = question.Rename }, new MessageActionItem { Title = question.Leave }),
-            }, cancellationToken);
-            if (chosen?.Title == question.Rename)
-            {
-                edit = edit.Confirmed(question.Annotation);
-            }
-            else if (chosen?.Title != question.Leave)
-            {
-                Discard();
-                return null;
-            }
+            Discard();
+            return null;
         }
 
         // a module is named by its VB_Name: a client that does not rename files keeps the file's name, and is sent the rest of the edit. The edit of a file
@@ -90,11 +63,6 @@ internal sealed class RenameHandler(RenameService rename, ILanguageServerFacade 
 
     // a rename the client is not sent puts no staged file in place: the files staged for it are deleted.
     private void Discard() => (services.GetService(typeof(StagedFiles)) as StagedFiles)?.Discard();
-
-    // whether the client said it runs with no user to ask (the platform handshake).
-    private bool IsUnattended()
-        => services.GetService(typeof(IPlatformClientCapabilitiesService)) is IPlatformClientCapabilitiesService expected
-            && expected.Expects(capabilities => capabilities.Unattended);
 
     protected override RenameRegistrationOptions CreateRegistrationOptions(RenameCapability capability, ClientCapabilities clientCapabilities)
     {

@@ -245,7 +245,7 @@ public static class VariantSubtypeAnalysis
         {
             if (!_left.TryGetValue((part.Variable, KeyOf(part)), out var read))
             {
-                var isKnown = isWhole && AssignedClasses.IsAssignedInModuleOnly(FlowSymbols.SymbolOf(scopes, part.Variable));
+                var isKnown = isWhole && AssignedClasses.IsAssignedInModuleOnly(scopes.SymbolOf(part.Variable));
                 _left.Add((part.Variable, KeyOf(part)), read = isKnown ? new Read([], areAll: true) : null);
             }
 

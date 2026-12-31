@@ -75,7 +75,7 @@ internal static class FormEvents
                 session,
                 server,
                 name => classes.Select(of => of.FindEvent(name)).FirstOrDefault(found => found is not null) is { } raised
-                    ? new ServerEventRoute(raised, HandlerOf(session, identity, $"{prefix}_{name}", raised.Parameters))
+                    ? new ServerEventRoute(raised, HandlerOf(session, identity, ClassModuleEventSemantics.CallOf(prefix, name, raised.Parameters)))
                     : null,
                 (name, arguments) =>
                 {
@@ -121,9 +121,9 @@ internal static class FormEvents
                 {
                     Advise(server, handle, new ServerEventRouter(session, server, name =>
                         // the handler has the Index too.
-                        (element.Symbol.FindEvent(name) ?? extender?.FindEvent(name)) is { } raised && MemberRoles.WithIndex(raised) is var indexed
-                            ? new ServerEventRoute(raised with { Parameters = indexed },
-                                [.. HandlerOf(session, identity, $"{controlName}_{name}", indexed, ClassModuleEventSemantics.IsComparedByCount(element.Symbol))])
+                        (element.Symbol.FindEvent(name) ?? extender?.FindEvent(name)) is { } raised
+                            && ClassModuleEventSemantics.CallOf(controlName, element.Symbol, raised, isArray: true) is var call
+                            ? new ServerEventRoute(raised with { Parameters = call.Required }, [.. HandlerOf(session, identity, call)])
                             : null));
                     continue;
                 }
@@ -135,13 +135,14 @@ internal static class FormEvents
                         return null;
                     }
 
-                    var byCount = ClassModuleEventSemantics.IsComparedByCount(source.ClassModule);
+                    IEnumerable<(VBRuntimeObjectId, VBTypeMemberSymbol)> HandlerOfForm(VBEventMemberSymbol raised)
+                        => HandlerOf(session, identity, ClassModuleEventSemantics.CallOf(controlName, source.ClassModule, raised, isArray: false));
 
                     // the control's own events, or its extender's, which Microsoft Forms raises with them and only the form's handlers handle.
                     return source.ClassModule.FindEvent(name) is { } raised
-                        ? new ServerEventRoute(raised, [.. HandlerOf(session, identity, $"{controlName}_{name}", raised.Parameters, byCount), .. ServerEventRouter.SubscribersOf(session, controlIdentity, raised)])
+                        ? new ServerEventRoute(raised, [.. HandlerOfForm(raised), .. ServerEventRouter.SubscribersOf(session, controlIdentity, raised)])
                         : extender?.FindEvent(name) is { } extended
-                            ? new ServerEventRoute(extended, [.. HandlerOf(session, identity, $"{controlName}_{name}", extended.Parameters, byCount)])
+                            ? new ServerEventRoute(extended, [.. HandlerOfForm(extended)])
                             : null;
                 }, source: controlIdentity));
             }
@@ -175,9 +176,9 @@ internal static class FormEvents
 
     // the handler of the form's code an event runs, if it has one that matches: the instance is what it runs on.
     private static IEnumerable<(VBRuntimeObjectId Subscriber, VBTypeMemberSymbol Handler)> HandlerOf(
-        IRuntimeSession session, VBRuntimeObjectId form, string name, ImmutableArray<VBParameterSymbol> required, bool byCount = false)
+        IRuntimeSession session, VBRuntimeObjectId form, ClassModuleEventSemantics.FormEventCall call)
     {
-        if (session.Symbols.TryGetInstance(form, out var live) && FormHandlers.CalledBy(live.ClassModule, name, required, byCount) is { } handler)
+        if (session.Symbols.TryGetInstance(form, out var live) && call.In(live.ClassModule.Members) is { } handler)
         {
             yield return (form, handler);
         }

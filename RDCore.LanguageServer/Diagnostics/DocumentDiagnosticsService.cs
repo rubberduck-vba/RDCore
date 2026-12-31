@@ -143,7 +143,9 @@ internal sealed class DocumentDiagnosticsService(
     Workspace.Services.IProjectFileService? projectFile = null,
     PlatformAnnotations? annotations = null,
     Func<SupportedLanguage>? language = null,
-    RDCore.SDK.Server.Configuration.ILiveSettings? live = null) : IDocumentDiagnosticsService
+    RDCore.SDK.Server.Configuration.ILiveSettings? live = null,
+    OpenFormDocuments? openForms = null,
+    RefusedModules? refusedModules = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -169,6 +171,7 @@ internal sealed class DocumentDiagnosticsService(
         if (documentUri is null)
         {
             Look();
+            Interlocked.Increment(ref _settingsRead);
         }
 
         _kept.Forget(documentUri);
@@ -194,6 +197,9 @@ internal sealed class DocumentDiagnosticsService(
 
         _looked = true;
     }
+
+    // how many times the settings of the extensions were said to have changed: part of the result id of a form's document.
+    private long _settingsRead;
 
     // the section of the core extension's settings (DiagnosticsOptions.Section, which this server does not reference).
     private const string CoreExtensionSettings = "Diagnostics:";
@@ -322,6 +328,11 @@ internal sealed class DocumentDiagnosticsService(
 
     public async Task<DocumentDiagnosticsResult> GetAsync(Uri documentUri, string? previousResultId, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
+        if (OpenFormDocuments.Is(documentUri))
+        {
+            return await OfFormDocumentAsync(documentUri, previousResultId, token);
+        }
+
         var document = Resolve(documentUri);
         var version = document?.Version ?? 0;
         var generation = refresh.Generation;
@@ -333,6 +344,52 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         return await AnalyzePhaseAsync(document, AnalysisPhase.All, token, progress) ?? throw IncomingDocumentChanges.ContentModified();
+    }
+
+    // what the core extension finds in the document of an RDForms form, which is not a module: the form, as its module was last read with it, is all it is sent,
+    // with no code. The findings are of that text and the settings alone, and so is their result id: a change of another document asks the extension nothing
+    // about this one.
+    private async Task<DocumentDiagnosticsResult> OfFormDocumentAsync(Uri documentUri, string? previousResultId, CancellationToken token)
+    {
+        // with no result id, so that the next pull looks again: there is no form yet, or nobody answered.
+        var nothing = new DocumentDiagnosticsResult(string.Empty, Unchanged: false, []);
+        if (OpenFormDocuments.ModuleOf(documentUri, documents) is not { } module)
+        {
+            return nothing;
+        }
+
+        // a text that is not a form yet, as when a tag of it is half typed, leaves its module the last form there was, whose places are not that text's.
+        var moduleUri = module.Id.Uri.ToUri();
+        if ((await parsing.ParseDocumentAsync(moduleUri, token)).Designer is not { DesignerText: { } text } form || !IsTheTextOpen(text))
+        {
+            return nothing;
+        }
+
+        var disabledCodes = Disabled;
+        var resultId = "form:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            $"{Interlocked.Read(ref _settingsRead)} {string.Join(' ', disabledCodes.Select(code => code.ToString()).Order())}\n{text}")));
+        if (resultId == previousResultId)
+        {
+            return new(resultId, Unchanged: true, []);
+        }
+
+        if (DiagnosticsProviders().FirstOrDefault(provider => provider.ExtensionInfo?.IsCoreExtension == true) is not { } core)
+        {
+            return nothing;
+        }
+
+        var payload = new DiagnoseDocumentPayload(documentUri, 0, new ModuleParseResult { Designer = form }, null, AnalysisPhase.Static)
+        {
+            DisabledCodes = [.. disabledCodes],
+            ModuleKind = ParsingClientService.ModuleTypeOf(module),
+            ModuleName = module.Name,
+        };
+        var found = await AnalyzeAsync(core, documentUri, PlatformJson.Serialize(payload), token);
+        return !IsTheTextOpen(text) ? throw IncomingDocumentChanges.ContentModified()
+            : found is null ? nothing
+            : new(resultId, Unchanged: false, found);
+
+        bool IsTheTextOpen(string read) => openForms?.Of(DocumentUri.From(documentUri).GetFileSystemPath()) is not { } open || open.Text == read;
     }
 
     // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse, and the host's facts are not joined to its tree before it is.
@@ -534,11 +591,11 @@ internal sealed class DocumentDiagnosticsService(
 
     private static readonly RDCoreDiagnosticCode HostLibraryNotReferenced = new(RDCoreDiagnosticCode.CorePrefix, 1007);
 
-    // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
+    // the errors of the modules the document's project refuses, by the document each is in (RefusedModules); none for a document of no project.
     private IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> RefusedOf(
         WorkspaceDocument document, CancellationToken token)
         => document.WorkspaceRoot.Length > 0
-            ? ProjectModules.Refused(documents, parsing, document.WorkspaceRoot, token)
+            ? refusedModules?.Of(document.WorkspaceRoot, token) ?? ProjectModules.Refused(documents, parsing, document.WorkspaceRoot, token)
             : new Dictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>();
 
     // VBC09386 written in the document, which the language server reports itself: a refused module is not the host's, so no analysis

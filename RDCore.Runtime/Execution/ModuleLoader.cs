@@ -303,8 +303,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 declared, procedureModels, bindings,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
-                symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
-                classModuleOf: type => session.Symbols.TryGetModule(type.Symbol.Uri, out var found) ? found as VBClassModuleSymbol : null)
+                symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames)
                 .Select(fact => assignedSubtypes.TryGetValue(fact.Symbol, out var subtypes) ? fact with { AssignedSubtypes = subtypes } : fact)
                 .ToImmutableArray(),
             Language = session.Environment.Language?.Id,

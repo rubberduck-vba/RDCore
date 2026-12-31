@@ -1688,7 +1688,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         }
 
         HoldForBlock(session, activation, instruction, enumerator);
-        var advanced = AdvanceEnumerator(session, context, enumerator, forEachStatement.ControlExpression, control, out var outcome);
+        var asked = forEach.AskedDirectly(session, enumerator);
+        var advanced = AdvanceEnumerator(session, context, enumerator, asked, forEachStatement.ControlExpression, control, out var outcome);
         if (outcome is not null)
         {
             return outcome;
@@ -1712,18 +1713,55 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return null;
         }
 
-        activation.SetForEachState(instruction.Offset, new ForEachState(control, forEachStatement.ControlExpression, null, 0, enumerator));
+        activation.SetForEachState(instruction.Offset, new ForEachState(control, forEachStatement.ControlExpression, null, 0, enumerator) { RuntimeState = asked });
         activation.Pc = instruction.Offset + 1;
         return null;
     }
 
     // Moves the enumerator to its next member and assigns it to the control variable. False when there is none to assign; the outcome is
-    // non-null only when execution must stop.
+    // non-null only when execution must stop. With asked (ForEachEvaluator.AskedDirectly), no member of the enumerator is called, unless the enumerator is gone:
+    // a loop started again whose new enumerator took its place, and whose first member could not be assigned.
     private bool AdvanceEnumerator(
-        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue enumerator, ExpressionNode controlExpression, ITypedSymbol control,
-        out RuntimeExecutionOutcome? outcome)
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue enumerator, StdEnumVariant.Position? asked,
+        ExpressionNode controlExpression, ITypedSymbol control, out RuntimeExecutionOutcome? outcome)
     {
         outcome = null;
+        VBTypedValue member;
+        if (asked is null or { IsGone: true })
+        {
+            if (!CallEnumerator(session, context, enumerator, out member, out outcome))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            if (!asked.MoveNext())
+            {
+                return false;
+            }
+
+            // held until the statement is over, as what a call of Current returns is; that is a Variant, which an object is assigned without.
+            var current = asked.Current!;
+            ObjectReferences.HoldTemporarily(session, current);
+            member = current is VBObjectValue ? current : new VBVariantValue(current);
+        }
+
+        var assigned = forEach.AssignEnumerated(session, control, controlExpression, member);
+        if (!assigned.IsSuccess)
+        {
+            outcome = ToFailureOutcome(assigned);
+            return false;
+        }
+
+        return true;
+    }
+
+    // Calls the enumerator's MoveNext, and its Current for the member it moved to. False when there is none; the outcome is non-null only when a call failed.
+    private bool CallEnumerator(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue enumerator, out VBTypedValue member, out RuntimeExecutionOutcome? outcome)
+    {
+        (member, outcome) = (VBEmptyValue.Empty, null);
 
         var moved = forEach.MoveNext(session, context, enumerator);
         if (!moved.IsSuccess)
@@ -1751,13 +1789,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return false;
         }
 
-        var assigned = forEach.AssignEnumerated(session, control, controlExpression, current.Result!);
-        if (!assigned.IsSuccess)
-        {
-            outcome = ToFailureOutcome(assigned);
-            return false;
-        }
-
+        member = current.Result!;
         return true;
     }
 
@@ -1788,7 +1820,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // an object is enumerated by the enumerator it gave: the next member is the one it moves to.
         if (state.Enumerator is { } enumerator)
         {
-            if (!AdvanceEnumerator(session, context, enumerator, state.ControlExpression, state.Control, out var enumeratedOutcome))
+            if (!AdvanceEnumerator(session, context, enumerator, state.RuntimeState as StdEnumVariant.Position, state.ControlExpression, state.Control,
+                    out var enumeratedOutcome))
             {
                 if (enumeratedOutcome is not null)
                 {

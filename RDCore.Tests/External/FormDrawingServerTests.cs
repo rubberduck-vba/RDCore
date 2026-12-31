@@ -4,6 +4,7 @@ using RDCore.Forms.Avalonia.Design;
 using RDCore.Forms.Design;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Platform.Protocol;
 
 namespace RDCore.Tests.External;
 
@@ -33,6 +34,18 @@ public sealed class FormDrawingServerTests
         Assert.AreEqual((1d, 2d, 30d, 40d), (control.Bounds.Left, control.Bounds.Top, control.Bounds.Width, control.Bounds.Height));
         Assert.AreEqual(isContainer ? (5d, 6d) : ((double, double)?)null, control.Inside is { } inside ? (inside.Left, inside.Top) : null);
         Assert.AreEqual(("Parent", 1, 0, "why"), (control.Parent?.Name, control.Page, control.SelectedPage, control.StandIn));
+    }
+
+    [TestMethod]
+    public void AContainer_SaysWhereItsControlsShow_AndTheOthersDoNot()
+    {
+        var frame = new DesignPlace("Box", null, "Frame", new Rect(1, 2, 30, 40), true, null, null, null, new Point(1, 2), [], null) { Client = new Rect(3, 15, 26, 25) };
+        var button = new DesignPlace("Go", null, "CommandButton", new Rect(1, 2, 30, 40), true, null, null, null, new Point(1, 2), [], null);
+
+        var controls = FormDrawingServer.ResultOf(FormXaml.Read($"<Form {Namespace} />"), string.Empty, [frame, button], null).Controls;
+
+        Assert.AreEqual(new DesignerBounds { Left = 3, Top = 15, Width = 26, Height = 25 }, controls[0].Client);
+        Assert.IsNull(controls[1].Client);
     }
 
     [TestMethod]

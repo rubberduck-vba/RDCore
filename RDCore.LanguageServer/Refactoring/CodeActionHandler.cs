@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Services.Refactoring.ExtractMethod;
 using RDCore.LanguageServer.Services.Refactoring.MoveMember;
+using RDCore.LanguageServer.Server.Handlers.Document;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Semantics.Refactoring;
@@ -122,9 +123,9 @@ internal sealed class CodeActionHandler(
 
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) => _actions.ResolveAsync(request, _client, cancellationToken);
 
-    // the documents a client asks for actions on: the modules, and the project file, whose fixes change the project (a client selects a document by its own
-    // selector when the registration has none, and its own does not select the project file).
-    internal static readonly TextDocumentSelector Selector = new(SupportedLanguageSelectors.DocumentSelector.Append(new TextDocumentFilter { Pattern = $"**/{ProjectFile.FileName}" }));
+    // the documents a client asks for actions on: the modules, the documents of the RDForms forms, whose findings have fixes, and the project file, whose fixes
+    // change the project (a client selects a document by its own selector when the registration has none, and its own does not select the project file).
+    internal static readonly TextDocumentSelector Selector = new(FormDocumentSelector.With(SupportedLanguageSelectors.DocumentSelector).Append(new TextDocumentFilter { Pattern = $"**/{ProjectFile.FileName}" }));
 
     protected override CodeActionRegistrationOptions CreateRegistrationOptions(CodeActionCapability capability, ClientCapabilities clientCapabilities)
     {

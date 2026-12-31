@@ -62,25 +62,56 @@ public sealed class DispatchCallTests
             string.Join(" | ", calls));
     }
 
-    // what a server leaves in a Variant it was given by reference: Nothing is not Empty, which is what the variable held before.
+    // a VARIANT a server returns or fills: Nothing is not Empty, whether it holds a null IDispatch or a null IUnknown.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    public void NothingLeftInAnArgumentPassedByReference_IsNothing_AndEmptyIsEmpty()
+    public void AVariantThatHoldsNoObject_IsNothing_AndAnEmptyOneIsEmpty()
     {
         var location = NativeVariant.Allocate(1);
         try
         {
             NativeVariant.Write(null, location);
-            Assert.IsNull(NativeVariant.ReadBack(location));
+            Assert.IsNull(NativeVariant.Read(location));
 
             NativeVariant.Write(new DispatchWrapper(null), location);
-            Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(NativeVariant.ReadBack(location)).WrappedObject);
+            Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(NativeVariant.Read(location)).WrappedObject);
+
+            NativeVariant.Clear(location);
+            NativeVariant.Write(new UnknownWrapper(null), location);
+            Assert.AreEqual(13, Marshal.ReadInt16(location), "VT_UNKNOWN");
+            Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(NativeVariant.Read(location)).WrappedObject);
         }
         finally
         {
             NativeVariant.Clear(location);
             Marshal.FreeCoTaskMem(location);
         }
+    }
+
+    // a late-bound member that returns no object, alone or as an element of the array it returns: it is Nothing, and Empty only where the server gives Empty.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AMemberThatReturnsNoObject_ReturnsNothing_AndOneThatReturnsEmpty_ReturnsEmpty()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        var members = new Dictionary<int, (string Name, Func<object?[], object?> Call)>
+        {
+            [1] = ("Comment", _ => new DispatchWrapper(null)),
+            [2] = ("Value", _ => null),
+            [3] = ("Both", _ => new object?[] { new DispatchWrapper(null), null }),
+        };
+        var cell = new CountedServerObject(new ConcurrentQueue<string>(), members, Guid.NewGuid()).SeenFrom(apartment);
+
+        var comment = Get(server, cell, "Comment");
+        var value = Get(server, cell, "Value");
+        var both = Assert.IsInstanceOfType<object?[]>(Get(server, cell, "Both"));
+        server.Release(cell);
+
+        Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(comment).WrappedObject);
+        Assert.IsNull(value);
+        Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(both[0]).WrappedObject);
+        Assert.IsNull(both[1]);
     }
 
     // what a call with named arguments keeps of the names it asked for answers no call of a member whose name is written like one.

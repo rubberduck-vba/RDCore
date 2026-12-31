@@ -40,7 +40,7 @@ public sealed class DiagnosticMessageCultureTests
     }
 
     private static UseMeaningfulIdentifierNamesAnalyzer MeaningfulNames()
-        => new(Options.Create(new DiagnosticsOptions { MeaningfulNames = new NameRuleOptions(), HungarianNotation = new NameRuleOptions() }));
+        => new(Options.Create(new DiagnosticsOptions { MeaningfulNames = new NameRuleOptions(), HungarianNotation = new HungarianNotationOptions() }));
 
     [TestMethod]
     [DataRow("en-US", English)]

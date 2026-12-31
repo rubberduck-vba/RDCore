@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.2
 # the versions of an RDCore package (RDCore.SDK by default) a platform tree was built with, as the build resolved them: every
 # component's .deps.json lists the packages it loads, by id and version. writes each version once, in ordinal order; a release has exactly one.
-# RDCore.SDK.Protocols comes in through the SDK, never referenced by RDCore, and is named in the same .deps.json files.
+# RDCore.SDK.Protocols (its version is RDCoreSdkProtocolsVersion, in Directory.Build.props) is named in the same .deps.json files.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PlatformRoot,

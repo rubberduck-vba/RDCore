@@ -135,6 +135,34 @@ public sealed class FormDrawingTests
     }
 
     [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("fr-CA")]
+    public void TheProperties_AreInTheOrderOfTheirGroupsAsShown_AndByNameInEach(string language)
+    {
+        var before = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+
+            var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Text = Form, Controls = [new DesignerControlName { Name = "A" }] }).Properties;
+
+            var groups = properties.Select(property => property.Category).ToArray();
+            var shown = groups.Distinct().ToArray();
+            Assert.IsGreaterThan(1, shown.Length);
+            CollectionAssert.AreEqual(shown.Order(StringComparer.Create(CultureInfo.GetCultureInfo(language), ignoreCase: true)).ToArray(), shown);
+            CollectionAssert.AreEqual(shown.SelectMany(group => groups.Where(each => each == group)).ToArray(), groups, "each group is in one piece");
+            foreach (var group in properties.GroupBy(property => property.Category, property => property.Name))
+            {
+                CollectionAssert.AreEqual(group.Order(StringComparer.OrdinalIgnoreCase).ToArray(), group.ToArray(), group.Key);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
+    }
+
+    [TestMethod]
     public async Task TheProperties_NeedNoPicture_AndNameTheirEditor()
     {
         using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
@@ -264,12 +292,28 @@ public sealed class FormDrawingTests
         Assert.AreEqual(0, refused.GetProperty("edits").GetArrayLength());
     }
 
+    // a view newer than the platform asks for what this server does not do.
+    [TestMethod]
+    [DataRow("order", DisplayName = "an action the protocol has")]
+    [DataRow("upgrade", DisplayName = "another")]
+    [DataRow("spin", DisplayName = "one it does not have")]
+    [DataRow(99, DisplayName = "a number it does not have")]
+    public async Task AnActionTheServerDoesNotDo_IsRefused(object kind)
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerEdit, new { uri = Document, text = Nested, action = new { kind, moves = new[] { Move("B", 0, 0, 1, 1) } } });
+
+        Assert.AreEqual(DesignerMessages.UnknownAction, answer.GetProperty("problem").GetString());
+        Assert.AreEqual(0, answer.GetProperty("edits").GetArrayLength());
+    }
+
     [TestMethod]
     public async Task AnEditOfTheFormShown_UsesItsPlaces_AndOneOfAnotherTextIsDrawn()
     {
         var child = new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options)));
         using var drawing = Sut(() => child);
-        var sut = new DesignerRequests(drawing, NullLogger<DesignerRequests>.Instance);
+        var sut = Requests(drawing);
         var edit = new DesignerEditParams { Uri = Document, Text = Nested, Action = new DesignerAction { Moves = [Move("B", 210, 50, 50, 24)] } };
 
         _ = await sut.ShowAsync(Show(Nested), CancellationToken.None);
@@ -306,6 +350,7 @@ public sealed class FormDrawingTests
         CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Select(each => each.ClassName).ToList(),
             classes.Select(each => each.GetProperty("className").GetString()).ToList());
         Assert.IsTrue(classes.Single(each => each.GetProperty("className").GetString() == "CommandButton").GetProperty("width").GetDouble() > 0);
+        Assert.IsTrue(classes.All(each => each.GetProperty("icon").GetString() is { Length: > 0 }), "each class has an icon");
     }
 
     // the text once the answer's edits are applied to it.
@@ -318,6 +363,29 @@ public sealed class FormDrawingTests
         return RefactorTextEdit.Apply(Nested, result.Edits);
     }
 
+    // nothing here asks of the code: DesignerCodeTests does.
+    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, null!, null!, null!), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance);
+
+    [TestMethod]
+    public async Task ShowSaysTheTabOrder_AndAFontIsReadAndSetByItsWeight()
+    {
+        var child = new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options)));
+        using var drawing = Sut(() => child);
+        var text = Nested.Replace("Label Name=\"B\"", "TextBox Name=\"B\"");
+
+        var shown = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerShow, Show(text))).Deserialize<DesignerShowResult>(RDCorePlatformJson.Options)!;
+        var control = shown.Controls.Single(each => each.Control?.Name == "B");
+        Assert.AreEqual((2, true), (control.TabIndex, control.IsTabStop), "after the frame and its label");
+
+        // isBold disagrees with the weight, which says.
+        var font = new DesignerFont { Name = "Arial", Size = 12, Weight = 700, IsBold = false, IsItalic = true };
+        var set = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = [new DesignerControlName { Name = "B" }], Property = "Font", Font = font });
+        var read = await AskAsync(drawing, RDCorePlatformProtocol.DesignerProperties, new DesignerPropertiesParams { Text = set, Controls = [new DesignerControlName { Name = "B" }] });
+        var property = read.Deserialize<DesignerPropertiesResult>(RDCorePlatformJson.Options)!.Properties.Single(each => each.Name == "Font");
+        Assert.AreEqual(font with { IsBold = true }, property.Font);
+        Assert.IsFalse(property.IsReadOnly);
+    }
+
     private static async Task<JsonElement> AskAsync(FormDrawing drawing, string method, object parameters)
     {
         var handlers = new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>();
@@ -327,7 +395,7 @@ public sealed class FormDrawingTests
             handlers.Add(call.ArgAt<string>(0), call.ArgAt<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>(1));
             return builder;
         });
-        new DesignerRequests(drawing, NullLogger<DesignerRequests>.Instance).Configure(builder);
+        Requests(drawing).Configure(builder);
         return (await handlers[method](JsonSerializer.SerializeToElement(parameters, RDCorePlatformJson.Options), CancellationToken.None))!.Value;
     }
 
