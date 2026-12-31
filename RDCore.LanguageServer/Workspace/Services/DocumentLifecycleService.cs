@@ -189,8 +189,9 @@ internal sealed class DocumentLifecycleService(
         documents.Open(documentUri, text, version, languageId);
 
         // the text of the client is not the text that was parsed from disk, whatever the version it comes with says: what the workspace was told by the text
-        // on disk is what the client's is told apart from.
-        RecordSurface(documentUri, replace: true);
+        // on disk is what the client's is told apart from. A refresh under way may have parsed a control the workspace was not told of yet: what is recorded
+        // is then what it was told.
+        RecordSurface(documentUri, replace: RefreshOf(documentUri) is not { Done.IsCompleted: false });
         parsing.Invalidate(documentUri);
         ScheduleRefresh(documentUri, publish: true);
     }

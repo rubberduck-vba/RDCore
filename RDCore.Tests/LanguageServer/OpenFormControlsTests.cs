@@ -140,6 +140,39 @@ public sealed class OpenFormControlsTests
         _refresh.Received(told ? 1 : 0).Changed();
     }
 
+    // a control is added and double-clicked: its code opens while the host is being told of it, and the other modules are told all the same.
+    [TestMethod]
+    public async Task TheModuleOpened_WhileTheHostIsToldOfAnAddedControl_IsStillToldToTheOthers()
+    {
+        await LoadAsync();
+        var isFirst = true;
+        _symbols.SyncDocumentAsync(Module, Arg.Any<CancellationToken>()).Returns(async call =>
+        {
+            if (isFirst)
+            {
+                isFirst = false;
+                _sut.Opened(Module, Code, 1);
+                await Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>());
+            }
+        });
+
+        _openForms.Changed(DocumentUri.From(Document), 2, [new TextDocumentContentChangeEvent { Text = Form(Saved + "<ListBox Name=\"List1\" />") }]);
+        _sut.FormDocumentChanged(Document, isEdit: true);
+        await RefreshedAsync();
+
+        Assert.AreEqual("TextBox Text1, ListBox List1", Controls());
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+    }
+
+    // a refresh that another supersedes ends first: the last one is waited for.
+    private async Task RefreshedAsync()
+    {
+        for (Task? last = null; _sut.WhenRefreshedAsync(Module) is var current && current != last; last = current)
+        {
+            await current;
+        }
+    }
+
     // an editor that starts again opens what it had not saved: the other modules were told of the form as it is on disk.
     [TestMethod]
     public async Task ADocumentOpenedWithWhatWasNotSaved_IsToldToTheOtherModules()
