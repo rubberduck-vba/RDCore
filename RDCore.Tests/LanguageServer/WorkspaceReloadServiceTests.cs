@@ -911,12 +911,7 @@ public sealed class WorkspaceReloadServiceTests
         Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var after));
         Assert.AreEqual(before.Text, after.Text);
         Assert.AreEqual(before.Version, after.Version);
-        // the version is what the parse is kept by: the parse of the old controls is forgotten, and then the module is parsed.
-        Received.InOrder(() =>
-        {
-            _parsing.Invalidate(id.Uri.ToUri());
-            _ = _parsing.ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
-        });
+        await _parsing.Received(1).ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
         await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(1).Changed();
     }
@@ -953,7 +948,7 @@ public sealed class WorkspaceReloadServiceTests
         }
 
         Assert.AreSame(WorkspaceReloadResult.Unchanged, await _sut.ReloadFilesAsync([UriOf("Form1.xaml")], CancellationToken.None));
-        _parsing.DidNotReceive().Invalidate(Arg.Any<Uri>());
+        await _parsing.DidNotReceive().ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

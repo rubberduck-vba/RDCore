@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Diagnostics;
@@ -9,6 +10,8 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 
 namespace RDCore.LanguageServer.Workspace.Services;
@@ -36,6 +39,10 @@ namespace RDCore.LanguageServer.Workspace.Services;
 /// comment, a statement that uses the same names - does nothing more.
 /// </para>
 /// <para>
+/// The document of an RDForms form (its <c>.xaml</c>) is not a module, and what it declares is its module's: an edit of it is an edit of what the module
+/// declares, saved or not, and the module is refreshed as above, without its text being parsed again.
+/// </para>
+/// <para>
 /// A document whose text names another module than it did has the host compose its session again first, and the workspace is defined in that session
 /// (<see cref="IWorkspaceReloadService.FollowNamesAsync"/>): a module the session was not composed of is none the host analyzes or runs.
 /// </para>
@@ -54,6 +61,13 @@ internal interface IDocumentLifecycleService
     /// <param name="version">The version the client gives the text once edited.</param>
     /// <param name="changes">The edits.</param>
     DocumentChangeOutcome Changed(Uri documentUri, int version, IEnumerable<TextDocumentContentChangeEvent> changes);
+
+    /// <summary>
+    /// The client opened, edited or closed the document of an RDForms form, whose text is another now.
+    /// </summary>
+    /// <param name="formDocumentUri">The form's document (<c>.xaml</c>).</param>
+    /// <param name="isEdit">Whether it is an edit, which more are expected to follow.</param>
+    void FormDocumentChanged(Uri formDocumentUri, bool isEdit = false);
 
     /// <summary>The client is about to save a document.</summary>
     /// <param name="documentUri">The document.</param>
@@ -166,21 +180,17 @@ internal sealed class DocumentLifecycleService(
     // again whatever it is.
     private const string Unsynced = "\0unsynced";
 
+    // the forms whose document is another text than when it was last read: read again by the module's next refresh, whichever notification that one follows, so
+    // that a burst of edits is read once.
+    private readonly ConcurrentDictionary<Uri, byte> _changedForms = [];
+
     public void Opened(Uri documentUri, string text, int version, string? languageId = null)
     {
         documents.Open(documentUri, text, version, languageId);
 
         // the text of the client is not the text that was parsed from disk, whatever the version it comes with says: what the workspace was told by the text
         // on disk is what the client's is told apart from.
-        if (parsing.TryGetCached(documentUri, out var parsed))
-        {
-            var surface = ModuleSurface.Of(documentUri, parsed);
-            lock (_surfaceGate)
-            {
-                _surfaces[documentUri] = (0, surface?.Declarations, surface?.References);
-            }
-        }
-
+        RecordSurface(documentUri, replace: true);
         parsing.Invalidate(documentUri);
         ScheduleRefresh(documentUri, publish: true);
     }
@@ -194,6 +204,48 @@ internal sealed class DocumentLifecycleService(
         }
 
         return outcome;
+    }
+
+    public void FormDocumentChanged(Uri formDocumentUri, bool isEdit = false)
+    {
+        var path = DocumentUri.From(formDocumentUri).GetFileSystemPath();
+        foreach (var module in documents.GetAllDocuments())
+        {
+            var modulePath = module.Id.Uri.GetFileSystemPath();
+            if (!ProjectModuleKinds.IsRDFormsModule(modulePath) || !WorkspacePaths.Same(FormDesigner.RDFormsDocumentOf(modulePath), path))
+            {
+                continue;
+            }
+
+            // a module the client never opened has none of its own recorded: what the workspace was told by the form as it was is what this one's is told
+            // apart from.
+            var documentUri = module.Id.Uri.ToUri();
+            RecordSurface(documentUri, replace: false);
+            _changedForms[documentUri] = 0;
+            ScheduleRefresh(documentUri, publish: documents.IsOpen(module.Id), delay: isEdit ? _editDelay : default);
+            return;
+        }
+    }
+
+    // what the workspace was told by the module as it was last parsed.
+    private void RecordSurface(Uri documentUri, bool replace)
+    {
+        lock (_surfaceGate)
+        {
+            if (!replace && _surfaces.ContainsKey(documentUri))
+            {
+                return;
+            }
+        }
+
+        if (parsing.TryGetCached(documentUri, out var parsed))
+        {
+            var surface = ModuleSurface.Of(documentUri, parsed);
+            lock (_surfaceGate)
+            {
+                _surfaces[documentUri] = (0, surface?.Declarations, surface?.References);
+            }
+        }
     }
 
     public void WillSave(Uri documentUri, TextDocumentSaveReason reason)
@@ -419,7 +471,17 @@ internal sealed class DocumentLifecycleService(
                 await Task.WhenAny(_wait(delay, token), current.Hurry.Task);
             }
 
-            if (!documents.TryGetDocument(documentUri, out var document) || token.IsCancellationRequested)
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (_changedForms.TryRemove(documentUri, out _))
+            {
+                _ = documents.ReloadCompanion(new TextDocumentIdentifier(documentUri));
+            }
+
+            if (!documents.TryGetDocument(documentUri, out var document))
             {
                 return;
             }

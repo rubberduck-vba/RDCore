@@ -831,7 +831,6 @@ internal sealed class WorkspaceReloadService(
                 if (documents.ReloadCompanion(id))
                 {
                     reread++;
-                    parsing.Invalidate(id.Uri.ToUri());
                     if (isModule)
                     {
                         toParse.Add(id);
@@ -864,9 +863,6 @@ internal sealed class WorkspaceReloadService(
                 {
                     continue;
                 }
-
-                // the same text is the same version: the parse kept, with the controls of the old companion, would be taken for this one's.
-                parsing.Invalidate(id.Uri.ToUri());
             }
 
             reread++;

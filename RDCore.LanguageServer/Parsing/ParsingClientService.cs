@@ -122,8 +122,8 @@ internal sealed class ParsingClientService(
     IWorkspaceDocumentService documents,
     ILogger<ParsingClientService> logger) : IParsingClientService
 {
-    // the last parse of each document, and the version of the text it is a parse of.
-    private readonly ConcurrentDictionary<Uri, (int Version, ModuleParseResult Result)> _cache = new();
+    // the last parse of each document, the version of the text it is a parse of, and the companion its designer was read from.
+    private readonly ConcurrentDictionary<Uri, (int Version, ModuleParseResult Result, ReadOnlyMemory<byte> Companion)> _cache = new();
 
     public bool TryGetCached(Uri documentUri, out ModuleParseResult result)
     {
@@ -152,7 +152,7 @@ internal sealed class ParsingClientService(
             }
             else if (_cache.TryGetValue(documentUri, out var last))
             {
-                _cache[documentUri] = (-1, last.Result);
+                _cache[documentUri] = last with { Version = -1 };
             }
 
             if (_inFlight.Remove(documentUri, out running) is false)
@@ -232,7 +232,7 @@ internal sealed class ParsingClientService(
         {
             var error = ModuleParseResult.Failed(new SourceLocation(documentUri, SourceRange.Empty),
                 "no workspace document is loaded for this URI");
-            _cache[documentUri] = (-1, error);
+            _cache[documentUri] = (-1, error, default);
             logger.LogWarning("❌ Parse skipped for {uri}: no workspace document is loaded for it.", documentUri);
             return error;
         }
@@ -248,10 +248,10 @@ internal sealed class ParsingClientService(
                 return ModuleParseResult.Failed(new SourceLocation(documentUri, SourceRange.Empty), "no workspace document is loaded for this URI");
             }
 
-            // the text has not changed since it was parsed: so the parse has not either.
-            if (TryGetCached(documentUri, document.Version, out var cached))
+            // the text has not changed since it was parsed: so the parse has not either, but for what the designer declares when its companion is another.
+            if (_cache.TryGetValue(documentUri, out var cached) && cached.Version == document.Version)
             {
-                return cached;
+                return cached.Companion.Equals(document.Companion) ? cached.Result : ReadDesignerAgain(documentUri, document, cached.Result);
             }
 
             var parse = Join(documentUri, document, out var superseded);
@@ -278,6 +278,33 @@ internal sealed class ParsingClientService(
         }
     }
 
+    // the parse kept of the text, with the designer as the companion declares it now: the parser is not asked, for it reads text alone. It is another parse, of
+    // the same tree, so that whoever has the last one is given it.
+    private ModuleParseResult ReadDesignerAgain(Uri documentUri, WorkspaceDocument document, ModuleParseResult last)
+    {
+        var designer = DesignerOf(document);
+        var result = last with { Designer = designer, First = last.First is { } first ? first with { Designer = designer } : null };
+        lock (_inFlight)
+        {
+            if (_cache.TryGetValue(documentUri, out var current) && ReferenceEquals(current.Result, last))
+            {
+                Keep(documentUri, document.Version, result, document.Companion);
+            }
+        }
+
+        return result;
+    }
+
+    // with the lock of _inFlight held. A parse of a later version is not replaced.
+    private void Keep(Uri documentUri, int version, ModuleParseResult result, ReadOnlyMemory<byte> companion)
+    {
+        _cache.AddOrUpdate(documentUri, (version, result, companion), (_, existing) => existing.Version > version ? existing : (version, result, companion));
+        if (result.First is not null)
+        {
+            _ = _redefining.AddOrUpdate(documentUri, _ => new(TaskCreationOptions.RunContinuationsAsynchronously), (_, held) => held);
+        }
+    }
+
     // how many times a parse is asked for again after being superseded: a document that is edited faster than it can be parsed is parsed as it reads then.
     private const int MaxSupersededAttempts = 8;
 
@@ -287,14 +314,15 @@ internal sealed class ParsingClientService(
         superseded = null;
         lock (_inFlight)
         {
-            if (_inFlight.TryGetValue(documentUri, out var running) && running.Version == document.Version && string.Equals(running.Text, document.Text, StringComparison.Ordinal))
+            if (_inFlight.TryGetValue(documentUri, out var running) && running.Version == document.Version
+                && string.Equals(running.Text, document.Text, StringComparison.Ordinal) && running.Companion.Equals(document.Companion))
             {
                 running.Waiting++;
                 return running;
             }
 
             superseded = running;
-            var parse = new InFlightParse(document.Version, document.Text);
+            var parse = new InFlightParse(document.Version, document.Text, document.Companion);
             parse.Answer = ParseVersionAsync(documentUri, document, parse);
             _inFlight[documentUri] = parse;
             parse.Waiting++;
@@ -322,11 +350,13 @@ internal sealed class ParsingClientService(
     }
 
     // a parse asked of the parser: of which text, and how many callers wait for it.
-    private sealed class InFlightParse(int version, string text)
+    private sealed class InFlightParse(int version, string text, ReadOnlyMemory<byte> companion)
     {
         public int Version { get; } = version;
 
         public string Text { get; } = text;
+
+        public ReadOnlyMemory<byte> Companion { get; } = companion;
 
         public CancellationTokenSource Cancellation { get; } = new();
 
@@ -376,11 +406,7 @@ internal sealed class ParsingClientService(
                 return result;
             }
 
-            _cache.AddOrUpdate(documentUri, (parsedVersion, result), (_, existing) => existing.Version > parsedVersion ? existing : (parsedVersion, result));
-            if (result.First is not null)
-            {
-                _ = _redefining.AddOrUpdate(documentUri, _ => new(TaskCreationOptions.RunContinuationsAsynchronously), (_, held) => held);
-            }
+            Keep(documentUri, parsedVersion, result, document.Companion);
         }
 
         if (logger.IsEnabled(LogLevel.Information))
@@ -456,7 +482,7 @@ internal sealed class ParsingClientService(
             var chosen = await ChooseAsync(uri, ModuleSourceOf(document), cached.Result.First ?? cached.Result, token);
             if (!ReferenceEquals(chosen, cached.Result))
             {
-                changed |= _cache.TryUpdate(uri, (cached.Version, chosen), cached) && !chosen.DeadBranches.SequenceEqual(cached.Result.DeadBranches);
+                changed |= _cache.TryUpdate(uri, cached with { Result = chosen }, cached) && !chosen.DeadBranches.SequenceEqual(cached.Result.DeadBranches);
             }
         }
 

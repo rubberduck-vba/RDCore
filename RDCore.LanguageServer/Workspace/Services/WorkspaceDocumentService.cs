@@ -102,8 +102,8 @@ internal interface IWorkspaceDocumentService
     bool Reset(TextDocumentIdentifier id);
 
     /// <summary>
-    /// Reads again the companion file (a form's <c>.frx</c> or <c>.xaml</c>) of a document, as its text names it: the text, the version and the state of the
-    /// document stay what they are, so that whatever was parsed of it is the caller's to forget.
+    /// Reads again the companion file (a form's <c>.frx</c> or <c>.xaml</c>) of a document, as its text names it, and an RDForms form's document as the client
+    /// has it open. The text, the version and the state of the document stay what they are; the next parse asked for has the controls of the companion.
     /// </summary>
     /// <param name="id">The document.</param>
     /// <returns>
@@ -196,7 +196,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
     System.IO.Abstractions.IPath ioPath,
     System.IO.Abstractions.IFile ioFile,
     IOptions<SdkAppOptions>? options = null,
-    RDCore.SDK.Server.StagedFiles? staged = null) : IWorkspaceDocumentService
+    RDCore.SDK.Server.StagedFiles? staged = null,
+    OpenFormDocuments? openForms = null) : IWorkspaceDocumentService
 {
     // a module file is read in its own encoding (ModuleFileText): the one its byte order mark names, else UTF-8 where its bytes are valid UTF-8, else the
     // environment's ANSI code page, which a file VBA exported is in.
@@ -453,7 +454,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         ReadOnlyMemory<byte> companion;
         try
         {
-            companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath());
+            companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath(), document.Companion);
         }
         catch (UnauthorizedAccessException exception)
         {
@@ -589,10 +590,10 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
     }
 
     // a form module keeps designer data in a companion file next to it (its .frx, which its text names), read with the text: it is the document's too, and no
-    // client has it to send. A UserForm whose companion cannot be read declares no controls, and the parse of its designer says so; a Visual Basic 6.0 form's
-    // controls are in its text.
+    // client has it to send, but for an RDForms form's .xaml, which is the client's while it is open. A UserForm whose companion cannot be read declares no
+    // controls, and the parse of its designer says so; a Visual Basic 6.0 form's controls are in its text.
     // It is read before the document is written, and with no lock held: it is file I/O.
-    private ReadOnlyMemory<byte> ReadCompanion(string text, string path)
+    private ReadOnlyMemory<byte> ReadCompanion(string text, string path, ReadOnlyMemory<byte>? last = null)
     {
         var companion = FormDesigner.ReadCompanion(ioFile.FileSystem, path, text, out var problem);
         if (problem is not null)
@@ -616,7 +617,15 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             }
         }
 
-        return companion;
+        if (!ProjectModuleKinds.IsRDFormsModule(path) || openForms?.Of(FormDesigner.RDFormsDocumentOf(path)) is not { } open
+            || string.Equals(open.Text, ProjectModuleKinds.ReadText(companion.ToArray()), StringComparison.Ordinal))
+        {
+            return companion;
+        }
+
+        // a text that is not a form yet, as when a tag of it is half typed, declares what the last one did: the form's code would lose every control meanwhile.
+        ReadOnlyMemory<byte> typed = System.Text.Encoding.UTF8.GetBytes(open.Text);
+        return FormDesigner.Read(path, text, typed, out _) is null ? last ?? companion : typed;
     }
 
     public WorkspaceDocument Open(Uri documentUri, string text, int version, string? languageId = null)

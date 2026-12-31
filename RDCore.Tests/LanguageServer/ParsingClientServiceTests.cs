@@ -538,6 +538,32 @@ public sealed class ParsingClientServiceTests
     }
 
     [TestMethod]
+    public async Task ParseDocumentAsync_OfAFormWhoseDocumentIsAnotherMeanwhile_IsGivenTheControlsItDeclaresNow()
+    {
+        FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
+        var (sut, parser, documents) = Build();
+        var asked = new TaskCompletionSource();
+        var first = new TaskCompletionSource<PlatformJsonEnvelope>();
+        parser.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(default!, default)
+            .ReturnsForAnyArgs(_ => asked.TrySetResult() ? first.Task : Task.FromResult(SampleEnvelope));
+        var uri = new Uri("file:///c:/ws/Forms/Form1.rdform");
+        WorkspaceDocument Declaring(string control) => new("Forms/Form1.rdform", Root, PortedCode)
+        {
+            Companion = System.Text.Encoding.UTF8.GetBytes(PortedDocument.Replace("Text1", control)),
+        };
+        StubDocument(documents, uri, Declaring("Before"));
+
+        var before = sut.ParseDocumentAsync(uri, CancellationToken.None);
+        await asked.Task.WaitAsync(SafetyCap);
+        StubDocument(documents, uri, Declaring("After"));
+        var after = sut.ParseDocumentAsync(uri, CancellationToken.None);
+        first.SetResult(SampleEnvelope);
+
+        Assert.AreEqual("After", (await after).Designer!.DeclaredControls().Single().Name);
+        Assert.AreEqual("After", (await before).Designer!.DeclaredControls().Single().Name);
+    }
+
+    [TestMethod]
     public async Task ParseDocumentAsync_OfALaterVersion_TellsTheParserToStopTheEarlierOne_WhoseCallerIsGivenTheLaterParse()
     {
         var (sut, parser, documents) = Build();
