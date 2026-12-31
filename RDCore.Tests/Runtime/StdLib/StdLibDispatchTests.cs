@@ -447,6 +447,66 @@ public sealed class StdLibDispatchTests
         math.Received().Atn(Arg.Is<VBDoubleValue>(number => number.Value == 0.5));
     }
 
+    #region what dispatchers share
+
+    [TestMethod]
+    public void TwoDispatchersOfOneInterface_EachReachItsOwnImplementation()
+    {
+        // what the process shares is what the interfaces declare: the implementations are each session's.
+        var (first, firstImplementation, atn) = Library<IStdMathModule>("Atn");
+        var (second, secondImplementation, _) = Library<IStdMathModule>("Atn");
+        var request = new ExternalCallRequest(atn, [new VBDoubleValue(0.5).RuntimeValue]);
+
+        first.Dispatch(request, Substitute.For<IRuntimeSymbolResolver>());
+        second.Dispatch(request, Substitute.For<IRuntimeSymbolResolver>());
+        second.Dispatch(request, Substitute.For<IRuntimeSymbolResolver>());
+
+        firstImplementation.Received(1).Atn(Arg.Any<VBDoubleValue>());
+        secondImplementation.Received(2).Atn(Arg.Any<VBDoubleValue>());
+    }
+
+    [TestMethod]
+    public void AnInterfaceWithTwoMembersOfOneNameAndArity_IsRefusedByEveryDispatcher()
+    {
+        var implementations = new Dictionary<Type, object> { [typeof(IOverloaded)] = new object() };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StdLibDispatcher(implementations));
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StdLibDispatcher(implementations));
+    }
+
+    [TestMethod]
+    public void TwoInterfacesOfOneNameDeclaringTheSameMember_AreRefused()
+    {
+        var implementations = new Dictionary<Type, object> { [typeof(Ones.ITwin)] = new object(), [typeof(Others.ITwin)] = new object() };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StdLibDispatcher(implementations));
+    }
+
+    private interface IOverloaded
+    {
+        void Say(int value);
+
+        void Say(string value);
+    }
+
+    private static class Ones
+    {
+        internal interface ITwin
+        {
+            void Say();
+        }
+    }
+
+    private static class Others
+    {
+        internal interface ITwin
+        {
+            void Say();
+        }
+    }
+
+    #endregion
+
     #region what a direct caller leaves out
 
     // a member of the library, read as the platform reads it, and a dispatcher composed with a substitute for the module that declares it, which returns
