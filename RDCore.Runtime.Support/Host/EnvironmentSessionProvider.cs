@@ -651,3 +651,10 @@ public sealed class EnvironmentSessionProvider(
         };
     }
 }
+
+internal static class EnvironmentSessionProviderExtensions
+{
+    // whether what names a root is of another project than the runtime session's, whose modules are then not the session's own. A root that is not given names none.
+    internal static bool IsOfAnotherRoot(this IEnvironmentSessionProvider provider, Uri? root)
+        => root is { IsAbsoluteUri: true } && provider.WorkspaceRoot is { } running && !SymbolUri.SameRoot(root, running);
+}

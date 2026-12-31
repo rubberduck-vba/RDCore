@@ -374,13 +374,14 @@ public sealed class RunSessions(
     }
 
     // the root of the project a client names by its project file: the folder that holds the .rdproj, as the host composes it under (SymbolUri.Root of the
-    // folder's path). A folder names the project it holds.
+    // folder's path). A folder names the project it holds. The path is read as every root's is, however the client escapes it.
     private static Uri RootOf(Uri projectUri)
-        => SymbolUri.Root(projectUri.IsAbsoluteUri && projectUri.IsFile
-            && projectUri.AbsolutePath.EndsWith(".rdproj", StringComparison.OrdinalIgnoreCase)
-            && Path.GetDirectoryName(projectUri.LocalPath) is { Length: > 0 } folder
-                ? folder
-                : SymbolUri.FolderOf(projectUri));
+    {
+        var path = SymbolUri.FolderOf(projectUri);
+        return SymbolUri.Root(path.EndsWith(".rdproj", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(path) is { Length: > 0 } folder
+            ? folder
+            : path);
+    }
 
     private static RpcErrorException Refused(int code, string message) => new(code, error: null!, message);
 

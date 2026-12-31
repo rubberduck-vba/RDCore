@@ -69,6 +69,10 @@ internal sealed class HostProjectReleaseHandler(
         {
             logger.LogInformation("🔍 The analysis session of {root} was let go of.", root);
         }
+        else if (!released)
+        {
+            logger.LogInformation("🔍 There is no analysis session of {root} to let go of.", root);
+        }
 
         return Task.FromResult(new HostProjectReleaseResult { Released = released });
     }

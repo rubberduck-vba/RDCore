@@ -121,6 +121,8 @@ internal sealed class InProcessPlatform : IAsyncDisposable
 
     public IOptions<SdkAppOptions> Options { get; }
 
+    public MockFileSystem Files => _files;
+
     public IProjectFileLoader Projects { get; }
 
     public EnvironmentSessionProvider Session { get; }

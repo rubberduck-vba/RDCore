@@ -42,6 +42,12 @@ internal sealed class HostDiscardHandler(
             return new DiscardResult();
         }
 
+        if (sessionProvider.IsOfAnotherRoot(request.WorkspaceRoot))
+        {
+            logger.LogWarning("⚠️ {module} is discarded from the runtime session, whose project is at {running}: no session has a project at {root}.",
+                request.ModuleName, sessionProvider.WorkspaceRoot, request.WorkspaceRoot);
+        }
+
         // A client that clears its program (NEW, LOAD) ends the one that is running or waits first. Anything else that takes a module out - a document that is
         // closed - leaves it be: the program is not the document's to end, and its code stays until it is over.
         var execution = sessionProvider.Execution;
