@@ -29,8 +29,8 @@ public static class TestUserData
         System.IO.Directory.CreateDirectory(PlatformRoot);
         Environment.SetEnvironmentVariable(PlatformEnvironment.RootEnvironmentVariable, PlatformRoot);
 
-        // the suite runs each way the code can run, to compare the two: by default it compiles every procedure that can be, as the platform does, and
-        // RDCORE_ENGINE=Interpreter interprets them all.
+        // the suite runs each way the code can run, to compare the two: by default it compiles a procedure when the platform does, at one of its first calls;
+        // RDCORE_ENGINE=Compiled compiles every procedure that can be at its first call, and RDCORE_ENGINE=Interpreter interprets them all.
         if (Environment.GetEnvironmentVariable("RDCORE_ENGINE") is { } engine
             && Enum.TryParse<RDCore.SDK.Runtime.Abstract.Execution.VBExecutionEngine>(engine, ignoreCase: true, out var parsed))
         {

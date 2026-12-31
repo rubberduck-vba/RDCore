@@ -1073,23 +1073,57 @@ internal sealed record class CallAhead(object Node, int Library, int At);
 /// <remarks>
 /// The callee is compiled for the scopes its caller is, before the caller: the call is made this way while the session's scopes are still those
 /// (<see cref="CompiledActivation.EnterDirectly"/>), and through the invoker otherwise. A procedure that calls itself calls its own entry, which is not
-/// created yet when the call is written: its body is known once it is (<see cref="Body"/>).
+/// created yet when the call is written: its body is known once it is (<see cref="Body"/>). A callee that was not compiled yet when its caller was is found
+/// as the call is made (<see cref="IsLate"/>).
 /// </remarks>
-/// <param name="Entry">The callee's typed entry: its compiled activation, then each parameter as a <see cref="long"/> or a <see cref="double"/>.</param>
+/// <param name="Entry">
+/// The callee's typed entry: its compiled activation, then each parameter as a <see cref="long"/> or a <see cref="double"/>; <see langword="null"/> for a
+/// callee that was not compiled yet when its caller was.
+/// </param>
 /// <param name="Procedure">The callee.</param>
 /// <param name="List">
 /// The callee's instructions, which its activation is of: the call is made this way only while they are the callee's body still, and not after its module
 /// was loaded again.
 /// </param>
 /// <remarks>Nothing of a session is held: the body is shared by every session composed over the same scopes, each of which makes the activations itself.</remarks>
-internal sealed class DirectCall(System.Reflection.MethodInfo Entry, SDK.Model.Symbols.Abstract.VBTypeMemberSymbol Procedure, RDCore.Runtime.LanguageCore.Instructions.InstructionList List)
+internal sealed class DirectCall(System.Reflection.MethodInfo? Entry, SDK.Model.Symbols.Abstract.VBTypeMemberSymbol Procedure, RDCore.Runtime.LanguageCore.Instructions.InstructionList List)
 {
-    public System.Reflection.MethodInfo Entry { get; } = Entry;
+    public System.Reflection.MethodInfo? Entry { get; } = Entry;
     public SDK.Model.Symbols.Abstract.VBTypeMemberSymbol Procedure { get; } = Procedure;
     public RDCore.Runtime.LanguageCore.Instructions.InstructionList List { get; } = List;
 
-    /// <summary>The callee's compiled body; set once it is created, for a procedure that calls itself.</summary>
-    public CompiledBody? Body { get; set; }
+    /// <summary>
+    /// The callee's compiled body; set once it is created, for a procedure that calls itself, and once a call finds it compiled, for one that was not when
+    /// its caller was (<see cref="IsLate"/>), after <see cref="Pointer"/> and <see cref="Bare"/>.
+    /// </summary>
+    public CompiledBody? Body
+    {
+        get => Volatile.Read(ref _body);
+        set => Volatile.Write(ref _body, value);
+    }
+
+    private CompiledBody? _body;
+
+    /// <summary>
+    /// Whether the callee was not compiled when its caller was: its calls are made through the invoker, which counts its first calls and compiles it
+    /// (<see cref="ProcedureCompiler.FirstCalls"/>), and through <see cref="Pointer"/> once it is.
+    /// </summary>
+    public bool IsLate => Entry is null;
+
+    /// <summary>
+    /// The address of a late callee's typed entry, once it is compiled (<see cref="Body"/>).
+    /// </summary>
+    public nint Pointer { get; set; }
+
+    /// <summary>
+    /// Whether a late callee was found not to be called through its typed entry: it isn't compiled, or needs its frame. Its calls stay the invoker's.
+    /// </summary>
+    public bool IsRefused { get; set; }
+
+    /// <summary>
+    /// Whether a late callee may turn out to have a form called with no activation (<see cref="Bare"/>), by its length and its having no loop.
+    /// </summary>
+    public bool MayTurnBare { get; init; }
 
     /// <summary>
     /// The procedures of the program in which the callee's body was last found to be the invoker's (<c>RuntimeProcedureInvoker.Image</c>). A body is

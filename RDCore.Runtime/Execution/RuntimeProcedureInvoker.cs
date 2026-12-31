@@ -384,13 +384,14 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         return CompiledExecution.IsStrict ? RuntimeExecutionOutcome.InternalError : Executor.Run(Session, frame, body, context);
     }
 
-    // what the compiler made of the procedure's body when the session runs compiled code now (Run); null when the interpreter runs it.
+    // what the compiler made of the procedure's body when the session runs compiled code now (Run); null when the interpreter runs it, as it does the first
+    // calls of a procedure with no loop (ProcedureCompiler.FirstCalls).
     private CompilationResult? CompiledNow(VBTypeMemberSymbol procedure, InstructionList body)
         => CompiledExecution.EngineFor(Session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled
             || Interprets || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Halt.Pending is not null
             || Session.Errors.Untrappable is not null || Executor.IsCancellationPending || Bodies is not ProgramImage image
             ? null
-            : image.Compiler.Compile(Session, Executor.Expressions, procedure, body);
+            : image.Compiler.AfterFirstCalls(Session, Executor.Expressions, procedure, body, isCall: true);
 
     // whether each argument is what compiled code holds its parameter as, with no let-coercion to make (MS-VBAL §5.3.1.11): a payload of the scalar type of a
     // parameter passed by value, or of one passed by reference given a value; the cell of the caller's variable, for one passed by reference given it; a
@@ -986,14 +987,15 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
                 || !session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
 
     /// <summary>
-    /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, as this invoker would run it (<see cref="Run"/>);
-    /// <see langword="null"/> when it is not compiled.
+    /// What <paramref name="procedure"/>, whose body is <paramref name="list"/>, was compiled to, compiled now if it wasn't, as this invoker would run it
+    /// (<see cref="Run"/>); <see langword="null"/> while its first calls are to be made, through the invoker, which counts them
+    /// (<see cref="ProcedureCompiler.FirstCalls"/>).
     /// </summary>
     /// <param name="procedure">The procedure.</param>
     /// <param name="list">The procedure's lowered body.</param>
-    /// <returns>The compiled body; <see langword="null"/> when it is not compiled.</returns>
-    internal CompiledBody? CompiledBodyOf(VBTypeMemberSymbol procedure, InstructionList list)
-        => Bodies is ProgramImage image ? image.Compiler.Compile(Session, Executor.Expressions, procedure, list).Body : null;
+    /// <returns>What it was compiled to, or why it is not compiled; <see langword="null"/> when it is not yet.</returns>
+    internal CompilationResult? CompilationOf(VBTypeMemberSymbol procedure, InstructionList list)
+        => Bodies is ProgramImage image ? image.Compiler.AfterFirstCalls(Session, Executor.Expressions, procedure, list, isCall: false) : null;
 
     // MS-VBAL 5.2.1: a procedure's code runs under the Option directives of the module declaring it, whichever module called it. A StaticSymbol has no link
     // back to its module, so the frame is what carries them.
