@@ -352,7 +352,7 @@ internal sealed class DocumentDiagnosticsService(
     {
         // with no result id, so that the next pull looks again: there is no form yet, or nobody answered.
         var nothing = new DocumentDiagnosticsResult(string.Empty, Unchanged: false, []);
-        if (OpenFormDocuments.ModuleOf(documentUri, documents.GetAllDocuments()) is not { } module)
+        if (OpenFormDocuments.ModuleOf(documentUri, documents) is not { } module)
         {
             return nothing;
         }

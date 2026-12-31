@@ -45,7 +45,11 @@ public sealed class FormDocumentDiagnosticsTests
     public FormDocumentDiagnosticsTests()
     {
         var module = new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\n");
-        _documents.GetAllDocuments().Returns([module]);
+        _documents.TryGetModule(Arg.Any<Uri>(), out Arg.Any<WorkspaceDocument>()!).Returns(call =>
+        {
+            call[1] = module;
+            return DocumentUri.From(call.Arg<Uri>()) == module.Id.Uri;
+        });
         ModuleIsReadWith(Text("Command1"));
         _core = Extension(isCore: true);
         var other = Extension(isCore: false);

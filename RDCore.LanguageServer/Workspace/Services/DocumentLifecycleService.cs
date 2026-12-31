@@ -208,7 +208,7 @@ internal sealed class DocumentLifecycleService(
 
     public void FormDocumentChanged(Uri formDocumentUri, bool isEdit = false)
     {
-        if (OpenFormDocuments.ModuleOf(formDocumentUri, documents.GetAllDocuments()) is not { } module)
+        if (OpenFormDocuments.ModuleOf(formDocumentUri, documents) is not { } module)
         {
             return;
         }
@@ -347,7 +347,7 @@ internal sealed class DocumentLifecycleService(
         // what the document of a form declares is its module's, and is refreshed with it.
         if (OpenFormDocuments.Is(documentUri))
         {
-            documentUri = OpenFormDocuments.ModuleOf(documentUri, documents.GetAllDocuments())?.Id.Uri.ToUri() ?? documentUri;
+            documentUri = OpenFormDocuments.ModuleOf(documentUri, documents)?.Id.Uri.ToUri() ?? documentUri;
         }
 
         // a refresh that ends without the host having its text - superseded, by a save as much as by an edit - hands the wait on to the one that superseded it.

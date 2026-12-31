@@ -1,6 +1,5 @@
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Workspace.Forms;
-using RDCore.Symbols;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -16,8 +15,7 @@ namespace RDCore.Diagnostics.Analyzers;
 internal static class FormControlNames
 {
     /// <summary>
-    /// The names of the controls that the document of <paramref name="context"/> declares and <paramref name="isReported"/> picks. A name is looked for in the
-    /// text only once it is picked.
+    /// The names of the controls that the document of <paramref name="context"/> declares and <paramref name="isReported"/> picks.
     /// </summary>
     /// <param name="context">The module, or the form's document.</param>
     /// <param name="isReported">Whether a name breaks the rule.</param>
@@ -28,11 +26,11 @@ internal static class FormControlNames
             yield break;
         }
 
-        foreach (var name in form.DeclaredControls().Select(control => control.Name).Where(name => name.Length > 0 && isReported(name)))
+        foreach (var control in form.DeclaredControls().Where(control => control.Name.Length > 0 && isReported(control.Name)))
         {
-            if (ControlNamePlaces.Of(form, name) is { } range)
+            if (control.NameRange is { } range)
             {
-                yield return new(name, range, IsControl: true);
+                yield return new(control.Name, range, IsControl: true);
             }
         }
     }

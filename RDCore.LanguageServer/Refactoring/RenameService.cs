@@ -1412,7 +1412,8 @@ internal sealed class RenameWorkspace
     {
         if (!symbol.GetProperty(SymbolProperties.DesignerControl)
             || part.Modules.FirstOrDefault(candidate => candidate.Is(NameOccurrences.ModuleOf(symbol.Uri), null)) is not { Parse.Designer: { } form } module
-            || ControlNamePlaces.Of(form, symbol.Name) is not { } place)
+            || form.DeclaredControls().FirstOrDefault(control => string.Equals(control.Name, symbol.Name, StringComparison.OrdinalIgnoreCase))
+                is not { NameRange: { } place })
         {
             return null;
         }
@@ -1429,8 +1430,8 @@ internal sealed class RenameWorkspace
     /// RDForms form, which is no module; the place's own document otherwise.
     /// </summary>
     internal Uri ModuleDocumentOf(Uri place)
-        => OpenFormDocuments.Is(place) && OpenFormDocuments.ModuleOf(place, _parts.SelectMany(part => part.Modules).Select(module => module.Document)) is { } form
-            ? form.Id.Uri.ToUri()
+        => OpenFormDocuments.ModuleUriOf(place) is { } address && ModuleOf(address) is { } form
+            ? form.Document.Id.Uri.ToUri()
             : place;
 
     private IReadOnlyList<LocationLink> Links(DocumentModule module, SymbolNavigationTarget target)
