@@ -220,6 +220,7 @@ public sealed class CompiledBareCallTests
     [DataRow("Add1 p|Add1 q", "Bump n, m, i", 0, 0, DisplayName = "given on by reference and written there, then another call")]
     [DataRow("p = Added1(p)", "Bump n, m, i", 4, 0, DisplayName = "written by a call, then given what it returned")]
     [DataRow("p = Twice(a)|q = a \\ (a - 3)", "Bump n, m, i", 0, 0, DisplayName = "given what a call returned, then a division")]
+    [DataRow("q = Added1(p) \\ (a - 3)", "Bump n, m, i", 0, 0, DisplayName = "written by a call inside an expression")]
     [DataRow("p = p + a", "Bump 7, m, i", 4, 0, DisplayName = "a value given by reference")]
     [DataRow("p = p + a", "Bump (n), m, i", 4, 0, DisplayName = "a variable in parentheses given by reference")]
     [DataRow("p = p + a", "Bump x(i), m, i", 0, 0, DisplayName = "an element of an array given by reference")]
@@ -444,6 +445,35 @@ public sealed class CompiledBareCallTests
             "End Function"), bare: null);
 
         StringAssert.Contains(observed, handling.Length == 0 ? "28" : "-1 28 ");
+    }
+
+    // under a debugger, which may look at the stack while the program waits in any call, every call has its activation: none is made without.
+    [TestMethod]
+    public async Task UnderADebugger_NoCallIsMadeWithNoActivation()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([], Printing(
+            "Private Function Go() As String",
+            "    Dim i As Long, r As Long",
+            "    For i = 1 To 3",
+            "        r = Add(r, i)",
+            "    Next",
+            "    Go = r",
+            "End Function",
+            "Private Function Add(ByVal a As Long, ByVal b As Long) As Long",
+            "    Add = a + b",
+            "End Function"), (provider, run, _) =>
+        {
+            StringAssert.Contains(Observed(run), "| 6 |");
+            if (!CompiledExecution.HandsOverAtRandom)
+            {
+                var body = BodyOf(provider, "Go");
+                Assert.AreEqual((3L, 0L), (body.DirectCalls, body.BareCalls), "called by compiled code, each call with an activation");
+            }
+
+            return Task.CompletedTask;
+        }, debug: true, engine: VBExecutionEngine.Compiled);
     }
 
     // a program stopped inside a recursion made with no activation, which would go on for days: it is asked to stop once the call was made.
