@@ -16,8 +16,9 @@ A program does the same thing in either engine: what it prints, the errors it ra
 
 ## When a procedure is compiled
 
-A loop is any instruction that goes back in the procedure: `For`, `For Each`, `Do`, `While`, or a `GoTo` to a label above it. A procedure that a compiled
-loop calls is compiled when its own calls say so, and not because the loop names it.
+A loop is any instruction that goes back in the procedure: `For`, `For Each`, `Do`, `While`, or a jump, such as a `GoTo` or a `Resume`, to a label above
+it. A procedure that a compiled one calls is compiled when its own calls say so, and not with its caller. One given an element of an array by reference is
+the exception: it is compiled with its caller, which has to know whether a copy of the element is enough.
 
 Any `Sub`, `Function` or `Property` procedure can be compiled, in a standard module or in a class. Compiled code holds the procedure's scalar parameters,
 passed `ByVal` or `ByRef`, its scalar variables, and the result of a function that returns a scalar. The scalars are `Byte`, `Integer`, `Long`, `LongLong`,
