@@ -52,6 +52,9 @@ session's file channels.
 
 An icon or a cursor loads the image of the size asked for, or its first.
 
+A picture set in the designer of a form that RDForms hosts is the form host's `StdPicture`, with the same members, and `SavePicture` writes it. On a
+Visual Basic 6.0 form, a picture property that holds none reads an empty one.
+
 |Situation|Error|
 |---|---|
 |`LoadPicture` given `Null`, or a value that is not a `String`|13|
@@ -73,3 +76,4 @@ raises 481 for them.
 |---|---|
 |`FontCallProvider`|Makes the fonts of `New StdFont` and runs their members, each a [`StdFontObject`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Stdole.StdFontObject.html). After a change, tells the server that holds the font, if one does, what it holds now.|
 |`PictureCallProvider`|Runs `LoadPicture` and `SavePicture`, and the members of the pictures they make.|
+|`RDFormsPicture`|A picture of a form's file, or an empty one, which the form host makes and answers for.|

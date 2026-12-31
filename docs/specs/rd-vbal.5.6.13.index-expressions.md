@@ -105,7 +105,11 @@ An array written with an empty argument list is the array itself (**MS-VBAL §5.
 |`v = f()`|A copy of `f`, as `v = f` is.|
 |`Fill f()`, to `ByRef a() As Long`|`f` itself, passed by reference: what `Fill` assigns, `f` holds.|
 |`Erase f()`|`Erase f`.|
+|`a() = b`, of a dynamic array `a`|`a = b`: `a` is assigned the array.|
 |`Debug.Print f()`, as `Debug.Print f`|[VBC09310](../diagnostics/vbc09310.md) _Type mismatch_, when it compiles: an array is no value `Debug.Print` writes.|
+
+A `Variant` that holds an array is not declared as one. `v()` is an index with no subscript, and raises run-time error 9 (Subscript out of range)
+when it runs, whether `v()` is read, assigned or passed `ByRef`. MS-VBA agrees.
 
 The parser reads `f()` as one missing argument;
 [IndexExpressionNode.IsEmptyArgumentList](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Expressions.IndexExpressionNode.html) says whether an argument list is empty,

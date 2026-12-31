@@ -6,8 +6,8 @@ using RDCore.Tests.Runtime.Pictures;
 namespace RDCore.Tests.Workspace.Forms;
 
 /// <summary>
-/// A picture of a Visual Basic 6.0 program's (<c>LoadPicture</c>) given to a form, a PictureBox and an Image, hosted by RDForms, headless: the control takes
-/// the picture, gives the program its own picture back, and lets go of it for <c>Nothing</c>.
+/// The pictures of a Visual Basic 6.0 program's forms, hosted by RDForms, headless. A control takes a picture of the program's (<c>LoadPicture</c>), gives the
+/// program its own picture back, and reads an empty picture once given <c>Nothing</c>; a picture set in the form's designer is read, given on and saved.
 /// </summary>
 // the active form is the UI thread's, which every RDForms window shares: a row that shows a form runs alone.
 [TestClass]
@@ -22,7 +22,42 @@ public sealed class VisualBasicFormPictureTests
         Directory.CreateDirectory(Folder);
         File.WriteAllBytes(Path.Combine(Folder, "pic.gif"), TestPictureFiles.Gif(7, 5));
         File.WriteAllBytes(Path.Combine(Folder, "other.gif"), TestPictureFiles.Gif(3, 4));
+        File.WriteAllBytes(Path.Combine(Folder, "source.bmp"), Bitmap);
+        File.WriteAllBytes(Path.Combine(Folder, "source.ico"), Icon);
     }
+
+    private static readonly byte[] Bitmap = TestPictureFiles.Bitmap(6, 4);
+    private static readonly byte[] Icon = TestPictureFiles.Icon(1, 16);
+
+    // Form8's .frx: the form's Icon, then Image2's Picture.
+    private static readonly byte[] Companion = [.. TestPictureFiles.FrxRecord(Icon), .. TestPictureFiles.FrxRecord(Bitmap)];
+
+    // Form8, with an Icon of its own, Image2, an Image with a picture, and Image1, Image3 and Picture1, with none.
+    private static readonly string Form8 = "VERSION 5.00\r\n"
+        + "Begin VB.Form Form8 \r\n"
+        + "   Caption         =   \"Form8\"\r\n"
+        + "   ClientHeight    =   3195\r\n"
+        + "   ClientWidth     =   4680\r\n"
+        + "   Icon            =   \"Form8.frx\":0000\r\n"
+        + "   Begin VB.Image Image1 \r\n"
+        + "      Height          =   1500\r\n"
+        + "   End\r\n"
+        + "   Begin VB.Image Image2 \r\n"
+        + $"      Picture         =   \"Form8.frx\":{12 + Icon.Length:X4}\r\n"
+        + "   End\r\n"
+        + "   Begin VB.Image Image3 \r\n"
+        + "      Height          =   1500\r\n"
+        + "   End\r\n"
+        + "   Begin VB.PictureBox Picture1 \r\n"
+        + "      TabIndex        =   0\r\n"
+        + "   End\r\n"
+        + "End\r\n"
+        + "Attribute VB_Name = \"Form8\"\r\n"
+        + "Attribute VB_GlobalNameSpace = False\r\n"
+        + "Attribute VB_Creatable = False\r\n"
+        + "Attribute VB_PredeclaredId = True\r\n"
+        + "Attribute VB_Exposed = False\r\n"
+        + "Option Explicit\r\n";
 
     [ClassCleanup]
     public static void DeletePictures() => Directory.Delete(Folder, recursive: true);
@@ -62,7 +97,7 @@ public sealed class VisualBasicFormPictureTests
         + "Attribute VB_Exposed = False\r\n"
         + "Option Explicit\r\n";
 
-    private static string Program(string[] body) => string.Join("\r\n",
+    private static string Program(string[] body, string form) => string.Join("\r\n",
     [
         "Attribute VB_Name = \"Program\"",
         "Option Explicit",
@@ -70,10 +105,10 @@ public sealed class VisualBasicFormPictureTests
         "Public Sub Main()",
         "    Dim p As StdPicture, q As StdPicture",
         "    On Error Resume Next",
-        "    Form6.Show",
+        $"    {form}.Show",
         "    DoEvents",
         .. body.Select(line => "    " + line),
-        "    Unload Form6",
+        $"    Unload {form}",
         "End Sub",
         string.Empty,
     ]);
@@ -81,11 +116,53 @@ public sealed class VisualBasicFormPictureTests
     private static ModuleWorkspace.WorkspaceLibraries Libraries
         => new ModuleWorkspace.WorkspaceLibraries([], VisualBasicFormLifecycleTests.Shipped) with { Outside = VisualBasicFormLifecycleTests.RDFormsWorld() };
 
-    private static async Task<string[]> RunAsync(params string[] body)
+    private static Task<string[]> RunAsync(params string[] body) => RunOnAsync("Form6", Form6, default, body);
+
+    // a program of Form8, whose designer keeps pictures in its .frx.
+    private static Task<string[]> RunWithDesignerPicturesAsync(params string[] body) => RunOnAsync("Form8", Form8, Companion, body);
+
+    private static async Task<string[]> RunOnAsync(string name, string form, ReadOnlyMemory<byte> companion, string[] body)
     {
-        var printed = await ModuleWorkspace.RunAsync([], Program(body), Libraries, [("Form6", Form6, FormDesigner.Read(Form6)!)], SupportedLanguages.VB6);
+        var printed = await ModuleWorkspace.RunAsync(
+            [], Program(body, name), Libraries, [(name, form, FormDesigner.Read(form, companion)!)], SupportedLanguages.VB6);
         return [.. printed.Where(line => !line.StartsWith("Resize ", StringComparison.Ordinal) && line != "Paint")];
     }
+
+    [TestMethod]
+    public async Task APictureSetInTheDesigner_IsReadAndGivenToAnotherControl()
+    {
+        var printed = await RunWithDesignerPicturesAsync(
+            "Set p = Form8.Image2.Picture",
+            "Debug.Print Err.Number & \" \" & (TypeOf p Is StdPicture) & \" \" & (TypeOf p Is Picture) & \" \" & (TypeOf p Is IPicture)",
+            "Set Form8.Image1.Picture = Form8.Image2.Picture",
+            "Debug.Print Err.Number & \" \" & (Form8.Image1.Picture Is Form8.Image2.Picture)",
+            "Set Form8.Image3.DragIcon = Form8.Image2.Picture",
+            "Debug.Print Err.Number & \" \" & (Form8.Image3.DragIcon Is Form8.Image2.Picture)",
+            "Debug.Print Err.Number & \" \" & Form8.Icon.Type",
+            "Debug.Print (Form8.Image1.Picture Is Nothing) & \" \" & TypeName(Form8.Image1.Picture)",
+            "Debug.Print Form8.Picture1.Picture = 0");
+
+        CollectionAssert.AreEqual(new[] { "0 True True False", "0 True", "0 True", "0 3", "False Picture", "True" }, printed, string.Join(" | ", printed));
+    }
+
+    [TestMethod]
+    public async Task SavePicture_OfAPictureOfTheFile_WritesTheFileLoadPictureWouldSave()
+    {
+        var printed = await RunWithDesignerPicturesAsync(
+            "SavePicture Form8.Image2.Picture, D & \"designed.bmp\"",
+            "SavePicture LoadPicture(D & \"source.bmp\"), D & \"loaded.bmp\"",
+            "SavePicture Form8.Icon, D & \"designed.ico\"",
+            "SavePicture LoadPicture(D & \"source.ico\"), D & \"loaded.ico\"",
+            "Debug.Print Err.Number",
+            "SavePicture Form8.Image3.Picture, D & \"none.bmp\"",
+            "Debug.Print Err.Number");
+
+        CollectionAssert.AreEqual(new[] { "0", "380" }, printed, string.Join(" | ", printed));
+        CollectionAssert.AreEqual(Saved("loaded.bmp"), Saved("designed.bmp"));
+        CollectionAssert.AreEqual(Saved("loaded.ico"), Saved("designed.ico"));
+    }
+
+    private static byte[] Saved(string name) => File.ReadAllBytes(Path.Combine(Folder, name));
 
     [TestMethod]
     [DataRow("Form6.Picture1", DisplayName = "a PictureBox")]
@@ -152,7 +229,7 @@ public sealed class VisualBasicFormPictureTests
 
     // a Label's Picture is RDForms' own, which the Visual Basic library does not declare: the program reads it late bound, as a Variant.
     [TestMethod]
-    public async Task APictureReadLateBound_IsNothing_WhereThePropertyHoldsNone()
+    public async Task APictureReadLateBound_IsAnEmptyPicture_WhereThePropertyHoldsNone()
     {
         var printed = await RunAsync(
             "Debug.Print TypeName(Form6.Label1.Picture) & \" \" & (Form6.Label1.Picture Is Nothing)",
@@ -161,6 +238,6 @@ public sealed class VisualBasicFormPictureTests
             "Set Form6.Label1.Picture = Nothing",
             "Debug.Print Err.Number & \" \" & TypeName(Form6.Label1.Picture)");
 
-        CollectionAssert.AreEqual(new[] { "Nothing True", "0 Nothing" }, printed, string.Join(" | ", printed));
+        CollectionAssert.AreEqual(new[] { "Picture False", "0 Picture" }, printed, string.Join(" | ", printed));
     }
 }

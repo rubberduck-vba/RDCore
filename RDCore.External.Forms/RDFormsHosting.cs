@@ -132,6 +132,8 @@ public static class RDFormsHosting
 
         public bool? IsInstanceOf(object target, string library, string className) => ServerOf(target).IsInstanceOf(target, library, className);
 
+        public SessionPicture? PictureOf(object target) => ServerOf(target).PictureOf(target);
+
         public bool MoveNext(object enumerator, out object? current) => ServerOf(enumerator).MoveNext(enumerator, out current);
 
         public void Reset(object enumerator) => ServerOf(enumerator).Reset(enumerator);

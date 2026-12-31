@@ -3,8 +3,9 @@
 A procedure can run as IL instead of in the interpreter ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)). The setting
 `Environment.ExecutionEngine` decides it ([**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md#build-configuration)):
 
-- `Compiled`, the default, compiles a procedure the first time it is called, when compiled code can do enough of it. Any other procedure runs in the
-  interpreter.
+- `Compiled`, the default, compiles a procedure when compiled code can do enough of it. Any other procedure runs in the interpreter. A procedure with a
+  loop is compiled the first time it is called. The interpreter runs the first 30 calls of any other procedure, and the next one compiles it: most procedures
+  of a program are called a few times, and compiling one takes longer than those calls.
 - `Interpreter` runs every procedure in the interpreter.
 
 A program whose external calls are seen by an interceptor other than the execution policy runs in the interpreter, whatever the setting: compiled code works
@@ -14,6 +15,10 @@ out many functions of the standard library without a call, which no interceptor 
 A program does the same thing in either engine: what it prints, the errors it raises, and where it raises them.
 
 ## When a procedure is compiled
+
+A loop is any instruction that goes back in the procedure: `For`, `For Each`, `Do`, `While`, or a jump, such as a `GoTo` or a `Resume`, to a label above
+it. A procedure that a compiled one calls is compiled when its own calls say so, and not with its caller. One given an element of an array by reference is
+the exception: it is compiled with its caller, which has to know whether a copy of the element is enough.
 
 Any `Sub`, `Function` or `Property` procedure can be compiled, in a standard module or in a class. Compiled code holds the procedure's scalar parameters,
 passed `ByVal` or `ByRef`, its scalar variables, and the result of a function that returns a scalar. The scalars are `Byte`, `Integer`, `Long`, `LongLong`,
@@ -864,7 +869,7 @@ The rest of the activation runs in the interpreter instead when any of these hol
 |---|---|
 |`ProcedureAnalysis`|Decides whether a procedure is compiled, and translates its instructions into the payload operations they are made of.|
 |`ProcedureEmitter`|Writes one static method per procedure, `Run(CompiledActivation)`, with an IL label for each instruction.|
-|`ProcedureCompiler`|Compiles each procedure on its first call, into one collectible assembly for each program image, and keeps the result for as long as the session's scopes are the same.|
+|`ProcedureCompiler`|Compiles each procedure on its first call, or after its first 30 calls when it has no loop, into one collectible assembly for each program image, and keeps the result for as long as the session's scopes are the same.|
 |`CompiledActivation`|What compiled code is given: its parameters, the cells of its `ByRef` variables, its calls, the poll, the hand-over to the interpreter with what compiled code evaluated of the instruction, and `Recover`, which has the interpreter run one instruction, or a loop it runs whole.|
 |`PayloadOperations`|The operations compiled code and the interpreter share.|
 |`VariantOperations`|What compiled code does with a `Variant`: reads and writes it in the frame, and runs its operations through the interpreter's own code.|

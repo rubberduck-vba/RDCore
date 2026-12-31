@@ -42,6 +42,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     private const string FontProperty = "Font";
     private const string StdFontClass = "stdole.StdFont";
 
+    private const string StdPictureClass = "stdole.StdPicture";
+
+    // the classes of stdole's that a picture of the host's own is of, as TypeOf reads them in VB6.
+    private static readonly string[] PictureClasses = ["StdPicture", "Picture"];
+
     // a control's font is a StdFont, and of the interfaces it implements, as TypeOf reads them in VB6.
     private static readonly string[] FontClasses = ["StdFont", "Font", "IFontDisp", "IFont"];
 
@@ -97,11 +102,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public RDFormsPlatform Platform { get; }
 
     /// <summary>
-    /// Whether an object is one of this server's: a form, one of its controls, or what one of them hands out, a font or an item of a list.
+    /// Whether an object is one of this server's: a form, one of its controls, or what one of them hands out, a font, a picture or an item of a list.
     /// </summary>
     /// <param name="handle">The handle of the object.</param>
     public bool Owns(object handle) => handle is RDFormsObject or RDFormsControls or RDFormsControlsEnumerator or RDFormsArray or RDFormsFont
-        or RDFormsItemObject;
+        or RDFormsPicture or RDFormsItemObject;
 
     /// <inheritdoc/>
     public bool IsAvailable => true;
@@ -137,6 +142,12 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         if (target is RDFormsItemObject items)
         {
             return RDFormsUI.Run(Program, () => RDFormsItemsMembers.Invoke(this, items, member, invocation, arguments, culture));
+        }
+
+        // a picture is read after its form is gone too, and touches no window: it is answered on this thread.
+        if (target is RDFormsPicture picture)
+        {
+            return picture.Invoke(member, invocation, arguments, culture);
         }
 
         // a font is read after its control's form is gone, as VB6 reads it.
@@ -218,7 +229,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     private object? DefaultValueOf(object? value, bool crossed, int depth, CultureInfo culture)
     {
         var program = value as SessionObjectReference;
-        var ours = value is RDFormsObject or RDFormsFont;
+        var ours = value is RDFormsObject or RDFormsFont or RDFormsPicture;
         if (program is null && !ours && !IsOfOthers(value))
         {
             return value;
@@ -559,7 +570,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             }
 
             return RDFormsPictures.IsPicture(method.Value)
-                ? handle.Form.Pictures.ItemPictureOf(ItemOf(handle, arguments[0], culture), result.AsObject() as byte[], $"{handle}.{method.Name}")
+                ? handle.Form.Pictures.ItemPictureOf(handle.Component, ItemOf(handle, arguments[0], culture), result.AsObject() as byte[])
                 : RDFormsValues.ToNeutral(result, handle.Form, handle.Component);
         }
         catch (FormErrorException exception)
@@ -720,15 +731,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
 
         var stored = component.GetBoxed(property);
-        if (RDFormsPictures.IsPicture(property) && form.Pictures.PictureOf(component, property, stored as byte[]) is { } picture)
+        // a picture property that holds none reads an empty picture on a VB6 form, as in VB6, and Nothing on an RDForms form.
+        if (RDFormsPictures.IsPicture(property))
         {
-            return picture;
-        }
-
-        // a picture property that holds none is Nothing, which a late-bound read (a Label's Picture, RDForms' own) takes as Nothing too.
-        if (RDFormsPictures.IsPicture(property) && stored is null)
-        {
-            return RDFormsValues.Nothing;
+            return form.Pictures.PictureOf(component, property, stored as byte[], hasEmpty: form.IsVisualBasic);
         }
 
         if (CodeUnits.IsExtent(property))
@@ -764,9 +770,21 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return null;
         }
 
-        var value = RDFormsPictures.IsPicture(property)
-            ? form.Pictures.Assign(component, property, arguments[0])
-            : RDFormsValues.LetCoerced(WithValueOf(handle, invocation, arguments, culture)[0], property.ValueType, culture);
+        if (RDFormsPictures.IsPicture(property))
+        {
+            try
+            {
+                form.Pictures.Assign(component, property, arguments[0], bytes => RunTime.Assign(component, property, bytes, form.IsVisualBasic));
+            }
+            catch (FormErrorException exception)
+            {
+                throw FormFailure(exception.Error);
+            }
+
+            return null;
+        }
+
+        var value = RDFormsValues.LetCoerced(WithValueOf(handle, invocation, arguments, culture)[0], property.ValueType, culture);
         // RDForms' rules for a running program's assignment decide it, a VB6 form's or an RDForms form's: what is refused, and what is dropped, such as a
         // transparent Label's BackColor. A form's own position and size are its whole window's, which moves or is sized.
         try
@@ -823,6 +841,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public string? ClassNameOf(object target)
         // the Controls collection and a control array are not of a library's class: a late-bound Object.
         => target is RDFormsFont ? StdFontClass
+            : target is RDFormsPicture ? StdPictureClass
             : target is RDFormsItemObject items ? $"{RDFormsLibrary}.{items.ClassName}"
             : target is RDFormsControls or RDFormsArray ? null
             : HandleOf(target) is { Form.IsVisualBasic: true, VisualBasicClass: { } ported }
@@ -833,12 +852,22 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public bool IsFormHostObject(object target) => Owns(target);
 
     /// <inheritdoc/>
+    public SessionPicture? PictureOf(object target) => (target as RDFormsPicture)?.Content;
+
+    /// <inheritdoc/>
     // a VB6 form's components are of VB's classes, and an RDForms form's of RDForms'.
     public bool? IsInstanceOf(object target, string library, string className)
     {
         if (target is RDFormsFont)
         {
             return IsFontClass(library, className);
+        }
+
+        if (target is RDFormsPicture)
+        {
+            return string.Equals(library, "stdole", StringComparison.OrdinalIgnoreCase)
+                ? PictureClasses.Contains(className, StringComparer.OrdinalIgnoreCase)
+                : null;
         }
 
         if (target is RDFormsControls or RDFormsArray)
@@ -907,8 +936,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        var handle = source is RDFormsControls or RDFormsItemObject
-            ? throw new AutomationException(NotImplemented, "A form's Controls collection, and the items of a control, raise no events.")
+        var handle = source is RDFormsControls or RDFormsItemObject or RDFormsPicture
+            ? throw new AutomationException(NotImplemented, "A form's Controls collection, the items of a control, and a picture raise no events.")
             : HandleOf(source);
         RDFormsUI.Run(Program, () => handle.Form.Advise(handle.Component, sink));
     }
@@ -922,7 +951,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        if (source is RDFormsControls or RDFormsItemObject)
+        if (source is RDFormsControls or RDFormsItemObject or RDFormsPicture)
         {
             return;
         }

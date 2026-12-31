@@ -24,7 +24,12 @@ public sealed partial class CompiledActivation
     public int TryBare(int callee, out nint entry)
     {
         var direct = _body.Directs[callee]!;
-        var form = direct.Bare!;
+        entry = 0;
+        if (direct.Bare is not { } form)
+        {
+            return 0;
+        }
+
         entry = form.Entry;
         if (!form.IsTried || !MayEnterDirectly() || IsDebugged || _stack is not { PlacesLeft: > 0 and var left }
             || (entry == 0 || direct.BareImage is not { } image || !ReferenceEquals(image, _invoker.Image)) && !ReachesWhatTheProgramHas(direct, ref entry))

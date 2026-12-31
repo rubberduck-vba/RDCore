@@ -14,7 +14,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// The members of the VBA form object of a UserForm (<see cref="FormObject"/>): each one declared on a form's class is answered, or is in the list here of those
 /// that are not answered; <c>Move</c> moves and sizes the form's window; <c>StartUpPosition</c> is the instance's, and the form host is told it; and a control
 /// named like one of them is the control. A stand-in server and form host have no window: these run on any platform. Each case is a workspace run of its
-/// own, so all but the test of the declared members are in the Slow category.
+/// own, so all but the tests that run one program for many members or arguments are in the Slow category.
 /// </summary>
 [TestClass]
 public sealed class FormObjectMembersTests
@@ -89,6 +89,37 @@ public sealed class FormObjectMembersTests
 
         var expected = members.Select(member => $"{AccessorOf(member)} {(NotHosted.Contains(AccessorOf(member)) ? 438 : 0)}").ToArray();
         CollectionAssert.AreEqual(expected, printed, string.Join(" | ", printed));
+    }
+
+    // MS-VBAL §5.5.1.2: Show's argument is a number, let-coerced from whatever the program gives; one that is none raises the coercion's own error, and
+    // the form is not shown.
+    [TestMethod]
+    public async Task Show_LetCoercesItsArgument_AndRaisesTheCoercionsError()
+    {
+        (string Statement, int Error, string? Shown)[] cases =
+        [
+            ("f.Show", 0, "modal"),
+            ("f.Show vbModeless", 0, "modeless"),
+            ("f.Show \"1\"", 0, "modal"),
+            ("f.Show \"&H1\"", 0, "modal"),
+            ("f.Show \"0\"", 0, "modeless"),
+            ("f.Show True", 0, "modal"),
+            ("f.Show Empty", 0, "modeless"),
+            ("f.Show \"x\"", 13, null),
+            ("f.Show Null", 94, null),
+            ("f.Show 1E+10", 6, null),
+            ("f.Show CVErr(5)", 13, null),
+            ("f.Show New Collection", 13, null),
+            ("o.Show \"x\"", 13, null),
+        ];
+        var forms = new StandInForms();
+
+        var printed = await RunAsync(forms, [],
+            ["Dim f As Panel, o As Object", "On Error Resume Next",
+                .. cases.SelectMany(row => new[] { "Set f = New Panel", "Set o = f", "Err.Clear", row.Statement, "Debug.Print Err.Number" })]);
+
+        CollectionAssert.AreEqual(cases.Select(row => $"{row.Error}").ToArray(), printed, string.Join(" | ", printed));
+        CollectionAssert.AreEqual(cases.Where(row => row.Shown is not null).Select(row => row.Shown).ToArray(), forms.Shown, string.Join(" | ", forms.Shown));
     }
 
     // the stand-in's window is at 10, 20 and is 300 by 200.
@@ -394,6 +425,8 @@ public sealed class FormObjectMembersTests
 
         public List<string> Calls { get; } = [];
 
+        public List<string> Shown { get; } = [];
+
         public bool RefusesStartUpPosition { get; init; }
 
         public bool CreatesNoForm { get; init; }
@@ -413,9 +446,7 @@ public sealed class FormObjectMembersTests
         public object Create(FormDefinition form)
             => CreatesNoForm ? throw new AutomationException(unchecked((int)0x80040154)) : new object();
 
-        public void Show(object form, bool modal, object? owner = null)
-        {
-        }
+        public void Show(object form, bool modal, object? owner = null) => Shown.Add(modal ? "modal" : "modeless");
 
         public void Hide(object form)
         {

@@ -7,6 +7,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using RDCore.LanguageServer.Progress;
 using RDCore.LanguageServer.Runtime;
 using RDCore.LanguageServer.Services.Diagnostics;
+using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.LanguageServer.Workspace.States;
@@ -41,12 +42,18 @@ namespace RDCore.LanguageServer.Diagnostics;
 /// for more edits started at once (<see cref="IDocumentLifecycleService.WhenAllSyncedAsync"/>). While a dialog of the program is open, the host has no other
 /// text to take, and the pull is declined (<see cref="OpenDialogs"/>).
 /// </para>
+/// <para>
+/// While the workspace is being defined in the host, the pull is declined too, or ends before its next module (<see cref="ISymbolSyncService.DeclinesPull"/>),
+/// answered <c>ServerCancelled</c>, not to retrigger: the reports sent as partial results stand, and the client is asked to pull again after the sync. It
+/// doesn't wait for the sync: a save, and what the client sends after it, is not read until the pull is answered. A document's own pull is answered as always.
+/// </para>
 /// </remarks>
 internal sealed class WorkspaceDiagnosticHandler(
     IWorkspaceDocumentService documents,
     IDocumentStateProvider states,
     IDocumentDiagnosticsService diagnostics,
     IDocumentLifecycleService lifecycle,
+    ISymbolSyncService symbols,
     IWorkProgressReporter progress,
     IncomingDocumentChanges incoming,
     ILanguageServerFacade server,
@@ -69,6 +76,7 @@ internal sealed class WorkspaceDiagnosticHandler(
         var reports = await incoming.WhileWorkspaceDiagnosticsCurrentAsync(cancellationToken,
             current => dialogs.UnlessADialogIsOpenAsync(current, async token =>
         {
+            DeclineDuringASync();
             await lifecycle.WhenAllSyncedAsync(token);
             var modules =documents.GetAllDocuments().OrderBy(document => document.Id.Uri.ToString(), StringComparer.Ordinal).ToList();
             var answered = new List<WorkspaceDocumentDiagnosticReport>();
@@ -77,8 +85,12 @@ internal sealed class WorkspaceDiagnosticHandler(
             {
                 token.ThrowIfCancellationRequested();
                 var module = modules[index];
-                work.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, module.Name, index + 1, modules.Count), 100 * index / modules.Count));
+                if (request.WorkDoneToken is not null)
+                {
+                    work.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, module.Name, index + 1, modules.Count), 100 * index / modules.Count));
+                }
 
+                DeclineDuringASync();
                 Answer(await ReportOfAsync(module, previous.GetValueOrDefault(module.Id.Uri), token));
 
                 // the document of an RDForms form is not a module, and has findings of its own.
@@ -123,6 +135,14 @@ internal sealed class WorkspaceDiagnosticHandler(
         }));
 
         return WorkspaceDiagnosticReports.Of(reports);
+    }
+
+    private void DeclineDuringASync()
+    {
+        if (symbols.DeclinesPull())
+        {
+            throw OpenDialogs.Declined(WorkspaceMessages.PullDeclinedDuringASync);
+        }
     }
 
     // a module's report, as its own pull answers it: unchanged since the result the client has, or every finding there is.

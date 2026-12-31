@@ -163,6 +163,17 @@ internal interface ISymbolSyncService
     /// <param name="token">A token that cancels the wait.</param>
     /// <returns>A task that completes once the bring-up has ended, however it ended.</returns>
     Task WorkspaceDefinedAsync(CancellationToken token);
+
+    /// <summary>
+    /// Whether the workspace is being defined in the host (<see cref="SyncWorkspaceAsync"/>), or a sync of it waits for the host: a pull of every module is
+    /// declined then, and the client is asked to pull again once no such sync is left, however the last one ended.
+    /// </summary>
+    /// <remarks>
+    /// Each definition changes what the references of the whole project are counted from: a module asked about between two of them has them counted again, and
+    /// has to be asked about again after the sync.
+    /// </remarks>
+    /// <returns><see langword="true"/> when the caller has to decline its pull.</returns>
+    bool DeclinesPull();
 }
 
 internal sealed class SymbolSyncService(
@@ -175,7 +186,9 @@ internal sealed class SymbolSyncService(
     IWorkspaceProjects projects,
     IReferencedProjectService referencedProjects,
     ModuleLiveBranches? liveBranches = null,
-    WorkspaceCompositionCache? compositions = null) : ISymbolSyncService
+    WorkspaceCompositionCache? compositions = null,
+    RefusedModules? refusedModules = null,
+    IWorkspaceRefresh? refresh = null) : ISymbolSyncService
 {
     // the other projects the host analyzes, by their root, as each was when its analysis session was composed: one that changed is composed again. Of the host
     // they were sent to: a host started again has none.
@@ -238,6 +251,51 @@ internal sealed class SymbolSyncService(
     {
         await _hold.WaitAsync(token).ConfigureAwait(false);
         return new Hold(_hold);
+    }
+
+    // the syncs of the workspace that are under way or wait for the hold, and whether a pull was declined since the first of them began.
+    private readonly Lock _pullGate = new();
+    private int _workspaceSyncs;
+    private bool _pullDeclined;
+
+    public bool DeclinesPull()
+    {
+        lock (_pullGate)
+        {
+            var declines = _workspaceSyncs > 0;
+            _pullDeclined |= declines;
+            return declines;
+        }
+    }
+
+    private DeclinedPulls DeclinePulls()
+    {
+        lock (_pullGate)
+        {
+            _workspaceSyncs++;
+        }
+
+        return new DeclinedPulls(this);
+    }
+
+    private void SyncIsOver()
+    {
+        bool pullAgain;
+        lock (_pullGate)
+        {
+            pullAgain = --_workspaceSyncs == 0 && _pullDeclined;
+            _pullDeclined &= !pullAgain;
+        }
+
+        if (pullAgain)
+        {
+            refresh?.PullsDeclined();
+        }
+    }
+
+    private readonly struct DeclinedPulls(SymbolSyncService syncs) : IDisposable
+    {
+        public void Dispose() => syncs.SyncIsOver();
     }
 
     private sealed class Hold(SemaphoreSlim held) : IAsyncDisposable
@@ -308,7 +366,9 @@ internal sealed class SymbolSyncService(
             await host.WaitForReadyAsync(token);
 
             // every module is defined before the code of any is loaded: nothing else is sent to the host in between, or what it would send is overwritten. The
-            // workspace's own sync is what the client's modules wait for: it does not wait for itself.
+            // workspace's own sync is what the client's modules wait for: it does not wait for itself. A pull of every module is declined until the hold is
+            // released.
+            using var pulls = DeclinePulls();
             await using var hold = await TakeHoldAsync(token);
 
             // the first sync of a session - the workspace's load into it, or a host started again - reports again what each module's load fails with. A sync an
@@ -335,7 +395,8 @@ internal sealed class SymbolSyncService(
 
             // an invalid module, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
             // why.
-            foreach (var (name, error) in ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token).Values.SelectMany(errors => errors))
+            var refused = refusedModules?.Of(documents.WorkspaceRoot, token) ?? ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token);
+            foreach (var (name, error) in refused.Values.SelectMany(errors => errors))
             {
                 failed.TryAdd(name, $"{error.Description}: {error.Verbose}");
             }

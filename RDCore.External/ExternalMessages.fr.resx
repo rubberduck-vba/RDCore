@@ -31,7 +31,7 @@
     <value>L'hôte externe n'a pas pu répondre : {0}</value>
   </data>
   <data name="FormsUnavailable" xml:space="preserve">
-    <value>Les formulaires ne peuvent pas être hébergés sur cette plateforme : Microsoft Forms est une bibliothèque Windows.</value>
+    <value>Les formulaires ne peuvent pas être hébergés sur cette plateforme : Microsoft Forms est une bibliothèque Windows. rdc port fait du formulaire un formulaire RDForms, qui s'exécute sur toutes les plateformes.</value>
   </data>
   <data name="ScreenUnavailable" xml:space="preserve">
     <value>La taille de l'écran ne peut pas être lue : RDForms, qui la lit, ne fait pas partie de ce programme ou de cette installation.</value>
@@ -40,10 +40,10 @@
     <value>Le Presse-papiers ne peut pas être utilisé : RDForms, qui le lit et y écrit, ne fait pas partie de ce programme ou de cette installation.</value>
   </data>
   <data name="FormsNotInstalled" xml:space="preserve">
-    <value>Microsoft Forms 2.0 n'est pas installé sur cette machine : il vient avec Microsoft Office.</value>
+    <value>Microsoft Forms 2.0 n'est pas installé sur cette machine : il vient avec Microsoft Office. rdc port fait du formulaire un formulaire RDForms, qui n'a pas besoin d'Office.</value>
   </data>
   <data name="FormsOnly32Bit" xml:space="preserve">
-    <value>Seul le Microsoft Forms 2.0 32 bits est installé sur cette machine, celui qu'installe un Office 32 bits : RDCore héberge les formulaires dans un processus 64 bits, avec le Microsoft Forms d'un Office 64 bits.</value>
+    <value>Seul le Microsoft Forms 2.0 32 bits est installé sur cette machine, celui qu'installe un Office 32 bits : RDCore héberge les formulaires dans un processus 64 bits, avec le Microsoft Forms d'un Office 64 bits. rdc port fait du formulaire un formulaire RDForms, qui n'a pas besoin d'Office.</value>
   </data>
   <data name="FormsNeed64BitProcess" xml:space="preserve">
     <value>RDCore n'héberge les formulaires que dans un processus 64 bits, et celui-ci est 32 bits.</value>

@@ -245,6 +245,7 @@ public sealed class LetAssignmentEvaluator(
         ExpressionNode source,
         VBTypedValue value)
     {
+        target = TheArrayAssigned(session, context, target);
         if (IndexListsOfARecordPath(session, context, target) is { } lists)
         {
             return AssignRecordPath(session, context, statement, target, source, value, lists, isSet: false);
@@ -293,6 +294,13 @@ public sealed class LetAssignmentEvaluator(
         return node is IndexExpressionNode element
             ? expressions.EvaluateSubscriptsFirst(session, context, element.Callee, element.Arguments, default, out failure)
             : default;
+    }
+
+    // MS-VBAL §5.6.13.1: `a()`, of a variable declared as an array, is `a` as a target too. A call that returns an array is left as it is written.
+    private ExpressionNode TheArrayAssigned(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+    {
+        var array = RuntimeExpressionEvaluator.TheArrayItself(session, context, target);
+        return !ReferenceEquals(array, target) && expressions.DenotesAVariable(session, context, array) ? array : target;
     }
 
     private static RuntimeExecutionOutcome Failed(RuntimeSemanticsEvaluationResult failed)
@@ -367,6 +375,7 @@ public sealed class LetAssignmentEvaluator(
         var (isThroughVariant, isAPlace) = (false, true);
         while (true)
         {
+            root = TheArrayAssigned(session, context, root);
             if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is (VBArrayType or VBVariantType) and var indexed)
             {
                 lists.Add(index.Arguments);
@@ -446,6 +455,9 @@ public sealed class LetAssignmentEvaluator(
                 ? AssignObjectMember(session, context, statement, target, source, value, isSet: false)
                 : target is IndexExpressionNode element
                     ? AssignArrayElement(session, context, statement, element.Callee, element.Arguments, source, value, isSet: false)
+                // `d!Key = 5` is `d("Key") = 5` (MS-VBAL §5.6.14).
+                : target is DictionaryAccessExpressionNode dictionary
+                    ? AssignDictionaryAccess(session, context, statement, dictionary, source, value, isSet: false)
                 // MS-VBAL §5.4.3.8: `Me = value` is a value of the class's type, let-assigned through the default member of the object, as a variable of a class is.
                 : target is InstanceExpressionNode
                     ? AssignDefaultMember(session, context, statement, target, source, value)
@@ -688,6 +700,58 @@ public sealed class LetAssignmentEvaluator(
         }
 
         return AssignElementOf(session, context, statement, evaluated.Result, arrayExpression, subscripts, source, value, isSet);
+    }
+
+    /// <summary>
+    /// Assigns <paramref name="value"/> through a dictionary access, <c>d!Key = value</c>: the default member of the object is assigned, given the name
+    /// after the bang as its argument, as <c>d("Key") = value</c> does (<strong>MS-VBAL §5.6.14</strong>).
+    /// </summary>
+    /// <remarks>
+    /// As when it is read: a value that isn't an object is error 424, <c>Nothing</c> is error 91, and an object with no default member to assign is error 438.
+    /// </remarks>
+    /// <param name="session">The session the object lives in.</param>
+    /// <param name="context">The scope of the assignment, and the object of the <c>With</c> block an access written with no owner is of.</param>
+    /// <param name="statement">The statement doing the assigning.</param>
+    /// <param name="target">The dictionary access being assigned.</param>
+    /// <param name="source">The expression the value came from, for the location of an error.</param>
+    /// <param name="value">The value to assign, already evaluated.</param>
+    /// <param name="isSet">Whether it is a <c>Set</c> assignment.</param>
+    public RuntimeExecutionOutcome AssignDictionaryAccess(
+        IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, DictionaryAccessExpressionNode target, ExpressionNode source,
+        VBTypedValue value, bool isSet)
+    {
+        var held = context.EnclosingWithTarget;
+        if (target.Owner is { } owner)
+        {
+            var evaluated = expressions.EvaluateIndexed(session, owner, context);
+            expressions.SettleAccessorArguments(session);
+            if (!evaluated.IsSuccess)
+            {
+                return Failed(evaluated);
+            }
+
+            held = evaluated.Result;
+        }
+
+        while (held is VBVariantValue { TypedValue: { } wrapped })
+        {
+            held = wrapped;
+        }
+
+        if (held is not VBObjectValue accessed)
+        {
+            // what is not known is not judged.
+            return held is { IsIndeterminate: false }
+                ? RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, target.SourceLocation,
+                    "A dictionary access is a call of the default member of an object."))
+                : RuntimeExecutionOutcome.InternalError;
+        }
+
+        var assumedBefore = expressions.AssumedSoFar;
+        var outcome = AssignThroughDefaultMember(session, context, statement, target.Owner ?? context.EnclosingWithTargetExpression ?? target,
+            expressions.AccessedNameOf(target), accessed, source, value, isSet);
+        return ObservedAccess(session, context, target, target.Owner, accessed, memberName: null, assumedBefore, outcome,
+            MemberAccessOperationSemanticFlags.Implicit | MemberAccessOperationSemanticFlags.DefaultMember | MemberAccessOperationSemanticFlags.DictionaryAccess);
     }
 
     // the array is in hand - what the callee evaluated to, or the field of a record already evaluated - and is assigned an element in place.

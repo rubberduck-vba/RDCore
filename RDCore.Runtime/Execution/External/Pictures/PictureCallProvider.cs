@@ -286,11 +286,39 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
             ? handle as StdPictureObject
             : null;
 
+    // the picture an argument is: one of these, or one a server holds (a form's file's), made here from what the server says it pictures.
     private StdPictureObject? PictureAt(VBTypedValue? argument)
-        => argument is VBObjectValue value && !value.IsNothing()
-            && session.ExternalObjects.TryGet(value.Value, out var owner, out var handle) && ReferenceEquals(owner, this)
-            ? handle as StdPictureObject
+    {
+        if (argument is not VBObjectValue value || value.IsNothing() || !session.ExternalObjects.TryGet(value.Value, out var owner, out var handle))
+        {
+            return null;
+        }
+
+        if (ReferenceEquals(owner, this))
+        {
+            return handle as StdPictureObject;
+        }
+
+        if (owner is not IAutomationServer server)
+        {
+            return null;
+        }
+
+        SessionPicture? content;
+        using (session.Turn.Yield())
+        {
+            content = server.PictureOf(handle);
+        }
+
+        if (content is null)
+        {
+            return null;
+        }
+
+        return content.Bytes.Length == 0 ? StdPictureObject.CreateEmpty()
+            : StdPictureObject.TryLoad(content.Bytes, content.Width, content.Height, NextHandle, out var picture) is StdPictureLoadFailure.None ? picture
             : null;
+    }
 
     private static VBRuntimeObjectId? IdentityOf(IRuntimeValue argument, IRuntimeSymbolResolver resolver)
         => Read(argument, VBObjectType.TypeInfo, resolver) is VBObjectValue value && !value.IsNothing() ? value.Value : null;

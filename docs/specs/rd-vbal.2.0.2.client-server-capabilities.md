@@ -268,6 +268,7 @@ A pull analyzes every module, so:
 - **The work is reported to the `workDoneToken`,** module by module.
 - **A change to any document gives the pull up,** answered `ContentModified` (-32801) as the change arrives: the keystroke, and the client's next request, don't wait for the whole workspace ([`IncomingDocumentChanges.WhileWorkspaceCurrentAsync`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.IncomingDocumentChanges.html)). The client pulls again, sending the result ids it has, and is answered `unchanged` for every module that did not change.
 - **A dialog of a program that is open declines the pull,** as it does `textDocument/diagnostic`'s ([below](#rdcoresessioninteraction)).
+- **The workspace being defined in the environment host declines the pull,** or ends it before its next module: it is answered `ServerCancelled` (-32802) with `retriggerRequest: false`. The workspace is defined when a project is loaded, and after a change that the other modules can tell. The partial results already sent stand. Once the workspace is defined, or could not be, the server asks the client to pull again ([below](#refreshing-what-the-client-shows)); a client that takes no refresh has to pull again itself. `textDocument/diagnostic` is not declined.
 
 ### Refreshing what the client shows
 
@@ -287,6 +288,7 @@ Each is a request, which the client answers; a client that sent none of a capabi
 - **A reload of the project** that changed the workspace ([`workspace/didChangeWatchedFiles`](#workspacedidchangewatchedfiles), [file operations](#workspacedidcreatefiles-didrenamefiles-and-diddeletefiles), `rdcore.importProject`).
 - **A change of the live settings** ([`workspace/configuration`](#workspaceconfiguration-and-workspacedidchangeconfiguration)).
 - **A pull declined while a dialog of a program was open,** once the last dialog is closed: `workspace/diagnostic/refresh` alone, and the result ids are what they were ([`rdcore/session/interaction`](#rdcoresessioninteraction)).
+- **A pull of the workspace declined while the workspace was being defined,** once that is over, whether it succeeded or not.
 
 The client is asked once for a burst of changes (each keystroke of a name is one), when the burst is over (300 ms). A pull that comes before the request is not answered `unchanged` for a document whose findings may have changed: a diagnostic report's result id is of the workspace too ([**RD-VBAL §2.6.5**](rd-vbal.2.6.5.diagnostics-pipeline.md#result-identity-and-staleness)).
 

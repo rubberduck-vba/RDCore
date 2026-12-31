@@ -115,7 +115,7 @@ namespace RDCore.External {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Microsoft Forms 2.0 is not installed on this machine: it comes with Microsoft Office..
+        ///   Looks up a localized string similar to Microsoft Forms 2.0 is not installed on this machine: it comes with Microsoft Office. rdc port makes the form an RDForms form, which needs no Office..
         /// </summary>
         internal static string FormsNotInstalled {
             get {
@@ -124,7 +124,7 @@ namespace RDCore.External {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Only the 32-bit Microsoft Forms 2.0 is installed on this machine, which a 32-bit Office installs: RDCore hosts forms in a 64-bit process, with the Microsoft Forms of a 64-bit Office..
+        ///   Looks up a localized string similar to Only the 32-bit Microsoft Forms 2.0 is installed on this machine, which a 32-bit Office installs: RDCore hosts forms in a 64-bit process, with the Microsoft Forms of a 64-bit Office. rdc port makes the form an RDForms form, which needs no Office..
         /// </summary>
         internal static string FormsOnly32Bit {
             get {
@@ -133,7 +133,7 @@ namespace RDCore.External {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Forms cannot be hosted on this platform: Microsoft Forms is a Windows library..
+        ///   Looks up a localized string similar to Forms cannot be hosted on this platform: Microsoft Forms is a Windows library. rdc port makes the form an RDForms form, which runs on every platform..
         /// </summary>
         internal static string FormsUnavailable {
             get {

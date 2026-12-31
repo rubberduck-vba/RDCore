@@ -234,21 +234,13 @@ public sealed class SemanticModelStore
     /// </remarks>
     public ModuleSemanticModel WithNativeCalls(ModuleSemanticModel model)
     {
-        var models = _state.Models;
-        if (!models.TryGetValue(model.Module.AbsoluteUri, out var stored) || stored.Platforms is not { } platforms)
+        var state = _state;
+        if (!state.Models.TryGetValue(model.Module.AbsoluteUri, out var stored) || stored.Platforms is not { } platforms)
         {
             return model;
         }
 
-        var declared = new Dictionary<SemanticId, (CompiledPlatforms All, ImmutableArray<CompiledPlatforms> ByStatement)>();
-        foreach (var fact in models.Values.SelectMany(module => module.Model.Declarations))
-        {
-            if (fact.CompiledOn is { } compiledOn)
-            {
-                declared.TryAdd(fact.Symbol, (compiledOn, fact.StatementsCompiledOn));
-            }
-        }
-
+        var declared = NativeDeclarationsOf(state);
         if (declared.Count == 0)
         {
             return model;
@@ -269,6 +261,33 @@ public sealed class SemanticModelStore
                 return calls.Count == 0 ? procedure : procedure with { Expressions = procedure.Expressions.SetItems(calls) };
             })],
         };
+    }
+
+    // the procedures the Declare statements of the models declare, each with the platforms it is compiled on, and how many models had been stored or removed when
+    // they were listed: they stand until another is.
+    private sealed record class NativeDeclarations(
+        int Stores, Dictionary<SemanticId, (CompiledPlatforms All, ImmutableArray<CompiledPlatforms> ByStatement)> Declared);
+
+    private volatile NativeDeclarations? _native;
+
+    private Dictionary<SemanticId, (CompiledPlatforms All, ImmutableArray<CompiledPlatforms> ByStatement)> NativeDeclarationsOf(State state)
+    {
+        if (_native is { } kept && kept.Stores == state.Stores)
+        {
+            return kept.Declared;
+        }
+
+        var declared = new Dictionary<SemanticId, (CompiledPlatforms All, ImmutableArray<CompiledPlatforms> ByStatement)>();
+        foreach (var fact in state.Models.Values.SelectMany(module => module.Model.Declarations))
+        {
+            if (fact.CompiledOn is { } compiledOn)
+            {
+                declared.TryAdd(fact.Symbol, (compiledOn, fact.StatementsCompiledOn));
+            }
+        }
+
+        _native = new NativeDeclarations(state.Stores, declared);
+        return declared;
     }
 
     /// <summary>

@@ -10,7 +10,8 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
-using System.Globalization;
+using RDCore.SDK.Runtime;
+using RDCore.Runtime.LanguageCore.Errors;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -208,72 +209,58 @@ internal static class AutomationMarshaller
     /// <summary>
     /// Makes what a server returned the value of the type the member was declared to return.
     /// </summary>
+    /// <remarks>
+    /// A number, a Boolean, a date or a text of another type than the declared one is let-coerced to it (<strong>MS-VBAL §5.5.1.2</strong>).
+    /// </remarks>
     /// <param name="value">What the server returned.</param>
     /// <param name="declared">The declared type of the member.</param>
+    /// <param name="regional">The regional settings of the session, which a text is read and written by.</param>
     /// <param name="wrap">Makes the object the language holds for an object the server returned, of the class that it is declared to be.</param>
     /// <exception cref="AutomationException">The value is not one of the declared type.</exception>
-    public static VBTypedValue FromAutomation(object? value, VBType declared, Func<object, VBType, VBTypedValue> wrap)
-    {
-        // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal. To a declared type it is the number it holds; only a
-        // Variant, and an array of them, keeps the type.
-#pragma warning disable CS0618
-        if (value is CurrencyWrapper currency && declared is not VBVariantType)
+    public static VBTypedValue FromAutomation(object? value, VBType declared, RegionalSettings regional, Func<object, VBType, VBTypedValue> wrap)
+        => declared switch
         {
-            value = currency.WrappedObject;
-        }
-#pragma warning restore CS0618
+            VBVoidType => VBVoidValue.Void,
+            VBVariantType => new VBVariantValue(Natural(value, regional, wrap)),
+            VBNumericType or VBBooleanType or VBDateType or VBStringType => LetCoerced(value, declared, regional),
+            VBEnumType => LetCoerced(value, VBLongType.TypeInfo, regional),
+            // MS-VBAL §2.2: a LongPtr is let-coerced to as the LongLong or the Long that it is.
+            VBLongPtrType_x64 => new VBLongPtrValue(((VBLongLongValue)LetCoerced(value, VBLongLongType.TypeInfo, regional)).Value),
+            VBLongPtrType_x86 => new VBLongPtrValue(((VBLongValue)LetCoerced(value, VBLongType.TypeInfo, regional)).Value),
+            VBClassType or VBObjectType or VBUnknownType => value is null or DBNull || IsNothing(value) ? VBObjectValue.Nothing : wrap(value, declared),
+            VBArrayType => Natural(value, regional, wrap),
+            _ => throw new AutomationException(TypeMismatch, $"A value of type '{declared.Name}' cannot be taken from a server."),
+        };
 
-        try
+    // a number, a Boolean, a date or a text, as the type it is declared. Where the server said nothing it is the type's own default, which Empty is let-coerced
+    // to, as an uninitialized variable is.
+    private static VBTypedValue LetCoerced(object? value, VBType declared, RegionalSettings regional)
+    {
+        var sent = IsAbsent(value) ? VBEmptyValue.Empty : Natural(Widened(value), regional, NoObject);
+        if (sent.TypeInfo.Equals(declared))
         {
-            return declared switch
-            {
-                VBVoidType => VBVoidValue.Void,
-                VBVariantType => new VBVariantValue(Natural(value, wrap)),
-                VBBooleanType => new VBBooleanValue(Convert.ToBoolean(Present(value), CultureInfo.InvariantCulture)),
-                VBByteType => new VBByteValue(Convert.ToByte(Present(value), CultureInfo.InvariantCulture)),
-                VBIntegerType => new VBIntegerValue(Convert.ToInt16(Present(value), CultureInfo.InvariantCulture)),
-                VBLongType or VBEnumType => new VBLongValue(Convert.ToInt32(Present(value), CultureInfo.InvariantCulture)),
-                VBLongLongType => new VBLongLongValue(Convert.ToInt64(Present(value), CultureInfo.InvariantCulture)),
-                VBLongPtrType_x64 => new VBLongPtrValue(Convert.ToInt64(Present(value), CultureInfo.InvariantCulture)),
-                VBLongPtrType_x86 => new VBLongPtrValue(Convert.ToInt32(Present(value), CultureInfo.InvariantCulture)),
-                VBSingleType => new VBSingleValue(Convert.ToSingle(Present(value), CultureInfo.InvariantCulture)),
-                VBDoubleType => new VBDoubleValue(Convert.ToDouble(Present(value), CultureInfo.InvariantCulture)),
-                VBCurrencyType => CurrencyOf(Present(value)),
-                VBDecimalType => new VBDecimalValue(DecimalOf(Present(value))),
-                VBDateType => new VBDateValue(IsAbsent(value) ? 0 : Convert.ToDateTime(value, CultureInfo.InvariantCulture).ToOADate()),
-                VBStringType => new VBStringValue(IsAbsent(value) ? string.Empty : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty),
-                VBClassType or VBObjectType or VBUnknownType => value is null or DBNull || IsNothing(value) ? VBObjectValue.Nothing : wrap(value, declared),
-                VBArrayType => Natural(value, wrap),
-                _ => throw new AutomationException(TypeMismatch, $"A value of type '{declared.Name}' cannot be taken from a server."),
-            };
+            return sent;
         }
-        catch (Exception exception) when (exception is FormatException or InvalidCastException)
-        {
-            throw new AutomationException(TypeMismatch, $"A value the server returned is not a '{declared.Name}'.");
-        }
-        catch (OverflowException)
-        {
-            throw new AutomationException(Overflow, $"A value the server returned does not fit in a '{declared.Name}'.");
-        }
+
+        var coerced = ValueConversions.ToDeclared(sent, declared, regional);
+        return coerced.IsSuccess ? coerced.Value!
+            : coerced.Error is VBRuntimeErrorId.Overflow
+                ? throw new AutomationException(Overflow, $"A value the server returned does not fit in a '{declared.Name}'.")
+                : throw new AutomationException(TypeMismatch, $"A value the server returned is not a '{declared.Name}'.");
     }
 
-    // a number or a string where the server said nothing is the type's own default, as an uninitialized variable is.
-    private static object Present(object? value) => IsAbsent(value) ? 0 : value!;
+    // an object is not asked for its default member here, and is not one the session is to hold.
+    private static VBTypedValue NoObject(object value, VBType declared)
+        => throw new AutomationException(TypeMismatch, "A value the server returned is an object.");
 
-    // a floating-point number converts as a Let does: a Currency of its exact value in ten-thousandths, a Decimal of the 7 or 15 significant digits its type
-    // holds. Anything else converts exactly.
-    private static VBCurrencyValue CurrencyOf(object value) => value switch
+    // an integer of a type automation has and the language has not (VT_I1, VT_UI2, VT_UI4, VT_UI8), as one the language has that holds all of its values.
+    private static object? Widened(object? value) => value switch
     {
-        float or double when Convert.ToDouble(value, CultureInfo.InvariantCulture) is var number
-            => VBCurrencyType.TypeInfo.Holds(number) ? (VBCurrencyValue)VBCurrencyType.TypeInfo.CreateValue(number) : throw new OverflowException(),
-        _ => new VBCurrencyValue(Convert.ToDecimal(value, CultureInfo.InvariantCulture)),
-    };
-
-    private static decimal DecimalOf(object value) => value switch
-    {
-        float single => VBDecimalType.FromSingle(single),
-        double number => VBDecimalType.FromDouble(number),
-        _ => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
+        sbyte number => (short)number,
+        ushort number => (int)number,
+        uint number => (long)number,
+        ulong number => (decimal)number,
+        _ => value,
     };
 
     // what a server returns where it says nothing: a null BSTR is one too - Microsoft Forms' Text of an empty TextBox or ComboBox, which MS-VBA reads as ""
@@ -289,7 +276,7 @@ internal static class AutomationMarshaller
     private static bool IsNothing(object? value) => value is DispatchWrapper { WrappedObject: null };
 #pragma warning restore CA1416
 
-    private static VBTypedValue Natural(object? value, Func<object, VBType, VBTypedValue> wrap) => value switch
+    private static VBTypedValue Natural(object? value, RegionalSettings regional, Func<object, VBType, VBTypedValue> wrap) => value switch
     {
         null or Missing => VBEmptyValue.Empty,
         _ when IsNothing(value) => VBObjectValue.Nothing,
@@ -309,19 +296,19 @@ internal static class AutomationMarshaller
         string text => new VBStringValue(text),
         DateTime date => new VBDateValue(date.ToOADate()),
         ErrorWrapper error => new VBErrorValue(AutomationErrors.ErrorOfHResult(error.ErrorCode)),
-        Array array => FromAutomation(array, wrap),
+        Array array => FromAutomation(array, regional, wrap),
         _ => wrap(value, VBObjectType.TypeInfo),
     };
 
     // an array of the element type the server's has, and of its bounds, as MS-VBA has it (observed in Excel, 2026-12-23: Byte, Integer, Long, LongLong,
     // Single, Double, Currency, Date, Boolean, String, Object and Variant).
-    private static VBArrayValue FromAutomation(Array array, Func<object, VBType, VBTypedValue> wrap)
+    private static VBArrayValue FromAutomation(Array array, RegionalSettings regional, Func<object, VBType, VBTypedValue> wrap)
     {
         var bounds = Enumerable.Range(0, array.Rank).Select(dimension => (array.GetLowerBound(dimension), array.GetUpperBound(dimension))).ToArray();
         var itemType = ItemTypeOf(array);
         if (itemType is VBVariantType)
         {
-            return VariantsFrom(array, bounds, wrap);
+            return VariantsFrom(array, bounds, regional, wrap);
         }
 
         var result = itemType is VBByteType ? new VBResizableByteArrayValue(bounds) : new VBResizableArrayValue(bounds, itemType);
@@ -338,7 +325,7 @@ internal static class AutomationMarshaller
         foreach (var subscripts in Subscripts(result))
         {
             var element = array.GetValue(subscripts);
-            var value = FromAutomation(element is UnknownWrapper reference ? reference.WrappedObject : element, itemType, wrap);
+            var value = FromAutomation(element is UnknownWrapper reference ? reference.WrappedObject : element, itemType, regional, wrap);
             _ = result.TrySetElementAt(index++, BindingKnowledge.NewCell(value));
         }
 
@@ -369,7 +356,7 @@ internal static class AutomationMarshaller
     // an array of Variants, each element in a Variant's cell, as the elements of an array Array makes are (ElementCells.OfVariant), or, for a number, a
     // Boolean or a date of a block of cells, held in place (VBArrayValue.TryWriteVariantAt): where compiled code reads and writes an element. The elements
     // are read in the order the array numbers them, the first subscript varying fastest.
-    private static VBResizableArrayValue VariantsFrom(Array array, (int, int)[] bounds, Func<object, VBType, VBTypedValue> wrap)
+    private static VBResizableArrayValue VariantsFrom(Array array, (int, int)[] bounds, RegionalSettings regional, Func<object, VBType, VBTypedValue> wrap)
     {
         var result = new VBResizableArrayValue(bounds, VBVariantType.TypeInfo, elementCell: ElementCells.Of(VBVariantType.TypeInfo));
 
@@ -383,7 +370,7 @@ internal static class AutomationMarshaller
                 {
                     var element = block[row, column];
                     _ = PayloadOf(element) is { Type: { } type } payload && result.TryWriteVariantAt(index, type, payload.Bits)
-                        || result.TrySetElementAt(index, ElementCellOf(element, wrap));
+                        || result.TrySetElementAt(index, ElementCellOf(element, regional, wrap));
                     index++;
                 }
             }
@@ -393,17 +380,17 @@ internal static class AutomationMarshaller
 
         foreach (var subscripts in Subscripts(result))
         {
-            _ = result.TrySetElement(ElementCellOf(array.GetValue(subscripts), wrap), subscripts);
+            _ = result.TrySetElement(ElementCellOf(array.GetValue(subscripts), regional, wrap), subscripts);
         }
 
         return result;
     }
 
     // the cell of an element: a number, a Boolean or a date held as the payload the Variant holds it as, which is the value Natural makes of it.
-    private static IBindingHandle ElementCellOf(object? element, Func<object, VBType, VBTypedValue> wrap)
+    private static IBindingHandle ElementCellOf(object? element, RegionalSettings regional, Func<object, VBType, VBTypedValue> wrap)
         => UnboxedEvaluation.IsEnabled && PayloadOf(element) is { Type: not null } payload
             ? VariantCell.Of(payload)
-            : ElementCells.OfVariant(new VBVariantValue(Natural(element, wrap)));
+            : ElementCells.OfVariant(new VBVariantValue(Natural(element, regional, wrap)));
 
     private static ScalarPayload PayloadOf(object? element) => element switch
     {

@@ -537,6 +537,14 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
                 : elementValue.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(elementValue.ErrorInfo!);
         }
 
+        if (assignment.Target is DictionaryAccessExpressionNode dictionary)
+        {
+            var accessedValue = _expressionEvaluator.Evaluate(session, assignment.Value, context);
+            return accessedValue.IsSuccess
+                ? _assignments.AssignDictionaryAccess(session, context, assignment, dictionary, assignment.Value, accessedValue.Result!, isSet: true)
+                : accessedValue.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(accessedValue.ErrorInfo!);
+        }
+
         // a variable is bound once, and written through the slot it is bound to; a variable named through its module, and a
         // function's result, are resolved.
         var bound = qualified is null ? _expressionEvaluator.BoundVariableOf(session, assignment.Target, context) : null;

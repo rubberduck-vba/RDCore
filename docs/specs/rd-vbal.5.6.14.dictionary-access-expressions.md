@@ -23,6 +23,9 @@ none, and the name goes to what it returns, as for an argument list
 ([**RD-VBAL §5.6.13** Index Expressions](rd-vbal.5.6.13.index-expressions.md#a-default-member-that-takes-no-parameters)): `rs!Name` is
 `rs.Fields.Item("Name")`.
 
+An assignment to a dictionary access assigns the index expression it stands for: `d!Foo = 5` is `d("Foo") = 5`, and `Set d!Foo = x` is
+`Set d("Foo") = x`. The default member is given the name, and then the value.
+
 |Condition|Run-time error|
 |---|---|
 |The owner is not an object.|424 (Object required)|
