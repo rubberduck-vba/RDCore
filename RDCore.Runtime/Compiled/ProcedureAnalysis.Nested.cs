@@ -606,8 +606,8 @@ internal sealed partial class ProcedureAnalysis
         ElementAliasNode alias => alias.Subscripts.All(Admits),
         ObjectArgumentNode { Call: { } returned } => Admits(returned),
         // the selector of a Select Case is what its Select evaluated, which no call changes.
-        KnownNode or ConstantNode or ReferenceNode or TextReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode
-            or OmittedArgumentNode => true,
+        KnownNode or ConstantNode or ReferenceNode or TextReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode
+            or AliasReferenceNode or SelectorNode or OmittedArgumentNode => true,
         CallNode call => call.Arguments.All(Admits) && Admits(call.ReceiverCall),
         LibraryCallNode library => library.Arguments.All(argument => argument is VariantOfNode { Value: var value } && Admits(value) || argument is CallValueNode && Admits(argument)),
         ConvertNode convert => Admits(convert.Operand),
