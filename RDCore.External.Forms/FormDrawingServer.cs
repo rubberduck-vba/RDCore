@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Threading;
 using RDCore.Forms.Avalonia.Design;
 using RDCore.Forms.Design;
@@ -101,8 +102,9 @@ public static class FormDrawingServer
             ClassName = place.ClassName,
             Parent = place.Parent is { } parent ? new DesignerControlName { Name = parent.Name, Index = parent.Index } : null,
             Page = place.Page,
-            Bounds = new DesignerBounds { Left = place.Bounds.X, Top = place.Bounds.Y, Width = place.Bounds.Width, Height = place.Bounds.Height },
+            Bounds = BoundsOf(place.Bounds),
             Inside = isContainer ? new DesignerPoint { Left = place.Inside.X, Top = place.Inside.Y } : null,
+            Client = place.Client is { } client ? BoundsOf(client) : null,
             IsShown = place.IsShown,
             IsContainer = isContainer,
             CanMove = known?.CanMove == true,
@@ -112,6 +114,8 @@ public static class FormDrawingServer
             StandIn = place.Failure,
         };
     }
+
+    private static DesignerBounds BoundsOf(Rect area) => new() { Left = area.X, Top = area.Y, Width = area.Width, Height = area.Height };
 
     // what the reader only notes loses nothing of the form, and is no error. A diagnostic is of a line: its range is what is written on it.
     private static IReadOnlyList<DesignerError> ErrorsOf(FormXamlRead read, string text)

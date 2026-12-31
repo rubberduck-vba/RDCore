@@ -3,8 +3,10 @@
   <PropertyGroup>
     <!-- the single version source for every project; a release tag must equal v<VersionPrefix>[-suffix], the suffix passed as -p:VersionSuffix. -->
     <VersionPrefix>0.8.0</VersionPrefix>
-    <!-- the RDCore.SDK package every project builds on, which brings the RDCore.SDK.Protocols package it depends on: one version for all of them. -->
+    <!-- the RDCore.SDK package every project builds on: one version for all of them. -->
     <RDCoreSdkVersion>0.8.1-alpha</RDCoreSdkVersion>
+    <!-- the RDCore.SDK.Protocols package of every project, which may be a later one than the SDK depends on. -->
+    <RDCoreSdkProtocolsVersion Condition="'$(RDCoreSdkProtocolsVersion)' == ''">0.8.1-alpha</RDCoreSdkProtocolsVersion>
     <!-- the RDCore.Forms package the RDForms form host builds on (the RDCore.Forms and RDCore.Forms.Avalonia assemblies are inside it), and the Avalonia it is
          built with: the host starts Avalonia itself. A build on packages that are not published passes their version and feed, as -p:RDCoreSdkVersion,
          -p:RDCoreFormsVersion and -p:RestoreConfigFile. -->
@@ -14,6 +16,11 @@
          published rdc ships the .NET application host of each (RDCore.CLI.csproj), which tools/release/Test-PlatformTree.ps1 checks. -->
     <PlatformRuntimeIdentifiers>win-x64;win-arm64;linux-x64;osx-x64;osx-arm64</PlatformRuntimeIdentifiers>
   </PropertyGroup>
+
+  <!-- a release names one version of it, so that no project takes the SDK's own. The generators run in the compiler, and use neither. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'RDCore.Runtime.Generators'">
+    <PackageReference Include="RDCore.SDK.Protocols" Version="$(RDCoreSdkProtocolsVersion)" />
+  </ItemGroup>
 
   <!-- every assembly is IL for any architecture, whatever runtime it is published for: the runtime picks the application host and the natives only. Left
        unset, a publish for a runtime makes each assembly that runtime's architecture's alone (the .NET SDK infers PlatformTarget from the RID), and no other
