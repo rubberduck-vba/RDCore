@@ -241,6 +241,11 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         }
     }
 
+    /// <summary>
+    /// How many more activations the stack has room for (<see cref="MaxDepth"/>).
+    /// </summary>
+    internal int PlacesLeft => Math.Max(0, MaxDepth - Depth);
+
     /// <summary>The activations on the stack, innermost first: those compiled code made without a frame are given theirs first.</summary>
     public new IReadOnlyCollection<CallStackFrame> Frames
     {

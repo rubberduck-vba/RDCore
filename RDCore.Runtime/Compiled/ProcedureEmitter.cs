@@ -96,9 +96,9 @@ internal sealed partial class ProcedureEmitter
 
     private readonly List<SelectLocals> _selects = [];
 
-    private ProcedureEmitter(ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs, ILGenerator il)
+    private ProcedureEmitter(ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs, ILGenerator il, bool isBare = false)
     {
-        (_analysis, _directs, _il) = (analysis, directs, il);
+        (_analysis, _directs, _il, _isBare) = (analysis, directs, il, isBare);
         _pc = il.DeclareLocal(typeof(int));
         (_walkBack, _unread) = (il.DefineLabel(), il.DefineLabel());
         (_recover, _recovered, _reentry, _dispatch) = (il.DefineLabel(), il.DefineLabel(), il.DefineLabel(), il.DefineLabel());
@@ -944,8 +944,16 @@ internal sealed partial class ProcedureEmitter
     // one is evaluated before the call it is given to, and what fails after it fails with what was evaluated known (Fail).
     private void EmitCall(CallStep call)
     {
-        var (integral, floating) = EmitCallOf(call, FailureAt(call.Offset));
+        var (integral, floating, bare) = EmitCallOf(call, FailureAt(call.Offset));
         EmitAfterCall(call, integral, floating);
+        if (bare is { } returned)
+        {
+            var next = _il.DefineLabel();
+            _il.Emit(OpCodes.Br, next);
+            _il.MarkLabel(returned);
+            EmitStoreReturned(call, integral, floating);
+            _il.MarkLabel(next);
+        }
     }
 
     // a call of the activation's settlement of the call callee (CompiledActivation.BeginSettling, OpenPiece, SettleCall), given a piece's owner and whether
@@ -964,7 +972,9 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the call made, what it returned in integral or floating, by its kind.
-    private (LocalBuilder Integral, LocalBuilder Floating) EmitCallOf(CallStep call, Label failure)
+    // A call made with no activation (EmitBareAttempt) goes to Bare, past everything the return of any other call is asked: nothing it runs can want
+    // the interpreter, wait, or define the symbols again.
+    private (LocalBuilder Integral, LocalBuilder Floating, Label? Bare) EmitCallOf(CallStep call, Label failure)
     {
         // the arguments, each held where it is - a variable, a constant - or in a local of its own; one that fails fails the instruction before anything is called.
         // A String compiled code reads nothing of - one that ends with a lone byte, or is held in no cell of its own - is the interpreter's: the instruction
@@ -1067,6 +1077,10 @@ internal sealed partial class ProcedureEmitter
             EmitOpenElementBlocks(call.Offset);
         }
 
+        var integral = _il.DeclareLocal(typeof(long));
+        var floating = _il.DeclareLocal(typeof(double));
+        var bare = EmitBareAttempt(call, arguments, integral, floating);
+
         var called = _il.DefineLabel();
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.SpillsBeforeCalls))!.GetMethod!);
@@ -1074,8 +1088,6 @@ internal sealed partial class ProcedureEmitter
         EmitSpill();
         _il.MarkLabel(called);
 
-        var integral = _il.DeclareLocal(typeof(long));
-        var floating = _il.DeclareLocal(typeof(double));
         var returned = _il.DefineLabel();
 
         // a callee that is compiled is called through its typed entry, with the arguments as they are, while the activation can be made that
@@ -1139,7 +1151,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Stloc, callee);
             _il.Emit(OpCodes.Ldloc, callee);
             _il.Emit(OpCodes.Brfalse, indirect);
-            var given = EmitTemporaries(call, arguments);
+            var given = EmitTemporaries(call.Arguments, arguments);
 
             // a CLR exception the callee lets out (a defect of the platform, which no handler of the program catches) goes by here as by any compiled code:
             // the call the outermost of these activations was entered by takes them off the stack (RuntimeProcedureInvoker.Activate).
@@ -1422,7 +1434,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
         }
 
-        return (integral, floating);
+        return (integral, floating, bare);
     }
 
     // the object argument given, Set-coerced to the parameter's type as the call is made (CompiledActivation.SetObject), with the activation and the argument's
@@ -1483,26 +1495,33 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Stloc, _pc);
         _il.Emit(OpCodes.Br, _unread);
         _il.MarkLabel(current);
-
-        if (call.Result != CallStep.NoResult)
-        {
-            var kind = _analysis.Callees[call.Callee].Result!.Value;
-            var returnedValue = new Operand(ScalarKinds.IsIntegral(kind) ? integral : floating, 0, 0);
-            if (call.Result < 0)
-            {
-                Store(returnedValue, kind, _result!);
-            }
-            else
-            {
-                StoreSlot(returnedValue, kind, call.Result);
-            }
-        }
+        EmitStoreReturned(call, integral, floating);
 
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.WantsInterpreterAfterCall))!.GetMethod!);
         // the procedure edited while the program waited in the callee, or the interpreter wanted: the activation is the interpreter's from after the call, in
         // the body it goes on in - never stepped in the body it was compiled from (CompiledActivation.Interpret).
         _il.Emit(OpCodes.Brtrue, WalkBackAt(call.Offset + 1));
+    }
+
+    // what the call returned, assigned to the variable or the function result the statement assigns it to, if any.
+    private void EmitStoreReturned(CallStep call, LocalBuilder integral, LocalBuilder floating)
+    {
+        if (call.Result == CallStep.NoResult)
+        {
+            return;
+        }
+
+        var kind = _analysis.Callees[call.Callee].Result!.Value;
+        var returned = new Operand(ScalarKinds.IsIntegral(kind) ? integral : floating, 0, 0);
+        if (call.Result < 0)
+        {
+            Store(returned, kind, _result!);
+        }
+        else
+        {
+            StoreSlot(returned, kind, call.Result);
+        }
     }
 
     private readonly Dictionary<int, Label> _failedCalls = [];
@@ -1819,6 +1838,12 @@ internal sealed partial class ProcedureEmitter
     // it exits) while the blocks are still open, so a Class_Terminate that runs then finds their arrays locked.
     private void EmitExit(int offset)
     {
+        if (_isBare)
+        {
+            EmitBareReturn();
+            return;
+        }
+
         EmitOpenElementBlocks(offset);
 
         _il.Emit(OpCodes.Ldarg_0);
@@ -1880,6 +1905,11 @@ internal sealed partial class ProcedureEmitter
     // the label the activation is handed to the interpreter at, before the instruction at offset, for good.
     private Label WalkBackAt(int offset)
     {
+        if (_isBare)
+        {
+            return _walkBack;
+        }
+
         if (!_failures.TryGetValue(offset, out var label))
         {
             label = _il.DefineLabel();
@@ -1892,6 +1922,11 @@ internal sealed partial class ProcedureEmitter
     // the label the interpreter runs the instruction at offset alone at (CompiledActivation.Recover).
     private Label RecoverAt(int offset)
     {
+        if (_isBare)
+        {
+            return _walkBack;
+        }
+
         if (!_recoveries.TryGetValue(offset, out var label))
         {
             label = _il.DefineLabel();
@@ -2276,12 +2311,12 @@ internal sealed partial class ProcedureEmitter
 
     // the arguments of a call made directly: a parameter passed by reference that is given a value is given a cell of its own holding it, which is the
     // callee's alone (MS-VBAL §5.3.1.11). The invoker is given the value, and the interpreter makes the callee's cell of it, as for a call it makes.
-    private Operand[] EmitTemporaries(CallStep call, Operand[] arguments)
+    private Operand[] EmitTemporaries(IReadOnlyList<PayloadNode> written, Operand[] arguments)
     {
         var direct = (Operand[])arguments.Clone();
         for (var i = 0; i < direct.Length; i++)
         {
-            if (call.Arguments[i] is not TemporaryNode temporary)
+            if (written[i] is not TemporaryNode temporary)
             {
                 continue;
             }

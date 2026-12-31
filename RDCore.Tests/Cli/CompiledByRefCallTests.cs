@@ -70,6 +70,7 @@ public sealed class CompiledByRefCallTests
             "    Count = s",
             "End Function",
             "Private Sub Increment(ByRef x As Long)",
+            Held,
             "    x = x + 1",
             "End Sub");
         var (observed, direct) = await AssertAlikeAsync(program, Direct("Count"));

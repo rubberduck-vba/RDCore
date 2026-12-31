@@ -216,6 +216,7 @@ public sealed class CompiledNestedCallTests
             "    Debug.Print Fib(15)",
             "End Sub",
             "Private Function Fib(ByVal n As Long) As Long",
+            CompiledDirectCallTests.Held,
             "    If n < 2 Then",
             "        Fib = n",
             "    Else",

@@ -1097,6 +1097,23 @@ internal sealed class DirectCall(System.Reflection.MethodInfo Entry, SDK.Model.S
     /// </summary>
     public object? Image { get; set; }
 
+    /// <summary>
+    /// The callee's second form, called with no activation (<see cref="CompiledActivation.TryBare"/>); <see langword="null"/> when it can have none.
+    /// </summary>
+    public BareForm? Bare { get; set; }
+
+    /// <summary>
+    /// Whether the call was made before: the first time it is made as any other is, since most calls of a program that starts are made once, and
+    /// <see cref="Bare"/> is compiled when a call is made of it (<see cref="ProcedureCompiler.Prepares"/>).
+    /// </summary>
+    public bool WasMade { get; set; }
+
+    /// <summary>
+    /// The procedures of the program in which every procedure <see cref="Bare"/> reaches was last found to be the invoker's, as <see cref="Image"/> is of
+    /// the callee alone: an edit of one it calls leaves the callee's own body as it was.
+    /// </summary>
+    public object? BareImage { get; set; }
+
     /// <summary>The context the callee's code is evaluated in, the same for each of its activations.</summary>
     public Semantics.RuntimeEvaluationContext Context { get; } = new(Procedure.Uri);
 }

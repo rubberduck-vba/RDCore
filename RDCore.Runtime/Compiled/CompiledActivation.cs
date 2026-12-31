@@ -2454,8 +2454,39 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     private long _directCalls;
     private long _indirectCalls;
 
-    /// <summary>How many calls the body made of a compiled procedure directly, through its typed entry.</summary>
-    public long DirectCalls => Interlocked.Read(ref _directCalls);
+    /// <summary>
+    /// How many calls the body made of a compiled procedure directly: through its typed entry, or with no activation at all (<see cref="BareCalls"/>).
+    /// </summary>
+    public long DirectCalls => Interlocked.Read(ref _directCalls) + BareCalls;
+
+    /// <summary>
+    /// The body's second form, called with no activation; <see langword="null"/> when it can have none (<see cref="BareCallees"/>).
+    /// </summary>
+    public BareForm? Bare { get; init; }
+
+    private long _bareCalls;
+
+    /// <summary>
+    /// How many calls the body made of a compiled procedure with no activation of it (<see cref="CompiledActivation.TryBare"/>); not the calls such a
+    /// procedure made in turn, nor those that gave up. Counted with no interlock, which would cost more than the call: threads that run the body at once
+    /// can lose some.
+    /// </summary>
+    public long BareCalls => Volatile.Read(ref _bareCalls);
+
+    internal void CountBareCall() => _bareCalls++;
+
+    private long _bareCallsGivenUp;
+
+    /// <summary>
+    /// How many calls the body tried to make with no activation gave up, and were made through the typed entry or the invoker.
+    /// </summary>
+    public long BareCallsGivenUp => Volatile.Read(ref _bareCallsGivenUp);
+
+    internal void CountGivenUp()
+    {
+        _bareCalls--;
+        _bareCallsGivenUp++;
+    }
 
     /// <summary>How many calls the body made through the invoker: of a procedure that is not compiled, or not when it was.</summary>
     public long IndirectCalls => Interlocked.Read(ref _indirectCalls);

@@ -106,7 +106,7 @@ internal sealed partial class ProcedureAnalysis
     };
 
     // a node or a step, then every node it is made of, each before its own parts.
-    private static IEnumerable<object> Within(object node)
+    internal static IEnumerable<object> Within(object node)
     {
         yield return node;
         foreach (var child in ChildrenOf(node))
