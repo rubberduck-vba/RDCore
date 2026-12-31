@@ -218,7 +218,7 @@ public sealed class RDFormsFormLifecycleTests
             "Private Sub Hold(ByVal c As Control)", "Debug.Print \"held \" & c.Name", "End Sub",
             "Private Sub Own(ByVal t As TextBox)", "Debug.Print \"own \" & t.Name", "End Sub",
             "Public Sub Main()", "On Error Resume Next", "Load Form2", "Dim c As Control, o As Object, t As TextBox",
-            // the first the program has of Text1 is what Controls(0) hands out, declared As Control.
+            // the first the program has of Text1 is what Controls(0) hands out, late-bound.
             "Set c = Form2.Controls(0)", "Debug.Print Err.Number & \" \" & TypeName(c) & \" \" & c.Name", "Err.Clear",
             "Set t = Form2.Controls(0)", "Debug.Print Err.Number & \" \" & t.Name", "Err.Clear",
             "Set c = Form2.Text2", "Debug.Print Err.Number & \" \" & c.Name & \" \" & (c Is Form2.Text2) & (TypeOf c Is Control) & (TypeOf c Is TextBox) & (TypeOf c Is Frame)",
