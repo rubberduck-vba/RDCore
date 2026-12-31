@@ -590,9 +590,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             // the variable is left Nothing, and the next reference to it makes another object (MS-VBA, observed in Excel) - unless Initialize gave it another.
             // An error that ends the program lets go of nothing (RuntimeProcedureInvoker.AnErrorEndsTheProgram).
-            if (failed.IsError && !FormObject.IsFormClass(classModule) && !RuntimeProcedureInvoker.NothingHandlesAnError(session)
+            if (failed.IsError && !RuntimeProcedureInvoker.NothingHandlesAnError(session)
                 && ObjectReferences.HeldIn(session, handle) is var held && held.Contains(objectId))
             {
+                if (FormObject.IsFormClass(classModule))
+                {
+                    Execution.External.Forms.SessionForms.Of(session).Discard(session, objectId, terminates: false);
+                }
+
                 handle.SetValue(session.Symbols.Resolver, VBObjectValue.Nothing.RuntimeValue);
                 ObjectReferences.Rebind(session, handle, held);
             }
@@ -604,7 +609,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // runs the Initialize of an object just made: the error it left unhandled, or null. An object whose Class_Initialize failed runs no Class_Terminate when it
-    // is let go of (MS-VBA, observed in Excel for a class; a form's is as it was).
+    // is let go of (MS-VBA, observed in Excel for a class); a form is let go of by what made it (SessionForms.Discard).
     private static RuntimeSemanticsEvaluationResult? InitializeNew(IRuntimeSession session, VBClassModuleSymbol classModule, VBRuntimeObjectId objectId)
     {
         if (session.Lifecycle?.Initialize(objectId) is not { IsSuccess: false } failed)
@@ -1047,7 +1052,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // callee does not keep) is destroyed then.
         reference = new VBRuntimeValue<VBRuntimeObjectId>(objectId);
         ObjectReferences.HoldTemporarily(session, reference);
-        return InitializeNew(session, classModule, objectId);
+        var failure = InitializeNew(session, classModule, objectId);
+        if (failure is not null && FormObject.IsFormClass(classModule))
+        {
+            Execution.External.Forms.SessionForms.Of(session).Discard(session, objectId, terminates: true);
+        }
+
+        return failure;
     }
 
     private RuntimeSemanticsEvaluationResult EvaluateMemberAccess(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, MemberAccessExpressionNode memberAccess)

@@ -102,13 +102,17 @@ public sealed class FormLifecycleTests
             }, libraries: Libraries, forms: [("LifeForm", form, Designer)]);
     }
 
-    // Initialize is not an event of the form's: its error is the error of what made the form.
+    // Initialize is not an event of the form's: its error is the error of what made the form, which is not loaded (UI1: UserForms.Count is 0). The next
+    // reference to its name makes another, as it does for a class.
     [TestMethod]
-    public async Task AnErrorInInitialize_IsTheErrorOfWhatLoadedTheForm()
+    [DataRow("Load LifeForm")]
+    [DataRow("UserForms.Add \"LifeForm\"")]
+    public async Task AnErrorInInitialize_IsTheErrorOfWhatLoadedTheForm_WhichIsNotLoaded(string loads)
         => CollectionAssert.AreEqual(
-            new[] { "1000" },
-            await RunWithFormAsync(LifeForm().Replace("    Debug.Print \"Initialize\"", "    Err.Raise 1000", StringComparison.Ordinal),
-                "On Error Resume Next", "Load LifeForm", "Debug.Print Err.Number"));
+            new[] { "1000", "0", "1", "1" },
+            await RunWithFormAsync(LifeForm().Replace("    Debug.Print \"Initialize\"", "    If CancelClose Then Err.Raise 1000", StringComparison.Ordinal),
+                "On Error Resume Next", "CancelClose = True", loads, "Debug.Print Err.Number", "Debug.Print UserForms.Count",
+                "CancelClose = False", "LifeForm.Touch", "Debug.Print LifeForm.Counter", "Debug.Print UserForms.Count"));
 
     // L12, L55: the default instance, once unloaded, is let go of: the next reference loads another, and a variable that held the first holds it still.
     [TestMethod]
