@@ -89,6 +89,18 @@ public sealed class CompiledBangAccessTests
             "Attribute Value.VB_UserMemId = 0",
             "    Value = Keys(0) & UBound(Keys)",
             "End Function")),
+        // a default property that is Set.
+        ("Holder", ModuleWorkspace.ClassModule("Holder", "Option Explicit",
+            "Private m As Object",
+            "Public Property Get Item(ByVal Key As String) As Object",
+            "Attribute Item.VB_UserMemId = 0",
+            "    Set Item = m",
+            "End Property",
+            "Public Property Set Item(ByVal Key As String, ByVal Value As Object)",
+            "Attribute Item.VB_UserMemId = 0",
+            "    Debug.Print \"set \" & Key",
+            "    Set m = Value",
+            "End Property")),
         // a class that implements Squares as an interface: the cube of its argument.
         ("Cubes", ModuleWorkspace.ClassModule("Cubes", "Option Explicit",
             "Implements Squares",
@@ -277,6 +289,24 @@ public sealed class CompiledBangAccessTests
             "    On Error GoTo 0",
             "    Item = C!Apple",
             "End Function"]), Classes);
+
+    // MS-VBAL §5.6.14: `K!Apple = 9` is `K("Apple") = 9`, whatever holds the object; a Set gives the object, and the errors are those of a read.
+    [TestMethod]
+    [DataRow("K!Apple = 9|Debug.Print K!Apple", "let Apple ; get Apple ; 9 ")]
+    [DataRow("Set O = K|O!Pear = \"late\"|Debug.Print O!Pear", "let Pear ; get Pear ; late")]
+    [DataRow("Set V = K|V![Pear] = \"held\"|Debug.Print K!Pear", "let Pear ; get Pear ; held")]
+    [DataRow("With K|!Apple = 10|Debug.Print !Apple|End With", "let Apple ; get Apple ; 10 ")]
+    [DataRow("Set H = New Holder|Set H!Any = K|Debug.Print H!Any Is K", "set Any ; True")]
+    [DataRow("On Error Resume Next|Set K = Nothing|K!Apple = 1|Debug.Print Err.Number", " 91 ")]
+    [DataRow("On Error Resume Next|V = 5|V!Apple = 1|Debug.Print Err.Number", " 424 ")]
+    [DataRow("On Error Resume Next|Set O = New Cubes|O!Apple = 1|Debug.Print Err.Number|Err.Clear|Set O!Apple = K|Debug.Print Err.Number", " 438 ; 438 ")]
+    public async Task AnAssignmentThroughADictionaryAccess_IsTheIndexExpressions(string lines, string expected)
+        => await AssertAlikeAsync(Program([
+            "Public Sub Main()",
+            "    Dim K As Keyed, H As Holder, O As Object, V As Variant",
+            "    Set K = New Keyed",
+            .. lines.Split('|').Select(line => "    " + line),
+            "End Sub"]), Classes, expected);
 
     // a default member that takes no parameter is given nothing, and the name indexes what it returns (MS-VBAL §5.6.13): entered once.
     [TestMethod]
