@@ -209,6 +209,7 @@ public sealed class DeclarationEditAgreementTests
 
     // what the other tests compare is the errors and the program of a workspace that has none of the first, and prints.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheUneditedWorkspace_HasNoError_AndItsProgramPrints()
     {
         using var workspace = await EditedWorkspace.OpenAsync(Modules);
@@ -222,6 +223,7 @@ public sealed class DeclarationEditAgreementTests
 
     // Caller counts in the variable the edit declares, which outlives a run: what is compared before and after a load is not to count the runs.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AskedTwice_WithNothingSentBetween_TheAnswersAreTheSame()
     {
         using var workspace = await EditedWorkspace.OpenAsync(Modules);
@@ -232,6 +234,7 @@ public sealed class DeclarationEditAgreementTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(1)]
     [DataRow(2)]
     [DataRow(3)]
@@ -240,6 +243,7 @@ public sealed class DeclarationEditAgreementTests
     public Task AfterEachEdit_EveryModuleIsAsANewSessionHasIt(int seed) => Sample.AgreeAsync(seed, edits: 3, withNew: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(1)]
     [DataRow(2)]
     [DataRow(3)]
@@ -287,6 +291,11 @@ public sealed class DeclarationEditAgreementTests
     // the modules whose code is loaded again when an edit is made, and when it is taken back: the module that is edited, those that write a name that changed or
     // the name of a declaration made of one, those that implement a changed interface, and Caller, which calls a member by a name it makes when it runs.
     [TestMethod]
+    [DataRow("+ 1", "Records", DisplayName = "a statement, which declares nothing")]
+    public Task OnlyTheModulesAnEditCanReach_AreLoadedAgain(string old, string loaded) => OnlyTheseAreLoadedAgainAsync(old, loaded);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("' an unused name here", "Caller Kinds", DisplayName = "a new name nobody writes")]
     [DataRow("' a variable here", "Caller Kinds", DisplayName = "a new name a module writes without declaring it")]
     [DataRow("Factor2 As Long = 3", "Caller Disc Kinds", DisplayName = "a constant's type and value")]
@@ -299,8 +308,9 @@ public sealed class DeclarationEditAgreementTests
     [DataRow("Implements IShape", "Caller Disc IShape Kinds Native Program Records Settings Watcher", DisplayName = "what a class implements")]
     [DataRow("VB_PredeclaredId = True", "Caller Disc IShape Kinds Native Program Records Settings Watcher", DisplayName = "an attribute of a module")]
     [DataRow("#Const Fast = 1", "Caller Disc IShape Kinds Native Program Records Settings Watcher", DisplayName = "a directive")]
-    [DataRow("+ 1", "Records", DisplayName = "a statement, which declares nothing")]
-    public async Task OnlyTheModulesAnEditCanReach_AreLoadedAgain(string old, string loaded)
+    public Task OnlyTheModulesEachKindOfEditCanReach_AreLoadedAgain(string old, string loaded) => OnlyTheseAreLoadedAgainAsync(old, loaded);
+
+    private static async Task OnlyTheseAreLoadedAgainAsync(string old, string loaded)
     {
         var edit = Array.FindIndex(Edits, each => each.Old == old);
         using var workspace = await EditedWorkspace.OpenAsync(Modules);

@@ -130,14 +130,20 @@ public sealed class FormEditAgreementTests
     // the modules whose code is loaded again when an edit is made, and when it is taken back: the form's own, those that write a name that changed, and those
     // that write the form's or the name of a declaration made of the form. None for a control that only moved: the form is sent before something runs.
     [TestMethod]
-    [DataRow("<!-- a control here -->", "Board Later Passes Shared User Watcher", DisplayName = "a control added")]
     [DataRow("Name=\"Entry\"", "Board Later Loose Passes Shared User Watcher", DisplayName = "a control renamed, which a module writes without the form's name")]
+    [DataRow("Left=\"10\"", "", DisplayName = "a control moved")]
+    public Task OnlyTheModulesAnEditOfAFormCanReach_AreLoadedAgain(string old, string loaded) => OnlyTheseAreLoadedAgainAsync(old, loaded);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("<!-- a control here -->", "Board Later Passes Shared User Watcher", DisplayName = "a control added")]
     [DataRow("<Label Name=\"Note\" />", "Board Later Passes Shared User Watcher", DisplayName = "a control deleted")]
     [DataRow("<TextBox Name=\"Title\"", "Board Later Passes Shared User Watcher", DisplayName = "a control of another class")]
-    [DataRow("Left=\"10\"", "", DisplayName = "a control moved")]
     [DataRow("Name=\"Board\"", "Board Idle Later Loose Passes Program Shared User Watcher", DisplayName = "another name in the document, which every member of the form is called by")]
     [DataRow("' a member here", "Board", DisplayName = "a procedure of the form's code")]
-    public async Task OnlyTheModulesAnEditOfAFormCanReach_AreLoadedAgain(string old, string loaded)
+    public Task OnlyTheModulesEachKindOfEditOfAFormCanReach_AreLoadedAgain(string old, string loaded) => OnlyTheseAreLoadedAgainAsync(old, loaded);
+
+    private static async Task OnlyTheseAreLoadedAgainAsync(string old, string loaded)
     {
         var edit = Array.FindIndex(Edits, each => each.Old == old);
         using var workspace = await Sample.OpenAsync();
@@ -162,6 +168,7 @@ public sealed class FormEditAgreementTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(1)]
     [DataRow(2)]
     [DataRow(3)]
