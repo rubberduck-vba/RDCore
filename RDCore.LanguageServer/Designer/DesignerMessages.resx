@@ -129,4 +129,46 @@
   <data name="UnknownClass" xml:space="preserve">
     <value>RDForms does not have the class of {0}: the designer cannot show its properties, or change it.</value>
   </data>
+  <data name="ClientCannotRename" xml:space="preserve">
+    <value>This editor cannot rename files, and a form is renamed with its files.</value>
+  </data>
+  <data name="CodeNotRead" xml:space="preserve">
+    <value>The code of the form, {0}, cannot be read. Its errors say why.</value>
+  </data>
+  <data name="CodeNotReadAt" xml:space="preserve">
+    <value>The code of the form has a syntax error at {0}. Correct it first, then add the event procedure.</value>
+  </data>
+  <data name="FileTaken" xml:space="preserve">
+    <value>The folder already has a file named '{0}'.</value>
+  </data>
+  <data name="HandlerNotCalled" xml:space="preserve">
+    <value>The code already has something named '{0}', but the event does not call it. The event procedure is declared '{1}'.</value>
+  </data>
+  <data name="HandlerNotCompiled" xml:space="preserve">
+    <value>'{0}' is in the code already, in a branch of an #If block that is not compiled.</value>
+  </data>
+  <data name="NameTaken" xml:space="preserve">
+    <value>The project already has something named '{0}'.</value>
+  </data>
+  <data name="NoDefaultEvent" xml:space="preserve">
+    <value>{0} has no default event. Choose an event in the list of its events.</value>
+  </data>
+  <data name="NoEvent" xml:space="preserve">
+    <value>{0} has no event named {1}.</value>
+  </data>
+  <data name="NoModule" xml:space="preserve">
+    <value>The code of the form is not in a project of the workspace.</value>
+  </data>
+  <data name="NoProjectFolder" xml:space="preserve">
+    <value>A form cannot be added to this folder: no project of the workspace would have it.</value>
+  </data>
+  <data name="ClientCannotAsk" xml:space="preserve">
+    <value>'{0}' was not renamed. A string, or an object whose class is not declared, may use it by its name alone, and this editor cannot ask whether to rename it there.</value>
+  </data>
+  <data name="UnknownAction" xml:space="preserve">
+    <value>The installed version of RDCore cannot make this change to a form.</value>
+  </data>
+  <data name="UsesLeft" xml:space="preserve">
+    <value>'{0}' may still be used by its name alone, in a string or on an object whose class is not declared. Those uses are not renamed: check them.</value>
+  </data>
 </root>

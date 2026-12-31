@@ -45,9 +45,6 @@ End Class
 - A header that no end of its kind follows declares no block. A line that continues the line before it (` _`) is neither a header nor an end.
   Such a line stays in the file's own module, where it is a syntax error.
 
-A header that writes `Partial` is a syntax error on the word ([`VBC00001`](../diagnostics/vbc00001.md)), and its block declares no module.
-`Partial` is no longer supported: join the parts of a module in one place.
-
 ### Static Semantics
 
 |Aspect|Rule|

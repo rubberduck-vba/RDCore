@@ -81,6 +81,21 @@ public static class SymbolRename
         return prepared.Target is { } target && source is not null ? prepared with { Target = target with { Document = source.Document } } : prepared;
     }
 
+    // a symbol a module declares, asked for by itself and not at a place of a text: a control, which its form's document declares, or the module.
+    public static RenamePreparation Prepare(RenameContext context, RenameModule module, Symbol symbol)
+    {
+        if (RefusalOf(context, symbol) is { } refusal)
+        {
+            return new(null, refusal);
+        }
+
+        var together = IsType(symbol) ? [symbol] : RenamedTogether(context, symbol);
+        return new(new RenameTarget(symbol.Name, module.Module, SourceRange.Empty, [.. together.Select(renamed => renamed.SemanticId)])
+        {
+            Document = module.Document,
+        }, null);
+    }
+
     private static RenamePreparation PrepareIn(RenameContext context, Uri module, SourcePosition position, RenameModule? source)
     {
         if (source is { } labelled
@@ -248,16 +263,24 @@ public static class SymbolRename
         return [.. targets.OrderBy(target => target.Range.Start)];
     }
 
+    // why nothing can have the name; null when something can.
+    public static RenameRefusal? InvalidityOf(string name) => VBIdentifier.Validate(name) switch
+    {
+        VBIdentifierValidity.Empty => new(RenameRefusalKind.Empty, name),
+        VBIdentifierValidity.NotAnIdentifier => new(RenameRefusalKind.NotAnIdentifier, name),
+        VBIdentifierValidity.Reserved => new(RenameRefusalKind.Reserved, name),
+        _ => null,
+    };
+
+    // why no module can have the name.
+    public static RenameRefusal? InvalidityOfModule(string name) => InvalidityOf(name)
+        ?? (name.Length > MaxModuleName ? new(RenameRefusalKind.ModuleNameTooLong, name, MaxModuleName.ToString(CultureInfo.InvariantCulture)) : null);
+
     public static RenamePlan Plan(RenameContext context, RenameTarget target, string newName)
     {
-        switch (VBIdentifier.Validate(newName))
+        if (InvalidityOf(newName) is { } invalid)
         {
-            case VBIdentifierValidity.Empty:
-                return Refused(new(RenameRefusalKind.Empty, newName));
-            case VBIdentifierValidity.NotAnIdentifier:
-                return Refused(new(RenameRefusalKind.NotAnIdentifier, newName));
-            case VBIdentifierValidity.Reserved:
-                return Refused(new(RenameRefusalKind.Reserved, newName));
+            return Refused(invalid);
         }
 
         if (string.Equals(newName, target.Name, StringComparison.Ordinal))
@@ -539,9 +562,9 @@ public static class SymbolRename
     // it, and in the procedures that implement its members, which are named after it (MS-VBAL §5.3.1.9): only the part before the underscore is renamed.
     private static RenamePlan PlanModule(RenameContext context, VBModuleSymbol module, string newName)
     {
-        if (newName.Length > MaxModuleName)
+        if (InvalidityOfModule(newName) is { } invalid)
         {
-            return Refused(new(RenameRefusalKind.ModuleNameTooLong, newName, MaxModuleName.ToString(CultureInfo.InvariantCulture)));
+            return Refused(invalid);
         }
 
         if (ModuleConflictOf(context, module, newName) is { } taken)
@@ -651,8 +674,22 @@ public static class SymbolRename
     private static RenameRefusal? ModuleConflictOf(RenameContext context, VBModuleSymbol module, string newName)
     {
         var declaring = NameOccurrences.ModuleOf(module.Uri);
+        return ModuleConflictOf(context, declaring, newName, isNew: false)
+            ?? (NameOccurrences.SymbolOf(context, new SemanticId(module.ParentUri)) is VBProjectSymbol { Name: var name } && string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)
+                ? new(RenameRefusalKind.Conflict, newName, newName, declaring)
+                : null);
+    }
+
+    // whether a module that is added to a project cannot have the name; a project with no module has nothing that takes one.
+    public static bool IsTakenForAModule(RenameContext context, string name)
+        => context.Modules is [var any, ..] && ModuleConflictOf(context, any.Module, name, isNew: true) is not null;
+
+    // the declaring module is renamed, or, for a new one, is any module of the project.
+    private static RenameRefusal? ModuleConflictOf(RenameContext context, Uri declaring, string newName, bool isNew)
+    {
         var project = ProjectOf(declaring);
-        foreach (var other in context.Modules.Where(candidate => ProjectOf(candidate.Module) == project && candidate.Module.AbsoluteUri != declaring.AbsoluteUri))
+        foreach (var other in context.Modules.Where(candidate => ProjectOf(candidate.Module) == project
+            && (isNew || candidate.Module.AbsoluteUri != declaring.AbsoluteUri)))
         {
             if (string.Equals(SymbolUri.ModuleNameOf(other.Module), newName, StringComparison.OrdinalIgnoreCase))
             {
@@ -669,13 +706,7 @@ public static class SymbolRename
 
         // the project, or a library it references: each library is a project symbol too, named after the library.
         var meant = context.ScopeTree.TryGetScope(declaring, out var own) ? context.Resolver.ResolveValue(newName, ScopeKind.Local, own.Uri).Symbol : null;
-        if (meant is VBProjectSymbol
-            || NameOccurrences.SymbolOf(context, new SemanticId(module.ParentUri)) is VBProjectSymbol { Name: var name } && string.Equals(name, newName, StringComparison.OrdinalIgnoreCase))
-        {
-            return new(RenameRefusalKind.Conflict, newName, newName, declaring);
-        }
-
-        return null;
+        return meant is VBProjectSymbol ? new(RenameRefusalKind.Conflict, newName, newName, declaring) : null;
     }
 
     // MS-VBAL §4.2: a document's own module whose source does not name it is named by its file. Its rename writes its VB_Name where its first attribute goes,

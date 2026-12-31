@@ -873,6 +873,13 @@ A member of a class that other classes implement (**MS-VBAL §5.2.4.2**) has a s
 |Two or more implementations, or none|`rdcore.showReferences`|The URI of the document, the position of the name, and the implementations (`Location[]`).|
 |One implementation, or the member a procedure implements|`rdcore.goToLocation` ([`RefactoringCommands.GoToLocation`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Semantics.Refactoring.RefactoringCommands.html)): the client opens the document and selects the range.|The URI of the document and the range (`Range`).|
 
+A procedure that an event calls (**MS-VBAL §5.3.1.8**) has a lens that names the class of the event and the event (`handles CommandButton.Click`), answered with its command: the handler of a control of a form or of a control array, of the form itself (`Form_Load`, `UserForm_Initialize`), and of a `WithEvents` variable. A procedure named like a handler that no event calls has none: one whose parameters do not match the event's, or one in a branch of an `#If` block that is not compiled. `Class_Initialize` and `Class_Terminate` have none.
+
+|The event's class|`command.command`|`command.arguments`|
+|---|---|---|
+|In the workspace|`rdcore.goToLocation`: the lens goes to the `Event` declaration.|The URI of the document and the range (`Range`).|
+|A library's|An empty string: the lens is text.|None.|
+
 ### `textDocument/typeDefinition` and `textDocument/implementation`
 
 The language server answers `textDocument/typeDefinition` (**LSP 3.17** §Goto Type Definition Request) with where the type of the symbol named at the
@@ -1083,11 +1090,11 @@ result (`workspace.fileOperations`), with filters for the source files of every 
 
 |Notification|The project|
 |---|---|
-|`workspace/didCreateFiles`|A source file of the workspace's language (**RD-VBAL §2.0.2.1.1**) is a module of the project, and each folder it is in a folder of the project. A created folder is added with the source files it holds. A companion file the client deleted on its own is listed again as it was in the workspace's first project, if it was listed there. Any other `.frx` with the name of a form that project lists, beside it, is one of its other files. Another file is nothing of the project.|
+|`workspace/didCreateFiles`|A source file of the workspace's language (**RD-VBAL §2.0.2.1.1**) is a module of the project whose folder holds it, the closest one where the workspace has several, and each folder it is in is a folder of that project. A created folder is added with the source files it holds. A companion file the client deleted on its own is listed again as it was in the workspace's first project, if it was listed there. Any other `.frx` with the name of a form that project lists, beside it, is one of its other files. Another file is nothing of the project.|
 |`workspace/didRenameFiles`|What the project lists is listed under its new path, a folder with what it holds; a document module keeps its document class. A module renamed to what is not a source file is no longer a module; a file renamed to a source file is one. A companion file renamed to what is not a companion file (one set aside) stays listed.|
 |`workspace/didDeleteFiles`|What a project of the workspace listed is no longer listed by it, a folder with what it held.|
 
-What is outside the workspace root, and what a folder whose name starts with a dot holds (`.git`, `.github`), is nothing of the project. A module name is unique in a
+What is outside the folders of the workspace's projects, and what a folder whose name starts with a dot holds (`.git`, `.github`), is nothing of the project. A module name is unique in a
 project (**RD-VBAL §2.2.3.3**): a file created with the `VB_Name` of a module the project has is not added, and `window/showMessage` says so. The operations are made
 in the order the client sent them: the notification returns once the project file is written and the workspace's documents are what it lists, so that what the
 client sends next (`textDocument/didOpen` of the new path, `didChange`) is read after it. The environment host composing its session again and the symbols being defined

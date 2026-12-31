@@ -28,6 +28,7 @@ using MemberKind = RDCore.SDK.Runtime.Libraries.MemberKind;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.Diagnostics;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Tests.Workspace.Forms;
 
@@ -361,7 +362,7 @@ public sealed class FormLanguageTests
         var row = new VBParameterSymbol(
             form.WorkspaceRoot, form.Uri, "Row", SDK.Model.Source.SourceRange.Empty, SDK.Model.Source.SourceRange.Empty, SDK.Model.ParameterKind.ExplicitByVal, SDK.Model.Types.VBLongType.TypeInfo);
 
-        Assert.AreEqual(called, RDCore.Runtime.Execution.External.Forms.FormHandlers.CalledBy(form, "TextBox1_Picked", [row], byCount) is not null);
+        Assert.AreEqual(called, new ClassModuleEventSemantics.FormEventCall("TextBox1_Picked", [row], byCount).In(form.Members) is not null);
     }
 
     // ---- RDC00407: a handler that does not match its event, and has nothing in it, is dead, unless something calls it ----

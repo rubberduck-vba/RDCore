@@ -83,6 +83,8 @@ internal static class LanguageServerServices
                 () => Designer.FormDrawingChild.Start(sp.GetRequiredService<IPlatformEnvironment>(), sp.GetRequiredService<IPlatformCompositionService>(),
                     sp.GetRequiredService<ILogger<Designer.FormDrawing>>()),
                 sp.GetRequiredService<ILogger<Designer.FormDrawing>>()))
+            .AddSingleton<Designer.DesignerCode>()
+            .AddSingleton<Designer.DesignerFiles>()
             .AddSingleton<Designer.DesignerRequests>()
             .AddSingleton<RDCore.SDK.Server.Progress.IWorkProgressReporter>(_ => new RDCore.SDK.Server.Progress.WorkProgressReporter())
             // the workspace as it was composed last, which completion, signature help and rename reuse for as long as no module changed.

@@ -13,14 +13,15 @@ namespace RDCore.LanguageServer.Refactoring;
 /// <summary>
 /// Serves <c>textDocument/codeLens</c> and <c>codeLens/resolve</c> (<strong>LSP 3.17</strong> §Code Lens Request, §Code Lens Resolve Request): above the name of
 /// each member a document declares (<see cref="SymbolLenses"/>), how many names refer to it; above a member of a class other classes implement as an
-/// interface, how many procedures implement it; and above a procedure that implements a member of an interface, which member (MS-VBAL §5.2.4.2).
+/// interface, how many procedures implement it; above a procedure that implements a member of an interface, which member (MS-VBAL §5.2.4.2); and above a
+/// procedure an event calls, which class's event (MS-VBAL §5.3.1.8).
 /// </summary>
 /// <remarks>
 /// <para>
 /// A lens that counts is answered without its command, which <c>codeLens/resolve</c> adds: the references and the implementations of a member are found
 /// in every document of the workspace, and a client resolves the lenses it shows only. The data of such a lens is what it counts, the document and the
-/// position of the member's name, from which they are found when it is resolved, and not when it was answered. The lens of an implementation is answered
-/// with its command.
+/// position of the member's name, from which they are found when it is resolved, and not when it was answered. The lens of an implementation and the lens
+/// of a handler are answered with their command.
 /// </para>
 /// <para>
 /// The command of a lens is one a client runs itself. A lens that leads to a single place goes to it (<see cref="RefactoringCommands.GoToLocation"/>): the
@@ -28,6 +29,10 @@ namespace RDCore.LanguageServer.Refactoring;
 /// member. Any other lens shows its places (<see cref="RefactoringCommands.ShowReferences"/>): the references, titled with their count
 /// (<see cref="RefactoringTitles.References"/>), even when there is one or none; and the implementations, as <c>textDocument/implementation</c> finds them,
 /// titled with their count (<see cref="RefactoringTitles.Implementations"/>).
+/// </para>
+/// <para>
+/// The lens of a handler (<see cref="RefactoringTitles.Handles"/>) goes to the <c>Event</c> declaration when a document of the workspace has it. An event
+/// of a library has no place to go to, and its lens has a command with no name, which a client shows as text.
 /// </para>
 /// </remarks>
 internal sealed class CodeLensHandler(RenameService workspace) : CodeLensHandlerBase
@@ -42,12 +47,8 @@ internal sealed class CodeLensHandler(RenameService workspace) : CodeLensHandler
         }
 
         var document = request.TextDocument.Uri;
-        return new CodeLensContainer(composed.Lenses(document.ToUri()).Select(lens => lens.Implemented is { } implemented
-            ? new CodeLens
-            {
-                Range = lens.Range,
-                Command = GoTo(RefactoringTitles.Implements(implemented.Interface, implemented.Member), implemented.Declaration),
-            }
+        return new CodeLensContainer(composed.Lenses(document.ToUri()).Select(lens => AnsweredAtOnce(lens) is { } command
+            ? new CodeLens { Range = lens.Range, Command = command }
             : new CodeLens
             {
                 Range = lens.Range,
@@ -85,6 +86,24 @@ internal sealed class CodeLensHandler(RenameService workspace) : CodeLensHandler
 
         var references = composed.LensReferences(document.ToUri(), position);
         return request with { Command = Show(document, position, RefactoringTitles.References(references.Count), references) };
+    }
+
+    // the command of a lens that says something rather than counts it; null for one that counts.
+    private static Command? AnsweredAtOnce(WorkspaceLens lens)
+    {
+        if (lens.Implemented is { } implemented)
+        {
+            return GoTo(RefactoringTitles.Implements(implemented.Interface, implemented.Member), implemented.Declaration);
+        }
+
+        if (lens.Handled is not { } handled)
+        {
+            return null;
+        }
+
+        var title = RefactoringTitles.Handles(handled.Class, handled.Event);
+        // a command with no name is a label: VS Code writes it as text, and a client that runs a click sends the server no command it does not have.
+        return handled.Declaration is { } declaration ? GoTo(title, declaration) : new Command { Name = string.Empty, Title = title };
     }
 
     // the command that shows a list of places: the arguments of VS Code's editor.action.showReferences.
