@@ -84,7 +84,7 @@ public sealed class BoundNameAnalyzerTests
     public async Task ALifecycleHandler_IsNotJudged()
         => Assert.IsEmpty(await FindingsAsync(new UseMeaningfulIdentifierNamesAnalyzer(Defaults), "Private Sub Class_Initialize()", "End Sub"));
 
-    // a Visual Basic 6.0 form with two command buttons: a handler is not judged whether or not its control has the event (cmdSave_Click2 matches none).
+    // a Visual Basic 6.0 form with two command buttons: a handler is not judged whether or not it matches its event (cmdSave_GotFocus has none of its parameters).
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task TheHandlerOfAFormsControl_IsNotJudged_AndItsControlIs()
@@ -97,6 +97,7 @@ public sealed class BoundNameAnalyzerTests
             "      Caption         =   \"Save\"",
             "   End",
             "   Begin VB.CommandButton Command1 ",
+            "      Caption         =   \"Buy\"",
             "   End",
             "End",
             "Attribute VB_Name = \"Form1\"",
@@ -107,7 +108,7 @@ public sealed class BoundNameAnalyzerTests
             "Option Explicit",
             "Private Sub cmdSave_Click()",
             "End Sub",
-            "Private Sub cmdSave_Click2()",
+            "Private Sub cmdSave_GotFocus(ByVal extraArgument As Long)",
             "End Sub",
             "Private Sub Command1_Click()",
             "End Sub",

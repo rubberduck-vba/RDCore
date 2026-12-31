@@ -75,7 +75,7 @@ Diagnostic results are staleness-gated:
 The `.xaml` document of an RDForms form is not a module, and has findings of its own: those about the names of its controls (`RDC01001`, `RDC01002`). A client pulls them as it pulls a module's.
 
 - Only RDCore.Diagnostics is asked. The `rdcore/diagnostics/document` request carries the form (`Designer`), with no syntax tree and no semantics.
-- The form is read from the text the client has open, saved or not, or from the saved file.
+- The form is that of the text the client has open, saved or not, or of the saved file. A text that is not a form yet, such as one with a half-typed tag, has no findings.
 - The `resultId` is of that text, the disabled codes and the settings of the extensions. A change of another document does not have the form analyzed again.
 - `'@Ignore` and `'@IgnoreModule` are annotations of code, and suppress nothing in the document. A name is allowed, or the code disabled, by a setting.
 

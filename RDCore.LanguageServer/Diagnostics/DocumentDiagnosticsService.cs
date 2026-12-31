@@ -345,49 +345,50 @@ internal sealed class DocumentDiagnosticsService(
         return await AnalyzePhaseAsync(document, AnalysisPhase.All, token, progress) ?? throw IncomingDocumentChanges.ContentModified();
     }
 
-    // what the core extension finds in the document of an RDForms form, which is not a module: the form is all it is sent, with no code. The findings are of
-    // that text and the settings alone, and so is their result id: a change of another document asks the extension nothing about this one.
+    // what the core extension finds in the document of an RDForms form, which is not a module: the form, as its module was last read with it, is all it is sent,
+    // with no code. The findings are of that text and the settings alone, and so is their result id: a change of another document asks the extension nothing
+    // about this one.
     private async Task<DocumentDiagnosticsResult> OfFormDocumentAsync(Uri documentUri, string? previousResultId, CancellationToken token)
     {
         // with no result id, so that the next pull looks again: there is no form yet, or nobody answered.
         var nothing = new DocumentDiagnosticsResult(string.Empty, Unchanged: false, []);
-        var path = DocumentUri.From(documentUri).GetFileSystemPath();
-        if (documents.GetAllDocuments().FirstOrDefault(document => document.Id.Uri.GetFileSystemPath() is var module
-                && ProjectModuleKinds.IsRDFormsModule(module) && WorkspacePaths.Same(FormDesigner.RDFormsDocumentOf(module), path)) is not { } form
-            || TextOf() is not { IsEmpty: false } text)
+        if (OpenFormDocuments.ModuleOf(documentUri, documents.GetAllDocuments()) is not { } module)
         {
             return nothing;
         }
 
-        var resultId = ResultIdOf(text);
+        // a text that is not a form yet, as when a tag of it is half typed, leaves its module the last form there was, whose places are not that text's.
+        var moduleUri = module.Id.Uri.ToUri();
+        if ((await parsing.ParseDocumentAsync(moduleUri, token)).Designer is not { DesignerText: { } text } form || !IsTheTextOpen(text))
+        {
+            return nothing;
+        }
+
+        var disabledCodes = Disabled;
+        var resultId = "form:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            $"{Interlocked.Read(ref _settingsRead)} {string.Join(' ', disabledCodes.Select(code => code.ToString()).Order())}\n{text}")));
         if (resultId == previousResultId)
         {
             return new(resultId, Unchanged: true, []);
         }
 
-        if (DiagnosticsProviders().FirstOrDefault(provider => provider.ExtensionInfo?.IsCoreExtension == true) is not { } core
-            || FormDesigner.Read(form.RelativePath, form.Text, text, out _) is not { } designer)
+        if (DiagnosticsProviders().FirstOrDefault(provider => provider.ExtensionInfo?.IsCoreExtension == true) is not { } core)
         {
             return nothing;
         }
 
-        var payload = new DiagnoseDocumentPayload(documentUri, 0, new ModuleParseResult { Designer = designer }, null, AnalysisPhase.Static)
+        var payload = new DiagnoseDocumentPayload(documentUri, 0, new ModuleParseResult { Designer = form }, null, AnalysisPhase.Static)
         {
-            DisabledCodes = [.. Disabled],
-            ModuleKind = ParsingClientService.ModuleTypeOf(form),
-            ModuleName = form.Name,
+            DisabledCodes = [.. disabledCodes],
+            ModuleKind = ParsingClientService.ModuleTypeOf(module),
+            ModuleName = module.Name,
         };
         var found = await AnalyzeAsync(core, documentUri, PlatformJson.Serialize(payload), token);
-        return ResultIdOf(TextOf()) != resultId ? throw IncomingDocumentChanges.ContentModified()
+        return !IsTheTextOpen(text) ? throw IncomingDocumentChanges.ContentModified()
             : found is null ? nothing
             : new(resultId, Unchanged: false, found);
 
-        // as the client has it open, or as it was saved.
-        ReadOnlyMemory<byte> TextOf() => openForms?.Of(path) is { } open ? System.Text.Encoding.UTF8.GetBytes(open.Text)
-            : documents.TryGetDocument(form!.Id.Uri.ToUri(), out var current) ? current.Companion : default;
-
-        string ResultIdOf(ReadOnlyMemory<byte> ofText) => "form:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            [.. ofText.Span, .. System.Text.Encoding.UTF8.GetBytes($"\n{Interlocked.Read(ref _settingsRead)} {string.Join(' ', Disabled.Select(code => code.ToString()).Order())}")]));
+        bool IsTheTextOpen(string read) => openForms?.Of(DocumentUri.From(documentUri).GetFileSystemPath()) is not { } open || open.Text == read;
     }
 
     // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse, and the host's facts are not joined to its tree before it is.

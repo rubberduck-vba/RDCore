@@ -19,10 +19,11 @@ public sealed class FormControlNameTests
     private const string Board = """
         <Form xmlns="https://rubberduckvba.ca/schemas/rdforms" FormatVersion="1" Name="Form1" Caption="Board">
           <TextBox ContextMenu="Menu1" Name="txtName" />
-          <Frame>
+          <Frame Name="Buttons">
             <CommandButton Name="Command1" Index="0" />
             <CommandButton Name="Command1" Index="1" />
           </Frame>
+          <Label Caption="Label1" />
           <Menu Name="Menu1"><Menu Name="cmdOpen" /></Menu>
         </Form>
         """;
@@ -35,6 +36,7 @@ public sealed class FormControlNameTests
               Caption         =   "Command1"
            End
            Begin VB.TextBox txtName
+              Text            =   "Command1"
            End
         End
         Attribute VB_Name = "Board"
@@ -64,13 +66,19 @@ public sealed class FormControlNameTests
     }
 
     private static string[] InVisualBasicForm(IModuleAnalyzer analyzer)
-        => Underlined(analyzer, "Form1.frm",
-            new ModuleParser().Parse(new Uri(Folder, "Form1.frm"), VisualBasicForm) with { Designer = FormDesigner.Read(VisualBasicForm) }, VisualBasicForm);
+        => Underlined(analyzer, "Form1.frm", ParseOfVisualBasicForm(), VisualBasicForm);
 
-    // a menu that a control shows is underlined where it is declared, a control array once, a panel with no name nowhere, and the form in its module.
+    private static ModuleParseResult ParseOfVisualBasicForm()
+    {
+        var parse = new ModuleParser().Parse(new Uri(Folder, "Form1.frm"), VisualBasicForm) with { Designer = FormDesigner.Read(VisualBasicForm) };
+        Assert.IsTrue(parse.IsSuccess);
+        return parse;
+    }
+
+    // a menu that a control shows is underlined where it is declared, a control array once, a control with no name nowhere, and the form in its module.
     [TestMethod]
     public void AMeaninglessControlName_IsReported_WhereTheFormsDocumentDeclaresIt()
-        => Assert.AreEqual("3: Command1, 6: Menu1", string.Join(", ", InDocument(new UseMeaningfulIdentifierNamesAnalyzer(Options()))));
+        => Assert.AreEqual("3: Command1, 7: Menu1", string.Join(", ", InDocument(new UseMeaningfulIdentifierNamesAnalyzer(Options()))));
 
     [TestMethod]
     public void AMeaninglessControlName_IsReported_WhereAVisualBasicFormDeclaresIt()
@@ -88,13 +96,13 @@ public sealed class FormControlNameTests
         Assert.IsEmpty(InVisualBasicForm(new HungarianNotationAnalyzer(Options())));
 
         var reported = new HungarianNotationAnalyzer(Options(ControlNamesConvention.Reported));
-        Assert.AreEqual("1: txtName, 6: cmdOpen", string.Join(", ", InDocument(reported)));
+        Assert.AreEqual("1: txtName, 7: cmdOpen", string.Join(", ", InDocument(reported)));
         Assert.AreEqual("6: txtName", string.Join(", ", InVisualBasicForm(reported)));
     }
 
     [TestMethod]
     public void AnAllowedPrefix_IsAllowedOnAControlToo()
-        => Assert.AreEqual("6: cmdOpen", string.Join(", ", InDocument(new HungarianNotationAnalyzer(Options(ControlNamesConvention.Reported, "txt")))));
+        => Assert.AreEqual("7: cmdOpen", string.Join(", ", InDocument(new HungarianNotationAnalyzer(Options(ControlNamesConvention.Reported, "txt")))));
 
     // it is renamed in the designer, and a name can be allowed.
     [TestMethod]

@@ -208,23 +208,17 @@ internal sealed class DocumentLifecycleService(
 
     public void FormDocumentChanged(Uri formDocumentUri, bool isEdit = false)
     {
-        var path = DocumentUri.From(formDocumentUri).GetFileSystemPath();
-        foreach (var module in documents.GetAllDocuments())
+        if (OpenFormDocuments.ModuleOf(formDocumentUri, documents.GetAllDocuments()) is not { } module)
         {
-            var modulePath = module.Id.Uri.GetFileSystemPath();
-            if (!ProjectModuleKinds.IsRDFormsModule(modulePath) || !WorkspacePaths.Same(FormDesigner.RDFormsDocumentOf(modulePath), path))
-            {
-                continue;
-            }
-
-            // a module the client never opened has none of its own recorded: what the workspace was told by the form as it was is what this one's is told
-            // apart from.
-            var documentUri = module.Id.Uri.ToUri();
-            RecordSurface(documentUri, replace: false);
-            _changedForms[documentUri] = 0;
-            ScheduleRefresh(documentUri, publish: documents.IsOpen(module.Id), delay: isEdit ? _editDelay : default);
             return;
         }
+
+        // a module the client never opened has none of its own recorded: what the workspace was told by the form as it was is what this one's is told
+        // apart from.
+        var documentUri = module.Id.Uri.ToUri();
+        RecordSurface(documentUri, replace: false);
+        _changedForms[documentUri] = 0;
+        ScheduleRefresh(documentUri, publish: documents.IsOpen(module.Id), delay: isEdit ? _editDelay : default);
     }
 
     // what the workspace was told by the module as it was last parsed.
@@ -350,6 +344,12 @@ internal sealed class DocumentLifecycleService(
 
     public async Task WhenSyncedAsync(Uri documentUri, CancellationToken token)
     {
+        // what the document of a form declares is its module's, and is refreshed with it.
+        if (OpenFormDocuments.Is(documentUri))
+        {
+            documentUri = OpenFormDocuments.ModuleOf(documentUri, documents.GetAllDocuments())?.Id.Uri.ToUri() ?? documentUri;
+        }
+
         // a refresh that ends without the host having its text - superseded, by a save as much as by an edit - hands the wait on to the one that superseded it.
         while (RefreshOf(documentUri) is { } current)
         {

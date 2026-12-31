@@ -14,12 +14,11 @@ using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
-using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Diagnostics;
-using System.Text;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -37,6 +36,7 @@ public sealed class FormDocumentDiagnosticsTests
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
+    private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly OpenFormDocuments _open = new(NullLogger<OpenFormDocuments>.Instance);
     private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
     private readonly DocumentDiagnosticsService _sut;
@@ -44,15 +44,25 @@ public sealed class FormDocumentDiagnosticsTests
 
     public FormDocumentDiagnosticsTests()
     {
-        FormDesigner.Register(FormXamlDocumentReader.Instance);
-        var module = new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\n") { Companion = Encoding.UTF8.GetBytes(Text("Command1")) };
+        var module = new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\n");
         _documents.GetAllDocuments().Returns([module]);
-        _documents.TryGetDocument(module.Id.Uri.ToUri(), out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = module; return true; });
+        ModuleIsReadWith(Text("Command1"));
         _core = Extension(isCore: true);
         var other = Extension(isCore: false);
         _orchestration.Extensions.Returns([other, _core]);
-        _sut = new DocumentDiagnosticsService(_documents, Substitute.For<IParsingClientService>(), _orchestration, Substitute.For<ISymbolSyncService>(), _refresh,
+        _sut = new DocumentDiagnosticsService(_documents, _parsing, _orchestration, Substitute.For<ISymbolSyncService>(), _refresh,
             NullLogger<DocumentDiagnosticsService>.Instance, openForms: _open);
+    }
+
+    // the form's module, parsed with the form as that text is.
+    private void ModuleIsReadWith(string text)
+        => _parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(new ModuleParseResult { Designer = FormXamlDocumentReader.DescriptorOf(text) });
+
+    // the client's text, as the module is read again with it.
+    private void OpenIs(string text)
+    {
+        _open.Opened(Form, text, 1);
+        ModuleIsReadWith(text);
     }
 
     // an extension that runs every analyzer of the core one.
@@ -97,7 +107,7 @@ public sealed class FormDocumentDiagnosticsTests
     public async Task AControlNamedInTheOpenForm_IsNoLongerReported_BeforeItIsSaved()
     {
         var saved = await PullAsync();
-        _open.Opened(Form, Text("BuyButton"), 1);
+        OpenIs(Text("BuyButton"));
 
         var open = await PullAsync(saved.ResultId);
 
@@ -117,6 +127,19 @@ public sealed class FormDocumentDiagnosticsTests
         _sut.Forget();
         Assert.HasCount(1, (await PullAsync(first.ResultId)).Diagnostics);
         Assert.AreEqual(2, Asked);
+    }
+
+    // the module keeps the last form there was, whose names are elsewhere in the text that is open.
+    [TestMethod]
+    public async Task ATextThatIsNotAFormYet_HasNoFindings_AndIsLookedAtAgain()
+    {
+        _open.Opened(Form, "<Button\n" + Text("Command1"), 1);
+
+        var typing = await PullAsync();
+        OpenIs(Text("Command1"));
+
+        Assert.IsEmpty(typing.Diagnostics);
+        Assert.HasCount(1, (await PullAsync(typing.ResultId)).Diagnostics);
     }
 
     // an answer of a text that is gone would leave its findings on the new one.
