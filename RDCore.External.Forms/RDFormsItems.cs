@@ -195,7 +195,7 @@ internal static class RDFormsItemsMembers
         {
             if (RDFormsPictures.IsPicture(add.Parameters[index]) && given[index] is { } picture)
             {
-                target.Form.Pictures.HoldItem(added, arguments[index], picture.AsObject() as byte[]);
+                target.Form.Pictures.HoldItem(target.Component, added, arguments[index], picture.AsObject() as byte[]);
             }
         }
 
@@ -215,7 +215,7 @@ internal static class RDFormsItemsMembers
             target.Item = described.Assign(component, target.Item, given);
             if (RDFormsPictures.IsPicture(described.Value))
             {
-                form.Pictures.HoldItem(target.Item, arguments[0], given.AsObject() as byte[]);
+                form.Pictures.HoldItem(component, target.Item, arguments[0], given.AsObject() as byte[]);
             }
 
             return null;

@@ -19,7 +19,8 @@ internal sealed class RDFormsPictures
     private readonly Dictionary<(object Owner, string Property), Held> _held = [];
 
     // a picture of the program's, and the times it was given to the property: what the session is told when the property lets go of it.
-    private sealed record class Held(SessionObjectReference Picture, byte[] Bytes, int Crossings);
+    // `Component` is the one that has the property, or the item.
+    private sealed record class Held(ComponentInstance Component, SessionObjectReference Picture, byte[] Bytes, int Crossings);
 
     public static bool IsPicture(PropertyDefinition property) => property.ValueType == typeof(byte[]);
 
@@ -36,7 +37,8 @@ internal sealed class RDFormsPictures
     };
 
     // an item was given what the program assigned to its picture.
-    public void HoldItem(ComponentItem item, object? value, byte[]? bytes) => Hold((item.Identity, OfItem), value, bytes);
+    public void HoldItem(ComponentInstance component, ComponentItem item, object? value, byte[]? bytes)
+        => Hold((item.Identity, OfItem), component, value, bytes);
 
     // an item's picture, as the program reads it: its own, while the item has what it was given; Nothing for none. One the item has from the form's file is not
     // given to a program, as a picture property's is not.
@@ -52,11 +54,11 @@ internal sealed class RDFormsPictures
     public byte[]? Assign(ComponentInstance component, PropertyDefinition property, object? value)
     {
         var bytes = BytesOf(value);
-        Hold((component, property.Name), value, bytes);
+        Hold((component, property.Name), component, value, bytes);
         return bytes;
     }
 
-    private void Hold((object, string) key, object? value, byte[]? bytes)
+    private void Hold((object, string) key, ComponentInstance component, object? value, byte[]? bytes)
     {
         if (value is not SessionObjectReference reference)
         {
@@ -69,7 +71,7 @@ internal sealed class RDFormsPictures
         else
         {
             Release(key);
-            _held[key] = new Held(reference, bytes ?? [], 1);
+            _held[key] = new Held(component, reference, bytes ?? [], 1);
         }
     }
 
@@ -78,6 +80,15 @@ internal sealed class RDFormsPictures
         => _held.TryGetValue((component, property.Name), out var held) && (ReferenceEquals(held.Bytes, stored) || held.Bytes.Length == 0 && stored is null)
             ? held.Picture
             : null;
+
+    // a component was removed from the form: its pictures and its items' are let go of.
+    public void Forget(ComponentInstance removed)
+    {
+        foreach (var key in _held.Where(held => ReferenceEquals(held.Value.Component, removed)).Select(held => held.Key).ToList())
+        {
+            Release(key);
+        }
+    }
 
     // the form ends: every picture its components and their items hold is let go of.
     public void ReleaseAll()

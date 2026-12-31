@@ -62,6 +62,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
     private const string DefaultMemberName = "_Default";
 
+    private const string ItemMember = "Item";
+
     // DISPID_VALUE: the default member of an object of the program's.
     private const int DefaultDispatchId = 0;
 
@@ -115,7 +117,9 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return RDFormsUI.Run(Program, () =>
             {
                 Alive(collection.Form.Handle);
-                return RDFormsControlsMembers.Invoke(collection, member, invocation, arguments, culture);
+                return AssignsAnItem(member, invocation, arguments)
+                    ? AssignItem(RDFormsControlsMembers.Invoke(collection, ItemMember, AutomationInvocation.Get, arguments[..1], culture)!, arguments[1], culture)
+                    : RDFormsControlsMembers.Invoke(collection, member, invocation, arguments, culture);
             });
         }
 
@@ -124,7 +128,9 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return RDFormsUI.Run(Program, () =>
             {
                 Alive(array.Form.Handle);
-                return RDFormsArrayMembers.Invoke(array, member, invocation, arguments, culture);
+                return AssignsAnItem(member, invocation, arguments)
+                    ? AssignItem(RDFormsArrayMembers.Invoke(array, ItemMember, AutomationInvocation.Get, arguments[..1], culture)!, arguments[1], culture)
+                    : RDFormsArrayMembers.Invoke(array, member, invocation, arguments, culture);
             });
         }
 
@@ -175,6 +181,15 @@ public sealed class RDFormsAutomationServer : IAutomationServer
                 : InvokeMember(handle, member, invocation, arguments, byReference, culture);
         });
     }
+
+    // whether a call assigns a value to an item of a form's Controls or of a control array without Set (Controls("Text1") = "a"): neither can have another
+    // item in its place, so the value goes to the item's own default member (MS-VBAL §5.4.3.8), as Form1.Text1 = "a" does. An item with none refuses it.
+    private static bool AssignsAnItem(string member, AutomationInvocation invocation, object?[] arguments)
+        => invocation is AutomationInvocation.Let && arguments.Length == 2
+            && (IsDefaultMember(member) || string.Equals(member, ItemMember, StringComparison.OrdinalIgnoreCase));
+
+    private object? AssignItem(object item, object? value, CultureInfo culture)
+        => Invoke(item, DefaultMemberName, AutomationInvocation.Let, [value], [false], culture);
 
     // the value of what a program assigns to a text, number or Boolean property, or gives a parameter of one of those types: an object stands for the value of
     // its default member (MS-VBAL §5.5.1.2.13), which the server reads, since it is the one that knows the type; anything else is as it was given. It is called
@@ -482,10 +497,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
         // the form's collection of its controls, which a control of its file cannot be named for; given arguments, its default member: Controls(0) is
         // Controls.Item(0).
-        if (invocation is AutomationInvocation.Get or AutomationInvocation.Method && handle.IsForm
-            && string.Equals(member, ControlsMember, StringComparison.OrdinalIgnoreCase))
+        if (handle.IsForm && string.Equals(member, ControlsMember, StringComparison.OrdinalIgnoreCase)
+            && (invocation is AutomationInvocation.Get or AutomationInvocation.Method || AssignsAnItem(ItemMember, invocation, arguments)))
         {
-            return arguments.Length == 0 ? handle.Form.Controls : RDFormsControlsMembers.Invoke(handle.Form.Controls, "Item", invocation, arguments, culture);
+            return arguments.Length == 0 ? handle.Form.Controls : Invoke(handle.Form.Controls, ItemMember, invocation, arguments, byReference, culture);
         }
 
         if (invocation is AutomationInvocation.Get or AutomationInvocation.Method && arguments.Length == 0
@@ -495,9 +510,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
 
         // an array, given arguments, is its default member, as a late-bound call reaches an element (f.mnuRecent(2), f.picCell(0)) in one call.
-        if (invocation is AutomationInvocation.Get or AutomationInvocation.Method && handle.IsForm && handle.Form.ArrayOf(member) is { } indexed)
+        if (handle.IsForm && (invocation is AutomationInvocation.Get or AutomationInvocation.Method || AssignsAnItem(ItemMember, invocation, arguments))
+            && handle.Form.ArrayOf(member) is { } indexed)
         {
-            return RDFormsArrayMembers.Invoke(indexed, RDFormsArrayMembers.DefaultMember, invocation, arguments, culture);
+            return Invoke(indexed, ItemMember, invocation, arguments, byReference, culture);
         }
 
         if (invocation is AutomationInvocation.Get or AutomationInvocation.Method && handle.IsForm
@@ -600,7 +616,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             handle.Form.Window.Assign(handle.Component, property, given, value);
             if (RDFormsPictures.IsPicture(property.Value))
             {
-                handle.Form.Pictures.HoldItem(ItemOf(handle, arguments[0], culture), arguments[^1], value.AsObject() as byte[]);
+                handle.Form.Pictures.HoldItem(handle.Component, ItemOf(handle, arguments[0], culture), arguments[^1], value.AsObject() as byte[]);
             }
 
             return null;

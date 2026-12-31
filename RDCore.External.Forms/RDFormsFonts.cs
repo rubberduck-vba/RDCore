@@ -52,6 +52,8 @@ internal sealed class RDFormsFont
 
     public void Release(ComponentInstance component, PropertyDefinition property) => _holders.Remove((component, property));
 
+    public void Release(ComponentInstance component) => _holders.RemoveAll(holder => ReferenceEquals(holder.Component, component));
+
     // what each component that holds the font draws. Reading the size snaps it, which a later name snaps again from (StdFontObject.Size).
     private void Draw()
     {
@@ -134,6 +136,17 @@ internal sealed class RDFormsFonts
         if (changed.Font is { } values && _programs.TryGetValue(changed.SessionObject, out var font))
         {
             font.Update(values);
+        }
+    }
+
+    // a component was removed from the form: it holds its fonts no more.
+    public void Forget(ComponentInstance removed)
+    {
+        foreach (var key in _fonts.Keys.Where(key => ReferenceEquals(key.Component, removed)).ToList())
+        {
+            _ = _fonts.Remove(key, out var font);
+            font!.Release(removed);
+            LetGo(font);
         }
     }
 
