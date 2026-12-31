@@ -323,7 +323,7 @@ public sealed class GetArrayHeaderTests
             $"x{items}(i).A(3) = i + 2",
             $"x{items}(i).C.V(2) = i + 5",
             "Next",
-            $"Open \"items.bin\" For {mode} As #1",
+            $"Open \"{System.IO.Path.Combine(ArrayStatementTargetTests.Root, "items.bin")}\" For {mode} As #1",
             "Put #1, 1, x",
             "Get #1, 1, y",
             "Close #1",

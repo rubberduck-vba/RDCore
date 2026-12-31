@@ -36,7 +36,8 @@ namespace RDCore.Tests.Cli;
 [TestCategory("MS-VBAL 5.4.3.4 Erase Statement")]
 public sealed class ArrayStatementTargetTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-array-targets-ws");
+    // the folder of the program, the one that is sure to exist in its file system on every platform.
+    internal static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-array-targets-ws");
 
     private const string BoxSource =
         "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Box\"\r\n"
