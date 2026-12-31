@@ -174,7 +174,8 @@ internal sealed class ServerObjects(IRuntimeSession session, IAutomationServer s
         }
 
         // the extender MS-VBA wraps a form's control in (MSForms.Control) is what Controls.Add and Controls(i) are declared to return, and no object's class: the
-        // object is the control it wraps - a CheckBox - which is what TypeName says and what a variable of the control's class holds, as observed in Excel.
+        // object is the control it wraps - a CheckBox - which is what TypeName says and what a variable of the control's class holds, as observed in Excel. An
+        // RDForms form's ActiveControl is declared as RDForms.Control; its Controls(i) is declared as Object.
         return IsControlExtender(declaredClass) && LibraryClassNamed(resolver, ClassNameOf(value)) is { } control ? control : declaredClass;
     }
 
@@ -204,7 +205,7 @@ internal sealed class ServerObjects(IRuntimeSession session, IAutomationServer s
 
     private static bool IsControlExtender(VBClassModuleSymbol classModule)
         => classModule.Name == LanguageCore.Static.FormControlExtender.ClassName
-            && classModule.GetProperty(SymbolProperties.Library) == SDK.Workspace.Forms.FormDesigner.MSFormsLibrary;
+            && classModule.GetProperty(SymbolProperties.Library) is SDK.Workspace.Forms.FormDesigner.MSFormsLibrary or Forms.PlatformObjects.RDFormsLibrary;
 
     // what the server names the class of an object: asked as a call is made, the program waiting with its turn given up - an event the server raises meanwhile (a
     // form's message dispatched) is handled while it does, or the two would wait for each other.

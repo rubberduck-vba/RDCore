@@ -48,7 +48,7 @@ internal sealed class PlatformObjects
 
     // the libraries a Visual Basic 6.0 form's classes, and an RDForms form's, are of; a UserForm's are Microsoft Forms' (FormDesigner.MSFormsLibrary).
     private const string VisualBasicLibrary = "VB";
-    private const string RDFormsLibrary = "RDForms";
+    public const string RDFormsLibrary = "RDForms";
 
     // the members of Microsoft Forms that read, write or empty the clipboard, or ask what is on it (CanPaste), whichever of its classes has them: its controls,
     // the UserForm, a Frame, a Page, Controls and DataObject.

@@ -197,6 +197,54 @@ public sealed class RDFormsFormLifecycleTests
             string.Join(" | ", printed));
     }
 
+    private const string ControlsOfEveryKind =
+        "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form2\" Caption=\"Ported\">\n" +
+        "  <TextBox Name=\"Text1\" Text=\"Text1\" TabIndex=\"0\" />\n" +
+        "  <Frame Name=\"Frame1\" TabIndex=\"1\"><TextBox Name=\"Text2\" Text=\"Text2\" TabIndex=\"2\" /></Frame>\n" +
+        "  <MultiPage Name=\"Multi1\" TabIndex=\"3\"><Page Name=\"Page1\" Caption=\"P\" /></MultiPage>\n" +
+        "  <Menu Name=\"mnuFile\" Caption=\"File\" />\n" +
+        "</Form>\n";
+
+    // a variable declared As Control holds any control of the form, and not the form or its Controls; a variable of a control's class holds that class only.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AVariableAsControl_TakesEveryControlOfAnRDFormsForm_AndNothingElse(VBExecutionEngine engine)
+    {
+        using var running = CompiledExecution.Running(engine);
+        var program = string.Join("\r\n", "Attribute VB_Name = \"Program\"",
+            "Private Sub Take(c As Control)", "Debug.Print \"taken \" & c.Name", "End Sub",
+            "Private Sub Hold(ByVal c As Control)", "Debug.Print \"held \" & c.Name", "End Sub",
+            "Private Sub Own(ByVal t As TextBox)", "Debug.Print \"own \" & t.Name", "End Sub",
+            "Public Sub Main()", "On Error Resume Next", "Load Form2", "Dim c As Control, o As Object, t As TextBox",
+            // the first the program has of Text1 is what Controls(0) hands out, late-bound.
+            "Set c = Form2.Controls(0)", "Debug.Print Err.Number & \" \" & TypeName(c) & \" \" & c.Name", "Err.Clear",
+            "Set t = Form2.Controls(0)", "Debug.Print Err.Number & \" \" & t.Name", "Err.Clear",
+            "Set c = Form2.Text2", "Debug.Print Err.Number & \" \" & c.Name & \" \" & (c Is Form2.Text2) & (TypeOf c Is Control) & (TypeOf c Is TextBox) & (TypeOf c Is Frame)",
+            "Err.Clear",
+            "Set c = Form2.Page1", "Debug.Print Err.Number & \" \" & c.Name", "Err.Clear",
+            "Set c = Form2.mnuFile", "Debug.Print Err.Number & \" \" & c.Name", "Err.Clear",
+            "Set c = Form2", "Debug.Print Err.Number & \" \" & (TypeOf Form2 Is Control)", "Err.Clear",
+            "Set c = Form2.Controls", "Debug.Print Err.Number", "Err.Clear",
+            "Set t = Form2.Frame1", "Debug.Print Err.Number", "Err.Clear",
+            "Take Form2.Frame1", "Set c = Form2.Text1", "Take c", "Hold c", "Own c", "Debug.Print Err.Number", "Err.Clear",
+            "Own Form2.Frame1", "Debug.Print Err.Number", "Err.Clear",
+            "Dim n As Long", "For Each c In Form2.Controls", "n = n + 1", "Next", "Debug.Print Err.Number & \" \" & (n = Form2.Controls.Count) & \" \" & n",
+            "Unload Form2", "End Sub", string.Empty);
+
+        var printed = await ModuleWorkspace.RunAsync([], program, Libraries,
+            [("Form2", Code, FormXamlDocumentReader.DescriptorOf(ControlsOfEveryKind))], SupportedLanguages.RDVBA);
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Initialize", "Load", "0 TextBox Text1", "0 Text1", "0 Text2 TrueTrueTrueFalse", "0 Page1", "0 mnuFile", "13 False", "13", "13",
+                "taken Frame1", "taken Text1", "held Text1", "own Text1", "0", "13", "0 True 6", "QueryUnload 1", "Unload",
+            },
+            printed.Select(line => line.Trim()).ToArray(), string.Join(" | ", printed));
+    }
+
     // MSForms' Name Let, as Microsoft Forms 2.0 runs it: an early-bound assignment of the Name of a control of the form's file compiles and is 382, and
     // the control keeps its name; a control the program added takes the name, and the form finds it by it.
     [TestMethod]
