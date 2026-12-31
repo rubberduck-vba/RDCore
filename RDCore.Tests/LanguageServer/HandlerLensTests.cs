@@ -21,6 +21,7 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
+using System.Collections.Concurrent;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -32,11 +33,13 @@ public sealed class HandlerLensTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-handlerlens-ws");
 
+    // the symbols of the libraries a test references, made once for all the tests, as the server makes them once for all it is asked.
+    private static readonly ConcurrentDictionary<(Uri Root, string Language, string References), Lazy<IReadOnlyList<Symbol>>> LibrarySymbols = new();
+
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly ModuleLiveBranches _branches;
     private RenameService? _workspace;
-    private readonly ILibrarySource _source = ShippedLibrariesTests.Platform;
     private string[] _references = [];
 
     public HandlerLensTests()
@@ -49,10 +52,9 @@ public sealed class HandlerLensTests
     private RenameService Workspace(SupportedLanguage language)
     {
         var libraries = Substitute.For<IReferencedLibraryService>();
-        IReadOnlyList<Symbol>? symbols = null;
-        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => symbols ??=
-            [.. new LibrarySymbolProvider(call.Arg<Uri>(), LibrarySymbolProvider.Load(_source,
-                [.. _references.Select(name => new RDCoreReference { Name = name })], language), true).ProvideSymbols()]);
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => LibrarySymbols.GetOrAdd((call.Arg<Uri>(), language.Id, string.Join(',', _references)),
+            key => new(() => [.. new LibrarySymbolProvider(key.Root, LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform,
+                [.. _references.Select(name => new RDCoreReference { Name = name })], language), true).ProvideSymbols()])).Value);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = language.Id } });
         return _workspace ??= new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
             NullLogger<RenameService>.Instance, OneProject.Registry(), liveBranches: _branches);
