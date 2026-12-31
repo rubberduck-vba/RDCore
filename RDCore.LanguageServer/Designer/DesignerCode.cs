@@ -58,9 +58,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         var code = await CodeOfAsync(request.Uri, request.Text, token);
         if (code.Part is not { } part || code.Module is not { } module || RenameWorkspace.ClassOf(part, module) is not { } form)
         {
-            return Refused(code.Form is { } sent && code.Workspace?.UnreadFormOf(sent) is { } unread
-                ? Say(DesignerMessages.CodeNotRead, unread.FileName)
-                : DesignerMessages.NoModule);
+            return Refused(WhyNoCode(code));
         }
 
         if (CallOf(part, module, form, request.Control?.Name, handled.Name) is not { } call)
@@ -104,8 +102,13 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         }
 
         var code = await CodeOfAsync(request.Uri, request.Text, token);
-        var form = code is { Part: { } of, Module: { } at } ? RenameWorkspace.ClassOf(of, at) : null;
-        IReadOnlyList<VBTypeMemberSymbol> members = form is null ? [] : MembersOf(code.Part!, code.Module!, form);
+        if (code.Part is not { } part || code.Module is not { } module || RenameWorkspace.ClassOf(part, module) is not { } form)
+        {
+            // which events have a handler isn't known: a list with none marked would say that they have none.
+            return new DesignerEventsResult { Problem = WhyNoCode(code) };
+        }
+
+        var members = MembersOf(part, module, form);
         return new DesignerEventsResult
         {
             Events = [.. events.Select(each => new DesignerEvent
@@ -113,7 +116,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
                 Name = each.Name,
                 Description = each.Description ?? string.Empty,
                 IsDefault = each.IsDefault,
-                IsHandled = form is not null && CallOf(code.Part!, code.Module!, form, request.Control?.Name, each.Name)?.In(members) is not null,
+                IsHandled = CallOf(part, module, form, request.Control?.Name, each.Name)?.In(members) is not null,
             })],
         };
     }
@@ -133,9 +136,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         var code = await CodeOfAsync(request.Uri, request.Text, token);
         if (code is not { Form: { } form, Workspace: { } workspace } || code.Module is null)
         {
-            return Refused(code.Form is { } sent && code.Workspace?.UnreadFormOf(sent) is { } unread
-                ? Say(DesignerMessages.CodeNotRead, unread.FileName)
-                : DesignerMessages.NoModule);
+            return Refused(WhyNoCode(code));
         }
 
         if (workspace.RenameForm(form, request.Control?.Name, request.NewName) is not { } answer)
@@ -267,6 +268,11 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         var found = workspace?.FormOf(form);
         return new(workspace, form, found?.Part, found?.Module);
     }
+
+    private static string WhyNoCode(FormCode code)
+        => code.Form is { } sent && code.Workspace?.UnreadFormOf(sent) is { } unread
+            ? Say(DesignerMessages.CodeNotRead, unread.FileName)
+            : DesignerMessages.NoModule;
 
     private static string? PathOf(Uri? uri) => uri is { IsAbsoluteUri: true, IsFile: true } ? DocumentUri.From(uri).GetFileSystemPath() : null;
 
