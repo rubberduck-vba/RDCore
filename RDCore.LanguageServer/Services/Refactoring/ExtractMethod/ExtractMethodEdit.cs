@@ -1,4 +1,3 @@
-using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.SDK.Formatting;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
@@ -907,7 +906,7 @@ internal static class ExtractMethodEdit
         private ConstantDeclarationNode? ConstantNamed(SemanticId constant)
             => SymbolOf(constant) is { } symbol ? _constants.FirstOrDefault(node => node.Name.Equals(symbol.Name, StringComparison.OrdinalIgnoreCase)) : null;
 
-        private Symbol? SymbolOf(SemanticId id) => FlowSymbols.SymbolOf(source.Scopes, id);
+        private Symbol? SymbolOf(SemanticId id) => source.Scopes.SymbolOf(id);
 
         private string NameOf(SemanticId variable) => SymbolOf(variable)?.Name ?? string.Empty;
 

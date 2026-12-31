@@ -402,6 +402,26 @@ public sealed class SymbolNavigationTests
         }, Referenced(context, SymbolNavigation.ReferencesAt(context, ModuleUri("Sizes"), At(context, "Sizes", "Const Size", "Size"))));
     }
 
+    // MS-VBAL §3.3.5.3: a foreign name may have a dot, as the address of a symbol has between two names.
+    [TestMethod]
+    [DataRow("Public Enum E|[1.5 mm] = 1|End Enum|Public Sub Run()|Debug.Print [1.5 mm]|Debug.Print E.[1.5 mm]|End Sub", DisplayName = "an Enum's constant")]
+    [DataRow("Private [1.5 mm] As Long|Public Sub Run()|[1.5 mm] = 1|Debug.Print [1.5 mm]|End Sub", DisplayName = "a field")]
+    [DataRow("Public Sub Run()|Dim [1.5 mm] As Long|[1.5 mm] = 1|Debug.Print [1.5 mm]|End Sub", DisplayName = "a local")]
+    [DataRow("Private Const [1.5 mm] = 2|Public Sub Run()|Debug.Print [1.5 mm]|Debug.Print -[1.5 mm]|End Sub", DisplayName = "a Const")]
+    public void ANameWithADot_IsReferredTo_WhereItIsWritten(string lines)
+    {
+        var source = Module("Main", lines.Split('|'));
+        var context = Compose(("Main", source));
+        var written = source.Split("\r\n").Where(line => line.Contains("1.5 mm", StringComparison.Ordinal)).ToArray();
+
+        Assert.HasCount(3, written);
+        foreach (var line in written)
+        {
+            CollectionAssert.AreEqual(written.Select(each => $"Main:{each}").ToArray(),
+                Referenced(context, SymbolNavigation.ReferencesAt(context, ModuleUri("Main"), At(context, "Main", line, "1.5 mm"))), $"from '{line}'");
+        }
+    }
+
     [TestMethod]
     public void ALocal_IsReferredTo_InItsProcedure()
         => CollectionAssert.AreEqual(new[] { "Program:Dim count As Long", "Program:count = 1", "Program:Add count" },

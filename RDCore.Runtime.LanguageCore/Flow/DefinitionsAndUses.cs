@@ -516,6 +516,6 @@ public sealed class DefinitionsAndUses
             };
         }
 
-        private Symbol? SymbolOf(SemanticId id) => FlowSymbols.SymbolOf(scopes, id);
+        private Symbol? SymbolOf(SemanticId id) => scopes.SymbolOf(id);
     }
 }

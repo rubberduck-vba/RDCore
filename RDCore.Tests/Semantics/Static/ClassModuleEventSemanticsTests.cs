@@ -140,6 +140,12 @@ public sealed class ClassModuleEventSemanticsTests
         => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
             "Private WithEvents Src As Source\r\nPrivate Sub Src_Changed(Optional ByVal Value As Long)\r\nEnd Sub\r\n"));
 
+    [TestMethod]
+    [DataRow("Public Property Get Src_Changed() As Long\r\nEnd Property\r\n", DisplayName = "a Property Get")]
+    [DataRow("Private Src_Changed As Long\r\n", DisplayName = "a variable")]
+    public void AMemberNamedForAnEventThatIsNoProcedure_IsNoHandler(string member)
+        => Assert.IsEmpty(Check("Private WithEvents Src As Source\r\n" + member));
+
     // the shape a control's type library gives them, whatever their names.
     [TestMethod]
     [DataRow("ByVal Button As Integer, ByVal Shift As Integer, ByVal x As Long, ByVal y As Long", true, DisplayName = "a ListView's mouse event")]

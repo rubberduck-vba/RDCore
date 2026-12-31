@@ -81,7 +81,7 @@ internal static class ExtractionAnalysis
                 continue;
             }
 
-            if (FlowSymbols.SymbolOf(scopes, variable) is not VBLocalVariableSymbol local)
+            if (scopes.SymbolOf(variable) is not VBLocalVariableSymbol local)
             {
                 // a field, a global: the new procedure names the same variable.
                 continue;
@@ -183,7 +183,7 @@ internal static class ExtractionAnalysis
             .SelectMany(FlowSymbols.ExpressionsOf)
             .Select(node => (Node: node, Fact: model.Expressions.TryGetValue(node.Identity, out var fact) ? fact : null))
             .Where(read => read.Fact is { Classification: ExpressionClassification.Constant, Binding: not null })
-            .Select(read => (read.Node, Constant: FlowSymbols.SymbolOf(scopes, read.Fact!.Binding!.Value) as VBLocalConstantSymbol))
+            .Select(read => (read.Node, Constant: scopes.SymbolOf(read.Fact!.Binding!.Value) as VBLocalConstantSymbol))
             .Where(read => read.Constant is not null)
             .Select(read => (read.Node, read.Constant!));
 
@@ -218,7 +218,7 @@ internal static class ExtractionAnalysis
             .OfType<SimpleNameExpressionNode>()
             .Any(name => (name.IdentifierName.Equals("Err", StringComparison.OrdinalIgnoreCase) || name.IdentifierName.Equals("Erl", StringComparison.OrdinalIgnoreCase))
                 && model.Expressions.TryGetValue(name.Identity, out var fact) && fact.Binding is { } binding
-                && FlowSymbols.SymbolOf(scopes, binding)?.GetProperty(SymbolProperties.ExternalTarget) is not null);
+                && scopes.SymbolOf(binding)?.GetProperty(SymbolProperties.ExternalTarget) is not null);
 
     // whether every path through the selection, from its first instruction to where it leaves it for a place the variable is live at, replaces the whole of it:
     // an instruction that raises has not completed, and replaces nothing on its error edge. The result of a function is no value of an activation an error ends,

@@ -15,7 +15,6 @@ using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
-using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Runtime.LanguageCore.Symbols;
@@ -369,9 +368,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             expression => FactOf(context, expression, facts, scope), access => module.Syntax.WithExpressionAround(access.SourceLocation));
 
     public static Symbol? SymbolOf(RenameContext context, SemanticId id)
-        => DeclaredOf(context, id) ?? TypeFieldOf(context, id) ?? InheritedMemberOf(context, id);
-
-    private static Symbol? DeclaredOf(RenameContext context, SemanticId id) => FlowSymbols.SymbolOf(context.ScopeTree, id);
+        => context.ScopeTree.SymbolOf(id) ?? TypeFieldOf(context, id) ?? InheritedMemberOf(context, id);
 
     // a field of a Type is not declared by a scope: it is a member of the type.
     private static Symbol? TypeFieldOf(RenameContext context, SemanticId id)
@@ -395,7 +392,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     // UserControl is VB.UserControl.BackColor).
     private static Symbol? InheritedMemberOf(RenameContext context, SemanticId id)
         => context.Modules
-            .Select(module => DeclaredOf(context, new SemanticId(module.Module)))
+            .Select(module => context.ScopeTree.SymbolOf(new SemanticId(module.Module)))
             .OfType<VBClassModuleSymbol>()
             .Where(module => module.HostClass is not null || module.BaseClass is not null)
             .Select(module => VBProjectSymbol.ResolveHostClass(context.Resolver, module) ?? VBProjectSymbol.ResolveBaseClass(context.Resolver, module))

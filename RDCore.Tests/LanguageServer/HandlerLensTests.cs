@@ -195,6 +195,19 @@ public sealed class HandlerLensTests
     }
 
     [TestMethod]
+    public async Task AHandlerDeclaredInADeadBranchOnly_HasNoLens()
+    {
+        var parse = Form(
+            "#If Win64 Then", "Private Sub Ok_Click()", "End Sub", "#End If",
+            "#If Win32 Then", "Private Sub Choice_Click(Index As Integer)", "End Sub", "#End If");
+        var dead = parse.PrecompilerTrivia.SelectMany(node => node.Descendants().Prepend(node)).OfType<PrecompilerIfBlockStatementNode>().First();
+        _branches.Record(parse, [dead.Children.OfType<PrecompilerTriviaNode>().First().SourceLocation]);
+
+        CollectionAssert.AreEqual(new[] { Lens("Private Sub Choice_Click(Index As Integer)", "CommandButton", "Click") },
+            await HandlesAsync("Board.frm", SupportedLanguages.VB6));
+    }
+
+    [TestMethod]
     public async Task AClassWithNoFormAndNoWithEventsVariable_HasNoLensOfAHandler()
     {
         Class("Plain", "Private Sub Class_Initialize()", "End Sub", "Private Sub Ok_Click()", "End Sub");
