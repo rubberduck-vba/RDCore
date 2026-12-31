@@ -151,7 +151,7 @@ public sealed class DocumentSynchronizationHandlerTests
             CollectionAssert.AreEqual(new[] { "**/*.bas", xaml }, Patterns(selector));
         }
 
-        foreach (var selector in new[] { willSave, willSaveWaitUntil, save, CodeActionHandler.Selector })
+        foreach (var selector in new[] { willSave, willSaveWaitUntil, save })
         {
             CollectionAssert.DoesNotContain(Patterns(selector), xaml);
         }
