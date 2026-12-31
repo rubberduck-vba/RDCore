@@ -633,7 +633,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         var id = new TextDocumentIdentifier(documentUri);
         // a document that is no file is addressed by the URI the client gives it, and has no companion file.
         var path = documentUri.IsFile ? DocumentUri.From(documentUri).GetFileSystemPath() : documentUri.ToString();
-        var companion = documentUri.IsFile ? ReadCompanion(text, path) : default;
+        _ = _documents.TryGetValue(id, out var held);
+        var companion = documentUri.IsFile ? ReadCompanion(text, path, held?.Companion) : default;
 
         // the document is the client's from the moment it is open, with the projects it was a module of at that moment: a move to this path, or out of it, is made before it or after it.
         using (Locked())
@@ -774,7 +775,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 // what is on disk is the document again, and it may not be what the client had: a later version, so that whatever was derived from the text of
                 // the client is derived again.
                 var content = await ReadModuleTextAsync(path);
-                var companion = ReadCompanion(content, path);
+                var companion = ReadCompanion(content, path, document.Companion);
 
                 // the document is what it is when this is written, not what it was before the file was read: it may have moved on, or a project may have taken it.
                 using (Locked())

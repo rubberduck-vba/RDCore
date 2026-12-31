@@ -134,8 +134,8 @@ internal record class WorkspaceDocument
     /// <see cref="RDCore.SDK.Workspace.Forms.FormDesigner.CompanionOf"/>); empty otherwise, and when the file is missing.
     /// </summary>
     /// <remarks>
-    /// Read from disk with the text, unless it is an RDForms form's <c>.xaml</c> that the client has open: it is then that text. An edit of the module's text
-    /// keeps it.
+    /// Read from disk with the text, unless it is an RDForms form's <c>.xaml</c> that the client has open: it is then that text, or the last one that was a
+    /// form while that text is not one. An edit of the module's text keeps it.
     /// </remarks>
     public ReadOnlyMemory<byte> Companion { get; init; }
 

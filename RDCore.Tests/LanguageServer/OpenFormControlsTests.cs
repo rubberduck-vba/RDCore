@@ -250,3 +250,11 @@ public sealed class OpenFormControlsTests
         Assert.AreEqual("ListBox List1", Controls());
     }
 }
+
+        _sut.Opened(Module, Code, 1);
+        await _sut.WhenRefreshedAsync(Module);
+        Assert.AreEqual("TextBox Text1, ListBox List1", Controls(), "the module opened");
+
+        await _sut.ClosedAsync(Module);
+        await _sut.WhenRefreshedAsync(Module);
+        Assert.AreEqual("TextBox Text1, ListBox List1", Controls(), "the module closed");
