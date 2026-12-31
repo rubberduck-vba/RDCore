@@ -6,16 +6,16 @@ using System.Globalization;
 namespace RDCore.External.Forms.RDForms;
 
 // a font of a form's components as the program has it, a stdole.StdFont: what a component's Font reads, the same object on every read. A change through any
-// reference to it changes each component that holds it, and a Set of it to another component's Font shares it, as VB6 does (measured). Used on the UI thread only.
+// reference to it changes each component that holds it, and a Set of it to another component's Font shares it, as VB6 does (measured). On a form in the format
+// 2026.1, the parts its component doesn't set are its container's, and the font follows them. Used on the UI thread only.
 internal sealed class RDFormsFont
 {
     private readonly List<(ComponentInstance Component, PropertyDefinition Property)> _holders = [];
 
-    public RDFormsFont(StdFontObject font)
-    {
-        Font = font;
-        font.Changed += (_, _) => Draw();
-    }
+    // the component the font was made from, while it holds it: the only holder that can have parts of the font from its container.
+    private (ComponentInstance Component, PropertyDefinition Property)? _source;
+
+    public RDFormsFont(StdFontObject font) => Adopt(font);
 
     // a font of the program's (New StdFont), which is the session's: its members are the session font's (RDFormsFontMembers.Invoke), and the components
     // draw the values it crossed with, and those it holds once it changed (Update).
@@ -27,7 +27,7 @@ internal sealed class RDFormsFont
 
     public static RDFormsFont OfProgram(SessionObjectReference program, SessionFont values) => new(program, values);
 
-    public StdFontObject Font { get; private set; }
+    public StdFontObject Font { get; private set; } = null!;
 
     // the program's font this one draws; null for a font of the form's own.
     public SessionObjectReference? Program { get; }
@@ -38,29 +38,93 @@ internal sealed class RDFormsFont
     public void Update(SessionFont values)
     {
         Font = values.ToStdFont();
-        Draw();
+        Draw(FormFontParts.All);
     }
 
     public void Hold(ComponentInstance component, PropertyDefinition property)
     {
         _holders.Add((component, property));
-        _ = component.TrySet(property, FormFont.FromStdFont(Font));
+        SetWhole(component, property);
     }
 
+    // a Set of a font sets every part of it: none is the container's any more.
+    public void SetWhole(ComponentInstance component, PropertyDefinition property) => _ = component.TrySet(property, FormFont.FromStdFont(Font));
+
     // a component the font was made from holds it already: its value is the font's.
-    public void HoldAsItIs(ComponentInstance component, PropertyDefinition property) => _holders.Add((component, property));
+    public void HoldAsItIs(ComponentInstance component, PropertyDefinition property)
+    {
+        _holders.Add((component, property));
+        _source = (component, property);
+        component.PropertyChanged += OnSourceChanged;
+    }
 
-    public void Release(ComponentInstance component, PropertyDefinition property) => _holders.Remove((component, property));
+    public void Release(ComponentInstance component, PropertyDefinition property)
+    {
+        _holders.Remove((component, property));
+        if (_source == (component, property))
+        {
+            component.PropertyChanged -= OnSourceChanged;
+            _source = null;
+        }
+    }
 
-    public void Release(ComponentInstance component) => _holders.RemoveAll(holder => ReferenceEquals(holder.Component, component));
+    public void Release(ComponentInstance component)
+    {
+        foreach (var (held, property) in _holders.Where(holder => ReferenceEquals(holder.Component, component)).ToArray())
+        {
+            Release(held, property);
+        }
+    }
 
-    // what each component that holds the font draws. Reading the size snaps it, which a later name snaps again from (StdFontObject.Size).
-    private void Draw()
+    // a member of the font was assigned. A change is drawn already, and a part assigned the value it had is the component's own from now on all the same.
+    public void Assigned(string member)
+    {
+        var part = PartOf(member);
+        if (_source is { } source && (source.Component.InheritedParts(source.Property) & part) != 0)
+        {
+            Draw(part);
+        }
+    }
+
+    private static FormFontParts PartOf(string member)
+        => string.Equals(member, nameof(StdFontObject.Bold), StringComparison.OrdinalIgnoreCase) ? FormFontParts.Weight : Enum.Parse<FormFontParts>(member, ignoreCase: true);
+
+    private void Adopt(StdFontObject font)
+    {
+        Font = font;
+        font.Changed += (_, e) => Draw(PartOf(e.PropertyName));
+    }
+
+    // the container of the component gave it other parts: the font has them too, and so has each other component that holds it.
+    private void OnSourceChanged(object? sender, ComponentPropertyChangedEventArgs e)
+    {
+        if (_source is not var (component, property) || !ReferenceEquals(e.Property, property) || component.InheritedParts(property) is FormFontParts.None)
+        {
+            return;
+        }
+
+        if (((FormFont)component.GetBoxed(property)!).TryToStdFont(out var now) is not StdFontFailure.None || FormFont.FromStdFont(now!) == FormFont.FromStdFont(Font))
+        {
+            return;
+        }
+
+        Adopt(now!);
+        foreach (var holder in _holders.Where(holder => holder != _source).ToArray())
+        {
+            SetWhole(holder.Component, holder.Property);
+        }
+    }
+
+    // what each component that holds the font draws. Where the component has other parts from its container, the one assigned alone is set, with the size it
+    // is drawn at in a new name. Reading the size snaps it, which a later name snaps again from (StdFontObject.Size).
+    private void Draw(FormFontParts part)
     {
         var drawn = FormFont.FromStdFont(Font);
-        foreach (var (component, property) in _holders)
+        foreach (var (component, property) in _holders.ToArray())
         {
-            _ = component.TrySet(property, drawn);
+            var inherited = component.InheritedParts(property);
+            var parts = part.HasFlag(FormFontParts.Name) ? part | (FormFontParts.Size & ~inherited) : part;
+            _ = inherited is FormFontParts.None ? component.TrySet(property, drawn) : component.TrySet(property, drawn, parts);
         }
     }
 }
@@ -102,6 +166,11 @@ internal sealed class RDFormsFonts
         {
             if (ReferenceEquals(held, font))
             {
+                if (component.InheritedParts(property) is not FormFontParts.None)
+                {
+                    font.SetWhole(component, property);
+                }
+
                 return;
             }
 
@@ -243,7 +312,13 @@ internal static class RDFormsFontMembers
             _ => throw new AutomationException(UnknownName, $"Font has no member named {member}."),
         };
 
-        return failure is StdFontFailure.None ? null : throw Failure(failure);
+        if (failure is not StdFontFailure.None)
+        {
+            throw Failure(failure);
+        }
+
+        handle.Assigned(name);
+        return null;
     }
 
     public static AutomationException Failure(StdFontFailure failure)
