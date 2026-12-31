@@ -55,7 +55,7 @@ internal sealed partial class ProcedureAnalysis
     // bits (ExtendedSignOf). Len and LenB of a scalar variable are the size of its type (DeclaredSizeOf).
     private PayloadNode? IntrinsicOf(BoundNode node)
         => Called(node, ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
-            ? new IntrinsicNode(method, values, ResultKindOf(method)!.Value)
+            ? Read(new IntrinsicNode(method, values, ResultKindOf(method)!.Value), node)
             : null));
 
     // the library's Len and LenB (IStdStringsModule), by the members the library declares them as.
@@ -95,13 +95,14 @@ internal sealed partial class ProcedureAnalysis
     private IntrinsicTextNode? IntrinsicTextOf(BoundNode node)
         => FormOf(node, method => ResultTypeOf(method) == typeof(string)) is (var method, var values) ? new IntrinsicTextNode(method, values) : null;
 
-    // the typed form of a call of a function of the library whose result type the returns predicate accepts, and the arguments given to it, outside an
-    // instruction that calls inside an expression.
+    // the typed form of a call of a function of the library whose result type the returns predicate accepts, and the arguments given to it: one of several
+    // arguments none of which calls the workspace, whose calls are made in an order of their own (ArgumentOrder).
     private (MethodInfo Method, List<PayloadNode> Arguments)? FormOf(BoundNode node, Func<MethodInfo, bool> returns)
     {
         // Abs, Int or Fix of an extended intermediate is itself one, computed on its 80 bits (Extended): never a typed form, which is given the argument
         // stored.
-        if (_nesting is not null || IsExtended(node) || CalledOf(node) is not (var function, var arguments)
+        if (IsExtended(node) || CalledOf(node) is not (var function, var arguments)
+            || _nesting is not null && arguments.Length > 1 && arguments.Any(argument => CallsWorkspace(argument.Value))
             || !StandardLibrary.IsLibraryMember(function) || function.GetProperty(SymbolProperties.ExternalTarget) is not { } target
             || !Intrinsics.TryGetValue(target, out var methods))
         {
@@ -273,11 +274,11 @@ internal sealed partial class ProcedureAnalysis
     private static readonly string CStrFunction
         = Target<IStdConversionModule>(nameof(IStdConversionModule.CStr));
 
-    // CStr of a whole number, outside an instruction that calls inside an expression: the number let-coerced to String (MS-VBAL §6.1.2.3.1.12), which is
-    // its digits whatever the regional settings (WholeTextNode). None for any other call, and nothing is refused then.
+    // CStr of a whole number: the number let-coerced to String (MS-VBAL §6.1.2.3.1.12), which is its digits whatever the regional settings
+    // (WholeTextNode). None for any other call, and nothing is refused then.
     private TextNode? WholeTextOf(BoundCall call)
     {
-        if (_nesting is not null || SoleArgumentOf(call) is not { } number
+        if (SoleArgumentOf(call) is not { } number
             || !StandardLibrary.IsLibraryMember(call.Procedure) || call.Procedure.GetProperty(SymbolProperties.ExternalTarget) != CStrFunction
             || IsVariant(number) || IsExtended(number) || DeclaredTypeOf(number) is not { } declared
             || !IsWhole(declared) || WholeOf(number) is not { } whole)
@@ -303,7 +304,7 @@ internal sealed partial class ProcedureAnalysis
     // even, one out of the range being an overflow (MS-VBAL §5.5.1.2.1). None for any other call, and nothing is refused then.
     private PayloadNode? ConversionOf(BoundCall call)
     {
-        if (_nesting is not null || call.Procedure is not VBTypeMemberSymbol function || SoleArgumentOf(call) is not { } argument
+        if (call.Procedure is not VBTypeMemberSymbol function || SoleArgumentOf(call) is not { } argument
             || !IsCompiledLibrary(function) || !NumericConversions.Contains(function.GetProperty(SymbolProperties.ExternalTarget)!)
             || ScalarKinds.Of(ReturnedType(function)) is not { } to
             || IsVariant(argument) || IsExtended(argument) || DeclaredTypeOf(argument) is not { } declared

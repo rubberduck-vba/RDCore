@@ -557,6 +557,10 @@ internal sealed partial class ProcedureAnalysis
                 calledAfter = true;
                 return call.Arguments.All(Admits) && Admits(call.ReceiverCall);
 
+            // the typed form of a function of the library, made where it is written: the interpreter would make one left of a call again after the call.
+            case IntrinsicTextNode intrinsic:
+                return !calledAfter && AdmitsArguments(intrinsic.Arguments, ref calledAfter);
+
             default:
                 return false;
         }
@@ -568,16 +572,41 @@ internal sealed partial class ProcedureAnalysis
         return Admits(payload);
     }
 
+    // the arguments of a typed form, which are evaluated left to right: one that calls is its only argument (FormOf).
+    private static bool AdmitsArguments(IReadOnlyList<PayloadNode> arguments, ref bool calledAfter)
+    {
+        foreach (var argument in arguments)
+        {
+            if (!(argument is TextArgumentNode { Value: var text } ? Admits(text, ref calledAfter) : Admits(argument, ref calledAfter)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // what is made of Strings, a comparison or the typed form of a function of the library, known once it is made: a String read left of a call inside it is
+    // the interpreter's to read, as in a text.
+    private static bool AdmitsOfTexts(PayloadNode node)
+    {
+        var calledAfter = false;
+        return node is TextCompareNode compare
+            ? Admits(compare.Right, ref calledAfter) && Admits(compare.Left, ref calledAfter)
+            : AdmitsArguments(((IntrinsicNode)node).Arguments, ref calledAfter);
+    }
+
     // an object given to a call is read as the call is made, after the calls left of it, where the interpreter reads it (CompiledActivation.SetObject).
     private static bool Admits(PayloadNode node) => node switch
     {
+        KnownNode { Value: TextCompareNode or IntrinsicNode } made => AdmitsOfTexts(made.Value),
         KnownNode { Value: MemberFieldNode { ReceiverCall: { } returned } } => Admits(returned),
         // an element, read once its subscripts are evaluated, calls among them; and one given by reference, found as they are.
         KnownNode { Value: ElementNode element } => element.Subscripts.All(Admits),
         ElementAliasNode alias => alias.Subscripts.All(Admits),
         ObjectArgumentNode { Call: { } returned } => Admits(returned),
         // the selector of a Select Case is what its Select evaluated, which no call changes.
-        KnownNode or ConstantNode or ReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode
+        KnownNode or ConstantNode or ReferenceNode or TextReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode
             or OmittedArgumentNode => true,
         CallNode call => call.Arguments.All(Admits) && Admits(call.ReceiverCall),
         LibraryCallNode library => library.Arguments.All(argument => argument is VariantOfNode { Value: var value } && Admits(value) || argument is CallValueNode && Admits(argument)),
@@ -597,8 +626,7 @@ internal sealed partial class ProcedureAnalysis
         // what a call returns, compared with Nothing or with what another returns: an object read (of a variable, a field, an element) is not known.
         ElementIsNode compared => Admits(compared.Left) && Admits(compared.Right),
         // a String given to a call by value: its text, evaluated as the call is made, where the interpreter evaluates it, when it calls nothing. A text that
-        // calls, and a String variable given by reference, which the call may change before the expression reads it where compiled code does not see a
-        // read of it (ReadAndPassed), are the interpreter's.
+        // calls is the interpreter's.
         TextArgumentNode { Value: var text } => CallsNothing(text),
         // the elements of a ParamArray, collected as the call is made: none of them calls (ParamArrayOf).
         ParamArrayArgumentNode collected => collected.Elements.All(Admits),
@@ -660,15 +688,26 @@ internal sealed partial class ProcedureAnalysis
                 .. list.SelectMany(static argument => argument is ParamArrayArgumentNode collected ? collected.Elements : [argument])])
             .ToList();
         var passed = given.SelectMany(list => list.OfType<ReferenceNode>().Select(reference => reference.Slot)
-            .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
+            .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))
+            .Concat(list.OfType<TextReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
         var arguments = new HashSet<KnownNode>(given.SelectMany(list => list.SelectMany(Within)).OfType<KnownNode>(), ReferenceEqualityComparer.Instance);
         // a whole number joined to a String is an operand of an operation of the String type, which is read when it is computed.
         var early = step is not (TextLetStep or TextResultLetStep or PrintStep) && nodes.All(node => IsReadWhereWritten(node.Kind));
 
-        var byReference = Parameters.Where(parameter => parameter.ByReference).Select(parameter => parameter.Slot).ToHashSet();
+        var byReference = Parameters.Where(parameter => parameter.ByReference).Select(parameter => parameter.Slot)
+            .Concat(TextSlots.Where(slot => _slotSymbols[slot] is VBParameterSymbol parameter && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))).ToHashSet();
         var aliased = passed.Overlaps(byReference);
+        bool MayChange(int slot) => passed.Contains(slot) || aliased && byReference.Contains(slot) || FieldSlots.Contains(slot);
         return nodes.OfType<KnownNode>().FirstOrDefault(read => !after.Contains(read) && (read.Value is SlotNode { Slot: var slot } && (!early || arguments.Contains(read))
-            && (passed.Contains(slot) || aliased && byReference.Contains(slot) || FieldSlots.Contains(slot))
+            && MayChange(slot)
+            // a String read by a comparison or a function of the library.
+            || read.Value is TextCompareNode or IntrinsicNode && (!early || arguments.Contains(read)) && Within(read.Value).Any(part => part switch
+            {
+                TextSlotNode text => MayChange(text.Slot),
+                // what any call may change, as a field.
+                TextElementNode or MemberTextNode or ErrTextNode => true,
+                _ => false,
+            })
             // a field of a record, an element of an array, and a public variable of an object, which any call may change, as a field.
             || read.Value is FieldNode or ElementNode or MemberFieldNode && (!early || arguments.Contains(read))));
     }
@@ -762,6 +801,13 @@ internal sealed partial class ProcedureAnalysis
                     return;
                 case ChrTextNode { Code: var code }:
                     CollectPayload(code);
+                    return;
+                case IntrinsicTextNode { Arguments: var arguments }:
+                    foreach (var argument in arguments)
+                    {
+                        CollectPayload(argument);
+                    }
+
                     return;
                 default:
                     calledAfter = true;

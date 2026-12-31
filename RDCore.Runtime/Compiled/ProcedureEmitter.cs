@@ -1331,7 +1331,7 @@ internal sealed partial class ProcedureEmitter
             {
                 _il.Emit(OpCodes.Ldc_I4, reference.Slot);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariableReference))!);
-                _il.Emit(OpCodes.Brfalse, RecoverAt(call.Offset));
+                _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
                 continue;
             }
 
