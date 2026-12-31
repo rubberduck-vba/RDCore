@@ -1,6 +1,8 @@
+using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.Runtime.Semantics.Statements;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -157,6 +159,25 @@ public sealed class ForEachEvaluator(RuntimeExpressionEvaluator expressionEvalua
     /// </remarks>
     public RuntimeSemanticsEvaluationResult Enumerate(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue collection)
         => expressionEvaluator.InvokeEnumerationMember(session, context, collection);
+
+    /// <summary>
+    /// Finds what a loop asks for each member without a call of the enumerator's by name: where <paramref name="enumerator"/> is among its members, when it is
+    /// one of the library's own (a <c>Collection</c>'s, a <c>Dictionary</c>'s, a <c>MatchCollection</c>'s, the loaded forms') and nothing is to see the calls.
+    /// </summary>
+    /// <remarks>
+    /// Asked once, when the loop opens: whether an interceptor, or a rule of the execution policy, is to see a member's calls does not change while the
+    /// program runs (<see cref="ExternalCallPipeline.CanCallLibraryMemberDirectly"/>).
+    /// </remarks>
+    /// <param name="session">The session the loop runs in.</param>
+    /// <param name="enumerator">What the enumeration member returned.</param>
+    /// <returns><see langword="null"/> when the loop calls the enumerator's <c>MoveNext</c> and <c>Current</c>.</returns>
+    internal StdEnumVariant.Position? AskedDirectly(IRuntimeSession session, VBObjectValue enumerator)
+        => expressionEvaluator.Bindings is RuntimeCallableBindingFactory { External: ExternalCallPipeline pipeline }
+            && session.Symbols.TryGetInstance(enumerator.Value, out var instance)
+            && SessionLibraryObjects.Of(session).Enumerators.TryGetPosition(instance, out var position)
+            && instance.ClassModule.DefaultInterfaceMembers.All(member => pipeline.CanCallLibraryMemberDirectly(member, instance.ObjectId))
+                ? position
+                : null;
 
     /// <summary>
     /// Moves <paramref name="enumerator"/> to its next member.

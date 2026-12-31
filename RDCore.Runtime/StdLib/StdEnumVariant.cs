@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
@@ -31,13 +32,21 @@ namespace RDCore.Runtime.StdLib;
 /// </remarks>
 internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBound
 {
-    private sealed class Position(IReadOnlyList<VBTypedValue> members, IReadOnlyList<IBindingHandle> cells, VBRuntimeObjectId? source)
+    /// <summary>
+    /// Where an enumerator is among its members: what its <c>MoveNext</c> and <c>Current</c> do, for the dispatcher that calls them and for a <c>For Each</c>
+    /// that asks without a call (<see cref="TryGetPosition(IObjectInstance, out Position)"/>).
+    /// </summary>
+    internal sealed class Position(
+        IRuntimeSession session, IReadOnlyList<VBTypedValue> members, IReadOnlyList<IBindingHandle> cells, VBRuntimeObjectId? source)
     {
         // the object whose members they are (a Collection, a Dictionary, Forms, UserForms); none when the enumerator may be their only holder.
         public VBRuntimeObjectId? Source { get; } = source;
 
         // false once LetGoOfMembers has released the cells.
         public bool HoldsMembers { get; set; } = true;
+
+        // true once the enumerator is destroyed: a loop that kept this asks the enumerator by name, for the error a call to a destroyed object raises.
+        public bool IsGone { get; set; }
 
         public IReadOnlyList<VBTypedValue> Members { get; } = members;
 
@@ -46,6 +55,51 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
 
         // before the first member.
         public int Index { get; set; } = -1;
+
+        // the member it is at; null before the first and past the last.
+        public VBTypedValue? Current => Index >= 0 && Index < Members.Count ? Members[Index] : null;
+
+        // moves to the next member: false when there is none.
+        public bool MoveNext()
+        {
+            // once past the last member it stays there, which is what has the loop end, however often it is asked.
+            Index = Math.Min(Index + 1, Members.Count);
+            if (!HoldsMembers)
+            {
+                PassOverWhatIsGone();
+            }
+
+            return Index < Members.Count;
+        }
+
+        // an enumerator that holds nothing never gives out a destroyed object, and ends with the collection it is of.
+        private void PassOverWhatIsGone()
+        {
+            // nothing counts references to a forms collection, which is never destroyed: only an object that is gone as well ends the loop.
+            var source = Source!.Value;
+            if (session.Objects.RefCount(source) == 0 && !session.Symbols.TryGetInstance(source, out _))
+            {
+                Index = Members.Count;
+            }
+
+            while (Index < Members.Count && HoldsADestroyedObject(Index))
+            {
+                Index++;
+            }
+        }
+
+        private bool HoldsADestroyedObject(int index)
+        {
+            foreach (var (_, instance) in ObjectReferences.HeldBy(Cells[index], Members[index]))
+            {
+                if (session.Objects.RefCount(instance) == 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private readonly IRuntimeSession session;
@@ -67,6 +121,9 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
         }
 
         _positions.Remove(instance);
+
+        // said first: a Terminate that runs as a cell lets go finds an enumerator that is gone.
+        position.IsGone = true;
         foreach (var cell in position.Cells)
         {
             ObjectReferences.Release(session, cell);
@@ -98,7 +155,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
         var objectId = session.Objects.CreateObject();
         var instance = session.Symbols.CreateInstance(objectId, enumerator);
         var kept = members.Select(member => ObjectReferences.Keep(session, member)).ToArray();
-        _positions.Add(instance, new Position([.. kept.Select(member => member.Value)], [.. kept.Select(member => (IBindingHandle)member.Cell)], source));
+        _positions.Add(instance, new Position(session, [.. kept.Select(member => member.Value)], [.. kept.Select(member => (IBindingHandle)member.Cell)], source));
         return new VBObjectValue(objectId);
     }
 
@@ -132,14 +189,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
             return RuntimeSemanticsEvaluationResult<VBBooleanValue>.InternalError();
         }
 
-        // once past the last member it stays there, which is what has the loop end, however often it is asked.
-        position.Index = Math.Min(position.Index + 1, position.Members.Count);
-        if (!position.HoldsMembers)
-        {
-            PassOverWhatIsGone(position);
-        }
-
-        return RuntimeSemanticsEvaluationResult<VBBooleanValue>.Success(new VBBooleanValue(position.Index < position.Members.Count));
+        return RuntimeSemanticsEvaluationResult<VBBooleanValue>.Success(new VBBooleanValue(position.MoveNext()));
     }
 
     /// <inheritdoc/>
@@ -150,8 +200,8 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
             return RuntimeSemanticsEvaluationResult<VBVariantValue>.InternalError();
         }
 
-        return position.Index >= 0 && position.Index < position.Members.Count
-            ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(position.Members[position.Index]))
+        return position.Current is { } current
+            ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(current))
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(VBRuntimeErrorInfo.For(
                 VBRuntimeErrorId.InvalidProcedureCallOrArgument, default, "The enumerator is not at a member."));
     }
@@ -168,34 +218,13 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
         return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
     }
 
-    // an enumerator that holds nothing never gives out a destroyed object, and ends with the collection it is of.
-    private void PassOverWhatIsGone(Position position)
-    {
-        // nothing counts references to a forms collection, which is never destroyed: only an object that is gone as well ends the loop.
-        var source = position.Source!.Value;
-        if (session.Objects.RefCount(source) == 0 && !session.Symbols.TryGetInstance(source, out _))
-        {
-            position.Index = position.Members.Count;
-        }
-
-        while (position.Index < position.Members.Count && HoldsADestroyedObject(position, position.Index))
-        {
-            position.Index++;
-        }
-    }
-
-    private bool HoldsADestroyedObject(Position position, int index)
-    {
-        foreach (var (_, instance) in ObjectReferences.HeldBy(position.Cells[index], position.Members[index]))
-        {
-            if (session.Objects.RefCount(instance) == 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    /// <summary>
+    /// Finds where <paramref name="enumerator"/> is among its members.
+    /// </summary>
+    /// <param name="enumerator">An object.</param>
+    /// <param name="position">Where it is, until the object is destroyed: <see cref="Position.IsGone"/> says so to what kept it.</param>
+    /// <returns><see langword="false"/> for any other object than an enumerator of the library's: an external server's, or one of a workspace class.</returns>
+    internal bool TryGetPosition(IObjectInstance enumerator, [NotNullWhen(true)] out Position? position) => _positions.TryGetValue(enumerator, out position);
 
     private bool TryGetPosition(out Position position)
     {
