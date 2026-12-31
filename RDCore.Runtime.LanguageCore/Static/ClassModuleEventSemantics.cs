@@ -112,7 +112,13 @@ public static class ClassModuleEventSemantics
         VBClassModuleSymbol module, ISymbolResolver resolver, FormDescriptor? designer, Func<SourceLocation, bool>? isDead = null)
     {
         var variables = Compiled(module.WithEventsVariables, isDead);
-        var members = Compiled(module.Members, isDead);
+        if (designer is null && !variables.Any())
+        {
+            yield break;
+        }
+
+        // the procedures by their name, which is found for each event of each control of a form.
+        var procedures = Compiled(module.Members, isDead).Where(IsProcedure).ToLookup(member => member.Name, StringComparer.OrdinalIgnoreCase);
         // a UserForm's control raises the events of the extender it is wrapped in too (Enter, Exit, BeforeUpdate, AfterUpdate)
         var extender = designer is null ? null : FormClasses.ExtenderOf(designer, resolver, module.Uri);
         foreach (var variable in variables)
@@ -134,10 +140,10 @@ public static class ClassModuleEventSemantics
             var isControl = variable.GetProperty(SymbolProperties.DesignerControl);
             foreach (var handled in FormControlExtender.EventsOf(variable, source, extender))
             {
-                var byCount = IsComparedByCount(source) && (isControl || IsAMouseOrKeyEvent(handled));
-                var required = array is not null ? MemberRoles.WithIndex(handled) : handled.Parameters;
-                foreach (var candidate in NamedFor(members, variable.Name, handled))
+                foreach (var candidate in procedures[$"{variable.Name}_{handled.Name}"])
                 {
+                    var byCount = IsComparedByCount(source) && (isControl || IsAMouseOrKeyEvent(handled));
+                    var required = array is not null ? MemberRoles.WithIndex(handled) : handled.Parameters;
                     yield return new(candidate, variable, handled, source, Mismatch(candidate, required, byCount));
                 }
             }
@@ -154,7 +160,7 @@ public static class ClassModuleEventSemantics
         {
             foreach (var handled in form.Events)
             {
-                foreach (var candidate in NamedFor(members, prefix, handled))
+                foreach (var candidate in procedures[$"{prefix}_{handled.Name}"])
                 {
                     yield return new(candidate, form, handled, form, Mismatch(candidate, handled.Parameters));
                 }
@@ -164,10 +170,6 @@ public static class ClassModuleEventSemantics
 
     private static IEnumerable<VBTypeMemberSymbol> Compiled(IEnumerable<VBTypeMemberSymbol> members, Func<SourceLocation, bool>? isDead)
         => isDead is null ? members : [.. members.Select(member => member.LiveDeclaration(isDead)).OfType<VBTypeMemberSymbol>()];
-
-    private static IEnumerable<VBTypeMemberSymbol> NamedFor(IEnumerable<VBTypeMemberSymbol> members, string prefix, VBEventMemberSymbol handled)
-        => members.Where(member => IsProcedure(member)
-            && string.Equals(member.Name, $"{prefix}_{handled.Name}", StringComparison.OrdinalIgnoreCase));
 
     // the procedure of a class that an event raised by the object of a WithEvents variable calls: the one the check binds to it, by the same comparison.
     internal static VBProcedureMemberSymbol? HandlerOf(

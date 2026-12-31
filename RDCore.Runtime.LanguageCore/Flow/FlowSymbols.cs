@@ -7,7 +7,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 namespace RDCore.Runtime.LanguageCore.Flow;
 
 /// <summary>
-/// What the flow analyses share: the symbol a binding of the static pass names, and the expressions a statement evaluates.
+/// What the flow analyses and the refactorings share: the symbol a binding of the static pass names, and the expressions a statement evaluates.
 /// </summary>
 internal static class FlowSymbols
 {
@@ -17,9 +17,24 @@ internal static class FlowSymbols
     /// <param name="scopes">The scopes of the workspace.</param>
     /// <param name="id">The binding.</param>
     public static Symbol? SymbolOf(ScopeTree scopes, SemanticId id)
-        => scopes.TryGetScope(id.Uri, out var scope)
-            ? scope.SelfAndAncestors().SelectMany(outer => outer.Declarations).FirstOrDefault(symbol => symbol.SemanticId == id)
-            : null;
+        => NamedAs(scopes, id).FirstOrDefault(symbol => symbol.SemanticId == id);
+
+    /// <summary>
+    /// The symbols that can have an identity: those of its name, in the scope that declares it and each enclosing one. A symbol's address ends with its name
+    /// (<see cref="SymbolUri.NameOf"/>), so they are few, however much the workspace declares.
+    /// </summary>
+    /// <param name="scopes">The scopes of the workspace.</param>
+    /// <param name="id">The identity.</param>
+    internal static IEnumerable<Symbol> NamedAs(ScopeTree scopes, SemanticId id)
+    {
+        if (!scopes.TryGetScope(id.Uri, out var scope))
+        {
+            return [];
+        }
+
+        var name = SymbolUri.NameOf(id.Uri);
+        return scope.SelfAndAncestors().SelectMany(outer => outer.DeclaredAs(name));
+    }
 
     /// <summary>
     /// What a statement itself evaluates, every expression under it in tree order: the values of the clauses of a <c>Case</c> are among them. What is in the

@@ -15,6 +15,7 @@ using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Runtime.LanguageCore.Symbols;
@@ -370,10 +371,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static Symbol? SymbolOf(RenameContext context, SemanticId id)
         => DeclaredOf(context, id) ?? TypeFieldOf(context, id) ?? InheritedMemberOf(context, id);
 
-    private static Symbol? DeclaredOf(RenameContext context, SemanticId id)
-        => context.ScopeTree.TryGetScope(id.Uri, out var scope)
-            ? scope.SelfAndAncestors().SelectMany(outer => outer.Declarations).FirstOrDefault(symbol => symbol.SemanticId == id)
-            : null;
+    private static Symbol? DeclaredOf(RenameContext context, SemanticId id) => FlowSymbols.SymbolOf(context.ScopeTree, id);
 
     // a field of a Type is not declared by a scope: it is a member of the type.
     private static Symbol? TypeFieldOf(RenameContext context, SemanticId id)
@@ -422,6 +420,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             return false;
         }
 
+        return IsOfAModule(context, symbol);
+    }
+
+    // whether the symbol's address is under a module of the workspace, which a library's never is.
+    public static bool IsOfAModule(RenameContext context, Symbol symbol)
+    {
         var module = ModuleOf(symbol.Uri).AbsoluteUri;
         return context.Modules.Any(candidate => candidate.Module.AbsoluteUri == module);
     }
@@ -688,7 +692,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     // the symbol a member of a module declares, from the scope tree: no body is analyzed. It is the one RenameBinding.SymbolAt finds at the member's name. A field of a Type has a parent that tells it apart, which this takes none of: it is for the members of a module.
     public static Symbol? DeclaredBy(RenameContext context, RenameModule module, MemberDeclarationNode member)
-        => member.NameRange is { } name && DeclaredSymbol(context, module, member, null, ScopeAt(context, module, name.Start)) is { } declared
+        => DeclaredSymbol(context, module, member, null, context.ScopeTree.ScopeFor(module.Module)) is { } declared
             ? SymbolOf(context, declared.SemanticId)
             : null;
 

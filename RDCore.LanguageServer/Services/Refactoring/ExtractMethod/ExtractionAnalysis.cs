@@ -81,7 +81,7 @@ internal static class ExtractionAnalysis
                 continue;
             }
 
-            if (SymbolOf(scopes, variable) is not VBLocalVariableSymbol local)
+            if (FlowSymbols.SymbolOf(scopes, variable) is not VBLocalVariableSymbol local)
             {
                 // a field, a global: the new procedure names the same variable.
                 continue;
@@ -183,7 +183,7 @@ internal static class ExtractionAnalysis
             .SelectMany(FlowSymbols.ExpressionsOf)
             .Select(node => (Node: node, Fact: model.Expressions.TryGetValue(node.Identity, out var fact) ? fact : null))
             .Where(read => read.Fact is { Classification: ExpressionClassification.Constant, Binding: not null })
-            .Select(read => (read.Node, Constant: SymbolOf(scopes, read.Fact!.Binding!.Value) as VBLocalConstantSymbol))
+            .Select(read => (read.Node, Constant: FlowSymbols.SymbolOf(scopes, read.Fact!.Binding!.Value) as VBLocalConstantSymbol))
             .Where(read => read.Constant is not null)
             .Select(read => (read.Node, read.Constant!));
 
@@ -218,7 +218,7 @@ internal static class ExtractionAnalysis
             .OfType<SimpleNameExpressionNode>()
             .Any(name => (name.IdentifierName.Equals("Err", StringComparison.OrdinalIgnoreCase) || name.IdentifierName.Equals("Erl", StringComparison.OrdinalIgnoreCase))
                 && model.Expressions.TryGetValue(name.Identity, out var fact) && fact.Binding is { } binding
-                && SymbolOf(scopes, binding)?.GetProperty(SymbolProperties.ExternalTarget) is not null);
+                && FlowSymbols.SymbolOf(scopes, binding)?.GetProperty(SymbolProperties.ExternalTarget) is not null);
 
     // whether every path through the selection, from its first instruction to where it leaves it for a place the variable is live at, replaces the whole of it:
     // an instruction that raises has not completed, and replaces nothing on its error edge. The result of a function is no value of an activation an error ends,
@@ -330,10 +330,4 @@ internal static class ExtractionAnalysis
     // a member written relative to a With block (`.Name`), among the expressions of the statement itself: those of the statements of its blocks are theirs.
     private static bool UsesAMemberOfTheBlock(StatementNode node)
         => FlowSymbols.ExpressionsOf(node).Any(each => each is MemberAccessExpressionNode { Owner: null });
-
-    // the symbol a binding of the static pass names, when one of the scopes declares it: what kind of variable it is.
-    internal static Symbol? SymbolOf(ScopeTree scopes, SemanticId id)
-        => scopes.TryGetScope(id.Uri, out var scope)
-            ? scope.SelfAndAncestors().SelectMany(outer => outer.Declarations).FirstOrDefault(symbol => symbol.SemanticId == id)
-            : null;
 }
