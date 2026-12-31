@@ -26,7 +26,10 @@ namespace RDCore.Runtime.Execution.Files;
 /// </para>
 /// </remarks>
 /// <param name="fileSystem">The file system the channels are opened on.</param>
-internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encoding encoding) : IFileChannels, IDisposable
+/// <param name="encoding">The code page text is written to a file in.</param>
+/// <param name="defaults">What a variable of the session starts as, asked at each <c>Get</c>: the session has it only once it is set up.</param>
+internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encoding encoding, Func<IVariableDefaults?> defaults)
+    : IFileChannels, IDisposable
 {
     // the session's current directory: where the process was when the session was composed, until ChDir or ChDrive moves it; null when that could not be
     // read (Linux lets a process's current directory be deleted).
@@ -52,7 +55,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         int RecordLength,
         Stream Stream,
         IFileChannelOutput Output,
-        IFileChannelInput Input) : IFileChannel
+        IFileChannelInput Input,
+        Func<IVariableDefaults?> Defaults) : IFileChannel
     {
         // "If the <open-statement> ... had <mode> Random, then the file-pointer-position's location refers to a
         // record; otherwise, it refers to a byte" (MS-VBAL 5.4.5.3). Both are one-based, so a fresh channel is
@@ -174,19 +178,19 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         public bool TryReadRecord(VBType declaredType, int currentLength, out VBTypedValue? value)
         {
             var start = Stream.Position;
-            return Read(start, RecordDataFormat.TryRead(Stream, declaredType, Mode, currentLength, out value));
+            return Read(start, RecordDataFormat.TryRead(Stream, declaredType, Mode, currentLength, out value, Defaults()));
         }
 
         public bool TryReadRecordInto(VBUserDefinedTypeValue userDefinedType)
         {
             var start = Stream.Position;
-            return Read(start, RecordDataFormat.TryReadInto(Stream, userDefinedType, Mode));
+            return Read(start, RecordDataFormat.TryReadInto(Stream, userDefinedType, Mode, Defaults()));
         }
 
         public bool TryReadRecordInto(VBArrayValue array)
         {
             var start = Stream.Position;
-            return Read(start, RecordDataFormat.TryReadInto(Stream, array, Mode));
+            return Read(start, RecordDataFormat.TryReadInto(Stream, array, Mode, Defaults()));
         }
 
         // a read past the end of the file reads zeros and moves past them (RecordDataFormat), which leaves the position past the end. A record of a
@@ -542,7 +546,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
             _channels[fileNumber] = new Channel(
                 fileNumber, path, mode, access, @lock, recordLength, stream,
-                new ChannelOutput(stream, encoding), new ChannelInput(stream, encoding, endsAtCtrlZ: mode is VBFileMode.Input))
+                new ChannelOutput(stream, encoding), new ChannelInput(stream, encoding, endsAtCtrlZ: mode is VBFileMode.Input), defaults)
             {
                 Origin = mode is VBFileMode.Append ? stream.Position : 0,
                 FullPath = fullPath,

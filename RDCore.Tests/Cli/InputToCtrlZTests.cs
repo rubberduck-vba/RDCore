@@ -65,7 +65,7 @@ public sealed class InputToCtrlZTests
     public void BytesThatEndInsideACharacterAreAnEmptyLine_NotTheEndOfTheFile()
     {
         const string path = "/ws/data.txt";
-        using var files = new SessionFileChannels(new MockFileSystem(new Dictionary<string, MockFileData> { [path] = new(new byte[] { 0xC3 }) }), Encoding.UTF8);
+        using var files = new SessionFileChannels(new MockFileSystem(new Dictionary<string, MockFileData> { [path] = new(new byte[] { 0xC3 }) }), Encoding.UTF8, () => null);
         Assert.IsNull(files.TryOpen(1, path, VBFileMode.Input, VBFileAccessMode.Read, default, 0));
         Assert.IsTrue(files.TryGet(1, out var channel));
 
