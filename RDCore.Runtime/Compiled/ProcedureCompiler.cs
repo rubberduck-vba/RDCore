@@ -17,8 +17,8 @@ using System.Text;
 namespace RDCore.Runtime.Compiled;
 
 /// <summary>
-/// Compiles the procedures of a program image to IL: each the first time it is called, into one collectible assembly for the image,
-/// which goes with it.
+/// Compiles the procedures of a program image to IL: each the first time it is called, or after its first calls when it has no loop
+/// (<see cref="FirstCalls"/>), into one collectible assembly for the image, which goes with it.
 /// </summary>
 /// <remarks>
 /// A body is compiled for the scopes the session binds its names in: a module defined again binds them anew, and the body is compiled again on its next
@@ -78,6 +78,44 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
     /// <summary>Each procedure that was compiled, or found not to be, by its identity: the last time it was.</summary>
     public IEnumerable<(VBTypeMemberSymbol Procedure, CompilationResult Result)> Results => _results.Values;
+
+    /// <summary>
+    /// How many calls of a procedure that has no loop the interpreter runs before the procedure is compiled: most procedures of a program are called a few
+    /// times, and compiling one takes as long as hundreds of its calls save.
+    /// </summary>
+    public const int FirstCalls = 3;
+
+    // how many calls of a body are still the interpreter's (FirstCalls), from the first time it is asked for: none of one that has a loop.
+    private readonly ConditionalWeakTable<InstructionList, StrongBox<int>> _callsLeft = [];
+
+    /// <summary>
+    /// What <paramref name="procedure"/> was compiled to, as <see cref="Compile"/> says, once its first calls were made; <see langword="null"/> for one of
+    /// them, which the interpreter runs.
+    /// </summary>
+    /// <param name="session">The session the procedure is called in.</param>
+    /// <param name="evaluator">What binds the expressions of the body, and folds its constants.</param>
+    /// <param name="procedure">The procedure.</param>
+    /// <param name="list">Its body.</param>
+    /// <param name="isCall">Whether the procedure is being called, which counts as one of its calls; it is only asked about otherwise.</param>
+    public CompilationResult? AfterFirstCalls(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list, bool isCall)
+    {
+        // a body compiled before is asked for at each call: nothing is counted for it any more.
+        if (!_bodies.TryGetValue(list, out _))
+        {
+            var left = _callsLeft.GetValue(list, static body => new(HasLoop(body) ? 0 : CompiledExecution.FirstCalls));
+            if ((isCall ? Interlocked.Decrement(ref left.Value) + 1 : Volatile.Read(ref left.Value)) > 0)
+            {
+                return null;
+            }
+        }
+
+        return Compile(session, evaluator, procedure, list);
+    }
+
+    // whether an instruction of the body may run more than once in a call: one goes back, to itself or to one before it.
+    private static bool HasLoop(InstructionList list)
+        => list.Items.Any(static instruction => instruction.Target <= instruction.Offset || instruction.Else <= instruction.Offset
+            || !instruction.Targets.IsDefaultOrEmpty && instruction.Targets.Any(target => target <= instruction.Offset));
 
     /// <summary>
     /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, compiled now when it was not for the session's scopes and its
@@ -628,15 +666,28 @@ internal static class CompiledExecution
     /// </summary>
     public static VBExecutionEngine EngineFor(VBExecutionEngine configured) => _scoped.Value ?? Engine ?? configured;
 
+    private static readonly AsyncLocal<int> _firstCalls = new();
+
+    /// <summary>
+    /// How many calls of a procedure with no loop the interpreter runs before it is compiled: as many as the scope says (<see cref="Running"/>), none when
+    /// every session is told its engine (<see cref="Engine"/>), and <see cref="ProcedureCompiler.FirstCalls"/> in any other session.
+    /// </summary>
+    public static int FirstCalls => _scoped.Value is not null ? _firstCalls.Value : Engine is not null ? 0 : ProcedureCompiler.FirstCalls;
+
     /// <summary>Runs what follows, in this asynchronous flow, with <paramref name="engine"/>, until the scope is disposed of: a test that compares the two.</summary>
-    public static IDisposable Running(VBExecutionEngine engine)
+    /// <param name="engine">The engine.</param>
+    /// <param name="firstCalls">
+    /// How many calls of a procedure with no loop the interpreter runs before it is compiled (<see cref="FirstCalls"/>); none when omitted, so that a test
+    /// that asks for compiled code runs it from the first call.
+    /// </param>
+    public static IDisposable Running(VBExecutionEngine engine, int firstCalls = 0)
     {
-        var previous = _scoped.Value;
-        _scoped.Value = engine;
+        var (previous, previousCalls) = (_scoped.Value, _firstCalls.Value);
+        (_scoped.Value, _firstCalls.Value) = (engine, firstCalls);
         EngineChanged();
         return new Scope(() =>
         {
-            _scoped.Value = previous;
+            (_scoped.Value, _firstCalls.Value) = (previous, previousCalls);
             EngineChanged();
         });
     }
