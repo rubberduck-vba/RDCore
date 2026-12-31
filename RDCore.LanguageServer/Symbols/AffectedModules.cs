@@ -129,7 +129,7 @@ internal static class AffectedModules
     private static (string Name, FormDesignerKind Kind, FormControlClass Class)? FormOf(ModuleParseResult parse)
         => parse.Designer is { } designer ? (designer.Name, designer.Kind, designer.Class) : null;
 
-    // the words of a name between its underscores: x_Changed handles an event Changed, and IFoo_Bar implements Bar. Null for a name that is no plain word.
+    // the words of a name between its underscores: x_Changed handles an event Changed, and IFoo_Bar implements Bar. Null for a name that is not a plain word.
     private static string[]? PartsOf(string name)
         => name.All(IsOfAWord) && name.Split('_', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } parts ? parts : null;
 

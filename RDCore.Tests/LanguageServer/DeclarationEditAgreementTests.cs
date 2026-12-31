@@ -757,7 +757,7 @@ internal sealed class EditedWorkspace : IDisposable
         return parse;
     }
 
-    // a form's document is named as its file is, and is no module.
+    // a form's document is named as its file is, and is not a module.
     private static bool IsForms(string name) => name.EndsWith(FormDesigner.RDFormsDocumentExtension, StringComparison.Ordinal);
 
     private string FileOf((string Name, string Text) module)

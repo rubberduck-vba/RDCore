@@ -36,7 +36,8 @@ internal interface ISymbolSyncService
     /// gained can declare the type another one names. The first sync of a workspace defines each module once.</param>
     /// <param name="onlyAffected">Whether the code of a module is loaded again only when what changed since it was loaded can change what it means, which an
     /// edit of a module asks for; every module is defined again all the same. Every module's code is loaded when what the host holds is not known to be of
-    /// this workspace: after a sync that asked for every module and did not finish, a module taken out or supplied by the client, a host started again.
+    /// this workspace: after a sync that asked for every module and did not finish, a module taken out or supplied by the client, a
+    /// session composed again, a host started again.
     /// It is loaded too, each time, in a project that references another one.</param>
     /// <returns>Whether the sync ran to its end: <c>false</c> when it was cancelled or failed as a whole. A module that failed by itself does not make it
     /// <c>false</c>: it is in <see cref="Unsynced"/>.</returns>
@@ -444,8 +445,9 @@ internal sealed class SymbolSyncService(
         }
     }
 
-    // the parse each module's code was last loaded from, and the modules of the project as they were then: what they declared is what the host's model of the
-    // module is of. A module whose code has to be loaded, whatever changed, has none. Under the hold, but when the client's own modules are sent.
+    // the parse each module's code was last loaded from, and the modules of the project as they were when a sync last loaded that code or left it as it was:
+    // what they declared is what the host's model of the module is of. A module that was not defined by the sync that loaded it, or whose load did not finish,
+    // has none. Read and written under the hold.
     private readonly Dictionary<string, (ModuleParseResult Parse, IReadOnlyList<ModuleText> Against)> _loadedAgainst = new(StringComparer.OrdinalIgnoreCase);
 
     // how many times something asked for the code of every module, the time the last sync that finished answered to, and the host it was of.
