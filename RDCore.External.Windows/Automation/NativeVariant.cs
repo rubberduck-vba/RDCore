@@ -134,6 +134,11 @@ internal static class NativeVariant
         }
     }
 
+    /// <summary>
+    /// Reads a VARIANT that a server returned or filled. No value (<c>Empty</c>) is <see langword="null"/>; a reference to no object is <c>Nothing</c>, an empty
+    /// <see cref="DispatchWrapper"/>.
+    /// </summary>
+    /// <param name="location">The VARIANT to read.</param>
     public static object? Read(IntPtr location)
     {
         var kind = (ushort)Marshal.ReadInt16(location);
@@ -150,22 +155,12 @@ internal static class NativeVariant
 
             case Dispatch or Unknown:
                 var unknown = Marshal.ReadIntPtr(data);
-                return unknown == IntPtr.Zero ? null : Marshal.GetObjectForIUnknown(unknown);
+                return unknown == IntPtr.Zero ? new DispatchWrapper(null) : Marshal.GetObjectForIUnknown(unknown);
 
             default:
                 return Convert(location, Read);
         }
     }
-
-    /// <summary>
-    /// Reads what a server left in a VARIANT it was given by reference. A reference to no object is <c>Nothing</c>, returned as an empty
-    /// <see cref="DispatchWrapper"/>; anything else is as <see cref="Read"/> reads it.
-    /// </summary>
-    /// <param name="location">The VARIANT the server was given a reference to.</param>
-    public static object? ReadBack(IntPtr location)
-        => (ushort)Marshal.ReadInt16(location) is Dispatch or Unknown && Marshal.ReadIntPtr(location, ValueOffset) == IntPtr.Zero
-            ? new DispatchWrapper(null)
-            : Read(location);
 
     // what the runtime's converter makes of a VARIANT, but a Currency is a CurrencyWrapper, and an array of Currency or of objects one of the
     // wrappers that say so (IAutomationServer). A VARIANT that this one refers to, and each element of an array of them, is read by `read`.
