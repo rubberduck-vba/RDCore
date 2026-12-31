@@ -15,8 +15,8 @@ using MemberKind = RDCore.SDK.Runtime.Libraries.MemberKind;
 namespace RDCore.Tests.Diagnostics;
 
 /// <summary>
-/// The names of handlers and implementations, for <c>RDC01001</c> and <c>RDC01002</c>: the implementation of a workspace interface is judged, and is renamed
-/// with it; that of a library's is named by the library. A handler is never judged: what it is named for is, where it is declared.
+/// The names of handlers and implementations, for <c>RDC01001</c> and <c>RDC01002</c>: neither is judged. What they are
+/// named for is, where the workspace declares it.
 /// </summary>
 [TestClass]
 public sealed class BoundNameAnalyzerTests
@@ -36,7 +36,7 @@ public sealed class BoundNameAnalyzerTests
 
     private static readonly (string, string)[] Classes =
     [
-        ("IA", ModuleWorkspace.ClassModule("IA", "Public Sub B1()", "End Sub")),
+        ("IA", ModuleWorkspace.ClassModule("IA", "Public Sub B1(ByVal amount As Long)", "End Sub")),
         ("Field", ModuleWorkspace.ClassModule("Field", "Public Event Change()")),
     ];
 
@@ -53,14 +53,10 @@ public sealed class BoundNameAnalyzerTests
     }
 
     [TestMethod]
-    public async Task TheImplementationOfAWorkspaceInterface_IsJudged_AndOffersNoRenameOfItsOwn()
-    {
-        var finding = Assert.ContainsSingle(
-            await FindingsAsync(new UseMeaningfulIdentifierNamesAnalyzer(Defaults), "Implements IA", "Private Sub IA_B1()", "End Sub"));
-
-        Assert.AreEqual("IA_B1", Names([finding])[0]);
-        Assert.IsNull(finding.Fixes?.Rename);
-    }
+    public async Task TheImplementationOfAWorkspaceInterface_IsNotJudged_AndItsParametersAre()
+        => CollectionAssert.AreEqual(
+            new[] { "p1" },
+            Names(await FindingsAsync(new UseMeaningfulIdentifierNamesAnalyzer(Defaults), "Implements IA", "Private Sub IA_B1(ByVal p1 As Long)", "End Sub")));
 
     [TestMethod]
     public async Task TheHandlerOfAWorkspaceEvent_IsNotJudged_AndItsVariableIs()
