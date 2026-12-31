@@ -285,9 +285,7 @@ public sealed class StdLibSymbolReader
         var symbol = (VBClassModuleSymbol)new VBClassModuleSymbol(_workspaceRoot, _libraryUri, name)
             .With(SymbolProperties.Creatable, attribute.IsCreatable)
             .With(SymbolProperties.Unregistered, attribute.Unregistered)
-            // a library's class, as any library's is: MS-VBA compiles a member its declaration does not have (`Err.Nope`, `c.Nope` of a Collection) and
-            // raises 438 at run time (Excel-verified).
-            .With(SymbolProperties.Extensible, true);
+            .With(SymbolProperties.Extensible, attribute.IsExtensible);
 
         // a COM class the platform implements itself, which CreateObject finds by name before a server is asked.
         if (attribute.ProgId is { Length: > 0 } progId)
