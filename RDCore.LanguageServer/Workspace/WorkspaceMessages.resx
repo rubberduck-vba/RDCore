@@ -27,6 +27,9 @@
   <data name="SyncCancelled" xml:space="preserve">
     <value>it was not loaded before the loading was stopped</value>
   </data>
+  <data name="PullDeclinedDuringASync" xml:space="preserve">
+    <value>The modules of the project are being loaded: their diagnostics are given once they are.</value>
+  </data>
   <data name="PullDeclinedWhileADialogIsOpen" xml:space="preserve">
     <value>The program waits for a dialog to be answered: its diagnostics are given once the dialog is closed.</value>
   </data>

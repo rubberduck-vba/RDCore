@@ -62,10 +62,11 @@ public sealed class SymbolSyncServiceTests
         IWorkspaceDocumentService documents, IParsingClientService parsing, IOptions<SdkAppOptions>? options = null)
         => OneProject.Composer(documents, parsing, new NoLibraries(), options ?? Options(), NoOtherProjects());
 
-    private static (SymbolSyncService Sut, IRDCoreClientApp Host) Build(
+    internal static (SymbolSyncService Sut, IRDCoreClientApp Host) Build(
         ModuleParseResult? cached, bool providesCapability = true, DefineSymbolsResult? response = null,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
-        Microsoft.Extensions.Logging.ILogger<SymbolSyncService>? logger = null, DocClassType? super = null)
+        Microsoft.Extensions.Logging.ILogger<SymbolSyncService>? logger = null, DocClassType? super = null,
+        IWorkspaceRefresh? refresh = null)
     {
         var host = Substitute.For<IRDCoreClientApp>();
         host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
@@ -109,7 +110,7 @@ public sealed class SymbolSyncServiceTests
 
         var sut = new SymbolSyncService(
             orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(implicitScope),
-            logger ?? NullLogger<SymbolSyncService>.Instance, NoOtherProjects(), Composer(documents, parsing, Options(implicitScope)));
+            logger ?? NullLogger<SymbolSyncService>.Instance, NoOtherProjects(), Composer(documents, parsing, Options(implicitScope)), refresh: refresh);
         return (sut, host);
     }
 
@@ -1165,6 +1166,48 @@ public sealed class SymbolSyncServiceTests
             new[] { "workspace symbols", "workspace code", "fragment symbols", "fragment code" },
             done,
             string.Join(" | ", done) + ": the scaffold's code is not loaded over the client's text while the client is between defining it and asking about it");
+    }
+
+    // a pull of every module is declined during a sync, whatever becomes of it, and the client is asked again once: not for a sync that declined none.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    [DataRow("ends")]
+    [DataRow("fails")]
+    [DataRow("is cancelled")]
+    public async Task APullDeclinedDuringASync_IsAskedForAgain_OnceTheSyncIsOver(string how)
+    {
+        var refresh = Substitute.For<IWorkspaceRefresh>();
+        var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"), refresh: refresh);
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.IsFalse(sut.DeclinesPull(), "no sync is under way");
+        refresh.DidNotReceive().PullsDeclined();
+
+        var defining = new TaskCompletionSource<DefineSymbolsResult>();
+        host.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>()).Returns(defining.Task);
+        using var cancelled = new CancellationTokenSource();
+        var syncing = sut.SyncWorkspaceAsync(cancelled.Token);
+        // the second sync waits for the first: the client is asked again after both.
+        var next = sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.IsTrue(sut.DeclinesPull(), "the host is being told of the module");
+        refresh.DidNotReceive().PullsDeclined();
+
+        switch (how)
+        {
+            case "ends":
+                defining.SetResult(new DefineSymbolsResult { Defined = 1 });
+                break;
+            case "fails":
+                defining.SetException(new IOException("the host is gone"));
+                break;
+            default:
+                await cancelled.CancelAsync();
+                defining.SetCanceled(cancelled.Token);
+                break;
+        }
+
+        await Task.WhenAll(syncing, next).WaitAsync(Patience);
+        Assert.IsFalse(sut.DeclinesPull(), "the syncs are over");
+        refresh.Received(1).PullsDeclined();
     }
 
     // ---- what a load failed with is said once ----
