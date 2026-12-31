@@ -58,7 +58,7 @@ public sealed class OpenFormControlsTests
             .Returns(call => PlatformJsonEnvelope.Of(new ModuleParser().Parse(call.Arg<ParseDocumentParams>().DocumentUri!, call.Arg<ParseDocumentParams>().Fragment!)));
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.ParsingService.Returns(_parser);
-        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(true);
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns(true);
 
         _documents = new WorkspaceDocumentService(_states, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File, openForms: _openForms);
         _documents.Initialize(Root);
@@ -155,7 +155,7 @@ public sealed class OpenFormControlsTests
         Assert.AreSame(tree, Parse().SyntaxTree);
         Assert.AreEqual(0, Parses, "the text of the module is what it was");
         await _symbols.Received(told ? 1 : 0).SyncDocumentAsync(Module, Arg.Any<CancellationToken>());
-        await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, onlyAffected: true);
         _refresh.Received(told ? 1 : 0).Changed();
         _symbols.Received(1).Defer(Module);
     }
@@ -233,7 +233,7 @@ public sealed class OpenFormControlsTests
         await RefreshedAsync();
 
         Assert.AreEqual("TextBox Text1, ListBox List1", Controls());
-        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, onlyAffected: true);
     }
 
     // a refresh that another supersedes ends first: the last one is waited for.
@@ -259,7 +259,7 @@ public sealed class OpenFormControlsTests
         await fresh.WhenRefreshedAsync(Module);
 
         Assert.AreEqual("ListBox List1", Controls());
-        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true, onlyAffected: true);
     }
 
     [TestMethod]

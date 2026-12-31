@@ -283,7 +283,7 @@ public sealed class WorkspaceRefreshTests
             diagnostics.GetPhaseAsync(Arg.Any<Uri>(), Arg.Any<AnalysisPhase>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(DocumentDiagnosticsResult.Fresh(1, [])));
             var symbols = Substitute.For<ISymbolSyncService>();
-            symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>(), Arg.Any<bool>()).Returns(true);
+            symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns(true);
             Documents = new DocumentLifecycleService(documents, parsing, symbols, diagnostics, Substitute.For<IDiagnosticsPublisher>(),
                 _refresh, NullLogger<DocumentLifecycleService>.Instance, editDelay: TimeSpan.Zero);
         }

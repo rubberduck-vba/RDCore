@@ -35,9 +35,15 @@ internal interface ISymbolSyncService
     /// <param name="progress">Where each module is reported as it is defined, and then as its code is loaded.</param>
     /// <param name="replace">Whether a module the host has already been sent is defined again, which a workspace that was loaded again asks for: a module it
     /// gained can declare the type another one names. The first sync of a workspace defines each module once.</param>
+    /// <param name="onlyAffected">Whether the code of a module is loaded again only when what changed since it was loaded can change what it means, which an
+    /// edit of a module asks for; every module is defined again all the same. Every module's code is loaded when what the host holds is not known to be of
+    /// this workspace: after a sync that asked for every module and did not finish, a module taken out or supplied by the client, a
+    /// session composed again, a host started again.
+    /// It is loaded too, each time, in a project that references another one.</param>
     /// <returns>Whether the sync ran to its end: <c>false</c> when it was cancelled or failed as a whole. A module that failed by itself does not make it
     /// <c>false</c>: it is in <see cref="Unsynced"/>.</returns>
-    Task<bool> SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false);
+    Task<bool> SyncWorkspaceAsync(
+        CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false, bool onlyAffected = false);
 
     /// <summary>
     /// Says that the host's session was composed again - the workspace was loaded into it again - and holds nothing it was sent: what each module's code load
@@ -253,6 +259,7 @@ internal sealed class SymbolSyncService(
     {
         // what the client supplies is bound among the workspace's modules, which the host is given first. A caller that holds the hold waited for them already.
         await WorkspaceDefinedAsync(token);
+        EveryModuleIsAffected();
         var host = orchestration.RuntimeEnvironment;
         await host.WaitForReadyAsync(token);
 
@@ -282,8 +289,15 @@ internal sealed class SymbolSyncService(
         return moduleUri;
     }
 
-    public async Task<bool> SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false)
+    public async Task<bool> SyncWorkspaceAsync(
+        CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false, bool onlyAffected = false)
     {
+        // asked before anything can stop the sync: one that is stopped leaves it asked for.
+        if (!onlyAffected)
+        {
+            EveryModuleIsAffected();
+        }
+
         // what this sync did not define or load, and the modules whose code it loaded: those it did not reach, when it is cancelled, are not loaded either.
         var failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -341,6 +355,13 @@ internal sealed class SymbolSyncService(
             await DiscardGoneAsync(host, modules, document: null, token);
             Defined(modules);
 
+            var everything = Volatile.Read(ref _everything);
+            var referenced = ReferencedProjects(token);
+            List<ModuleText> against = [.. modules.Select(TextOf)];
+            var isAffected = everything == _everythingLoaded && ReferenceEquals(host.PlatformInfo, _loadedIncarnation) && referenced.Count == 0
+                ? AffectedBy(against)
+                : _ => true;
+
             // three phases, each for every module before the next (DefineSymbolsParams.DeclareTypesOnly): its types are declared, its declarations are bound,
             // and its code is loaded - a third of the work each.
             var totalDefined = 0;
@@ -349,7 +370,7 @@ internal sealed class SymbolSyncService(
                 string.Format(ProgressMessages.ItemOf, string.Format(message, module), step % modules.Count + 1, modules.Count), 100 * step++ / (3 * modules.Count)));
 
             // the session is sent its definitions in the order every session is (SessionDefinitions): the projects the project references, and its own.
-            foreach (var definition in SessionDefinitions.Of(workspaceRoot, modules, workspaceResolver, ImplicitScope, replace, ReferencedProjects(token)))
+            foreach (var definition in SessionDefinitions.Of(workspaceRoot, modules, workspaceResolver, ImplicitScope, replace, referenced))
             {
                 token.ThrowIfCancellationRequested();
                 var module = definition.Module;
@@ -365,13 +386,25 @@ internal sealed class SymbolSyncService(
 
                 try
                 {
-                    if (definition.Phase is SessionDefinitionPhase.Code)
+                    if (definition.Phase is SessionDefinitionPhase.Code && definition.Referenced is null)
+                    {
+                        // one that was not defined as it reads now is not known to be as it was.
+                        var isDefined = !failed.ContainsKey(module.Name);
+                        if (!isDefined || isAffected(module))
+                        {
+                            _ = _loadedAgainst.Remove(module.Name);
+                            await SendModuleCodeAsync(definition, token);
+                        }
+
+                        loaded.Add(module.Name);
+                        if (isDefined)
+                        {
+                            _loadedAgainst[module.Name] = (module.Parse, against);
+                        }
+                    }
+                    else if (definition.Phase is SessionDefinitionPhase.Code)
                     {
                         await SendModuleCodeAsync(definition, token);
-                        if (definition.Referenced is null)
-                        {
-                            loaded.Add(module.Name);
-                        }
                     }
                     else
                     {
@@ -395,6 +428,8 @@ internal sealed class SymbolSyncService(
                     }
                 }
             }
+
+            (_everythingLoaded, _loadedIncarnation) = (everything, host.PlatformInfo);
 
             // a document each of whose modules was defined and loaded holds what a sync of it would send again.
             bool Held(ParsedModule module) => loaded.Contains(module.Name) && !failed.ContainsKey(module.Name);
@@ -422,6 +457,43 @@ internal sealed class SymbolSyncService(
             Volatile.Write(ref _unsynced, failed);
             parsing.Redefined();
         }
+    }
+
+    // the parse each module's code was last loaded from, and the modules of the project as they were when a sync last loaded that code or left it as it was:
+    // what they declared is what the host's model of the module is of. A module that was not defined by the sync that loaded it, or whose load did not finish,
+    // has none. Read and written under the hold.
+    private readonly Dictionary<string, (ModuleParseResult Parse, IReadOnlyList<ModuleText> Against)> _loadedAgainst = new(StringComparer.OrdinalIgnoreCase);
+
+    // how many times something asked for the code of every module, the time the last sync that finished answered to, and the host it was of.
+    private int _everything;
+    private int _everythingLoaded = -1;
+    private PlatformInitializeResult? _loadedIncarnation;
+
+    private void EveryModuleIsAffected() => Interlocked.Increment(ref _everything);
+
+    private ModuleText TextOf(ParsedModule module)
+        => new(module, module.Document is { } file && documents.TryGetDocument(file, out var document)
+            && parsing.TryGetCached(file, document.Version, out var parse) && ReferenceEquals(parse, module.Parse) ? document.Text : null);
+
+    // whether the code of a module has to be loaded again among the modules as they are now: each is compared with what it was loaded against, which is not one
+    // state of the project for all of them after a sync that was stopped.
+    private Func<ParsedModule, bool> AffectedBy(IReadOnlyList<ModuleText> now)
+    {
+        var affected = new Dictionary<IReadOnlyList<ModuleText>, IReadOnlySet<string>?>(ReferenceEqualityComparer.Instance);
+        return module =>
+        {
+            if (!_loadedAgainst.TryGetValue(module.Name, out var loaded) || !ReferenceEquals(loaded.Parse, module.Parse))
+            {
+                return true;
+            }
+
+            if (!affected.TryGetValue(loaded.Against, out var names))
+            {
+                affected[loaded.Against] = names = AffectedModules.Of(loaded.Against, now);
+            }
+
+            return names is null || names.Contains(module.Name);
+        };
     }
 
     // the other projects of the workspace are analyzed by the host, each in a session of its own that is never run (rdcore/host/project/analyze): a project is
@@ -749,6 +821,13 @@ internal sealed class SymbolSyncService(
             var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
+
+            // each is loaded before the others are bound to what it declares now, and so again when they have been.
+            foreach (var module in changed)
+            {
+                _ = _loadedAgainst.Remove(module.Name);
+            }
+
             await DefineAndLoadAsync(changed, Changed);
         }
 
@@ -956,6 +1035,11 @@ internal sealed class SymbolSyncService(
     {
         var moduleUri = root is null ? SymbolUri.Module(documents.WorkspaceRoot, moduleName) : SymbolUri.Module(root, moduleName);
         Sent();
+        if (root is null)
+        {
+            EveryModuleIsAffected();
+        }
+
         var result = await host.SendRequestAsync<HostDiscardParams, DiscardResult>(
             new HostDiscardParams { WorkspaceRoot = root, ModuleUri = moduleUri, ModuleName = moduleName, EndProgram = endProgram }, token);
         var definedFrom = DefinedFrom(root);
@@ -974,6 +1058,7 @@ internal sealed class SymbolSyncService(
 
     public Task LoadModuleCodeAsync(string moduleName, ModuleParseResult parseResult, CancellationToken token)
     {
+        EveryModuleIsAffected();
         var workspaceRoot = SymbolUri.Root(documents.WorkspaceRoot);
         var module = new ParsedModule(SymbolUri.Module(workspaceRoot, moduleName), moduleName, KindOf(parseResult), parseResult);
         return SendModuleCodeAsync(new SessionDefinition(SessionDefinitionPhase.Code, workspaceRoot, module, resolver, ImplicitScope, Replace: false), token,
@@ -1016,6 +1101,7 @@ internal sealed class SymbolSyncService(
         _loadFailures = new ModuleLoadFailures();
 
         Sent();
+        EveryModuleIsAffected();
 
         // a session composed anew holds none of the modules it was given, and has none to take out.
         lock (_definedFrom)

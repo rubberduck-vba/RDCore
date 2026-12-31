@@ -380,8 +380,9 @@ internal static class HeldDefinitions
     }
 
     /// <summary>
-    /// The program is over: nothing is held from now on, what was held is applied, and every request made against it is made again, in the order it came in
-    /// - each says what is wrong with its module's code as it did, which the next run is refused with (<see cref="FailedToLoad"/>). A Type given other fields
+    /// The program is over: nothing is held from now on, what was held is applied, and every request made against it is made again: those that define
+    /// first, then those that load code, each kind in the order it came in. Each says what is wrong with its
+    /// module's code as it did, which the next run is refused with (<see cref="FailedToLoad"/>). A Type given other fields
     /// resets the project then (see the remarks of <see cref="HeldDefinitions"/>). A module the project gained meanwhile is defined (<see cref="Added"/>).
     /// When the project gained a module, or a module is of another kind (<see cref="KindsHeld"/>) or no longer declares a name (<see cref="NamesHeld"/>), every
     /// request made while the program was in progress is made again.
@@ -418,7 +419,9 @@ internal static class HeldDefinitions
             var modules = requests.Select(request => request.Module).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var errors = requests.Select(request => request.LoadedAs).Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(name => name, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
-            foreach (var request in requests)
+            // code is loaded among what every module declares now, as the session was sent it: a module whose code was not sent again when the others were
+            // defined again has the older request, and nothing loads it after them. Those of one kind keep the order they came in.
+            foreach (var request in requests.OrderBy(request => request.LoadsCode))
             {
                 errors[request.LoadedAs].AddRange(request.Again());
             }

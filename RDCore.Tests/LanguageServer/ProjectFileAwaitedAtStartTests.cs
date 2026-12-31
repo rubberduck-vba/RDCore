@@ -135,7 +135,7 @@ public sealed class ProjectFileAwaitedAtStartTests
         StringAssert.Contains(FindingsOf(reports), "RDC31003");
         StringAssert.Contains(reports.SelectMany(report => report.Diagnostics).Single(diagnostic => diagnostic.Code?.String == "RDC31003").Message,
             _projectFiles.Unreadable.Reason);
-        await _symbols.DidNotReceive().SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>());
+        await _symbols.DidNotReceive().SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>());
 
         // and the file fixed after that is read as the first fix is.
         WriteReadable();
@@ -152,6 +152,6 @@ public sealed class ProjectFileAwaitedAtStartTests
 
         Assert.IsFalse(_workspace.IsAwaitingProject);
         Assert.AreEqual(WorkspaceReloadResult.Unchanged, await _sut.ReloadAsync(CancellationToken.None));
-        await _symbols.DidNotReceive().SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>());
+        await _symbols.DidNotReceive().SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>(), Arg.Any<bool>());
     }
 }

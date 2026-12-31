@@ -95,7 +95,7 @@ internal sealed class DefineSymbolsHandler(
         }
 
         // made against declarations a program in progress holds as they were: made again once the program is over, against them as they are declared - in
-        // the order the requests came in, the latest of each module and phase.
+        // the order the requests came in, the latest of each module and phase, those that define before those that load code.
         // only a request that carries the module's parse loads its code, and says what is wrong with it: one of symbols alone leaves a failure as it is.
         var session = sessionProvider.Session;
         var target = new Target(session, sessionProvider.Image);

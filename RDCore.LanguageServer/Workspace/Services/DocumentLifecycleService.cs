@@ -302,18 +302,18 @@ internal sealed class DocumentLifecycleService(
                 _surfaces.Remove(documentUri);
             }
 
-            await SyncWorkspaceAsync(CancellationToken.None);
+            await SyncWorkspaceAsync(CancellationToken.None, onlyAffected: false);
             refresh.Changed();
         }
     }
 
     // the other modules are defined again against what one declares now - what their declarations are bound to, and what their code calls - as when a module
     // changes outside the editor; whether the sync ran to its end. A host that could not be told has some of them as they were.
-    private async Task<bool> SyncWorkspaceAsync(CancellationToken token)
+    private async Task<bool> SyncWorkspaceAsync(CancellationToken token, bool onlyAffected)
     {
         try
         {
-            return await symbols.SyncWorkspaceAsync(token, replace: true);
+            return await symbols.SyncWorkspaceAsync(token, replace: true, onlyAffected: onlyAffected);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -626,7 +626,7 @@ internal sealed class DocumentLifecycleService(
             var synced = false;
             try
             {
-                synced = await SyncWorkspaceAsync(token);
+                synced = await SyncWorkspaceAsync(token, onlyAffected: true);
             }
             finally
             {

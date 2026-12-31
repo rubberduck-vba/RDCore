@@ -4,9 +4,11 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
@@ -260,6 +262,37 @@ public sealed class DeclarationUsageTests
     [DataRow("Public Property Get Work() As Long\r\nEnd Property", "Work")]
     public void AProcedureAPropertyOrAnEvent_HasNoCount_ForItIsCalledByMoreThanWhatNamesIt(string declaration, string name)
         => Assert.IsNull(Fact(Facts(declaration, "Public Sub Run()", "Work", "End Sub"), name).References);
+
+    // a session that was edited holds the declarations of a module in another order than a new one.
+    [TestMethod]
+    [DataRow("Public Property Get V() As Long\r\nEnd Property\r\nPrivate Property Let V(ByVal n As Long)\r\nEnd Property", AccessModifier.Public, DisplayName = "Get first")]
+    [DataRow("Private Property Let V(ByVal n As Long)\r\nEnd Property\r\nPublic Property Get V() As Long\r\nEnd Property", AccessModifier.Private, DisplayName = "Let first")]
+    public void TheAccessorWrittenFirst_StandsForAProperty_WhateverOrderTheyAreHeldIn(string declaration, AccessModifier access)
+    {
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Main.bas"), $"Attribute VB_Name = \"Main\"\r\n{declaration}\r\n");
+        var symbols = new SyntaxTreeSymbolProvider(Root, Main, ModuleType.StdModule, parse, new IntrinsicSymbolResolver(), withImplicitDeclarations: true)
+            .ProvideSymbols().Where(symbol => symbol is IVBPropertyMemberSymbol).ToList();
+        Assert.HasCount(2, symbols);
+
+        Assert.AreEqual(access, DeclarationUsage.Of(symbols, []).Single().Access);
+        symbols.Reverse();
+        Assert.AreEqual(access, DeclarationUsage.Of(symbols, []).Single().Access);
+    }
+
+    // the accessors of a property that no source declares are all at one place, and the one it is read by stands for it.
+    [TestMethod]
+    public void ThePropertyGet_StandsForAPropertyThatNoSourceDeclares_WhateverOrderItsAccessorsAreHeldIn()
+    {
+        Symbol[] accessors =
+        [
+            new VBPropertyGetMemberSymbol(Root, Main, ScopeKind.Instance, "Caption", SourceRange.Empty, SourceRange.Empty, AccessModifier.Public),
+            new VBPropertyLetMemberSymbol(
+                Root, Main, "Caption", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public),
+        ];
+
+        Assert.AreEqual(accessors[0].SemanticId, DeclarationUsage.Of(accessors, []).Single().Symbol);
+        Assert.AreEqual(accessors[0].SemanticId, DeclarationUsage.Of(accessors.Reverse(), []).Single().Symbol);
+    }
 
     [TestMethod]
     public void TheAccessorsOfAProperty_AreOneDeclaration()

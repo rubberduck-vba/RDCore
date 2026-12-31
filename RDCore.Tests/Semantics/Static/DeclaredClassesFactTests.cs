@@ -1,3 +1,5 @@
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Semantics;
 using RDCore.Tests.Cli;
 using System.Collections.Immutable;
@@ -63,7 +65,12 @@ public sealed class DeclaredClassesFactTests
 
     private static async Task<ImmutableDictionary<string, DeclarationFact>> DeclarationsAsync()
     {
-        var model = await ModuleWorkspace.ModelAsync(Classes, Program.ReplaceLineEndings("\r\n") + "\r\n");
+        ModuleSemanticModel model = null!;
+        await ModuleWorkspace.WithHostAsync(Classes, Program.ReplaceLineEndings("\r\n") + "\r\n", provider =>
+        {
+            model = provider.Image.ModelsAcrossProject(provider.Session).Single(candidate => SymbolUri.ModuleNameOf(candidate.Module) == "Program");
+            return Task.CompletedTask;
+        });
 
         Assert.IsTrue(model.IsValid, string.Join("; ", model.CompileErrors.Select(error => error.Verbose)));
         return model.Declarations.ToImmutableDictionary(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase);
@@ -112,6 +119,24 @@ public sealed class DeclaredClassesFactTests
             },
             order.Members.Select(member => $"{member.Name} {member.Classification} {member.Accessors} {member.Parameters} {member.TypeKind} {member.TypeName}")
                 .ToArray());
+    }
+
+    // Program names Customer nowhere in what it declares of body: a member Customer gains is told of body all the same, without Program being loaded again.
+    [TestMethod]
+    public async Task AMemberAClassTwoTypesAwayGains_IsToldOfAModuleThatIsNotLoadedAgain()
+    {
+        var edited = Classes[1].Item2.Replace("Public Name As String", "Public Name As String\r\nPublic Email As String", StringComparison.Ordinal);
+        var program = Program.ReplaceLineEndings("\r\n") + "\r\n";
+        await ModuleWorkspace.WithHostAsync(Classes, program, async provider =>
+        {
+            var errors = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Customer"],
+                ("Order", ModuleType.ClassModule, Classes[0].Item2), ("Customer", ModuleType.ClassModule, edited), ("Program", ModuleType.StdModule, program));
+
+            Assert.IsEmpty(errors, string.Join("; ", errors));
+            var body = provider.Image.ModelsAcrossProject(provider.Session).Single(model => SymbolUri.ModuleNameOf(model.Module) == "Program")
+                .Declarations.Single(declaration => declaration.Name == "body");
+            CollectionAssert.Contains(body.DeclaredClasses[1].Members.Select(member => member.Name).ToArray(), "Email");
+        });
     }
 
     [TestMethod]

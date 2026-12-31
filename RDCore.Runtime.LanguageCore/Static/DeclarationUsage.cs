@@ -24,31 +24,33 @@ public static class DeclarationUsage
 {
     // namesInUnanalyzedCode: the names written in the procedures of the module that were not fully analyzed (NamesIn), or null when they are not known.
     // byRefArguments: what the calls of the module's code do with the arguments they take by reference (ArgumentsOf), or null when that is not known.
-    // classModuleOf: the class module of the workspace a class type names, as the session has it, for the classes a declared type names (DeclaredClasses).
     public static ImmutableArray<DeclarationFact> Of(
         IEnumerable<Symbol> declared, IEnumerable<ProcedureSemanticModel> procedures, IReadOnlyDictionary<SemanticId, DeclarationBinding>? bindings = null,
         Func<Symbol, HiddenDeclaration?>? hides = null, ByRefArguments? byRefArguments = null, ModuleDeclarationFacts? declarations = null,
         IReadOnlySet<string>? excludedBranchNames = null, Func<Symbol, ImmutableArray<CompiledPlatforms>?>? statementsCompiledOn = null,
-        IEnumerable<string>? namesInUnanalyzedCode = null, Func<VBClassType, VBClassModuleSymbol?>? classModuleOf = null)
+        IEnumerable<string>? namesInUnanalyzedCode = null)
     {
         var models = procedures.ToList();
         var moduleIsFullyAnalyzed = models.All(procedure => procedure.IsFullyAnalyzed);
         var unanalyzedNames = namesInUnanalyzedCode?.Select(Normalized).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var references = Tally(CodeOf(models, declarations, byRefArguments));
 
-        // the accessors of a property are one declaration, though each has the identity of its own that an expression can be bound to: it is the first one
-        // that stands for it.
+        // the accessors of a property are one declaration, though each has the identity of its own that an expression can be bound to: it is the one
+        // written first that stands for it, in whatever order an edited session holds them.
         var candidates = declared
             .Select(symbol => (Symbol: symbol, Kind: KindOf(symbol)))
             .Where(candidate => candidate.Kind is not null)
             .DistinctBy(candidate => candidate.Symbol.SemanticId)
             .ToList();
-        var seenProperties = new HashSet<(string Module, string Name)>();
+        var properties = candidates.Where(candidate => candidate.Kind is DeclarationKind.Property).Select(candidate => candidate.Symbol)
+            .GroupBy(symbol => (symbol.ParentUri.AbsoluteUri, symbol.Name.ToUpperInvariant()))
+            .Select(accessors => accessors.OrderBy(accessor => LocationOf(accessor).Range.Start).ThenBy(OrderOfAccessor).First().SemanticId)
+            .ToHashSet();
 
         var facts = ImmutableArray.CreateBuilder<DeclarationFact>();
         foreach (var (symbol, kind) in candidates)
         {
-            if (kind is DeclarationKind.Property && !seenProperties.Add((symbol.ParentUri.AbsoluteUri, symbol.Name.ToUpperInvariant())))
+            if (kind is DeclarationKind.Property && !properties.Contains(symbol.SemanticId))
             {
                 continue;
             }
@@ -89,13 +91,23 @@ public static class DeclarationUsage
                 // no name for what has no type a value has: a Sub, a type that did not resolve.
                 DeclaredType = DeclaredTypeKinds.Of(type).Kind is null ? null : DeclaredTypeKinds.NameOf(type),
                 IsLongPtr = DeclaredTypeKinds.IsLongPtr(type),
-                DeclaredClasses = classModuleOf is not null && readOrGiven is { } declaredType
-                    ? DeclaredClassFact.Of(declaredType, classModuleOf)
-                    : default,
             });
         }
 
         return facts.ToImmutable();
+    }
+
+    // the facts of a module's declarations with the classes each one's type names (DeclarationFact.DeclaredClasses), at any depth: a class is what its own
+    // module declares, so they are read when the facts are asked for and not when the module that names it is loaded. classModuleOf: the class module of the
+    // workspace a class type names, as the session has it.
+    internal static ImmutableArray<DeclarationFact> WithDeclaredClasses(
+        ImmutableArray<DeclarationFact> facts, IEnumerable<Symbol> declared, Func<VBClassType, VBClassModuleSymbol?> classModuleOf)
+    {
+        var candidates = declared.Select(symbol => (Symbol: symbol, Kind: KindOf(symbol))).ToList();
+        var symbols = candidates.DistinctBy(candidate => candidate.Symbol.SemanticId).ToDictionary(candidate => candidate.Symbol.SemanticId, candidate => candidate.Symbol);
+        return [.. facts.Select(fact => symbols.TryGetValue(fact.Symbol, out var symbol) && ReadOrGivenAs(symbol, candidates) is { } type
+            ? fact with { DeclaredClasses = DeclaredClassFact.Of(type, classModuleOf) }
+            : fact)];
     }
 
     // the declared type of a parameter, of what a function returns, and of what a property is read as: its Property Get's, whichever of its accessors stands
@@ -690,6 +702,14 @@ public static class DeclarationUsage
     // a local that no statement declares, or a variable of the module that a name declares by being written (SymbolBuilder.BuildImplicitModuleVariable).
     private static bool IsImplicit(Symbol symbol) => symbol is VBLocalVariableSymbol { DeclaredBy: var kind } && kind.IsImplicit()
         || symbol.GetProperty(SymbolProperties.ImplicitlyDeclared);
+
+    // the accessors of a property that no source declares, a form's Caption, are all at one place.
+    private static int OrderOfAccessor(Symbol accessor) => accessor switch
+    {
+        VBPropertyGetMemberSymbol => 0,
+        VBPropertyLetMemberSymbol => 1,
+        _ => 2,
+    };
 
     private static SourceLocation LocationOf(Symbol symbol)
         => new(symbol.ParentUri, symbol switch

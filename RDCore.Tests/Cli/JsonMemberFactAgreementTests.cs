@@ -82,7 +82,7 @@ public sealed class JsonMemberFactAgreementTests
         await ModuleWorkspace.InspectAsync(Classes, Program, async (provider, _, _) =>
         {
             await provider.Image.Semantics.WhenAllEvaluatedAsync();
-            var model = provider.Image.Semantics.All.Single(candidate => SymbolUri.ModuleNameOf(candidate.Module) == "Program");
+            var model = provider.Image.ModelsAcrossProject(provider.Session).Single(candidate => SymbolUri.ModuleNameOf(candidate.Module) == "Program");
             var body = model.Declarations.Single(declaration => declaration.Name == "body");
 
             foreach (var declared in body.DeclaredClasses)

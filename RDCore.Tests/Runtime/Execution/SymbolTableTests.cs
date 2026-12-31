@@ -261,6 +261,39 @@ public sealed class SymbolTableTests
         Assert.AreSame(tree, table.ScopeTree, "the tree changes with the table's version, and only with it");
     }
 
+    // a module is found by its name and by its address as the table has it now, whatever was looked up before the change.
+    [TestMethod]
+    public void AModule_IsFoundAsTheTableHoldsIt_AfterEachChangeMadeToIt()
+    {
+        var table = new SymbolTable();
+        var (first, second) = (Module("Module1"), Module("Module2"));
+
+        void IsFound(VBStandardModuleSymbol module, VBModuleSymbol? expected, string change)
+        {
+            table.TryGetModule(module.Name, out var named);
+            table.TryGetModule(module.Uri, out var addressed);
+            Assert.AreSame(expected, named, $"{module.Name} by its name, {change}");
+            Assert.AreSame(expected, addressed, $"{module.Name} by its address, {change}");
+        }
+
+        IsFound(first, null, "in an empty table");
+        table.TryAdd(first, first.ScopeKind);
+        IsFound(first, first, "once added");
+        IsFound(second, null, "while another is there");
+
+        table.TryAdd(PublicField(first, "Total"), ScopeKind.Module);
+        IsFound(first, first, "once a member of it is added");
+        table.TryAdd(second, second.ScopeKind);
+        IsFound(second, second, "once added after a member of another");
+
+        var newer = first with { };
+        table.Replace(newer, newer.ScopeKind);
+        IsFound(first, newer, "once defined again");
+        table.Remove(newer, newer.ScopeKind);
+        IsFound(first, null, "once removed");
+        IsFound(second, second, "once another is removed");
+    }
+
     // the tree its type names resolve against holds what a type name can name: a variable defined leaves it as it is, and a type defined builds it again.
     [TestMethod]
     public void ItsTypeScopeTree_IsBuiltAgain_WhenATypeIsDefined_AndNotWhenAVariableIs()
