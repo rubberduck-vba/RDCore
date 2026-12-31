@@ -62,6 +62,25 @@ public sealed class ArrPtrTests
             "    Debug.Print Other(a) = ArrPtr(a)",
             "End Sub");
 
+    // MS-VBAL §2.2: the LongPtr it returns is a LongLong where a pointer has 64 bits, and a Long where it has 32.
+    [TestMethod]
+    [DataRow(true, "LongLong")]
+    [DataRow(false, "Long")]
+    public async Task ArrPtr_ReturnsALongPtr_OfTheEnvironmentsBitness(bool is64Bit, string type)
+    {
+        var observed = string.Empty;
+
+        await ModuleWorkspace.InspectAsync([], Program(
+            Declare(), "Public Sub Main()", "    Dim a() As Long, p As LongPtr", "    p = ArrPtr(a)", "    ReDim a(1 To 9)",
+            "    Debug.Print TypeName(ArrPtr(a))", "    Debug.Print ArrPtr(a) = p", "End Sub"), (_, run, _) =>
+        {
+            observed = Observed(run);
+            return Task.CompletedTask;
+        }, environment: profile => profile with { Is64Bit = is64Bit });
+
+        StringAssert.StartsWith(observed, $"Completed | {type} ; True |");
+    }
+
     // everything else a native procedure with an array parameter is given stays refused: one condition of what ArrPtr is does not hold in each.
     [TestMethod]
     [DataRow("Function Other Lib \"vbe7\" Alias \"VarPtr\" (Ptr() As Any) As LongPtr", "a(1 To 3) As Long", "p = Other(a)", DisplayName = "a fixed-size array")]
@@ -99,6 +118,20 @@ public sealed class ArrPtrTests
 
         StringAssert.StartsWith(observed, "Completed | True |");
     }
+
+    // the external host is started early for a program that declares a function called there: ArrPtr is not one, any other function of the library is.
+    [TestMethod]
+    [DataRow("ArrPtr", "VarPtr", false)]
+    [DataRow("Other", "rtcOther", true)]
+    public async Task ADeclareOfArrPtr_NeedsNoExternalHost(string name, string entryPoint, bool needed)
+        => await ModuleWorkspace.InspectAsync([], Program(
+            $"Private Declare PtrSafe Function {name} Lib \"vbe7\" Alias \"{entryPoint}\" (Ptr() As Any) As LongPtr",
+            "Public Sub Main()", "    Dim a() As Long, p As LongPtr", "    On Error Resume Next", $"    p = {name}(a)", "End Sub"), (provider, _, _) =>
+        {
+            Assert.AreEqual(needed,
+                SessionTrustedLibraries.Of(provider.Session).DeclaresForTheExternalHost(provider.Session, provider.Image, librariesInProcess: false));
+            return Task.CompletedTask;
+        });
 
     // a call is a place that gives an address, named as the program declares it, and one address mode images when the array's elements are; so is the call
     // as an expression of its own, which a watch or a breakpoint's condition is.
