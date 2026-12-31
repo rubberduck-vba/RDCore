@@ -82,6 +82,8 @@ internal sealed class SessionExecuteHandler(
             };
         }
 
+        await symbols.SyncDeferredAsync(token);
+
         // the host resolves the entry point out of its own symbol table, so the module's symbols have
         // to be defined there before it is asked to run anything.
         moduleUri = await symbols.SyncModuleAsync(request.ModuleName, parseResult, token, request.SessionModule);

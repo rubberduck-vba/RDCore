@@ -184,6 +184,9 @@ internal sealed class DocumentLifecycleService(
     // that a burst of edits is read once.
     private readonly ConcurrentDictionary<Uri, byte> _changedForms = [];
 
+    // the documents whose text a refresh is to bring to the host and to the client, and the last such refresh asked for: one that ran to its end takes it out.
+    private readonly ConcurrentDictionary<Uri, Refresh> _changedTexts = [];
+
     public void Opened(Uri documentUri, string text, int version, string? languageId = null)
     {
         documents.Open(documentUri, text, version, languageId);
@@ -209,23 +212,17 @@ internal sealed class DocumentLifecycleService(
 
     public void FormDocumentChanged(Uri formDocumentUri, bool isEdit = false)
     {
-        var path = DocumentUri.From(formDocumentUri).GetFileSystemPath();
-        foreach (var module in documents.GetAllDocuments())
+        var path = Path.ChangeExtension(DocumentUri.From(formDocumentUri).GetFileSystemPath(), ProjectModuleKinds.RDFormsModuleExtension);
+        if (!documents.TryGetModule(DocumentUri.FromFileSystemPath(path).ToUri(), out var module))
         {
-            var modulePath = module.Id.Uri.GetFileSystemPath();
-            if (!ProjectModuleKinds.IsRDFormsModule(modulePath) || !WorkspacePaths.Same(FormDesigner.RDFormsDocumentOf(modulePath), path))
-            {
-                continue;
-            }
-
-            // a module the client never opened has none of its own recorded: what the workspace was told by the form as it was is what this one's is told
-            // apart from.
-            var documentUri = module.Id.Uri.ToUri();
-            RecordSurface(documentUri, replace: false);
-            _changedForms[documentUri] = 0;
-            ScheduleRefresh(documentUri, publish: documents.IsOpen(module.Id), delay: isEdit ? _editDelay : default);
             return;
         }
+
+        // a module the client never opened has none of its own recorded: what the workspace was told by the form as it was is what this one's is told apart from.
+        var documentUri = module.Id.Uri.ToUri();
+        RecordSurface(documentUri, replace: false);
+        _changedForms[documentUri] = 0;
+        ScheduleRefresh(documentUri, publish: documents.IsOpen(module.Id), delay: isEdit ? _editDelay : default, isText: false);
     }
 
     // what the workspace was told by the module as it was last parsed.
@@ -416,10 +413,12 @@ internal sealed class DocumentLifecycleService(
             {
                 if (_refreshes.Values.All(refresh => refresh.Done.IsCompleted))
                 {
-                    return;
+                    break;
                 }
             }
         }
+
+        await symbols.SyncDeferredAsync(token);
     }
 
     private Refresh? RefreshOf(Uri documentUri)
@@ -441,11 +440,17 @@ internal sealed class DocumentLifecycleService(
         previous?.Cancellation.Cancel();
     }
 
-    private void ScheduleRefresh(Uri documentUri, bool publish, TimeSpan delay = default)
+    // isText: whether the text of the document is another, and not only the form's document beside it.
+    private void ScheduleRefresh(Uri documentUri, bool publish, TimeSpan delay = default, bool isText = true)
     {
         // the refresh that supersedes another takes its place before the other is cancelled: what waits for the host to have the document always finds one.
         // it is what it runs before anything can wait for it: the refresh yields first, and reads nothing of the others.
         var current = new Refresh();
+        if (isText)
+        {
+            _changedTexts[documentUri] = current;
+        }
+
         current.Done = RefreshAsync(documentUri, publish, delay, current);
         Refresh? previous;
         lock (_refreshGate)
@@ -477,9 +482,10 @@ internal sealed class DocumentLifecycleService(
                 return;
             }
 
-            if (_changedForms.TryRemove(documentUri, out _))
+            var changedText = _changedTexts.GetValueOrDefault(documentUri);
+            if (_changedForms.TryRemove(documentUri, out _) && documents.ReloadCompanion(new TextDocumentIdentifier(documentUri)))
             {
-                _ = documents.ReloadCompanion(new TextDocumentIdentifier(documentUri));
+                symbols.Defer(documentUri);
             }
 
             if (!documents.TryGetDocument(documentUri, out var document))
@@ -491,6 +497,15 @@ internal sealed class DocumentLifecycleService(
             var parse = await parsing.ParseDocumentAsync(documentUri, token);
             if (IsSuperseded(documentUri, version, token))
             {
+                return;
+            }
+
+            // a control that is moved, or has a property set, changes the form a program shows, and nothing that any code is bound against: the host is told of
+            // it before it runs something (ISymbolSyncService.SyncDeferredAsync). A program that waits is told of an edit as it is made.
+            if (changedText is null && editStatus is not { Current.Suspended: true } && IsAsRecorded(documentUri, parse))
+            {
+                parsing.Redefined(documentUri);
+                current.IsSynced = true;
                 return;
             }
 
@@ -562,6 +577,11 @@ internal sealed class DocumentLifecycleService(
                 }
             }
 
+            if (changedText is not null)
+            {
+                _ = _changedTexts.TryRemove(new KeyValuePair<Uri, Refresh>(documentUri, changedText));
+            }
+
             // what the other modules are told by this one changed: the host has them defined again against what it declares, and then what the client shows of
             // them is refreshed; what its code refers to changed, and nothing it declares: the counts of their members' references are. A refresh that is
             // superseded before the sync starts leaves it to the next one, which the host's others are still as they were for.
@@ -629,6 +649,15 @@ internal sealed class DocumentLifecycleService(
             // whatever became of the refresh, nothing waits for it any longer than it runs: what waits for the host to have the document waits for the next one,
             // if there is one.
             current.Settled.TrySetResult();
+        }
+    }
+
+    private bool IsAsRecorded(Uri documentUri, ModuleParseResult parse)
+    {
+        var surface = ModuleSurface.Of(documentUri, parse);
+        lock (_surfaceGate)
+        {
+            return _surfaces.TryGetValue(documentUri, out var told) && told.Declarations == surface?.Declarations && told.References == surface?.References;
         }
     }
 

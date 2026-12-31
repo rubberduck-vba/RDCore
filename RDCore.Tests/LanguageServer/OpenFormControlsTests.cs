@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Forms.Xaml;
 using RDCore.LanguageServer;
+using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Symbols;
@@ -135,9 +136,62 @@ public sealed class OpenFormControlsTests
         Assert.AreEqual(expected, Controls());
         Assert.AreSame(tree, Parse().SyntaxTree);
         Assert.AreEqual(0, Parses, "the text of the module is what it was");
-        await _symbols.Received(1).SyncDocumentAsync(Module, Arg.Any<CancellationToken>());
+        await _symbols.Received(told ? 1 : 0).SyncDocumentAsync(Module, Arg.Any<CancellationToken>());
         await _symbols.Received(told ? 1 : 0).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(told ? 1 : 0).Changed();
+        _symbols.Received(1).Defer(Module);
+    }
+
+    // the text of the module is brought to the host whatever happens to the form meanwhile: here a control is moved before the edit was.
+    [TestMethod]
+    public async Task AControlMoved_WhileAnEditOfTheCodeIsBroughtToTheHost_LeavesTheEditToTheNextRefresh()
+    {
+        await LoadAsync(isModuleOpen: true);
+        var isFirst = true;
+        _symbols.SyncDocumentAsync(Module, Arg.Any<CancellationToken>()).Returns(async call =>
+        {
+            if (isFirst)
+            {
+                isFirst = false;
+                _openForms.Changed(DocumentUri.From(Document), 2, [new TextDocumentContentChangeEvent { Text = Form("<TextBox Name=\"Text1\" Left=\"12\" />") }]);
+                _sut.FormDocumentChanged(Document, isEdit: true);
+                await Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>());
+            }
+        });
+
+        _ = _sut.Changed(Module, 2, [new TextDocumentContentChangeEvent { Text = Code + "' a comment\r\n" }]);
+        await RefreshedAsync();
+
+        await _symbols.Received(2).SyncDocumentAsync(Module, Arg.Any<CancellationToken>());
+    }
+
+    // a program that waits is told of every edit as it is made: what of it is not applied is shown while it waits.
+    [TestMethod]
+    public async Task AControlMoved_WhileAProgramWaits_IsToldToTheHostAtOnce()
+    {
+        await LoadAsync();
+        var editStatus = Substitute.For<IEditStatusMonitor>();
+        editStatus.Current.Returns(new DebugEditStatusResult { Suspended = true });
+        var sut = new DocumentLifecycleService(_documents, _parsing, _symbols, Substitute.For<IDocumentDiagnosticsService>(),
+            Substitute.For<IDiagnosticsPublisher>(), _refresh, NullLogger<DocumentLifecycleService>.Instance, TimeSpan.Zero, editStatus: editStatus);
+
+        _openForms.Changed(DocumentUri.From(Document), 2, [new TextDocumentContentChangeEvent { Text = Form("<TextBox Name=\"Text1\" Left=\"12\" />") }]);
+        sut.FormDocumentChanged(Document, isEdit: true);
+        await sut.WhenRefreshedAsync(Module);
+
+        await _symbols.Received(1).SyncDocumentAsync(Module, Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task WhatRunsAfterAnEdit_WaitsForTheHostToHaveTheFormsThatChanged()
+    {
+        await LoadAsync();
+        await EditAsync(2, Form("<TextBox Name=\"Text1\" Left=\"12\" />"));
+        await _symbols.DidNotReceive().SyncDeferredAsync(Arg.Any<CancellationToken>());
+
+        await _sut.WhenAllLoadedAsync(CancellationToken.None);
+
+        await _symbols.Received(1).SyncDeferredAsync(Arg.Any<CancellationToken>());
     }
 
     // a control is added and double-clicked: its code opens while the host is being told of it, and the other modules are told all the same.
@@ -214,6 +268,14 @@ public sealed class OpenFormControlsTests
         await EditAsync(3, Form(Saved + "<ListBox Name=\"List1\" /><"));
 
         Assert.AreEqual("TextBox Text1, ListBox List1", Controls());
+
+        _sut.Opened(Module, Code, 1);
+        await _sut.WhenRefreshedAsync(Module);
+        Assert.AreEqual("TextBox Text1, ListBox List1", Controls(), "the module opened");
+
+        await _sut.ClosedAsync(Module);
+        await _sut.WhenRefreshedAsync(Module);
+        Assert.AreEqual("TextBox Text1, ListBox List1", Controls(), "the module closed");
     }
 
     [TestMethod]
@@ -250,11 +312,3 @@ public sealed class OpenFormControlsTests
         Assert.AreEqual("ListBox List1", Controls());
     }
 }
-
-        _sut.Opened(Module, Code, 1);
-        await _sut.WhenRefreshedAsync(Module);
-        Assert.AreEqual("TextBox Text1, ListBox List1", Controls(), "the module opened");
-
-        await _sut.ClosedAsync(Module);
-        await _sut.WhenRefreshedAsync(Module);
-        Assert.AreEqual("TextBox Text1, ListBox List1", Controls(), "the module closed");

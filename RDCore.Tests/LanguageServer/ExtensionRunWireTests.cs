@@ -4,6 +4,7 @@ using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Client;
 using RDCore.LanguageServer;
 using RDCore.LanguageServer.Runtime;
+using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform.Components;
@@ -96,7 +97,7 @@ public sealed class ExtensionRunWireTests
                 .Returns(call => toHost.SendRequest<HostRunSessionCloseResult>(call.Arg<HostRunSessionCloseParams>(), call.Arg<CancellationToken>()));
             var orchestration = Substitute.For<IPlatformOrchestrationService>();
             orchestration.RuntimeEnvironment.Returns(host);
-            var broker = new RunSessionBroker(orchestration, new HostProgramLane(), NullLogger<RunSessionBroker>.Instance);
+            var broker = new RunSessionBroker(orchestration, new HostProgramLane(), Substitute.For<ISymbolSyncService>(), NullLogger<RunSessionBroker>.Instance);
 
             // the language server answers the extension with the handlers and services its proxy factory gives an extension's connection.
             var (extensionServing, languageServerConnecting) = Connect(

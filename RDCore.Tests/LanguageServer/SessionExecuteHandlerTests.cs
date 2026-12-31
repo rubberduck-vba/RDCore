@@ -67,6 +67,19 @@ public sealed class SessionExecuteHandlerTests
         await _host.Received(1).SendRequestAsync<HostExecuteParams, ExecuteResult>(Arg.Any<HostExecuteParams>(), Arg.Any<CancellationToken>());
     }
 
+    // the program may show a form that was edited and not sent to the host yet.
+    [TestMethod]
+    public async Task TheHostHasTheFormsThatChanged_BeforeItRuns()
+    {
+        await Handler().Handle(new SessionExecuteRequest { ModuleName = "Prog", Source = "Public Sub Main()\r\nEnd Sub\r\n", EntryPoint = "Main" }, CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            _ = _symbols.SyncDeferredAsync(Arg.Any<CancellationToken>());
+            _ = _host.SendRequestAsync<HostExecuteParams, ExecuteResult>(Arg.Any<HostExecuteParams>(), Arg.Any<CancellationToken>());
+        });
+    }
+
     private sealed class Parsed : Exception;
 
     private static string Symbols

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RDCore.LanguageServer.Parsing;
@@ -95,6 +96,19 @@ internal interface ISymbolSyncService
     /// <param name="documentUri">The address of the document.</param>
     /// <param name="token">A token that cancels the request.</param>
     Task SyncDocumentAsync(Uri documentUri, CancellationToken token);
+
+    /// <summary>
+    /// Says that the environment host is to be told of a document before it runs something, and not at once: a form whose controls moved, or have other
+    /// properties, is another form to show, and the same to every module's code.
+    /// </summary>
+    /// <param name="documentUri">The address of the document.</param>
+    void Defer(Uri documentUri);
+
+    /// <summary>
+    /// Brings the environment host up to date with the documents it was not told of (<see cref="Defer"/>). Whoever has it run something waits for this first.
+    /// </summary>
+    /// <param name="token">A token that cancels the request.</param>
+    Task SyncDeferredAsync(CancellationToken token);
 
     /// <summary>
     /// Takes a module out of the environment host: what it declared, what it held, and the code and the model that were made of it.
@@ -651,11 +665,43 @@ internal sealed class SymbolSyncService(
     private (Uri? WorkspaceRoot, List<ParsedModule> Modules) CollectModules(string projectRoot, Uri? workspaceRoot, CancellationToken token)
         => ProjectModules.Collect(documents, parsing, projectRoot, workspaceRoot, token);
 
+    // the documents the host is told of before it runs something, each with what tells one deferral of it from a later one.
+    private readonly ConcurrentDictionary<Uri, object> _deferred = new();
+
+    public void Defer(Uri documentUri) => _deferred[documentUri] = new();
+
+    public async Task SyncDeferredAsync(CancellationToken token)
+    {
+        foreach (var documentUri in _deferred.Keys)
+        {
+            try
+            {
+                // the parse has the controls of the form as it is now: it may not have been asked for since the form changed.
+                if (documents.TryGetDocument(documentUri, out _))
+                {
+                    _ = await parsing.ParseDocumentAsync(documentUri, token);
+                }
+
+                await SyncDocumentAsync(documentUri, token);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // the host has the form as it was, and is told of it again the next time.
+                logger.LogWarning(exception, "❌ The environment host could not be brought up to date with {uri}.", documentUri);
+            }
+        }
+    }
+
     public async Task SyncDocumentAsync(Uri documentUri, CancellationToken token)
     {
         try
         {
+            var deferral = _deferred.GetValueOrDefault(documentUri);
             await SyncDocumentCoreAsync(documentUri, token);
+            if (deferral is not null)
+            {
+                _ = _deferred.TryRemove(new KeyValuePair<Uri, object>(documentUri, deferral));
+            }
         }
         finally
         {
