@@ -86,6 +86,9 @@ public sealed partial class CompiledActivation : ILightActivation
     private readonly TextCell?[] _texts;
     private readonly bool[] _textAliases;
 
+    // whether a frame was given a cell of _texts: they are then the frame's too, and the next call is given cells of its own, as those of _objects are.
+    private bool _textsGiven;
+
     // the cell of each object parameter and variable of an activation without a frame (CompiledBody.ObjectSlots), by its number: made as compiled code
     // first finds it (ObjectCellOf), and given to the frame when it is made (MakeFrame). Cells no frame was given are the activation's alone: what they held
     // is let go of when it returns (ReturnedDirectly), and they hold Nothing for its next call, made in it again (Begin).
@@ -126,12 +129,7 @@ public sealed partial class CompiledActivation : ILightActivation
     // is the error handling of an activation that ran no On Error.
     private void Begin(ScopeTree? scopes = null)
     {
-        if (_texts.Length > 0)
-        {
-            Array.Clear(_texts);
-            Array.Clear(_textAliases);
-        }
-
+        BeginTexts();
         BeginObjects();
         (_entered, _instance, _me) = (null, null, null);
         _scopes = scopes ?? _session.Symbols.Scopes;
@@ -155,6 +153,25 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         _untilFailedAccess = CompiledExecution.FailsReloadsAtRandom ? _body.NextRandomFailedAccess() : 0;
+    }
+
+    // the Strings' cells the last call left are the activation's alone, and hold vbNullString for the next: all but those of its caller's variables, and those
+    // a frame was given or the memory has an address of, which others may still read.
+    private void BeginTexts()
+    {
+        for (var number = 0; number < _texts.Length; number++)
+        {
+            if (_textsGiven || _textAliases[number] || _texts[number] is { Address: not null })
+            {
+                (_texts[number], _textAliases[number]) = (null, false);
+            }
+            else
+            {
+                _texts[number]?.StoreText(null);
+            }
+        }
+
+        _textsGiven = false;
     }
 
     // whether the interpreter was given the activation's frame since it began (Interpret, AfterFailedCall, Recover). One it was not given ran its compiled
@@ -382,6 +399,7 @@ public sealed partial class CompiledActivation : ILightActivation
             return;
         }
 
+        _textsGiven = true;
         var symbol = _body.SlotSymbols[slot];
         if (_textAliases[number])
         {
@@ -400,7 +418,16 @@ public sealed partial class CompiledActivation : ILightActivation
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.TextSlots"/>).</param>
     /// <param name="text">The text given; <see langword="null"/> for <c>vbNullString</c>.</param>
-    public void TakeText(int slot, string? text) => HoldGivenText(slot, new TextCell(new VBRuntimeValue<string>(text!)), alias: false);
+    public void TakeText(int slot, string? text)
+    {
+        if (_texts[Array.IndexOf(_body.TextSlots, slot)] is { } own)
+        {
+            own.StoreText(text);
+            return;
+        }
+
+        HoldGivenText(slot, new TextCell(new VBRuntimeValue<string>(text!)), alias: false);
+    }
 
     /// <summary>
     /// Gives the <c>String</c> parameter passed by reference in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>,
