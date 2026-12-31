@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.CLI.Host.Handlers;
 using RDCore.LanguageServer;
@@ -21,11 +22,14 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Platform;
+using RDCore.Tests.Runtime.Libraries;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO.Abstractions.TestingHelpers;
@@ -47,7 +51,7 @@ public sealed class DeclarationEditAgreementTests
 {
     // each edit is made when it is drawn, and taken back when it is drawn again; each is of its own words, so that any set of them can be made at once.
     // the rows that compare with a new session draw from the first ones only (ComparedWithANewSession), so that an edit added here changes none of them.
-    internal static readonly (string Module, string Old, string New)[] Edits =
+    private static readonly (string Module, string Old, string New)[] Edits =
     [
         ("Kinds", "Base As Long = 4", "Base As Long = 5"),
         ("Kinds", "Green", "Lime"),
@@ -88,7 +92,7 @@ public sealed class DeclarationEditAgreementTests
 
     private const int ComparedWithANewSession = 26;
 
-    internal static readonly (string Name, string Text)[] Modules =
+    private static readonly (string Name, string Text)[] Modules =
     [
         ("IShape", ModuleWorkspace.ClassModule("IShape",
             "Option Explicit",
@@ -201,6 +205,8 @@ public sealed class DeclarationEditAgreementTests
             "End Sub")),
     ];
 
+    private static readonly EditedSample Sample = new(Modules, Edits, ComparedWithANewSession);
+
     // what the other tests compare is the errors and the program of a workspace that has none of the first, and prints.
     [TestMethod]
     public async Task TheUneditedWorkspace_HasNoError_AndItsProgramPrints()
@@ -220,9 +226,9 @@ public sealed class DeclarationEditAgreementTests
     {
         using var workspace = await EditedWorkspace.OpenAsync(Modules);
         var edit = Array.FindIndex(Edits, each => each.Old == "' a variable here");
-        await workspace.EditAsync("Kinds", TextOf("Kinds", [edit]));
+        await workspace.EditAsync("Kinds", Sample.TextOf("Kinds", [edit]));
 
-        Assert.IsNull(Difference(await workspace.AnswersAsync(), await workspace.AnswersAsync()));
+        Assert.IsNull(EditedSample.Difference(await workspace.AnswersAsync(), await workspace.AnswersAsync()));
     }
 
     [TestMethod]
@@ -231,7 +237,7 @@ public sealed class DeclarationEditAgreementTests
     [DataRow(3)]
     [DataRow(4)]
     [DataRow(5)]
-    public Task AfterEachEdit_EveryModuleIsAsANewSessionHasIt(int seed) => AgreeAsync(seed, edits: 3, withNew: true);
+    public Task AfterEachEdit_EveryModuleIsAsANewSessionHasIt(int seed) => Sample.AgreeAsync(seed, edits: 3, withNew: true);
 
     [TestMethod]
     [DataRow(1)]
@@ -239,7 +245,7 @@ public sealed class DeclarationEditAgreementTests
     [DataRow(3)]
     [DataRow(4)]
     [DataRow(5)]
-    public Task AfterRandomEdits_LoadingEveryModuleAgain_ChangesNothing(int seed) => AgreeAsync(seed, edits: 4, withNew: false);
+    public Task AfterRandomEdits_LoadingEveryModuleAgain_ChangesNothing(int seed) => Sample.AgreeAsync(seed, edits: 4, withNew: false);
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
@@ -247,7 +253,7 @@ public sealed class DeclarationEditAgreementTests
     {
         for (var seed = 100; seed < 500; seed++)
         {
-            await AgreeAsync(seed, edits: 1 + seed % 12, withNew: false);
+            await Sample.AgreeAsync(seed, edits: 1 + seed % 12, withNew: false);
         }
     }
 
@@ -262,13 +268,13 @@ public sealed class DeclarationEditAgreementTests
             foreach (var made in new[] { true, false })
             {
                 using var workspace = await EditedWorkspace.OpenAsync(Modules);
-                await workspace.EditAsync(Edits[edit].Module, TextOf(Edits[edit].Module, [edit]));
+                await workspace.EditAsync(Edits[edit].Module, Sample.TextOf(Edits[edit].Module, [edit]));
                 if (!made)
                 {
-                    await workspace.EditAsync(Edits[edit].Module, TextOf(Edits[edit].Module, []));
+                    await workspace.EditAsync(Edits[edit].Module, Sample.TextOf(Edits[edit].Module, []));
                 }
 
-                if (await DifferenceOnceLoadedAgainAsync(workspace) is { } difference)
+                if (await EditedSample.DifferenceOnceLoadedAgainAsync(workspace) is { } difference)
                 {
                     failures.Add($"{Edits[edit]} {(made ? "made" : "taken back")}: {difference}");
                 }
@@ -299,10 +305,10 @@ public sealed class DeclarationEditAgreementTests
         var edit = Array.FindIndex(Edits, each => each.Old == old);
         using var workspace = await EditedWorkspace.OpenAsync(Modules);
 
-        await workspace.EditAsync(Edits[edit].Module, TextOf(Edits[edit].Module, [edit]));
+        await workspace.EditAsync(Edits[edit].Module, Sample.TextOf(Edits[edit].Module, [edit]));
         Assert.AreEqual(loaded, string.Join(' ', workspace.Loaded.Distinct().Order(StringComparer.Ordinal)), "made");
 
-        await workspace.EditAsync(Edits[edit].Module, TextOf(Edits[edit].Module, []));
+        await workspace.EditAsync(Edits[edit].Module, Sample.TextOf(Edits[edit].Module, []));
         Assert.AreEqual(loaded, string.Join(' ', workspace.Loaded.Distinct().Order(StringComparer.Ordinal)), "taken back");
     }
 
@@ -353,17 +359,31 @@ public sealed class DeclarationEditAgreementTests
             for (var after = 1; after <= 3 * Modules.Length + 2; after++)
             {
                 using var workspace = await EditedWorkspace.OpenAsync(Modules);
-                await workspace.EditAsync(Edits[edit].Module, TextOf(Edits[edit].Module, [edit]), TextOf(Edits[edit].Module, []), after);
-                Assert.IsNull(await DifferenceOnceLoadedAgainAsync(workspace), $"{old}, taken back after {after} requests");
+                await workspace.EditAsync(Edits[edit].Module, Sample.TextOf(Edits[edit].Module, [edit]), Sample.TextOf(Edits[edit].Module, []), after);
+                Assert.IsNull(await EditedSample.DifferenceOnceLoadedAgainAsync(workspace), $"{old}, taken back after {after} requests");
             }
         }
     }
 
-    private static async Task AgreeAsync(int seed, int edits, bool withNew)
+}
+
+/// <summary>
+/// A workspace, and the edits that are made in it: each is made when it is drawn, and taken back when it is drawn again.
+/// </summary>
+/// <param name="Modules">The modules, by name; a form's document is one named as its file is (<c>Board.xaml</c>).</param>
+/// <param name="Edits">The edits.</param>
+/// <param name="ComparedWithANewSession">How many of the edits, the first ones, the rows that compare with a new session draw from.</param>
+/// <param name="Library">The library the project references, when it references one.</param>
+internal sealed record class EditedSample(
+    (string Name, string Text)[] Modules, (string Module, string Old, string New)[] Edits, int ComparedWithANewSession, LibraryDescription? Library = null)
+{
+    public Task<EditedWorkspace> OpenAsync() => EditedWorkspace.OpenAsync(Modules, Library);
+
+    public async Task AgreeAsync(int seed, int edits, bool withNew)
     {
         var random = new Random(seed);
         var drawn = withNew ? ComparedWithANewSession : Edits.Length;
-        using var workspace = await EditedWorkspace.OpenAsync(Modules);
+        using var workspace = await OpenAsync();
         var made = new SortedSet<int>();
         var said = new List<string>();
         for (var step = 0; step < edits; step++)
@@ -410,25 +430,25 @@ public sealed class DeclarationEditAgreementTests
         }
     }
 
-    internal static string TextOf(string module, IEnumerable<int> made)
+    public string TextOf(string module, IEnumerable<int> made)
         => made.Where(edit => Edits[edit].Module == module)
             .Aggregate(Modules.Single(each => each.Name == module).Text, (text, edit) => text.Replace(Edits[edit].Old, Edits[edit].New, StringComparison.Ordinal));
 
     // what the edited workspace has otherwise than a new session given the same text; null when nothing is.
-    private static async Task<string?> DifferenceFromANewSessionAsync(EditedWorkspace edited)
+    public async Task<string?> DifferenceFromANewSessionAsync(EditedWorkspace edited)
     {
-        using var fresh = await EditedWorkspace.OpenAsync(edited.Texts);
+        using var fresh = await EditedWorkspace.OpenAsync(edited.Texts, Library);
         return Difference(await edited.AnswersAsync(), await fresh.AnswersAsync());
     }
 
-    private static async Task<string?> DifferenceOnceLoadedAgainAsync(EditedWorkspace edited)
+    public static async Task<string?> DifferenceOnceLoadedAgainAsync(EditedWorkspace edited)
     {
         var actual = await edited.AnswersAsync();
         await edited.LoadEveryModuleAsync();
         return Difference(actual, await edited.AnswersAsync());
     }
 
-    private static string? Difference(Dictionary<string, string> actual, Dictionary<string, string> expected)
+    public static string? Difference(Dictionary<string, string> actual, Dictionary<string, string> expected)
     {
         foreach (var (what, answer) in expected)
         {
@@ -458,7 +478,8 @@ internal sealed class EditedWorkspace : IDisposable
     private readonly WorkspaceDocumentService _documents;
     private readonly DocumentLifecycleService _lifecycle;
     private readonly SymbolSyncService _symbols;
-    private readonly ConcurrentDictionary<Uri, (int Version, ModuleParseResult Parse)> _parses = new();
+    private readonly OpenFormDocuments _openForms = new(NullLogger<OpenFormDocuments>.Instance);
+    private readonly ConcurrentDictionary<Uri, (int Version, ReadOnlyMemory<byte> Companion, ModuleParseResult Parse)> _parses = new();
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _codeErrors = new();
     private readonly HashSet<string> _opened = [];
     private int _version = 1;
@@ -477,15 +498,17 @@ internal sealed class EditedWorkspace : IDisposable
 
     public IReadOnlyList<(string Name, string Text)> Texts => _modules;
 
-    private EditedWorkspace(IReadOnlyList<(string Name, string Text)> modules)
+    private EditedWorkspace(IReadOnlyList<(string Name, string Text)> modules, LibraryDescription? library)
     {
         _modules = [.. modules];
+        var source = library is null ? null : new InMemoryLibrarySource(library);
         var files = new MockFileSystem();
         files.AddDirectory(Root);
         var project = new ProjectFile(Root, new RDCoreProject
         {
             Name = "Project1",
-            Modules = [.. modules.Select(module => new RDCoreModule { RelativeUri = FileOf(module) })],
+            Modules = [.. modules.Where(module => !IsForms(module.Name)).Select(module => new RDCoreModule { RelativeUri = FileOf(module) })],
+            References = library is null ? [] : [new RDCoreReference { Name = library.Name }],
         });
         files.AddFile(Path.Combine(Root, ProjectFile.FileName), new MockFileData(JsonSerializer.Serialize(project)));
         foreach (var module in modules)
@@ -495,11 +518,12 @@ internal sealed class EditedWorkspace : IDisposable
 
         _provider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, ExecutionEngine: SdkEnvironmentOptions.DefaultExecutionEngine),
-            files, NullLogger<EnvironmentSessionProvider>.Instance, null, null, sessionFileSystem: files);
+            files, NullLogger<EnvironmentSessionProvider>.Instance, source, null, sessionFileSystem: files);
         _provider.Compose(project.ProjectInfo, SymbolUri.Root(Root));
 
         _documents = new WorkspaceDocumentService(
-            new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance), NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
+            new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance), NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File,
+            openForms: _openForms);
         _documents.Initialize(Root);
 
         var parsing = Substitute.For<IParsingClientService>();
@@ -529,19 +553,27 @@ internal sealed class EditedWorkspace : IDisposable
 
         var options = Options.Create(new SdkAppOptions());
         var projects = OneProject.Registry();
+        IReferencedLibraryService libraries = new SymbolSyncServiceTests.NoLibraries();
+        if (source is not null)
+        {
+            var file = Substitute.For<IProjectFileService>();
+            file.Project.Returns(project);
+            libraries = new ReferencedLibraryService(file, source, options, NullLogger<ReferencedLibraryService>.Instance);
+        }
+
         _symbols = new SymbolSyncService(orchestration, parsing, _documents, new IntrinsicSymbolResolver(), options, NullLogger<SymbolSyncService>.Instance,
-            projects, OneProject.Composer(_documents, parsing, new SymbolSyncServiceTests.NoLibraries(), options, projects));
+            projects, OneProject.Composer(_documents, parsing, libraries, options, projects));
         _lifecycle = new DocumentLifecycleService(_documents, parsing, _symbols, Substitute.For<IDocumentDiagnosticsService>(),
             Substitute.For<IDiagnosticsPublisher>(), Substitute.For<IWorkspaceRefresh>(), NullLogger<DocumentLifecycleService>.Instance, TimeSpan.Zero);
     }
 
-    public static async Task<EditedWorkspace> OpenAsync(IReadOnlyList<(string Name, string Text)> modules)
+    public static async Task<EditedWorkspace> OpenAsync(IReadOnlyList<(string Name, string Text)> modules, LibraryDescription? library = null)
     {
-        var workspace = new EditedWorkspace(modules);
-        foreach (var module in modules)
+        var workspace = new EditedWorkspace(modules, library);
+        foreach (var module in modules.Where(module => !IsForms(module.Name)))
         {
-            workspace._documents.Open(UriOf(module), module.Text, 1);
-            workspace.Parse(UriOf(module));
+            workspace._documents.Open(workspace.UriOf(module), module.Text, 1);
+            workspace.Parse(workspace.UriOf(module));
         }
 
         Assert.IsTrue(await workspace._symbols.SyncWorkspaceAsync(CancellationToken.None));
@@ -559,10 +591,20 @@ internal sealed class EditedWorkspace : IDisposable
     {
         var index = Array.FindIndex(_modules, module => module.Name == name);
         var uri = UriOf(_modules[index]);
+        var refreshed = IsForms(name) ? UriOf(_modules.Single(module => module.Name + FormDesigner.RDFormsDocumentExtension == name)) : uri;
         if (_opened.Add(name))
         {
-            _lifecycle.Opened(uri, _modules[index].Text, _version);
-            await RefreshedAsync(uri);
+            if (IsForms(name))
+            {
+                _openForms.Opened(DocumentUri.From(uri), _modules[index].Text, _version);
+                _lifecycle.FormDocumentChanged(uri);
+            }
+            else
+            {
+                _lifecycle.Opened(uri, _modules[index].Text, _version);
+            }
+
+            await RefreshedAsync(refreshed);
         }
 
         Loaded.Clear();
@@ -572,6 +614,13 @@ internal sealed class EditedWorkspace : IDisposable
         void Give(string edited)
         {
             _modules[index].Text = edited;
+            if (IsForms(name))
+            {
+                _openForms.Changed(DocumentUri.From(uri), ++_version, [new TextDocumentContentChangeEvent { Text = edited }]);
+                _lifecycle.FormDocumentChanged(uri, isEdit: true);
+                return;
+            }
+
             Assert.AreEqual(DocumentChangeOutcome.Applied, _lifecycle.Changed(uri, ++_version, [new TextDocumentContentChangeEvent { Text = edited }]));
         }
 
@@ -586,12 +635,12 @@ internal sealed class EditedWorkspace : IDisposable
             return Task.CompletedTask;
         };
         Give(text);
-        await RefreshedAsync(uri);
+        await RefreshedAsync(refreshed);
         if (!given)
         {
             given = true;
             Give(next!);
-            await RefreshedAsync(uri);
+            await RefreshedAsync(refreshed);
         }
 
         _onRequest = null;
@@ -604,7 +653,7 @@ internal sealed class EditedWorkspace : IDisposable
     {
         Loaded.Clear();
         Assert.IsTrue(await _symbols.SyncWorkspaceAsync(CancellationToken.None, replace: true));
-        Assert.AreEqual(_modules.Length, Loaded.Distinct().Count());
+        Assert.AreEqual(_modules.Count(module => !IsForms(module.Name)), Loaded.Distinct().Count());
     }
 
     // the refresh of the text the module has now: one that ends superseded leaves the wait to the one that superseded it.
@@ -693,19 +742,31 @@ internal sealed class EditedWorkspace : IDisposable
     private ModuleParseResult Parse(Uri uri)
     {
         Assert.IsTrue(_documents.TryGetDocument(uri, out var document));
-        if (_parses.TryGetValue(uri, out var cached) && cached.Version == document.Version)
+        if (_parses.TryGetValue(uri, out var cached) && cached.Version == document.Version && cached.Companion.Equals(document.Companion))
         {
             return cached.Parse;
         }
 
         var parse = Handler().Chosen(new ModuleParser().Parse(uri, document.Text), document.Text, text => new ModuleParser().Parse(uri, text));
-        _parses[uri] = (document.Version, parse);
+        if (FormDesigner.Read(document.RelativePath, document.Text, document.Companion, out _) is { } designer)
+        {
+            parse = parse with { Designer = designer };
+        }
+
+        _parses[uri] = (document.Version, document.Companion, parse);
         return parse;
     }
 
-    private static string FileOf((string Name, string Text) module) => module.Name + (module.Text.StartsWith("VERSION", StringComparison.Ordinal) ? ".cls" : ".bas");
+    // a form's document is named as its file is, and is no module.
+    private static bool IsForms(string name) => name.EndsWith(FormDesigner.RDFormsDocumentExtension, StringComparison.Ordinal);
 
-    private static Uri UriOf((string Name, string Text) module) => new(Path.Combine(Root, FileOf(module)));
+    private string FileOf((string Name, string Text) module)
+        => IsForms(module.Name) ? module.Name
+            : module.Name + (_modules.Any(each => each.Name == module.Name + FormDesigner.RDFormsDocumentExtension) ? ".rdform"
+                : module.Text.StartsWith("VERSION", StringComparison.Ordinal) ? ".cls" : ".bas");
+
+    // spelled as the workspace spells it, since a location says its document as it was spelled.
+    private Uri UriOf((string Name, string Text) module) => new(new Uri(Path.Combine(Root, FileOf(module))).AbsoluteUri);
 
     public void Dispose() => _provider.Dispose();
 }

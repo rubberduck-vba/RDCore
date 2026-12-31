@@ -6,7 +6,7 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Directives;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Platform.Components;
-using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
@@ -54,6 +54,12 @@ internal static class AffectedModules
                 {
                     touched.Add(module.Name);
                 }
+
+                // what a form's designer declares is told by the form's name too: a module that writes it is loaded, whatever it does with the form.
+                if (Declarations.Of(was.Parse).Controls.Overlaps(changed) || Declarations.Of(module.Parse).Controls.Overlaps(changed))
+                {
+                    names.Add(module.Name);
+                }
             }
         }
 
@@ -100,14 +106,11 @@ internal static class AffectedModules
     // the names whose declarations differ; null when something else a module tells the others does, or one of them is reached without its name.
     private static HashSet<string>? ChangedNames(ModuleParseResult before, ModuleParseResult now)
     {
-        // which declarations of a module with directives are compiled is the host's to say, and moving one to another branch changes nothing it says.
-        if (!before.PrecompilerTrivia.IsEmpty || !now.PrecompilerTrivia.IsEmpty)
-        {
-            return ModuleSurface.Of(before)?.Declarations == ModuleSurface.Of(now)?.Declarations && DesignerOf(before) == DesignerOf(now) ? [] : null;
-        }
-
+        // which declarations of a module with directives are compiled is the host's to say, and moving one to another branch changes nothing it says. The
+        // controls of a form are in no branch.
         var (was, declared) = (Declarations.Of(before), Declarations.Of(now));
-        if (was.Rest != declared.Rest || DesignerOf(before) != DesignerOf(now))
+        var isSame = before.PrecompilerTrivia.IsEmpty && now.PrecompilerTrivia.IsEmpty ? was.Rest == declared.Rest : CodeOf(before) == CodeOf(now);
+        if (!isSame || FormOf(before) != FormOf(now))
         {
             return null;
         }
@@ -118,8 +121,13 @@ internal static class AffectedModules
         return was.All.Concat(declared.All).Any(each => each.IsReachedUnnamed && each.Names.Any(names.Contains)) ? null : names;
     }
 
-    // a form's controls are members of its class.
-    private static string? DesignerOf(ModuleParseResult parse) => parse.Designer is { } designer ? PlatformJson.Serialize(designer) : null;
+    // what the code of a module tells the others, and not its designer.
+    private static string? CodeOf(ModuleParseResult parse) => ModuleSurface.Of(parse with { Designer = null })?.Declarations;
+
+    // what a designer says a form is, which decides the members its class has besides its controls (SymbolBuilder.BuildFormMembers) and its base class. Its
+    // properties and its state are read by the load of the form's own module alone.
+    private static (string Name, FormDesignerKind Kind, FormControlClass Class)? FormOf(ModuleParseResult parse)
+        => parse.Designer is { } designer ? (designer.Name, designer.Kind, designer.Class) : null;
 
     // the words of a name between its underscores: x_Changed handles an event Changed, and IFoo_Bar implements Bar. Null for a name that is no plain word.
     private static string[]? PartsOf(string name)
@@ -158,9 +166,10 @@ internal static class AffectedModules
         public bool IsReachedUnnamed { get; } = Description.Contains("UserMemId", StringComparison.OrdinalIgnoreCase);
     }
 
-    // what a module tells the others, taken apart: its declarations, and the rest - its options, its attributes, its Implements, its annotations, and any node
-    // that is not known to be a declaration.
-    private sealed record class Declarations(IReadOnlyList<Declaration> All, string Rest, IReadOnlySet<string> Interfaces)
+    // what a module tells the others, taken apart: its declarations, with the controls of a form, which are members of its class; and the rest - its options,
+    // its attributes, its Implements, its annotations, and any node that is not known to be a declaration.
+    private sealed record class Declarations(
+        IReadOnlyList<Declaration> All, IReadOnlySet<string> Controls, string Rest, IReadOnlySet<string> Interfaces)
     {
         private static readonly ConditionalWeakTable<ModuleParseResult, Declarations> Kept = [];
 
@@ -189,7 +198,13 @@ internal static class AffectedModules
                     DeclarationUsage.NamesIn(header).Concat(SaidIn.Matches(description).Select(match => match.Value)).ToFrozenSet(StringComparer.OrdinalIgnoreCase)));
             }
 
-            return new Declarations(all, Described(parse, rest),
+            // where a control is and what is set of it are not told: they are no other module's to see.
+            var controls = parse.Designer?.DeclaredControls().ToList() ?? [];
+            all.AddRange(controls.Select(control => new Declaration(
+                [control.Name], $"Control {control.Name} {control.Class}{(control.Index is null ? "" : "()")}\n",
+                new[] { control.Class.Name }.OfType<string>().ToFrozenSet(StringComparer.OrdinalIgnoreCase))));
+
+            return new Declarations(all, controls.Select(control => control.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), Described(parse, rest),
                 tree.GetImplementedInterfaceNames().Select(name => name[(name.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase));
         }
 
