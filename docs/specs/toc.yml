@@ -444,3 +444,5 @@
       href: rd-vbal.6.5.vb-screen-object.md
     - name: "6.6 RDForms Clipboard Object"
       href: rd-vbal.6.6.clipboard-object.md
+    - name: "6.7 RDForms Units Module"
+      href: rd-vbal.6.7.units-module.md
