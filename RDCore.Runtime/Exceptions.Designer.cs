@@ -387,6 +387,15 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to A subscript is missing: an element of an array takes one subscript for each dimension..
+        /// </summary>
+        internal static string VBIndex_MissingSubscript_Verbose {
+            get {
+                return ResourceManager.GetString("VBIndex_MissingSubscript_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The array is given a second empty argument list, f()(): the first is the array itself, and the second selects no element of it..
         /// </summary>
         internal static string VBIndex_SecondEmptyArgumentList_Verbose {

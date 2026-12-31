@@ -1,3 +1,5 @@
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -68,5 +70,83 @@ public sealed class EmptyArgumentListTests
         var output = await RunAsync([], Program("On Error Resume Next", statement, "Debug.Print \"err \" & Err.Number"));
 
         CollectionAssert.AreEqual(new[] { "err 9" }, output);
+    }
+
+    private static readonly VBExecutionEngine[] Engines = [VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled];
+
+    private static string VariantProgram(params string[] body) => string.Join("\r\n",
+        "Attribute VB_Name = \"Program\"",
+        "Option Explicit",
+        "Public Sub Main()",
+        "    Dim v As Variant, x As Variant, e As Variant, s As String, n As Long",
+        "    v = Array(10, 20, 30)",
+        "    " + string.Join("\r\n    ", body),
+        "End Sub",
+        "Private Function Kind(ByRef p As Variant) As String",
+        "    Debug.Print \"entered\"",
+        "    Kind = TypeName(p)",
+        "End Function",
+        string.Empty);
+
+    // a Variant that holds an array is not declared as one: `v()` is an index with no subscript (observed in Excel). The line printed is Err.Number, the loop's
+    // count, the type of x, s and v(1): nothing was assigned, and v keeps its array.
+    [TestMethod]
+    [DataRow("n = UBound(v())", "9 0 Empty |20", DisplayName = "its bounds")]
+    [DataRow("x = v()", "9 0 Empty |20", DisplayName = "read")]
+    [DataRow("v() = 5", "9 0 Empty |20", DisplayName = "assigned")]
+    [DataRow("s = Kind(v())", "9 0 Empty |20", DisplayName = "passed by reference: the procedure is not entered")]
+    [DataRow("x = v()(1)", "9 0 Empty |20", DisplayName = "indexed")]
+    [DataRow("For Each e In v(): n = n + 1: Next", "92 1 Empty |20", DisplayName = "enumerated: the body is entered once, and Next is error 92")]
+    public async Task AVariantHoldingAnArray_GivenAnEmptyArgumentList_IsASubscriptOutOfRange(string statement, string printed)
+    {
+        var program = VariantProgram("On Error Resume Next", statement, "Debug.Print Err.Number & \" \" & n & \" \" & TypeName(x) & \" \" & s & \"|\" & v(1)");
+
+        foreach (var engine in Engines)
+        {
+            var output = await RunProgramFirstAsync([], [], program, engine);
+
+            CollectionAssert.AreEqual(new[] { printed }, output, $"{engine}: {string.Join(" / ", output)}");
+        }
+    }
+
+    [TestMethod]
+    public async Task AVariantHoldingAnArray_GivenAnEmptyArgumentList_EndsTheRunWithError9_WithNoHandler()
+    {
+        var program = VariantProgram("x = v()");
+
+        foreach (var engine in Engines)
+        {
+            await InspectWithModulesAsync([], program, (_, result, _) =>
+            {
+                Assert.AreEqual((ExecutionOutcome.RuntimeError, 9, 5), (result.Outcome, result.ErrorNumber, result.ErrorLine), $"{engine}: {result.ErrorMessage}");
+                return Task.CompletedTask;
+            }, engine: engine);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print UBound(F())", DisplayName = "a function that returns an array in a Variant")]
+    [DataRow("Debug.Print UBound(o.Items())", DisplayName = "a property that returns an array in a Variant")]
+    public async Task ACallWithAnEmptyArgumentList_ThatReturnsAnArrayInAVariant_IsTheCall(string statement)
+    {
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim o As New Holder",
+            "    " + statement,
+            "End Sub",
+            "Private Function F() As Variant",
+            "    F = Array(10, 20, 30)",
+            "End Function",
+            string.Empty);
+        var holder = ("Holder", ClassModule("Holder", "Public Property Get Items() As Variant", "    Items = Array(10, 20, 30)", "End Property"));
+
+        foreach (var engine in Engines)
+        {
+            var output = await RunProgramFirstAsync([holder], [], program, engine);
+
+            CollectionAssert.AreEqual(new[] { "2" }, output, $"{engine}");
+        }
     }
 }

@@ -228,6 +228,9 @@
   <data name="VBIndex_SecondEmptyArgumentList_Verbose" xml:space="preserve">
     <value>Le tableau reçoit une deuxième liste d'arguments vide, f()() : la première est le tableau lui-même, et la deuxième n'en choisit aucun élément.</value>
   </data>
+  <data name="VBIndex_MissingSubscript_Verbose" xml:space="preserve">
+    <value>Il manque un indice : un élément d'un tableau demande un indice par dimension.</value>
+  </data>
   <data name="VBIndex_NothingToIndex_Verbose" xml:space="preserve">
     <value>Un {0} n'est ni un tableau ni un objet : il n'y a rien à indexer.</value>
   </data>
