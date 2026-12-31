@@ -80,8 +80,12 @@ internal interface IParsingClientService
     bool TryGetCached(Uri documentUri, int version, out ModuleParseResult result);
 
     /// <summary>
-    /// Forgets the parse cached for <paramref name="documentUri"/>.
+    /// Says the parse cached for <paramref name="documentUri"/> is of no version of its text, so that it is parsed again when it is next asked for.
     /// </summary>
+    /// <remarks>
+    /// Until then it is the last parse there is (<see cref="TryGetCached(Uri, out ModuleParseResult)"/>), as it is while an edit is parsed: a module that is
+    /// parsed again is a module of the workspace all along. The parse of a document that is gone goes with it.
+    /// </remarks>
     void Invalidate(Uri documentUri);
 
     /// <summary>
@@ -142,7 +146,15 @@ internal sealed class ParsingClientService(
         InFlightParse? running;
         lock (_inFlight)
         {
-            _ = _cache.TryRemove(documentUri, out _);
+            if (!documents.TryGetDocument(documentUri, out _))
+            {
+                _ = _cache.TryRemove(documentUri, out _);
+            }
+            else if (_cache.TryGetValue(documentUri, out var last))
+            {
+                _cache[documentUri] = (-1, last.Result);
+            }
+
             if (_inFlight.Remove(documentUri, out running) is false)
             {
                 running = null;

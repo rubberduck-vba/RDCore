@@ -279,6 +279,37 @@ public sealed class ParsingClientServiceTests
         await parser.Received(2).SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(Arg.Any<ParseDocumentParams>(), Arg.Any<CancellationToken>());
     }
 
+    // the workspace is defined with the last parse there is of each module: one that is being parsed again, as the client has just opened it, is not left out.
+    [TestMethod]
+    public async Task AnInvalidatedParse_IsTheLastOneThereIs_UntilTheDocumentIsParsedAgain()
+    {
+        var (sut, _, documents) = Build();
+        StubDocument(documents, Mod1, new WorkspaceDocument("Mod1.bas", Root, "x", version: 3));
+        var parsed = await sut.ParseDocumentAsync(Mod1, CancellationToken.None);
+
+        sut.Invalidate(Mod1);
+
+        Assert.IsFalse(sut.TryGetCached(Mod1, 3, out _), "it is the parse of no version");
+        Assert.IsTrue(sut.TryGetCached(Mod1, out var last));
+        Assert.AreSame(parsed, last);
+        var again = await sut.ParseDocumentAsync(Mod1, CancellationToken.None);
+        Assert.IsTrue(sut.TryGetCached(Mod1, out last));
+        Assert.AreSame(again, last);
+    }
+
+    [TestMethod]
+    public async Task AnInvalidatedParse_OfADocumentThatIsGone_IsForgotten()
+    {
+        var (sut, _, documents) = Build();
+        StubDocument(documents, Mod1, new WorkspaceDocument("Mod1.bas", Root, "x", version: 3));
+        await sut.ParseDocumentAsync(Mod1, CancellationToken.None);
+        documents.TryGetDocument(Mod1, out Arg.Any<WorkspaceDocument>()).Returns(false);
+
+        sut.Invalidate(Mod1);
+
+        Assert.IsFalse(sut.TryGetCached(Mod1, out _));
+    }
+
     [TestMethod]
     public async Task AProgramOfTheBasic_IsParsedAsTheModuleItIs()
     {
