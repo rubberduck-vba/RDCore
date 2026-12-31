@@ -315,10 +315,21 @@ public sealed class DesignerCodeTests
     }
 
     [TestMethod]
-    public async Task AFormWhoseModuleNoProjectHas_HasEvents_AndNoHandler()
+    [DataRow(false, DisplayName = "no project has the module")]
+    [DataRow(true, DisplayName = "the module has no tree")]
+    public async Task TheEventsOfAForm_WhoseCodeIsNotKnown_SayWhy_AndNotThatNoneIsHandled(bool isListed)
     {
-        Assert.AreEqual(DesignerMessages.NoModule, (await HandlerAsync(Control("Text1"), "Changed")).Problem);
-        Assert.IsEmpty(await HandledAsync(Control("Text1")));
+        if (isListed)
+        {
+            var parse = Module("Board.rdform", BoardCode, Plain) with { SyntaxTree = null };
+            _parsing.ParseDocumentAsync(At("Board.rdform"), Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
+        }
+
+        var answer = await _sut.EventsAsync(new DesignerEventsParams { Uri = At("Board.xaml"), Text = Plain, Control = Control("Text1") }, CancellationToken.None);
+
+        Assert.IsEmpty(answer.Events);
+        Assert.AreEqual(isListed ? string.Format(CultureInfo.InvariantCulture, DesignerMessages.CodeNotRead, "Board.rdform") : DesignerMessages.NoModule, answer.Problem);
+        Assert.AreEqual(answer.Problem, (await HandlerAsync(Control("Text1"), "Changed")).Problem);
     }
 
     // the runtime calls the one procedure for both.
@@ -538,6 +549,13 @@ public sealed class DesignerCodeTests
         Assert.AreEqual(FormDesign.EmptyForm("Menu").TrimEnd() + "\n", document.Text);
         Assert.IsEmpty(_files.AllFiles, "the client writes the files");
     }
+
+    // a client on Windows may write the folder as a path.
+    [TestMethod]
+    [DataRow("C:\\game\\", DisplayName = "a path")]
+    [DataRow("file:///C:/game\\", DisplayName = "an address")]
+    public void AFoldersAddress_ThatEndsWithABackslash_IsTheFolder(string folder)
+        => Assert.AreEqual("file:///C:/game/Menu.rdform", DesignerCode.FileIn(new Uri(folder), "Menu.rdform").AbsoluteUri);
 
     [TestMethod]
     [DataRow("Any", DisplayName = "a module's name")]

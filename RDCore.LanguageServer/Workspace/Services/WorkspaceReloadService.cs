@@ -831,7 +831,6 @@ internal sealed class WorkspaceReloadService(
                 if (documents.ReloadCompanion(id))
                 {
                     reread++;
-                    parsing.Invalidate(id.Uri.ToUri());
                     if (isModule)
                     {
                         toParse.Add(id);
@@ -864,9 +863,6 @@ internal sealed class WorkspaceReloadService(
                 {
                     continue;
                 }
-
-                // the same text is the same version: the parse kept, with the controls of the old companion, would be taken for this one's.
-                parsing.Invalidate(id.Uri.ToUri());
             }
 
             reread++;
@@ -974,13 +970,17 @@ internal sealed class WorkspaceReloadService(
             var id = IdOf(root, path);
             documentStates.Track(id);
 
-            // a document the client has open is the client's, and was parsed when it was opened: what is on disk is not its text.
-            if (documentStates.GetCurrentState(id) is OpenedDocumentState)
+            // a document the client has open is the client's: what is on disk is not its text, and only its companion is read. It is parsed when the host is
+            // told its names. It is a module of the project from here on, if it was one of none.
+            var isOpen = documentStates.GetCurrentState(id) is OpenedDocumentState;
+            var isLoaded = await documents.TryLoadAsync(id);
+            if (isOpen)
             {
+                _ = documents.ReloadCompanion(id);
                 continue;
             }
 
-            if (await documents.TryLoadAsync(id) && after[path])
+            if (isLoaded && after[path])
             {
                 toParse.Add(id);
             }

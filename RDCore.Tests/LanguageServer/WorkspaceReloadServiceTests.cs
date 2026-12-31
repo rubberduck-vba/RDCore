@@ -8,6 +8,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer;
+using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Server;
 using RDCore.LanguageServer.Server.Handlers.Workspace;
@@ -19,6 +20,7 @@ using RDCore.SDK;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
@@ -121,6 +123,83 @@ public sealed class WorkspaceReloadServiceTests
         await _host.Received(1).SendRequestAsync<HostProjectReloadParams, HostProjectReloadResult>(Arg.Any<HostProjectReloadParams>(), Arg.Any<CancellationToken>());
         await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(1).Changed();
+    }
+
+    // a client opens a module while a reload defines the workspace: the parser hasn't answered for the client's text yet, and the module is one of the workspace
+    // all the same: if it were left out, the others would have errors about its members.
+    [TestMethod]
+    public async Task AModuleOpened_WhileAReloadDefinesTheWorkspace_IsOneTheWorkspaceIsDefinedWith()
+    {
+        await LoadAsync("A.bas", "B.cls");
+        var held = new TaskCompletionSource<PlatformJsonEnvelope>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var isHeld = false;
+        var parser = Substitute.For<IRDCoreClientApp>();
+        parser.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(Arg.Any<ParseDocumentParams>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var request = call.Arg<ParseDocumentParams>();
+            if (isHeld)
+            {
+                asked.TrySetResult();
+                return held.Task;
+            }
+
+            return Task.FromResult(PlatformJsonEnvelope.Of(new ModuleParser().Parse(request.DocumentUri!, request.Fragment!)));
+        });
+        var orchestration = Substitute.For<IPlatformOrchestrationService>();
+        orchestration.RuntimeEnvironment.Returns(_host);
+        orchestration.ParsingService.Returns(parser);
+        var parsing = new ParsingClientService(orchestration, _documents, NullLogger<ParsingClientService>.Instance);
+        await parsing.ParseWorkspaceAsync(CancellationToken.None);
+        var lifecycle = new DocumentLifecycleService(_documents, parsing, _symbols, Substitute.For<IDocumentDiagnosticsService>(),
+            Substitute.For<IDiagnosticsPublisher>(), _refresh, NullLogger<DocumentLifecycleService>.Instance, TimeSpan.Zero);
+        var reload = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, parsing, _symbols, orchestration, _files.Path, _refresh,
+            NullLogger<WorkspaceReloadService>.Instance, Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
+        string[] defined = [];
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(async _ =>
+        {
+            isHeld = true;
+            lifecycle.Opened(UriOf("A.bas"), "Attribute VB_Name = \"A\"\r\n", 1);
+            await asked.Task;
+            defined = [.. ProjectModules.Collect(_documents, parsing, Root, null, CancellationToken.None).Modules.Select(module => module.Name).Order()];
+            return true;
+        });
+
+        _files.AddFile(Path.Combine(Root, "B.cls"), new MockFileData("Attribute VB_Name = \"B\"\r\nPublic Changed As Long\r\n"));
+        await reload.ReloadFilesAsync([UriOf("B.cls")], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "A", "B" }, defined);
+        held.SetCanceled();
+        await lifecycle.WhenRefreshedAsync(UriOf("A.bas"));
+    }
+
+    // an editor may rename a file it has open and never say it closed it at its old path, as when a rename is done again: what it holds there has no file and is
+    // no module, until an undo of the rename puts the file back, when its text is the client's again.
+    [TestMethod]
+    public async Task AFileRenamed_ThatIsNeverClosedAtItsOldPath_IsNoDocumentThere_UntilItIsBack()
+    {
+        await LoadAsync("A.bas");
+        _documents.Open(UriOf("A.bas"), "Attribute VB_Name = \"A\"\r\n", 3);
+        _files.File.Move(Path.Combine(Root, "A.bas"), Path.Combine(Root, "C.bas"));
+        _documents.Open(UriOf("C.bas"), "Attribute VB_Name = \"A\"\r\n", 1);
+        WriteProject("C.bas");
+
+        await _sut.ReloadAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "C.bas" }, _documents.GetAllDocuments().Select(document => document.RelativePath).ToArray());
+        Assert.IsFalse(_documents.TryGetDocument(UriOf("A.bas"), out _), "it has no findings to give");
+        Assert.IsEmpty(_documents.GetOpenLoneDocuments());
+
+        _files.File.Move(Path.Combine(Root, "C.bas"), Path.Combine(Root, "A.bas"));
+        Assert.AreEqual(DocumentChangeOutcome.Applied, _documents.Change(UriOf("A.bas"), 4, [new TextDocumentContentChangeEvent { Text = "Attribute VB_Name = \"A\"\r\n'undone" }]));
+        WriteProject("A.bas");
+        await _sut.ReloadAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "A.bas" }, _documents.GetProjectDocuments(Root).Select(document => document.RelativePath).ToArray());
+        Assert.IsTrue(_documents.TryGetDocument(UriOf("A.bas"), out var back));
+        StringAssert.EndsWith(back.Text, "'undone");
+        Assert.AreEqual(4, back.Version);
+        Assert.IsFalse(_documents.TryGetDocument(UriOf("C.bas"), out _));
     }
 
     // a project imported from a Visual Basic 6 project once the workspace is open: its file says VB6, which the workspace is written in from then on, and
@@ -882,12 +961,7 @@ public sealed class WorkspaceReloadServiceTests
         Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var after));
         Assert.AreEqual(before.Text, after.Text);
         Assert.AreEqual(before.Version, after.Version);
-        // the version is what the parse is kept by: the parse of the old controls is forgotten, and then the module is parsed.
-        Received.InOrder(() =>
-        {
-            _parsing.Invalidate(id.Uri.ToUri());
-            _ = _parsing.ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
-        });
+        await _parsing.Received(1).ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
         await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(1).Changed();
     }
@@ -924,7 +998,7 @@ public sealed class WorkspaceReloadServiceTests
         }
 
         Assert.AreSame(WorkspaceReloadResult.Unchanged, await _sut.ReloadFilesAsync([UriOf("Form1.xaml")], CancellationToken.None));
-        _parsing.DidNotReceive().Invalidate(Arg.Any<Uri>());
+        await _parsing.DidNotReceive().ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

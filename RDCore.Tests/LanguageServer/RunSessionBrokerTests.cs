@@ -4,6 +4,7 @@ using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.LanguageServer;
 using RDCore.LanguageServer.Runtime;
+using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform.Components;
@@ -55,7 +56,9 @@ public sealed class RunSessionBrokerTests
         Capabilities = [],
     };
 
-    private RunSessionBroker Broker() => new(_orchestration, _lane, NullLogger<RunSessionBroker>.Instance);
+    private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
+
+    private RunSessionBroker Broker() => new(_orchestration, _lane, _symbols, NullLogger<RunSessionBroker>.Instance);
 
     private static HostRunSessionExecuteParams Run(string session)
         => new() { SessionId = session, ModuleName = "Tests", EntryPoint = "Test1", Arguments = [] };
@@ -66,6 +69,19 @@ public sealed class RunSessionBrokerTests
     private Task HostRanAsync(int times)
         => _host.Received(times).SendRequestAsync<HostRunSessionExecuteParams, HostRunSessionExecuteResult>(
             Arg.Any<HostRunSessionExecuteParams>(), Arg.Any<CancellationToken>());
+
+    // the session is given what the host has of the project when it is opened: the forms that changed since are sent before.
+    [TestMethod]
+    public async Task TheHostHasTheFormsThatChanged_BeforeASessionIsOpened()
+    {
+        _ = await Broker().OpenAsync(_other, new HostRunSessionOpenParams { ProjectUri = Project }, CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            _ = _symbols.SyncDeferredAsync(Arg.Any<CancellationToken>());
+            _ = _host.SendRequestAsync<HostRunSessionOpenParams, HostRunSessionOpenResult>(Arg.Any<HostRunSessionOpenParams>(), Arg.Any<CancellationToken>());
+        });
+    }
 
     [TestMethod]
     public async Task AnExtensionsSession_IsNamedByItsOwnId_AndRunsInTheHostsSession()

@@ -9,8 +9,8 @@ using System.Runtime.CompilerServices;
 
 namespace RDCore.LanguageServer.Workspace.Services;
 
-// the text of each RDForms form document (.xaml) the client has open, which is not a module: the lifecycle service is never told of it, and nothing parses it
-// here. A rename reads it from another thread than the one the messages arrive on, so a text and its version are replaced together.
+// the text of each RDForms form document (.xaml) the client has open, which is not a module: the lifecycle service is told only that it is another text, and
+// nothing parses it here. A rename reads it from another thread than the one the messages arrive on, so a text and its version are replaced together.
 internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
 {
     // the text and version of an open document, and what was made of the two (ParseOf), which goes with them.

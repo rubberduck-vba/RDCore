@@ -642,6 +642,39 @@ public sealed class SymbolSyncServiceTests
         Assert.IsEmpty(workspace.Sent);
     }
 
+    // a form that only looks different: the host is told once, before it runs something.
+    [TestMethod]
+    public async Task ADeferredDocument_IsSentOnce_WhenTheHostIsToHaveIt()
+    {
+        var workspace = new GivenWorkspace();
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Sent.Clear();
+        workspace.Parse("Mod1");
+
+        workspace.Sut.Defer(workspace.Mod1);
+        Assert.IsEmpty(workspace.Sent);
+
+        await workspace.Sut.SyncDeferredAsync(CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Mod1", "C Mod1" }, workspace.Sent);
+
+        workspace.Parse("Mod1");
+        await workspace.Sut.SyncDeferredAsync(CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Mod1", "C Mod1" }, workspace.Sent, "it was told already");
+    }
+
+    [TestMethod]
+    public async Task ADeferredDocument_TheHostRefused_IsSentAgainTheNextTime()
+    {
+        var workspace = new GivenWorkspace(refusedOnce: "Mod1");
+        workspace.Sut.Defer(workspace.Mod1);
+
+        await workspace.Sut.SyncDeferredAsync(CancellationToken.None);
+        Assert.IsEmpty(workspace.Sent);
+
+        await workspace.Sut.SyncDeferredAsync(CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Mod1", "C Mod1" }, workspace.Sent);
+    }
+
     [TestMethod]
     public async Task WhatTheSyncComposed_AnswersTheRenameThatFollowsIt_UntilADocumentChanges()
     {
