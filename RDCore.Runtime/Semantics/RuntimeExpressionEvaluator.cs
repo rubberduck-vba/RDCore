@@ -1317,26 +1317,18 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return (objectValue.RuntimeValue, member);
         }
 
-        return IsReachedByName(session, objectValue.Value, instance.ClassModule, memberName)
+        return IsReachedByName(session, objectValue.Value)
             ? (objectValue.RuntimeValue, Execution.External.Automation.LateBinding.MemberOf(instance.ClassModule, memberName, RDCore.External.Automation.AutomationInvocation.Get))
             : null;
     }
 
     // A server's object answers to the names it has, whatever its library's description declares of its class: the extender MS-VBA wraps a form's control in
-    // (Left, SetFocus) is the control's own, as an extensible interface's members are the object's (MS-VBAL §5.6.12: an extensible class's members are bound at run
-    // time). A member the class does not declare is reached by name, as a late-bound object's is, and the server answers it or raises 438. So is a name in
-    // brackets, which no program can write, on any class: it is the platform's (FormPrintMembers.Print), which no library declares.
-    private static bool IsReachedByName(IRuntimeSession session, VBRuntimeObjectId identity, VBClassModuleSymbol classModule, string? platformMember = null)
-        => (classModule.GetProperty(SymbolProperties.Extensible) || platformMember?.StartsWith('[') == true)
-            && session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is RDCore.External.Automation.IAutomationServer;
-
-    // a property a server's object can be read through and its library declares no Let or Set of: the object is assigned it by name all the same, as MS-VBA's
-    // late-bound call of the object's IDispatch is, and the object answers whether it takes it (a form's StartUpPosition, which VB6 refuses with 382 at run time).
-    // An early-bound assignment of one does not compile.
-    private static bool IsServersReadableProperty(IRuntimeSession session, VBRuntimeObjectId identity, VBClassModuleSymbol classModule, string memberName)
-        => session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is RDCore.External.Automation.IAutomationServer
-            && classModule.DefaultInterfaceMembers.Any(candidate => candidate is VBPropertyGetMemberSymbol
-                && string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
+    // (Left, SetFocus) is the control's own. A member the class does not declare is reached by name, as a late-bound object's is, and the server answers it or
+    // raises 438. Whether the class is extensible does not matter here: it says what compiles on a variable of the class (MS-VBAL §5.6.12), and an Object can
+    // hold a worksheet, whose class is not, and name a control on it. A property its library declares no Let or Set of is assigned by name too, and the object
+    // answers whether it takes it (a form's StartUpPosition, which VB6 refuses with 382 at run time).
+    private static bool IsReachedByName(IRuntimeSession session, VBRuntimeObjectId identity)
+        => session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is RDCore.External.Automation.IAutomationServer;
 
     // MS-VBAL §5.3.1.1, §5.6.3: the members of an object's class that the code in the scope sees, and reaches by name as it reaches them early-bound:
     // a Friend member from the class's own project only; from another, its name is unknown, error 438.
@@ -1635,7 +1627,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 actual, memberAccess.Member.IdentifierName, isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let);
         }
 
-        if (member is null && (IsReachedByName(session, owner.Value, actual) || IsServersReadableProperty(session, owner.Value, actual, memberAccess.Member.IdentifierName)))
+        if (member is null && IsReachedByName(session, owner.Value))
         {
             (member, isAccessor) = (Execution.External.Automation.LateBinding.MemberOf(
                 actual, memberAccess.Member.IdentifierName, isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let), true);
