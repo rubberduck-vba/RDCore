@@ -23,6 +23,16 @@ internal sealed class HostRunSessionExecuteHandler(RunSessions runs) : RDCoreReq
 }
 
 /// <summary>
+/// Handles <c>rdcore/host/runSession/constantValues</c>: evaluates constant expressions in a run session.
+/// </summary>
+internal sealed class HostRunSessionConstantValuesHandler(RunSessions runs)
+    : RDCoreRequestHandler<HostRunSessionConstantValuesParams, HostRunSessionConstantValuesResult>
+{
+    protected override Task<HostRunSessionConstantValuesResult> HandleAsync(HostRunSessionConstantValuesParams request, CancellationToken token)
+        => runs.ConstantValuesAsync(request, token);
+}
+
+/// <summary>
 /// Handles <c>rdcore/host/runSession/close</c>: closes a run session.
 /// </summary>
 internal sealed class HostRunSessionCloseHandler(RunSessions runs) : RDCoreRequestHandler<HostRunSessionCloseParams, HostRunSessionCloseResult>

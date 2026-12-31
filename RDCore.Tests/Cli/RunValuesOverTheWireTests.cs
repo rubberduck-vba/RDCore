@@ -9,6 +9,10 @@ using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Client;
 using RDCore.SDK.Client.Connection;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -80,12 +84,29 @@ public sealed class RunValuesOverTheWireTests
                 return $"{ran.Outcome}{ended}: {string.Join("|", ran.Output ?? [])}";
             }
 
+            // a constant expression's tree crosses in its request, and a date or a text like one comes back in the answer as it is written.
+            var at = new SourceLocation(new Uri("file:///ws/Tests.bas"), new SourceRange(1, 0, 1, 1));
+            var constants = await connection.SendRequestAsync<HostRunSessionConstantValuesParams, HostRunSessionConstantValuesResult>(
+                new HostRunSessionConstantValuesParams
+                {
+                    SessionId = session.SessionId,
+                    ModuleName = "Tests",
+                    Expressions = PlatformJsonEnvelope.Of<IReadOnlyList<ExpressionNode>>(
+                    [
+                        new LiteralExpressionNode(new SyntaxNodeId("file:///ws/Tests.bas", [1]), at, new VBDateValue(new DateTime(2026, 1, 31).ToOADate())),
+                        new LiteralExpressionNode(new SyntaxNodeId("file:///ws/Tests.bas", [2]), at, new VBStringValue("2026-01-31T00:00:00")),
+                    ]),
+                }, timeout.Token);
+
             var date = await Ran("ShowDate", new RunValue("Date", "2026-01-31T00:00:00"));
             var text = await Ran("ShowText", new RunValue("String", "2026-01-31T00:00:00"));
 
             Assert.AreEqual(
                 ("Completed: 1/31/2026", "Completed: 2026-01-31T00:00:00"),
                 (date, text));
+            CollectionAssert.AreEqual(
+                new[] { new RunValue("Date", "2026-01-31T00:00:00"), new RunValue("String", "2026-01-31T00:00:00") },
+                constants.Values.Select(constant => constant.Value).ToArray());
             await connection.ShutdownAsync();
         }, engine: engine);
 
@@ -150,7 +171,8 @@ public sealed class RunValuesOverTheWireTests
         protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
             => builder
                 .WithHandler<HostRunSessionOpenHandler>()
-                .WithHandler<HostRunSessionExecuteHandler>();
+                .WithHandler<HostRunSessionExecuteHandler>()
+                .WithHandler<HostRunSessionConstantValuesHandler>();
 
         protected override void ConfigureServices(IServiceCollection services) => services.AddSingleton(runs);
 

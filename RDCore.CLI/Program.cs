@@ -668,6 +668,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .WithHandler<HostDiscardHandler>()
             .WithHandler<HostRunSessionOpenHandler>()
             .WithHandler<HostRunSessionExecuteHandler>()
+            .WithHandler<HostRunSessionConstantValuesHandler>()
             .WithHandler<HostRunSessionCloseHandler>()
             .WithHandler<HostProjectReloadHandler>()
             .WithHandler<HostProjectAnalyzeHandler>()

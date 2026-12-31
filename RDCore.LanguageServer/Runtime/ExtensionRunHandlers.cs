@@ -37,6 +37,19 @@ internal sealed class ExtensionRunExecuteHandler(ExtensionConnection connection,
         }, cancellationToken);
 }
 
+internal sealed class ExtensionRunConstantValuesHandler(ExtensionConnection connection, RunSessionBroker broker)
+    : IJsonRpcRequestHandler<RunConstantValuesParams, HostRunSessionConstantValuesResult>
+{
+    public Task<HostRunSessionConstantValuesResult> Handle(RunConstantValuesParams request, CancellationToken cancellationToken)
+        => broker.ConstantValuesAsync(connection.Using<RunProcedures>(), new HostRunSessionConstantValuesParams
+        {
+            SessionId = request.SessionId,
+            ModuleName = request.ModuleName,
+            Expressions = request.Expressions,
+            DeclaredType = request.DeclaredType,
+        }, cancellationToken);
+}
+
 internal sealed class ExtensionRunCloseHandler(ExtensionConnection connection, RunSessionBroker broker)
     : IJsonRpcRequestHandler<RunCloseParams, HostRunSessionCloseResult>
 {

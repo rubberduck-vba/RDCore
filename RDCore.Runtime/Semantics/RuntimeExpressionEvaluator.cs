@@ -858,6 +858,27 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return errors.ToImmutable();
     }
 
+    /// <summary>
+    /// The value of a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) that is no part of the code of <paramref name="module"/>, evaluated as if it
+    /// were written in the module's declarations section: its names are bound there, under the module's directives.
+    /// </summary>
+    /// <param name="session">The session the expression is evaluated in.</param>
+    /// <param name="module">The module.</param>
+    /// <param name="expression">The expression.</param>
+    /// <param name="type">The type its value is Let-coerced to; its own when <see langword="null"/>.</param>
+    /// <returns>Its value, or the error evaluating or coercing it raises; <see langword="null"/> when it is not a constant expression.</returns>
+    internal RuntimeSemanticsEvaluationResult? EvaluateConstant(IRuntimeSession session, VBModuleSymbol module, ExpressionNode expression, VBType? type)
+    {
+        if (!ConstantExpressionStaticSemantics.IsConstantExpression(session.Symbols.Resolver, module.Uri, expression))
+        {
+            return null;
+        }
+
+        using var directives = RuntimeCallStack.Under(session.CallStack, module.Directives);
+        var result = Evaluate(session, expression, new RuntimeEvaluationContext(module.Uri));
+        return result.IsSuccess && type is not null ? CoerceGiven(session, result.Result!, type, expression.SourceLocation) : result;
+    }
+
     // whether the value of a Const reads what has no value until the code runs - a variable, a function - which is no constant expression (MS-VBAL
     // §5.6.16.1) and cannot be folded. A parameter's default is another declaration's, and Nothing is a value that folds.
     private static bool ReadsWhatRuns(IRuntimeSession session, Symbol constant, ExpressionNode value)

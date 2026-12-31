@@ -54,6 +54,7 @@ internal class RDCoreServerProxyFactory(IServiceProvider services, bool runsOneP
             {
                 builder.WithHandler<ExtensionRunOpenHandler>();
                 builder.WithHandler<ExtensionRunExecuteHandler>();
+                builder.WithHandler<ExtensionRunConstantValuesHandler>();
                 builder.WithHandler<ExtensionRunCloseHandler>();
                 builder.WithHandler<ExtensionCliOutputHandler>();
                 builder.WithHandler<ExtensionWorkspaceModulesHandler>();

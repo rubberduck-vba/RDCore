@@ -74,6 +74,15 @@ public sealed class ExtensionRunWireTests
                             SessionReset = true,
                         });
                     })
+                    .OnRequest<HostRunSessionConstantValuesParams, HostRunSessionConstantValuesResult>(
+                        RDCoreComponentProtocol.HostRunSessionConstantValues, (request, _) =>
+                        {
+                            wires.HostHeard.Enqueue(request);
+                            return Task.FromResult(new HostRunSessionConstantValuesResult
+                            {
+                                Values = [new RunConstantValue { Value = new RunValue("Integer", "6") }, new RunConstantValue { ErrorNumber = 6 }],
+                            });
+                        })
                     .OnRequest<HostRunSessionCloseParams, HostRunSessionCloseResult>(RDCoreComponentProtocol.HostRunSessionClose, (request, _) =>
                     {
                         wires.HostHeard.Enqueue(request);
@@ -93,6 +102,10 @@ public sealed class ExtensionRunWireTests
             host.SendRequestAsync<HostRunSessionExecuteParams, HostRunSessionExecuteResult>(
                     Arg.Any<HostRunSessionExecuteParams>(), Arg.Any<CancellationToken>())
                 .Returns(call => toHost.SendRequest<HostRunSessionExecuteResult>(call.Arg<HostRunSessionExecuteParams>(), call.Arg<CancellationToken>()));
+            host.SendRequestAsync<HostRunSessionConstantValuesParams, HostRunSessionConstantValuesResult>(
+                    Arg.Any<HostRunSessionConstantValuesParams>(), Arg.Any<CancellationToken>())
+                .Returns(call => toHost.SendRequest<HostRunSessionConstantValuesResult>(
+                    call.Arg<HostRunSessionConstantValuesParams>(), call.Arg<CancellationToken>()));
             host.SendRequestAsync<HostRunSessionCloseParams, HostRunSessionCloseResult>(Arg.Any<HostRunSessionCloseParams>(), Arg.Any<CancellationToken>())
                 .Returns(call => toHost.SendRequest<HostRunSessionCloseResult>(call.Arg<HostRunSessionCloseParams>(), call.Arg<CancellationToken>()));
             var orchestration = Substitute.For<IPlatformOrchestrationService>();
@@ -106,6 +119,7 @@ public sealed class ExtensionRunWireTests
                     .WithServices(services => services.AddSingleton(new ExtensionConnection(extension)).AddSingleton<RunSessionBroker>(broker))
                     .WithHandler<ExtensionRunOpenHandler>()
                     .WithHandler<ExtensionRunExecuteHandler>()
+                    .WithHandler<ExtensionRunConstantValuesHandler>()
                     .WithHandler<ExtensionRunCloseHandler>(),
                 token);
             await Task.WhenAll(extensionServing, languageServerConnecting);
@@ -161,18 +175,50 @@ public sealed class ExtensionRunWireTests
 
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task AnExtensionThatDeclaresTheService_HasTheHostsValuesOfConstantExpressions()
+    {
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        await using var wires = await Wires.ConnectAsync(Extension(PlatformService.NameOf<RunProcedures>()), timeout.Token);
+        var opened = await wires.Extension.SendRequest(new RunOpenParams { ProjectUri = Project }, timeout.Token);
+
+        var answered = await wires.Extension.SendRequest(
+            new RunConstantValuesParams
+            {
+                SessionId = opened.SessionId,
+                ModuleName = "Tests",
+                Expressions = new PlatformJsonEnvelope { Json = "[1]" },
+                DeclaredType = "Long",
+            }, timeout.Token);
+
+        CollectionAssert.AreEqual(
+            new[] { new RunConstantValue { Value = new RunValue("Integer", "6") }, new RunConstantValue { ErrorNumber = 6 } }, answered.Values.ToArray());
+        Assert.AreEqual(
+            new HostRunSessionConstantValuesParams
+            {
+                SessionId = "host-7",
+                ModuleName = "Tests",
+                Expressions = new PlatformJsonEnvelope { Json = "[1]" },
+                DeclaredType = "Long",
+            }, wires.HostHeard.Last(), "the host's session, by the host's id, and the rest as it was asked");
+    }
+
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AnExtensionThatDoesNotDeclareTheService_IsRefused_AndTheHostHearsNothing()
     {
         using var timeout = new CancellationTokenSource(SafetyCap);
-        await using var wires = await Wires.ConnectAsync(Extension(PlatformService.NameOf<StaticSemantics>()), timeout.Token);
+        await using var wires = await Wires.ConnectAsync(Extension(PlatformService.NameOf<WorkspaceModules>()), timeout.Token);
 
         var open = await Assert.ThrowsAsync<OmniSharp.Extensions.JsonRpc.Server.RequestException>(
             () => wires.Extension.SendRequest(new RunOpenParams { ProjectUri = Project }, timeout.Token));
         var run = await Assert.ThrowsAsync<OmniSharp.Extensions.JsonRpc.Server.RequestException>(
             () => wires.Extension.SendRequest(new RunExecuteParams { SessionId = "1", ModuleName = "Tests", EntryPoint = "Test1" }, timeout.Token));
+        var values = await Assert.ThrowsAsync<OmniSharp.Extensions.JsonRpc.Server.RequestException>(
+            () => wires.Extension.SendRequest(new RunConstantValuesParams { SessionId = "1", ModuleName = "Tests" }, timeout.Token));
 
         Assert.AreEqual(-32803, open.ErrorCode, "RequestFailed, whose message is the reason");
         Assert.AreEqual(-32803, run.ErrorCode);
+        Assert.AreEqual(-32803, values.ErrorCode);
         StringAssert.Contains(open.Message, PlatformService.NameOf<RunProcedures>());
         Assert.IsEmpty(wires.HostHeard);
     }

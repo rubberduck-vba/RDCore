@@ -109,6 +109,26 @@ public sealed class RunSessionBrokerTests
         await HostRanAsync(0);
     }
 
+    // the values of constant expressions are asked as a run is: of the extension's own session, and behind the shell's program.
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task ConstantValues_WaitForTheShellsProgram_AndAreAskedOfTheHostsSession()
+    {
+        var broker = Broker();
+        var answer = new HostRunSessionConstantValuesResult { Values = [new RunConstantValue { ErrorNumber = 6 }] };
+        var asked = new HostRunSessionConstantValuesParams { ModuleName = "Tests", DeclaredType = "Long" };
+        _host.SendRequestAsync<HostRunSessionConstantValuesParams, HostRunSessionConstantValuesResult>(
+            asked with { SessionId = "host-1" }, Arg.Any<CancellationToken>()).Returns(answer);
+        var opened = await broker.OpenAsync(_tests, new HostRunSessionOpenParams { ProjectUri = Project }, CancellationToken.None);
+        var shell = _lane.ShellRun();
+
+        var values = broker.ConstantValuesAsync(_tests, asked with { SessionId = opened.SessionId }, CancellationToken.None);
+        Assert.IsFalse(values.IsCompleted, "the shell's program runs");
+        shell.Dispose();
+
+        Assert.AreSame(answer, await values);
+    }
+
     [TestMethod]
     public async Task AClosedSession_IsUnknown_AndClosingItAgainClosesNothing()
     {

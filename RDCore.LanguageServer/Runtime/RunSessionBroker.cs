@@ -1,3 +1,4 @@
+using MediatR;
 using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
@@ -40,9 +41,20 @@ internal sealed class RunSessionBroker(
         }
     }
 
-    public async Task<HostRunSessionExecuteResult> ExecuteAsync(ExtensionInfo extension, HostRunSessionExecuteParams request, CancellationToken token)
+    public Task<HostRunSessionExecuteResult> ExecuteAsync(ExtensionInfo extension, HostRunSessionExecuteParams request, CancellationToken token)
+        => InHostSessionAsync<HostRunSessionExecuteParams, HostRunSessionExecuteResult>(
+            extension, request.SessionId, hostId => request with { SessionId = hostId }, token);
+
+    public Task<HostRunSessionConstantValuesResult> ConstantValuesAsync(
+        ExtensionInfo extension, HostRunSessionConstantValuesParams request, CancellationToken token)
+        => InHostSessionAsync<HostRunSessionConstantValuesParams, HostRunSessionConstantValuesResult>(
+            extension, request.SessionId, hostId => request with { SessionId = hostId }, token);
+
+    // sends the host a request of one of the extension's sessions, by the host's id for it, when the lane of the host's programs lets it in.
+    private async Task<TResult> InHostSessionAsync<TParams, TResult>(
+        ExtensionInfo extension, string sessionId, Func<string, TParams> requestOf, CancellationToken token) where TParams : IRequest<TResult>
     {
-        var (hostId, exited) = HostIdOf(extension, request.SessionId);
+        var (hostId, exited) = HostIdOf(extension, sessionId);
         var environment = await EnvironmentAsync(token);
 
         using var run = CancellationTokenSource.CreateLinkedTokenSource(token, exited);
@@ -53,21 +65,20 @@ internal sealed class RunSessionBroker(
         }
         catch (OperationCanceledException) when (exited.IsCancellationRequested && !token.IsCancellationRequested)
         {
-            throw Refusal(RDCoreComponentErrors.UnknownSession, $"The session '{request.SessionId}' was closed: its extension has exited.");
+            throw Refusal(RDCoreComponentErrors.UnknownSession, $"The session '{sessionId}' was closed: its extension has exited.");
         }
 
         using (entered ?? throw Refusal(RDCoreComponentErrors.HostBusy, "The environment host is busy: too many runs wait for it already."))
         {
             try
             {
-                return await environment.SendRequestAsync<HostRunSessionExecuteParams, HostRunSessionExecuteResult>(
-                    request with { SessionId = hostId }, run.Token).RelayedAsync();
+                return await environment.SendRequestAsync<TParams, TResult>(requestOf(hostId), run.Token).RelayedAsync();
             }
             catch (RpcErrorException refused) when (refused.Code == RDCoreComponentErrors.UnknownSession)
             {
                 // the host has no such session any more (a reload closed it, or the host was restarted): the extension's id is gone with it. A HostBusy
                 // passes as it is: the lane holds the shell's requests, and a debug program paused at a break is still the host's program between them.
-                Forget(extension, request.SessionId);
+                Forget(extension, sessionId);
                 throw;
             }
         }
