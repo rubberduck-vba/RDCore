@@ -212,7 +212,7 @@ internal sealed class DocumentLifecycleService(
 
     public void FormDocumentChanged(Uri formDocumentUri, bool isEdit = false)
     {
-        var path = Path.ChangeExtension(DocumentUri.From(formDocumentUri).GetFileSystemPath(), ProjectModuleKinds.RDFormsModuleExtension);
+        var path = FormDesigner.RDFormsModuleOf(DocumentUri.From(formDocumentUri).GetFileSystemPath());
         if (!documents.TryGetModule(DocumentUri.FromFileSystemPath(path).ToUri(), out var module))
         {
             return;
@@ -348,6 +348,12 @@ internal sealed class DocumentLifecycleService(
 
     public async Task WhenSyncedAsync(Uri documentUri, CancellationToken token)
     {
+        // what the document of a form declares is its module's, and is refreshed with it.
+        if (OpenFormDocuments.Is(documentUri))
+        {
+            documentUri = OpenFormDocuments.ModuleOf(documentUri, documents)?.Id.Uri.ToUri() ?? documentUri;
+        }
+
         // a refresh that ends without the host having its text - superseded, by a save as much as by an edit - hands the wait on to the one that superseded it.
         while (RefreshOf(documentUri) is { } current)
         {

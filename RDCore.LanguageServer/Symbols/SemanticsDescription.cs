@@ -73,8 +73,10 @@ internal sealed class SemanticsDescriptionService(
     private async Task<ModuleSemanticsDto?> DeclaringAsync(
         RenameWorkspace composed, LocationLink definition, Uri written, ModuleSemanticsDto? semantics, CancellationToken token)
     {
-        var target = definition.TargetUri.ToUri();
-        var start = definition.TargetSelectionRange.Start;
+        // a control's name is in the document of its form, which is no module: the facts are those of the form's own.
+        var place = definition.TargetUri.ToUri();
+        var target = composed.ModuleDocumentOf(place);
+        var start = target == place ? definition.TargetSelectionRange.Start : new Position();
         var at = composed.DocumentOf(target) is { Module: var module } ? module.ToModulePosition(start) : new SourcePosition(start.Line, start.Character);
         var declaring = await ModuleAtAsync(target, at, token);
         return declaring == written ? semantics : await diagnostics.SemanticsAsync(declaring, token);

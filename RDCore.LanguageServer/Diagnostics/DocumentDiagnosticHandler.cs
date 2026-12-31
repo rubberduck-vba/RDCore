@@ -4,9 +4,11 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Progress;
 using RDCore.LanguageServer.Runtime;
+using RDCore.LanguageServer.Server.Handlers.Document;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Progress;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.LanguageServer.Diagnostics;
 
@@ -62,10 +64,11 @@ internal sealed class DocumentDiagnosticHandler(
     /// <remarks>
     /// A module's diagnostics depend on what the other modules declare: a call to a procedure of another module is an error once the procedure is gone, and a
     /// name another module declares publicly is no undeclared variable. So <c>interFileDependencies</c> is <see langword="true"/>, which tells a client that a
-    /// change to one document may change the diagnostics of others.
+    /// change to one document may change the diagnostics of others. The document of an RDForms form has findings of its own: the names of its controls.
     /// </remarks>
     internal static DiagnosticsRegistrationOptions PullDiagnostics => new()
     {
+        DocumentSelector = FormDocumentSelector.With(SupportedLanguageSelectors.DocumentSelector),
         Identifier = "rdcore",
         InterFileDependencies = true,
         WorkspaceDiagnostics = true,

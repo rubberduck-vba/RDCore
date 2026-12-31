@@ -36,6 +36,8 @@ public sealed class OpenFormControlsTests
     private const string Code = "Attribute VB_Name = \"Form1\"\r\nOption Explicit\r\n";
     private const string Saved = "<TextBox Name=\"Text1\" Left=\"0\" />";
 
+    public required TestContext TestContext { get; init; }
+
     private readonly MockFileSystem _files = new();
     private readonly OpenFormDocuments _openForms = new(NullLogger<OpenFormDocuments>.Instance);
     private readonly IRDCoreClientApp _parser = Substitute.For<IRDCoreClientApp>();
@@ -117,6 +119,22 @@ public sealed class OpenFormControlsTests
     private string Controls() => string.Join(", ", Parse().Designer!.DeclaredControls().Select(control => $"{control.Class.Name} {control.Name}"));
 
     private int Parses => _parser.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(IRDCoreClientApp.SendRequestAsync));
+
+    // an edit of the document waits for another one, and a pull of its diagnostics for neither: they are of the module's form.
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task WhatWaitsForTheDocument_WaitsForItsModule()
+    {
+        await LoadAsync();
+        var sut = new DocumentLifecycleService(_documents, _parsing, _symbols, Substitute.For<IDocumentDiagnosticsService>(), Substitute.For<IDiagnosticsPublisher>(),
+            _refresh, NullLogger<DocumentLifecycleService>.Instance, TimeSpan.FromHours(1), (_, token) => Task.Delay(Timeout.Infinite, token));
+        _openForms.Changed(DocumentUri.From(Document), 2, [new TextDocumentContentChangeEvent { Text = Form("<TextBox Name=\"Renamed\" />") }]);
+        sut.FormDocumentChanged(Document, isEdit: true);
+
+        await sut.WhenSyncedAsync(Document, TestContext.CancellationToken);
+
+        Assert.AreEqual("TextBox Renamed", Controls());
+    }
 
     // what changes what the form declares is told to the other modules, as a change of a module's text is; what does not, such as a move, is the form's alone.
     [TestMethod]

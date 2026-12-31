@@ -27,7 +27,17 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
     private readonly ConcurrentDictionary<string, OpenDocument> _documents = new(WorkspacePaths.Comparer);
 
     public static bool Is(DocumentUri uri)
-        => Path.GetExtension(uri.Path).Equals(FormDesigner.RDFormsDocumentExtension, StringComparison.OrdinalIgnoreCase);
+        => FormDesigner.IsRDFormsDocument(uri.Path);
+
+    // the address of the module of the form whose document that is; none for a document that is not a form's.
+    public static Uri? ModuleUriOf(DocumentUri uri)
+        => Is(uri) && PathOf(uri) is { } path
+            ? DocumentUri.FromFileSystemPath(FormDesigner.RDFormsModuleOf(path)).ToUri()
+            : null;
+
+    // that module, found by its address and not looked for among the documents: a workspace has as many pulls as forms. None when no form has the document.
+    public static WorkspaceDocument? ModuleOf(DocumentUri uri, IWorkspaceDocumentService documents)
+        => ModuleUriOf(uri) is { } address && documents.TryGetModule(address, out var module) ? module : null;
 
     public void Opened(DocumentUri uri, string text, int version)
     {

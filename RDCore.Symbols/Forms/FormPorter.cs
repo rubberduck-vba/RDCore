@@ -94,7 +94,7 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
     private Uri Renamed(Uri document)
         => Changes.Any(change => change.IsRenameFile && DocumentUri.From(document).Equals(change.RenameFile!.OldUri))
-            ? new Uri(Path.ChangeExtension(document.LocalPath, ProjectModuleKinds.RDFormsModuleExtension))
+            ? new Uri(FormDesigner.RDFormsModuleOf(FormDesigner.RDFormsDocumentOf(document.LocalPath)))
             : document;
 
     private static SourceRange RangeOf(TextEdit edit)
@@ -168,8 +168,9 @@ public static class FormPorter
         ArgumentNullException.ThrowIfNull(modules);
         var frm = request.Form.LocalPath;
         var name = Path.GetFileName(frm);
-        var rdform = new Uri(Path.ChangeExtension(frm, ProjectModuleKinds.RDFormsModuleExtension));
-        var xaml = new Uri(FormDesigner.RDFormsDocumentOf(rdform.LocalPath));
+        var document = FormDesigner.RDFormsDocumentOf(frm);
+        var rdform = new Uri(FormDesigner.RDFormsModuleOf(document));
+        var xaml = new Uri(document);
 
         // the kind of designer is the .frm's own header's, as the platform reads a form's header: the composition's designer is null for a form it could
         // not read, and that form is refused for what is wrong with it, not for being no form.

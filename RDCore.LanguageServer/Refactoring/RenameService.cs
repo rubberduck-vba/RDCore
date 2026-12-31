@@ -925,13 +925,16 @@ internal sealed class RenameWorkspace
         return (ProjectModuleKinds.ReadText(module.Document.Companion.ToArray()), null);
     }
 
+    internal static DocumentUri FormDocumentUriOf(DocumentModule module)
+        => Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(module.Document.Id.Uri.GetFileSystemPath())));
+
     private static WorkspaceEditDocumentChange FormDocumentEditOf(
         DocumentModule module, int? version, IReadOnlyList<FormXamlNameRange> names, string newName)
         => new(new TextDocumentEdit
         {
             TextDocument = new OptionalVersionedTextDocumentIdentifier
             {
-                Uri = Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(module.Document.Id.Uri.GetFileSystemPath()))),
+                Uri = FormDocumentUriOf(module),
                 Version = version,
             },
             Edits = new TextEditContainer(names.Select(name => new TextEdit
@@ -1090,17 +1093,19 @@ internal sealed class RenameWorkspace
 
     /// <summary>
     /// Where the symbol named at a position of a document is defined (<see cref="SymbolNavigation.DefinitionsAt"/>): each place, in the text of the document
-    /// that declares it, with the name the navigation starts from.
+    /// that declares it, with the name the navigation starts from. A control's is the place of its name in the text of its form (<see cref="ControlPlaceOf"/>).
     /// </summary>
     /// <returns>Each place; none where no name is written, where what the name refers to is not known, or where no document of the workspace declares it.</returns>
-    public IReadOnlyList<LocationLink> Definitions(Uri documentUri, Position position) => Navigate(documentUri, position, SymbolNavigation.DefinitionsAt);
+    public IReadOnlyList<LocationLink> Definitions(Uri documentUri, Position position)
+        => Navigate(documentUri, position, SymbolNavigation.DefinitionsAt, isDeclaration: true);
 
     /// <summary>
     /// Where the symbol named at a position of a document is declared (<see cref="SymbolNavigation.DeclarationAt"/>): the one place, in the text of the
     /// document that declares it, with the name the navigation starts from.
     /// </summary>
     /// <returns>The place; none where no name is written, where what the name refers to is not known, or where no document of the workspace declares it.</returns>
-    public IReadOnlyList<LocationLink> Declarations(Uri documentUri, Position position) => Navigate(documentUri, position, SymbolNavigation.DeclarationAt);
+    public IReadOnlyList<LocationLink> Declarations(Uri documentUri, Position position)
+        => Navigate(documentUri, position, SymbolNavigation.DeclarationAt, isDeclaration: true);
 
     /// <summary>
     /// Where the type of the symbol named at a position of a document is defined (<see cref="SymbolNavigation.TypeDefinitionAt"/>).
@@ -1152,9 +1157,14 @@ internal sealed class RenameWorkspace
     /// <returns><see langword="null"/> for an item of no document the server holds.</returns>
     public (DocumentUri Uri, LspRange Range, LspRange SelectionRange)? Locate(HierarchyItem item)
     {
-        if (PartOf(item.Module)?.Modules.FirstOrDefault(candidate => candidate.Is(item.Module, item.Document)) is not { } document)
+        if (PartOf(item.Module) is not { } part || part.Modules.FirstOrDefault(candidate => candidate.Is(item.Module, item.Document)) is not { } document)
         {
             return null;
+        }
+
+        if (ControlPlaceOf(part, item.Symbol) is { } place)
+        {
+            return (place.Uri, place.Range, place.Range);
         }
 
         // a module declares itself nowhere in its text: it is the whole of it, named by its VB_Name, as the document's outline has it.
@@ -1190,7 +1200,8 @@ internal sealed class RenameWorkspace
         }
 
         var part = PartOf(module);
-        return ([.. Links(module, target).Select(link => new Location { Uri = link.TargetUri, Range = link.TargetSelectionRange })], target.IncompleteMessage(Locator(part)));
+        var locations = Links(module, target).Select(link => new Location { Uri = link.TargetUri, Range = link.TargetSelectionRange });
+        return ([.. includeDeclaration && ControlPlaceOf(part, target.Symbol) is { } place ? locations.Prepend(place) : locations], target.IncompleteMessage(Locator(part)));
     }
 
     /// <summary>
@@ -1382,7 +1393,7 @@ internal sealed class RenameWorkspace
             : null;
 
     private IReadOnlyList<LocationLink> Navigate(
-        Uri documentUri, Position position, Func<RenameContext, Uri, SourcePosition, Uri?, SymbolNavigationTarget?> navigate)
+        Uri documentUri, Position position, Func<RenameContext, Uri, SourcePosition, Uri?, SymbolNavigationTarget?> navigate, bool isDeclaration = false)
     {
         if (ModuleAt(documentUri, position) is not { } module
             || navigate(PartOf(module).Context, module.Module, module.ToModulePosition(position), module.WrittenIn) is not { } target)
@@ -1390,8 +1401,38 @@ internal sealed class RenameWorkspace
             return [];
         }
 
-        return Links(module, target);
+        return isDeclaration && ControlPlaceOf(PartOf(module), target.Symbol) is { } place
+            ? [new LocationLink { OriginSelectionRange = module.ToTextRange(target.Origin), TargetUri = place.Uri, TargetRange = place.Range, TargetSelectionRange = place.Range }]
+            : Links(module, target);
     }
+
+    // where the text of its form declares a control: its name, in the document (.xaml) of an RDForms form, as the client has it open, or in the designer block of
+    // a Visual Basic 6.0 form's module. None for any other symbol, and for a UserForm's control, which is in its .frx.
+    private static Location? ControlPlaceOf(ProjectPart part, Symbol symbol)
+    {
+        if (!symbol.GetProperty(SymbolProperties.DesignerControl)
+            || part.Modules.FirstOrDefault(candidate => candidate.Is(NameOccurrences.ModuleOf(symbol.Uri), null)) is not { Parse.Designer: { } form } module
+            || form.DeclaredControls().FirstOrDefault(control => string.Equals(control.Name, symbol.Name, StringComparison.OrdinalIgnoreCase))
+                is not { NameRange: { } place })
+        {
+            return null;
+        }
+
+        return new Location
+        {
+            Uri = form.Kind == FormDesignerKind.RDForms ? FormDocumentUriOf(module) : module.Document.Id.Uri,
+            Range = new LspRange(place.Start.Line, place.Start.Character, place.End.Line, place.End.Character),
+        };
+    }
+
+    /// <summary>
+    /// The document of the module that declares what a place (<see cref="Definitions"/>) is of: the form's, for a place in the document (<c>.xaml</c>) of an
+    /// RDForms form, which is no module; the place's own document otherwise.
+    /// </summary>
+    internal Uri ModuleDocumentOf(Uri place)
+        => OpenFormDocuments.ModuleUriOf(place) is { } address && ModuleOf(address) is { } form
+            ? form.Document.Id.Uri.ToUri()
+            : place;
 
     private IReadOnlyList<LocationLink> Links(DocumentModule module, SymbolNavigationTarget target)
     {

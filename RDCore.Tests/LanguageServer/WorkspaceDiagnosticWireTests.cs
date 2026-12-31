@@ -161,6 +161,28 @@ public sealed class WorkspaceDiagnosticWireTests
         CollectionAssert.AreEqual(new[] { "Closed.bas unchanged v1.0 v=null 0", "Open.bas unchanged v3.0 v=3 0" }, Reported(second["items"]!));
     }
 
+    // the document of a form is not a module of the workspace, and is reported after the form's: by its own pull, and never cleared as a module that is gone.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task TheDocumentOfAForm_IsReportedAfterItsModule()
+    {
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        _documents.GetAllDocuments().Returns([_closed, new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\n", version: 1)]);
+        var form = DocumentUri.FromFileSystemPath(Path.Combine(Root, "Board.xaml"));
+        _diagnostics.GetAsync(form.ToUri(), "form:1", Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>())
+            .Returns(new DocumentDiagnosticsResult("form:1", Unchanged: true, []));
+        var (server, client, _) = await ConnectAsync(timeout.Token);
+        using var _server = server;
+        using var _client = client;
+
+        var answer = await PullAsync(client, new WorkspaceDiagnosticParams
+        {
+            PreviousResultIds = new Container<PreviousResultId>(new PreviousResultId { Uri = form, Value = "form:1" }),
+        }, timeout.Token);
+
+        CollectionAssert.AreEqual(new[] { "Board.rdform full v1.0 v=null 1", "Board.xaml unchanged form:1 v=null 0", "Closed.bas full v1.0 v=null 1" }, Reported(answer["items"]!));
+    }
+
     // a module the project no longer lists: what the client shows of it is cleared, and there is no result id for it to send again.
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]

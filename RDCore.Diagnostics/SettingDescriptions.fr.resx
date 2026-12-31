@@ -19,6 +19,12 @@
   <data name="Diagnostics_HungarianNotation_AllowedNames" xml:space="preserve">
     <value>Les noms qu'accepte RDC01002 bien qu'ils commencent par un préfixe qui indique un type, séparés par des virgules : colWidth.</value>
   </data>
+  <data name="Diagnostics_HungarianNotation_AllowedPrefixes" xml:space="preserve">
+    <value>Les préfixes que RDC01002 accepte pour tous les noms, en minuscules et séparés par des virgules : m, g.</value>
+  </data>
+  <data name="Diagnostics_HungarianNotation_ControlNames" xml:space="preserve">
+    <value>Indique si le nom d'un contrôle de formulaire peut commencer par un préfixe qui indique un type. Allowed (par défaut) : RDC01002 ne signale pas cmdBuy. Reported : il le signale, là où le formulaire déclare le contrôle.</value>
+  </data>
   <data name="Diagnostics_ForStep" xml:space="preserve">
     <value>Comment s'écrit une boucle For dont le pas est 1. Implicit (par défaut) : sans Step, et RDC00313 signale Step 1. Explicit : avec Step 1, et RDC00116 signale une boucle sans Step.</value>
   </data>

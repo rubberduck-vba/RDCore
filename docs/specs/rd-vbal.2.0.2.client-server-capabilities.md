@@ -233,7 +233,7 @@ A document is addressed by the URI the client gives it (**LSP 3.17** §URI), of 
 
 A URI is the document's however the client spells it: `file:///c%3A/Work/Module1.bas` is the document `file:///C:/Work/Module1.bas` is, and a root of a project given as a URI is the root its path is ([`SymbolUri.Root`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html)). A relative path is no URI, and addresses no root.
 
-The server also asks for the open, change and close notifications (`textDocument/didOpen`, `didChange`, `didClose`) of `.xaml` files. An open `.xaml` is not a module: the server keeps its text, parses no module as it is edited, and reads it only for the `.rdform` beside it. The code of the form, and of the modules that use it, has the controls of the open text, saved or not. While that text is not a form, as when a tag is half typed, they are those of the last text that was. A control that moved, or whose properties changed, is sent to the environment host only when a program is about to run, or at once while one waits. A program run less than 250 ms after an edit may not have it.
+The server also asks for the open, change and close notifications (`textDocument/didOpen`, `didChange`, `didClose`) of `.xaml` files. An open `.xaml` is not a module: the server keeps its text, parses no module as it is edited, and reads it only for the `.rdform` beside it and for [the findings of the form's document](rd-vbal.2.6.5.diagnostics-pipeline.md#the-document-of-an-rdforms-form). The code of the form, and of the modules that use it, has the controls of the open text, saved or not. While that text is not a form, as when a tag is half typed, they are those of the last text that was. A control that moved, or whose properties changed, is sent to the environment host only when a program is about to run, or at once while one waits. A program run less than 250 ms after an edit may not have it.
 
 ### Requests while the client edits
 
@@ -253,7 +253,7 @@ In HexIDE, a completion sent right after a keystroke, while the diagnostics and 
 
 ### `workspace/diagnostic`
 
-The language server answers `workspace/diagnostic` (**LSP 3.17** §Workspace Diagnostics) with a report for every module of the workspace, whether the client has it open or not: the modules a client never opened are analyzed as they are on disk (`diagnosticProvider.workspaceDiagnostics = true`). The files a project lists as other files are none of them ([**RD-VBAL §2.2.3.4**](rd-vbal.2.2.3.projectfile.md#2234-rdcorefile)).
+The language server answers `workspace/diagnostic` (**LSP 3.17** §Workspace Diagnostics) with a report for every module of the workspace, whether the client has it open or not: the modules a client never opened are analyzed as they are on disk (`diagnosticProvider.workspaceDiagnostics = true`). The files a project lists as other files are none of them ([**RD-VBAL §2.2.3.4**](rd-vbal.2.2.3.projectfile.md#2234-rdcorefile)). The `.xaml` document of an RDForms form has a report of its own, after its module's.
 
 |Each module's report|Is|
 |---|---|
@@ -561,7 +561,7 @@ the position is bound the way a rename binds it (table above), so a navigation l
 |A property|Each of its procedures: its `Property Get`, `Let` and `Set`.|
 |A class or a module, after `As`, `New`, `TypeOf ... Is` or `Implements`|Its document, at its start.|
 |A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**). Asked on the declaration in a branch that is not compiled: that declaration.|
-|A control, also by a string or a key given to its form's controls (`Controls("Text1")`, `Me!Text1`), where the library says which members give them ([rename](#textdocumentrename-and-textdocumentpreparerename))|The form's module, at its start: its designer declares the control, and no text of the module does.|
+|A control, also by a string or a key given to its form's controls (`Controls("Text1")`, `Me!Text1`), where the library says which members give them ([rename](#textdocumentrename-and-textdocumentpreparerename))|Its name in the text of its form: the document (`.xaml`) of an RDForms form, as it is open in the client (as it last was, while a tag of it is half typed), or the designer block of a Visual Basic 6.0 form's module. The first element, for a control array. A `UserForm` keeps its controls in its `.frx`: the form's module, at its start.|
 |A member of a library, or a member accessed late-bound (on an `Object` or a `Variant`)|Nothing: the answer is empty.|
 
 A client that reads links (`definition.linkSupport`) is answered `LocationLink`s: the name the navigation starts from (`originSelectionRange`), the whole
@@ -576,7 +576,7 @@ symbol would rename (table above), and, for a class, a module, a `Type` or an `E
 `Implements`. For a class with a default instance, the names that mean the class and those that mean the instance are listed together. The names its
 declarations declare are references when the client asks for them (`context.includeDeclaration`), and so are the attributes of a member
 (`Attribute Foo.VB_Description`) and a module's own name: in its `VB_Name`, in the header of a block, on the first `Begin` line
-of a form's designer. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
+of a form's designer. A control's declaration is its name in the text of its form, as in `textDocument/definition`; a `UserForm`'s has none. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
 
@@ -676,8 +676,8 @@ An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rub
 
 |Diagnostic|Fixed by|
 |---|---|
-|[RDC01001](../diagnostics/rdc01001.md): a name that does not say what it is|A rename to a name the user chooses.|
-|[RDC01002](../diagnostics/rdc01002.md): Hungarian notation|A rename to the word after the prefix (`strName` to `Name`), or to a name the user chooses.|
+|[RDC01001](../diagnostics/rdc01001.md): a name that does not say what it is|A rename to a name the user chooses. The name of a module or of a form's control has none.|
+|[RDC01002](../diagnostics/rdc01002.md): Hungarian notation|A rename to the word after the prefix (`strName` to `Name`), or to a name the user chooses. The name of a module or of a form's control has none.|
 |[RDC01013](../diagnostics/rdc01013.md): a parameter not used|A removal of the parameter.|
 |[RDC00319](../diagnostics/rdc00319.md): the accessors of a property written out of order|A move of the accessor up.|
 |[RDC00311](../diagnostics/rdc00311.md): a `CreateObject` call of a class the project references|A declaration of the variable as the class.|

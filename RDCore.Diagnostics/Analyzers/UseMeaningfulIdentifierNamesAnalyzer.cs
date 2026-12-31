@@ -1,8 +1,6 @@
 using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
-using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Platform.Protocol;
 using System.Globalization;
 using System.Text;
 using RDCore.SDK.Extensibility.Diagnostics;
@@ -15,10 +13,9 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <remarks>
 /// The rules are those of Rubberduck's <em>meaningful names</em> inspection. A name that breaks one and that is approved is listed in
 /// <see cref="DiagnosticsOptions.MeaningfulNames"/>: the counter of a loop is <c>i</c>, and not worth a diagnostic everywhere it is written. The names this applies to are
-/// those the module chooses (<see cref="DeclaredNames"/>): the handler of an event of the workspace or of a form's control, and the implementation of a
-/// member of an interface of the workspace, are among them, at the handler or the implementation. Such a name is changed by renaming the event, the control
-/// or the interface member, and the finding offers no rename of its own. Every finding offers to allow its name. The first rule a name breaks is the one
-/// reported.
+/// those the module chooses (<see cref="DeclaredNames"/>), and those of the controls of a form, where its designer declares them
+/// (<see cref="FormControlNames"/>). A control is not renamed from where its form names it: its finding offers no rename. Every finding offers to allow
+/// its name. The first rule a name breaks is the one reported.
 /// </remarks>
 /// <param name="options">The settings of the extension.</param>
 internal sealed class UseMeaningfulIdentifierNamesAnalyzer(IOptions<DiagnosticsOptions> options) : IModuleAnalyzer
@@ -34,26 +31,28 @@ internal sealed class UseMeaningfulIdentifierNamesAnalyzer(IOptions<DiagnosticsO
     public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
     {
         var allowed = new HashSet<string>(options.Value.MeaningfulNames.AllowedNames ?? [], StringComparer.OrdinalIgnoreCase);
-        return context.ParseResult.SyntaxTree is { } module ? Analyze(module, allowed, context.Semantics?.Declarations) : [];
+        bool IsReported(string name) => !allowed.Contains(name) && MessageFor(name) is not null;
+
+        var declared = context.ParseResult.SyntaxTree is { } module
+            ? DeclaredNames.In(module, context.Semantics?.Declarations).Where(declared => IsReported(declared.Name))
+            : [];
+        return Findings(declared.Concat(FormControlNames.In(context, IsReported)));
     }
 
-    private IEnumerable<AnalyzerFinding> Analyze(ModuleNode module, HashSet<string> allowed, IEnumerable<DeclarationFactDto>? declarations)
-        => DeclaredNames.In(module, declarations)
-            .Where(declared => !allowed.Contains(declared.Name))
-            .Select(declared => (declared, message: MessageFor(declared.Name)))
-            .Where(entry => entry.message is not null)
-            .Select(entry => new AnalyzerFinding(
+    private static IEnumerable<AnalyzerFinding> Findings(IEnumerable<DeclaredName> names)
+        => names
+            .Select(declared => new AnalyzerFinding(
                 RDCoreDiagnosticId.UseMeaningfulIdentifierNames.ToCode(),
-                entry.declared.Range,
+                declared.Range,
                 DiagnosticSeverity.Information,
-                AnalyzerMessages.Format(entry.message!, entry.declared.Name))
+                AnalyzerMessages.Format(MessageFor(declared.Name)!, declared.Name))
             {
-                // only the user can say what the name means; a module is renamed where the project names it, and a handler or an implementation with the
-                // event, the control or the interface member it is bound to, and neither by a rename of its name. Any name can be allowed.
+                // only the user can say what the name means; a module is renamed where the project names it, and a control where the code names it: neither by a
+                // rename where the finding is. Any name can be allowed.
                 Fixes = new DiagnosticFixes
                 {
-                    Rename = entry.declared.IsModule || entry.declared.IsBound ? null : new RenameFix(),
-                    Setting = AllowedNames.Allowing(nameof(DiagnosticsOptions.MeaningfulNames), entry.declared.Name),
+                    Rename = declared.HasRename ? new RenameFix() : null,
+                    Setting = AllowedNames.Allowing(nameof(DiagnosticsOptions.MeaningfulNames), declared.Name),
                 },
             });
 
