@@ -194,16 +194,19 @@ public sealed class HandlerLensTests
         }, await HandlesAsync("Board.frm", SupportedLanguages.VB6));
     }
 
+    // the click of a control array's control has the control's index: which declaration is compiled decides whether the event calls it.
     [TestMethod]
-    public async Task AHandlerDeclaredInADeadBranchOnly_HasNoLens()
+    [DataRow(0, true, DisplayName = "the one with the event's parameters is live")]
+    [DataRow(1, false, DisplayName = "the one with none is")]
+    public async Task AHandlerWrittenInTwoBranches_IsCheckedAsTheLiveOne(int dead, bool hasLens)
     {
         var parse = Form(
-            "#If Win64 Then", "Private Sub Ok_Click()", "End Sub", "#End If",
+            "#If Win64 Then", "Private Sub Choice_Click()", "End Sub", "#End If",
             "#If Win32 Then", "Private Sub Choice_Click(Index As Integer)", "End Sub", "#End If");
-        var dead = parse.PrecompilerTrivia.SelectMany(node => node.Descendants().Prepend(node)).OfType<PrecompilerIfBlockStatementNode>().First();
-        _branches.Record(parse, [dead.Children.OfType<PrecompilerTriviaNode>().First().SourceLocation]);
+        var blocks = parse.PrecompilerTrivia.SelectMany(node => node.Descendants().Prepend(node)).OfType<PrecompilerIfBlockStatementNode>().ToArray();
+        _branches.Record(parse, [blocks[dead].Children.OfType<PrecompilerTriviaNode>().First().SourceLocation]);
 
-        CollectionAssert.AreEqual(new[] { Lens("Private Sub Choice_Click(Index As Integer)", "CommandButton", "Click") },
+        CollectionAssert.AreEqual(hasLens ? [Lens("Private Sub Choice_Click(Index As Integer)", "CommandButton", "Click")] : Array.Empty<string>(),
             await HandlesAsync("Board.frm", SupportedLanguages.VB6));
     }
 
