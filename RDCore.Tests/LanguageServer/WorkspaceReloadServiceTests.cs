@@ -126,7 +126,7 @@ public sealed class WorkspaceReloadServiceTests
     }
 
     // a client opens a module while a reload defines the workspace: the parser hasn't answered for the client's text yet, and the module is one of the workspace
-    // all the same. It was left out, and the others kept errors about its members.
+    // all the same: if it were left out, the others would have errors about its members.
     [TestMethod]
     public async Task AModuleOpened_WhileAReloadDefinesTheWorkspace_IsOneTheWorkspaceIsDefinedWith()
     {

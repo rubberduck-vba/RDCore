@@ -98,8 +98,8 @@ internal interface ISymbolSyncService
     Task SyncDocumentAsync(Uri documentUri, CancellationToken token);
 
     /// <summary>
-    /// Says that the environment host is to be told of a document before it runs something, and not at once: a form whose controls moved, or have other
-    /// properties, is another form to show, and the same to every module's code.
+    /// Says that the environment host is to be told of a document before it runs something, and not at once: a form whose controls moved, or whose properties
+    /// changed, is shown differently, and declares the same to every module's code.
     /// </summary>
     /// <param name="documentUri">The address of the document.</param>
     void Defer(Uri documentUri);
