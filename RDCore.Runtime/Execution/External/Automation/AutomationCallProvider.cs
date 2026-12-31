@@ -165,7 +165,7 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         // the member is whatever the server handed over: a value, or an object of a class of the libraries - Excel's sheets are enumerated as sheets.
         var last = Moved.TryGetValue(enumerator, out var box) ? box.Value : null;
         return RuntimeSemanticsEvaluationResult.Success(
-            AutomationMarshaller.FromAutomation(last, VBVariantType.TypeInfo, (value, declared) => Wrap(value, declared, session.Symbols.Resolver)));
+            AutomationMarshaller.FromAutomation(last, VBVariantType.TypeInfo, session.Environment.Regional, (value, declared) => Wrap(value, declared, session.Symbols.Resolver)));
     }
 
     private RuntimeSemanticsEvaluationResult Call(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
@@ -230,7 +230,7 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         // MS-VBAL §5.4.2.4: what the enumeration member returns is the enumerator the loop drives, and its class is the standard library's.
         var enumeration = member.TryGetProperty(SymbolProperties.UserMemId, out var userMemId) && userMemId == WellKnownDispIds.NewEnum;
         return RuntimeSemanticsEvaluationResult.Success(AutomationMarshaller.FromAutomation(
-            result, member.ResolvedType, (value, declared) => enumeration ? WrapEnumerator(value, resolver) : Wrap(value, declared, resolver)));
+            result, member.ResolvedType, session.Environment.Regional, (value, declared) => enumeration ? WrapEnumerator(value, resolver) : Wrap(value, declared, resolver)));
     }
 
     private VBTypedValue WrapEnumerator(object enumerator, IRuntimeSymbolResolver resolver) => _objects.WrapEnumerator(enumerator, resolver);
@@ -338,7 +338,7 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
 
             try
             {
-                var written = AutomationMarshaller.FromAutomation(now, variableType, (value, declared) => Wrap(value, declared, resolver));
+                var written = AutomationMarshaller.FromAutomation(now, variableType, session.Environment.Regional, (value, declared) => Wrap(value, declared, resolver));
 
                 // the variable holds the object the server left in it, and lets go of the one it held, as an assignment makes it.
                 var before = ObjectReferences.HeldIn(session, variable);

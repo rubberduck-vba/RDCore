@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 
 namespace RDCore.Runtime.Execution.External.Native;
@@ -167,7 +168,8 @@ internal static class NativeValues
             VBDateType => new VBDateValue(Convert.ToDouble(value, invariant)),
             VBCurrencyType => new VBCurrencyValue(new VBRuntimeCurrencyValue(Convert.ToInt64(value, invariant)).Value),
             VBStringType => new VBStringValue(Convert.ToString(value, invariant) ?? string.Empty),
-            _ => AutomationMarshaller.FromAutomation(value, declared, (_, _) => VBObjectValue.Nothing),
+            // a pointer, which no text is read for.
+            _ => AutomationMarshaller.FromAutomation(value, declared, RegionalSettings.Default, (_, _) => VBObjectValue.Nothing),
         };
     }
 }
