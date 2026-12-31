@@ -60,7 +60,7 @@ The shell is fun, but the real work happens in the language server behind it, an
 ## Good to know
 
 - **RDCore is a 64-bit process**, so what it loads must be 64-bit too:
-  - UserForms need 64-bit Office (the 64-bit Microsoft Forms 2.0);
+  - UserForms need 64-bit Office (the 64-bit Microsoft Forms 2.0), or [`rdc port`](rdc.md#porting-a-form-to-rdforms) makes one an RDForms form, which needs no Office and runs on every platform;
   - a `Declare` statement's library must be a 64-bit DLL;
   - Office automation (`CreateObject("Excel.Application")`) needs the Office application installed.
 - **Your settings** are kept in `%APPDATA%\RDCore`, and the **logs** in `%LOCALAPPDATA%\RDCore\Logs`. Nothing is written into the platform's folder, so updating means replacing that folder.
