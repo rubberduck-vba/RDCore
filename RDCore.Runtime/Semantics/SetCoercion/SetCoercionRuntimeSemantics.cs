@@ -1,6 +1,7 @@
 using RDCore.SDK;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -10,6 +11,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
 
@@ -89,7 +91,31 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
             return false;
         }
 
-        return RuntimeExpressionEvaluator.IsInstanceOf(session, source, destinationClass.Symbol) is { } isOf && (isOf || SetCoercionFacts.IsRootInterface(destinationClass.Symbol));
+        // the class is read before the question is asked: when it is edited meanwhile, the answer is kept with the one that is let go of.
+        var declared = session.Symbols.TryGetInstance(source, out var live) && live is ObjectInstance instance ? instance.Declared : null;
+        if (declared is not null && declared.Accepts(destinationClass))
+        {
+            return true;
+        }
+
+        if (RuntimeExpressionEvaluator.IsInstanceOf(session, source, destinationClass.Symbol) is not { } isOf)
+        {
+            return false;
+        }
+
+        if (!isOf)
+        {
+            return SetCoercionFacts.IsRootInterface(destinationClass.Symbol);
+        }
+
+        // yes is the answer for every object of the class, and is kept, but for two: a late-bound object, whose class its server says and the class it is held
+        // as does not; and a class of a library, which the server that holds the object is asked about, or the designer of a form.
+        if (declared is { Traits.IsVbaCode: true } && destinationClass.Symbol.GetProperty(SymbolProperties.Library) is not { Length: > 0 })
+        {
+            declared.Accept(destinationClass);
+        }
+
+        return true;
     }
 
     private VBRuntimeErrorInfo OnSetCoercionTypeMismatch(ExpressionNode expression) =>
