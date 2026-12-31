@@ -484,7 +484,7 @@ A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's n
 > [!NOTE]
 > **Not implemented.** The classes an environment-host session saw the object hold while it ran are not a source.
 
-An access on an object whose known classes include the symbol's class is backed by what is known, and labeled so (`Late-bound: the object holds a Class1`). Any other access that is proposed is only possible (`Late-bound: the object may hold a Class1`). Each kind is confirmed on its own.
+An access on an object whose known classes include the symbol's class is backed by what is known, and labeled so (`Late-bound: Class1 is among the object's known types`). Any other access that is proposed is only possible (`Late-bound: the object may be of type Class1`). Each kind is confirmed on its own.
 
 A client that takes change annotations is sent the edits of strings and of late-bound accesses annotated, with `needsConfirmation`, and asks its user itself. Any other client is asked first, with `window/showMessageRequest`: once for the strings, once for the backed late-bound accesses, and once for the possible ones. For each question it is sent the edits with them or without them, and nothing at all when the user chooses neither. A client that expects [`Unattended`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.Unattended.html) is asked nothing: it is sent the rest of the rename, without the edits of strings and of late-bound accesses.
 

@@ -304,9 +304,14 @@ public static class SymbolNavigation
             .Where(found => found.Sites.Count > 0)
             .Select(found => new ImplementedMember(SymbolUri.ModuleNameOf(NameOccurrences.ModuleOf(found.Member.Uri)), found.Member.Name, found.Sites[0]))];
 
-    // where a symbol the workspace declares is declared; null for a library's.
+    // where a symbol the workspace declares is declared; null for a library's, which is looked up in no module.
     internal static SymbolSite? DeclarationOf(RenameContext context, Symbol symbol)
     {
+        if (!NameOccurrences.IsOfAModule(context, symbol))
+        {
+            return null;
+        }
+
         var declared = NameOccurrences.SymbolOf(context, symbol.SemanticId) ?? symbol;
         return NameOccurrences.IsDeclaredBy(context, declared) && Definitions(declared) is [var first, ..] ? first : null;
     }

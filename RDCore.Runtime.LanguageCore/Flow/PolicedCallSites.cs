@@ -116,7 +116,7 @@ public static class PolicedCallSites
     // a Declare'd procedure is a library import, which reaches its library's entry point; a standard-library member is what its declaration states
     // (StdLibSymbolProperties.Category).
     private static (string Member, ExecutionCategory Category, ExecutionTarget? Target)? CategoryOf(SemanticId binding, ScopeTree scopes)
-        => FlowSymbols.SymbolOf(scopes, binding) switch
+        => scopes.SymbolOf(binding) switch
         {
             VBTypeMemberSymbol import when import is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
                 => (import.Name, ExecutionCategory.LibraryImports, ExecutionTarget.Of(import)),

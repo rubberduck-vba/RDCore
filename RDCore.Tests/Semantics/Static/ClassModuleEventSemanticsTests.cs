@@ -6,9 +6,11 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using RDCore.Symbols;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -99,6 +101,12 @@ public sealed class ClassModuleEventSemanticsTests
     #region Handlers
 
     [TestMethod]
+    public void AHandlerNamedInAnotherCase_IsCheckedAsAHandler()
+        => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
+            "Private WithEvents Src As Source\r\n" +
+            "Private Function SRC_changed(ByVal Value As Long)\r\nEnd Function\r\n"));
+
+    [TestMethod]
     public void AHandlerThatIsAFunction_IsInvalid()
         => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
             "Private WithEvents Src As Source\r\nPrivate Function Src_Changed(ByVal Value As Long) As Long\r\nEnd Function\r\n"));
@@ -132,6 +140,12 @@ public sealed class ClassModuleEventSemanticsTests
         => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
             "Private WithEvents Src As Source\r\nPrivate Sub Src_Changed(Optional ByVal Value As Long)\r\nEnd Sub\r\n"));
 
+    [TestMethod]
+    [DataRow("Public Property Get Src_Changed() As Long\r\nEnd Property\r\n", DisplayName = "a Property Get")]
+    [DataRow("Private Src_Changed As Long\r\n", DisplayName = "a variable")]
+    public void AMemberNamedForAnEventThatIsNoProcedure_IsNoHandler(string member)
+        => Assert.IsEmpty(Check("Private WithEvents Src As Source\r\n" + member));
+
     // the shape a control's type library gives them, whatever their names.
     [TestMethod]
     [DataRow("ByVal Button As Integer, ByVal Shift As Integer, ByVal x As Long, ByVal y As Long", true, DisplayName = "a ListView's mouse event")]
@@ -163,6 +177,45 @@ public sealed class ClassModuleEventSemanticsTests
     [TestMethod]
     public void AProcedureNamedForAVariableThatIsNotWithEvents_IsNoHandler()
         => Assert.IsEmpty(Check("Private Plain As Source\r\nPrivate Sub Plain_Changed()\r\nEnd Sub\r\n"));
+
+    // a procedure that counts how often its name is read.
+    private sealed record class CountedProcedure : VBProcedureMemberSymbol
+    {
+        private readonly StrongBox<int> _reads;
+
+        public CountedProcedure(VBProcedureMemberSymbol procedure, StrongBox<int> reads) : base(procedure)
+        {
+            _reads = reads;
+        }
+
+        public override string Name
+        {
+            get
+            {
+                _reads.Value++;
+                return base.Name;
+            }
+        }
+    }
+
+    [TestMethod]
+    public void TheProceduresOfAClass_AreNotReadAgain_ForEachEventOfEachVariable()
+    {
+        var events = string.Concat(Enumerable.Range(0, 20).Select(index => $"Public Event Raised{index}()\r\n"));
+        var variables = string.Concat(Enumerable.Range(0, 10).Select(index => $"Private WithEvents Src{index} As Raiser\r\n"));
+        var procedures = string.Concat(Enumerable.Range(0, 10).Select(index => $"Private Sub Src{index}_Raised{index}()\r\nEnd Sub\r\nPrivate Sub Other{index}()\r\nEnd Sub\r\n"));
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Class("Raiser", events), Class("Sink", variables + procedures)], new IntrinsicSymbolResolver(), true);
+        var sink = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Sink", ScopeKind.Global, ModuleUri("Sink")).Symbol);
+        var reads = new StrongBox<int>();
+        sink = sink with { Members = [.. sink.Members.Select(member => member is VBProcedureMemberSymbol procedure ? new CountedProcedure(procedure, reads) : member)] };
+
+        reads.Value = 0;
+        var handlers = ClassModuleEventSemantics.HandlersIn(sink, resolver, designer: null).ToList();
+
+        Assert.HasCount(10, handlers);
+        // 20 procedures, once or twice each; one look at each for each of the 200 events would be 4,000.
+        Assert.IsInRange(20, 60, reads.Value);
+    }
 
     [TestMethod]
     public void EachInvalidHandler_IsReportedOnItsOwn()
