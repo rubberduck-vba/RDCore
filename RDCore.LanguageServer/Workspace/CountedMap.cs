@@ -16,10 +16,14 @@ internal sealed class CountedMap<TKey, TValue> : IEnumerable<KeyValuePair<TKey, 
     private readonly ConcurrentDictionary<TKey, TValue> _entries = new();
     private long _changes;
 
-    /// <summary>A number that is another one once an entry was written or removed, or <see cref="Changed"/> was called. It only goes up.</summary>
+    /// <summary>
+    /// A number that is another one once an entry was written or removed, or <see cref="Changed"/> was called. It only goes up.
+    /// </summary>
     public long Changes => Interlocked.Read(ref _changes);
 
-    /// <summary>Says that what the entries are read with changed, though no entry did.</summary>
+    /// <summary>
+    /// Says that what the entries are read with changed, though no entry did.
+    /// </summary>
     public void Changed() => Interlocked.Increment(ref _changes);
 
     public TValue this[TKey key]
