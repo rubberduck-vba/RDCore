@@ -135,6 +135,34 @@ public sealed class FormDrawingTests
     }
 
     [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("fr-CA")]
+    public void TheProperties_AreInTheOrderOfTheirGroupsAsShown_AndByNameInEach(string language)
+    {
+        var before = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+
+            var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Text = Form, Controls = [new DesignerControlName { Name = "A" }] }).Properties;
+
+            var groups = properties.Select(property => property.Category).ToArray();
+            var shown = groups.Distinct().ToArray();
+            Assert.IsGreaterThan(1, shown.Length);
+            CollectionAssert.AreEqual(shown.Order(StringComparer.Create(CultureInfo.GetCultureInfo(language), ignoreCase: true)).ToArray(), shown);
+            CollectionAssert.AreEqual(shown.SelectMany(group => groups.Where(each => each == group)).ToArray(), groups, "each group is in one piece");
+            foreach (var group in properties.GroupBy(property => property.Category, property => property.Name))
+            {
+                CollectionAssert.AreEqual(group.Order(StringComparer.OrdinalIgnoreCase).ToArray(), group.ToArray(), group.Key);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
+    }
+
+    [TestMethod]
     public async Task TheProperties_NeedNoPicture_AndNameTheirEditor()
     {
         using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));

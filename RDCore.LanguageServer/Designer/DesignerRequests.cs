@@ -83,12 +83,14 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         };
     }
 
+    // in the order a list shows them: the groups by the name they are shown under, in the user's language, and the properties of each by theirs.
     public static DesignerPropertiesResult PropertiesOf(DesignerPropertiesParams request)
         => FormDesign.PropertiesOf(request.Text, [.. request.Controls.Select(Named)], CultureInfo.CurrentUICulture) is not { } properties
             ? new DesignerPropertiesResult { Problem = UnknownClassOf(request.Text, request.Controls) ?? DesignerMessages.NoProperties }
             : new DesignerPropertiesResult
             {
-                Properties = [.. properties.Select(property => new DesignerProperty
+                Properties = [.. properties.OrderBy(property => property.Category, StringComparer.Create(CultureInfo.CurrentUICulture, ignoreCase: true))
+                    .ThenBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Select(property => new DesignerProperty
                 {
                     Name = property.Name,
                     Category = property.Category,
