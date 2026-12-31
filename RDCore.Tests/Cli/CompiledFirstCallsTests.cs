@@ -98,6 +98,42 @@ public sealed class CompiledFirstCallsTests
         }
     }
 
+    // two recursions, of one procedure and of two in turn, compiled while the first of their activations are on the stack: each finds it full where it did.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ARecursionCompiledWhileItRuns_RaisesError28AtTheDepthTheInterpreterDoes()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var program = Program(
+            "Private Depth As Long",
+            "Public Sub Main()",
+            "    On Error Resume Next",
+            "    Down 1",
+            "    Debug.Print Err.Number; Depth",
+            "    Err.Clear",
+            "    Ping 1",
+            "    Debug.Print Err.Number; Depth",
+            "End Sub",
+            "Private Sub Down(ByVal n As Long)",
+            "    Depth = n",
+            "    Down n + 1",
+            "End Sub",
+            "Private Sub Ping(ByVal n As Long)",
+            "    Depth = n",
+            "    Pong n + 1",
+            "End Sub",
+            "Private Sub Pong(ByVal n As Long)",
+            "    Depth = n",
+            "    Ping n + 1",
+            "End Sub");
+        var expected = await RunAsync(program, VBExecutionEngine.Interpreter, 0);
+        StringAssert.StartsWith(expected.Observed, "Completed | 28 ");
+
+        var run = await RunAsync(program, VBExecutionEngine.Compiled, 3);
+        Assert.AreEqual(expected.Observed, run.Observed);
+        CollectionAssert.IsSubsetOf(new[] { "Down", "Ping", "Pong" }, run.Compiled.ToArray());
+    }
+
     private static readonly (string Name, string Source)[] Classes =
     [
         ("Counter", ModuleWorkspace.ClassModule("Counter",

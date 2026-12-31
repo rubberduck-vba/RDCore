@@ -81,9 +81,10 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
     /// <summary>
     /// How many calls of a procedure that has no loop the interpreter runs before the procedure is compiled: most procedures of a program are called a few
-    /// times, and compiling one takes as long as hundreds of its calls save.
+    /// times, and compiling one takes as long as hundreds of its calls save (about 500, measured with procedures of a few statements). This many cost one
+    /// that is called for long about a twentieth of its compilation.
     /// </summary>
-    public const int FirstCalls = 3;
+    public const int FirstCalls = 30;
 
     // how many calls of a body are still the interpreter's (FirstCalls), from the first time it is asked for: none of one that has a loop.
     private readonly ConditionalWeakTable<InstructionList, StrongBox<int>> _callsLeft = [];
