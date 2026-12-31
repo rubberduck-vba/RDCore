@@ -29,6 +29,13 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
     public static bool Is(DocumentUri uri)
         => Path.GetExtension(uri.Path).Equals(FormDesigner.RDFormsDocumentExtension, StringComparison.OrdinalIgnoreCase);
 
+    // the module, among the documents, of the form whose document that is; none when no form has it.
+    public static WorkspaceDocument? ModuleOf(DocumentUri uri, IEnumerable<WorkspaceDocument> documents)
+        => PathOf(uri) is { } path
+            ? documents.FirstOrDefault(module => module.Id.Uri.GetFileSystemPath() is var modulePath
+                && ProjectModuleKinds.IsRDFormsModule(modulePath) && WorkspacePaths.Same(FormDesigner.RDFormsDocumentOf(modulePath), path))
+            : null;
+
     public void Opened(DocumentUri uri, string text, int version)
     {
         if (PathOf(uri) is { } path)
