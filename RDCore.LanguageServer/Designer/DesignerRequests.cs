@@ -90,40 +90,66 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             : new DesignerPropertiesResult
             {
                 Properties = [.. properties.OrderBy(property => property.Category, StringComparer.Create(CultureInfo.CurrentUICulture, ignoreCase: true))
-                    .ThenBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Select(property => new DesignerProperty
-                {
-                    Name = property.Name,
-                    Category = property.Category,
-                    Description = property.Description,
-                    Value = property.Value,
-                    Display = property.Display,
-                    IsDefault = property.IsDefault,
-                    Editor = property.Editor switch
-                    {
-                        DesignEditor.Text => DesignerEditor.Text,
-                        DesignEditor.Number => DesignerEditor.Number,
-                        DesignEditor.YesNo => DesignerEditor.YesNo,
-                        DesignEditor.Choice => DesignerEditor.Choice,
-                        DesignEditor.Color => DesignerEditor.Color,
-                        DesignEditor.Font => DesignerEditor.Font,
-                        _ => DesignerEditor.None,
-                    },
-                    Choices = [.. property.Choices.Select(choice => new DesignerChoice { Value = choice.Value, Label = choice.Label })],
-                    IsReadOnly = property.IsReadOnly,
-                    Font = property.Font is { } font
-                        ? new DesignerFont
-                        {
-                            Name = font.Name,
-                            Size = font.Size,
-                            Weight = font.Weight,
-                            IsBold = font.Bold,
-                            IsItalic = font.Italic,
-                            IsUnderline = font.Underline,
-                            IsStrikethrough = font.Strikethrough,
-                        }
-                        : null,
-                })],
+                    .ThenBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Select(property => PropertyOf(property, request.DesignerVersion))],
             };
+
+    // a property of the list, or a column of a property's items, with the editor that a view of the version given has for it.
+    private static DesignerProperty PropertyOf(DesignProperty property, int version)
+    {
+        var editor = KnownTo(version, property.Editor switch
+        {
+            DesignEditor.Text => DesignerEditor.Text,
+            DesignEditor.Number => DesignerEditor.Number,
+            DesignEditor.YesNo => DesignerEditor.YesNo,
+            DesignEditor.Choice => DesignerEditor.Choice,
+            DesignEditor.Color => DesignerEditor.Color,
+            DesignEditor.Font => DesignerEditor.Font,
+            DesignEditor.Items => DesignerEditor.Items,
+            _ => DesignerEditor.None,
+        });
+        return new DesignerProperty
+        {
+            Name = property.Name,
+            Category = property.Category,
+            Description = property.Description,
+            Value = property.Value,
+            Display = property.Display,
+            IsDefault = property.IsDefault,
+            Editor = editor,
+            Choices = [.. property.Choices.Select(choice => new DesignerChoice { Value = choice.Value, Label = choice.Label })],
+            IsReadOnly = property.IsReadOnly || editor == DesignerEditor.None,
+            Font = property.Font is { } font
+                ? new DesignerFont
+                {
+                    Name = font.Name,
+                    Size = font.Size,
+                    Weight = font.Weight,
+                    IsBold = font.Bold,
+                    IsItalic = font.Italic,
+                    IsUnderline = font.Underline,
+                    IsStrikethrough = font.Strikethrough,
+                }
+                : null,
+            // an item is under no other: MaxLevel and each Level are 0.
+            Items = editor == DesignerEditor.Items && property.Items is { } items
+                ? new DesignerItems
+                {
+                    Columns = [.. items.Columns.Select(column => PropertyOf(column, version))],
+                    Rows = [.. items.Rows.Select(row => new DesignerItem { From = row.From, Values = row.Values })],
+                    Note = items.Note,
+                }
+                : null,
+        };
+    }
+
+    // an editor that a view of an earlier version does not have: a value that can be typed is a text, and any other is only shown.
+    internal static DesignerEditor KnownTo(int version, DesignerEditor editor)
+        => version >= DesignerServerCapability.Format ? editor : editor switch
+        {
+            DesignerEditor.Sides or DesignerEditor.Picture => DesignerEditor.Text,
+            DesignerEditor.Items => DesignerEditor.None,
+            _ => editor,
+        };
 
     public static DesignerToolboxResult Toolbox() => new()
     {
@@ -146,6 +172,10 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         {
             case DesignerActionKind.Delete:
                 edit = FormDesign.Delete(text, [.. action.Controls.Select(Named)], culture);
+                break;
+            case DesignerActionKind.Set when action.Items is { } items:
+                edit = FormDesign.SetItems(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty,
+                    [.. items.Select(item => new DesignItem(item.From, item.Values))], culture);
                 break;
             case DesignerActionKind.Set:
                 edit = FormDesign.Set(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture);

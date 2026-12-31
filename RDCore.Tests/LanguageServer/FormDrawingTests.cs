@@ -180,6 +180,87 @@ public sealed class FormDrawingTests
         Assert.AreEqual(DesignerMessages.NoProperties, refused.GetProperty("problem").GetString());
     }
 
+    private static readonly string Listed = Form.Replace("</Form>",
+        "  <ListBox Name=\"L\" Sorted=\"True\"><ListBox.Items><ListItem Text=\"a\" Value=\"\" Extra=\"x\" /><ListItem Text=\"b\" Name=\"two\" /></ListBox.Items></ListBox>\n</Form>");
+
+    private static readonly DesignerControlName[] TheList = [new() { Name = "L" }];
+
+    private static async Task<DesignerProperty> ItemsAsync(FormDrawing drawing, string text, int version)
+    {
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerProperties,
+            new DesignerPropertiesParams { Uri = Document, Text = text, Controls = TheList, DesignerVersion = version });
+        return answer.GetProperty("properties").Deserialize<DesignerProperty[]>(RDCorePlatformJson.Options)!.Single(each => each.Name == "Items");
+    }
+
+    [TestMethod]
+    public async Task TheItemsOfAList_AreATable_ThatComesBackAsAnEdit()
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var property = await ItemsAsync(drawing, Listed, DesignerServerCapability.Format);
+        Assert.AreEqual((DesignerEditor.Items, false, ""), (property.Editor, property.IsReadOnly, property.Value));
+        var items = property.Items!;
+        Assert.AreEqual((0, true), (items.MaxLevel, items.Note is not null));
+        CollectionAssert.AreEqual(new[] { ("Text", DesignerEditor.Text), ("Value", DesignerEditor.Text), ("Name", DesignerEditor.Text), ("Tag", DesignerEditor.Text) },
+            items.Columns.Select(column => (column.Name, column.Editor)).ToArray());
+        Assert.AreEqual("0: Text=a, Value=, Name=null, Tag=null; 1: Text=b, Value=null, Name=two, Tag=null", string.Join("; ", items.Rows.Select(row
+            => $"{row.From}: {string.Join(", ", row.Values.Select(value => $"{value.Key}={value.Value ?? "null"}"))}")));
+
+        // the last goes first, the other loses its empty value, and one is added.
+        DesignerItem[] rows = [items.Rows[1], items.Rows[0] with { Values = new Dictionary<string, string?> { ["Value"] = null } }, new() { Values = new Dictionary<string, string?> { ["Text"] = "c", ["Tag"] = null } }];
+        var text = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = rows }, drawing, Listed);
+        Assert.AreEqual(Listed.Replace("<ListItem Text=\"a\" Value=\"\" Extra=\"x\" /><ListItem Text=\"b\" Name=\"two\" />",
+            "<ListItem Text=\"b\" Name=\"two\" /><ListItem Text=\"a\" Extra=\"x\" /><ListItem Text=\"c\" />"), text);
+
+        // removing them all leaves a comment that is no item's, and a reset does not.
+        var noted = Listed.Replace("<ListBox.Items>", "<ListBox.Items><!-- ours -->");
+        var none = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = [] }, drawing, noted);
+        var reset = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items" }, drawing, noted);
+        var before = Listed[..Listed.IndexOf("<ListBox.Items>", StringComparison.Ordinal)];
+        Assert.AreEqual(before + "<ListBox.Items><!-- ours --></ListBox.Items></ListBox>\n</Form>", none);
+        Assert.AreEqual(before + "</ListBox>\n</Form>", reset);
+    }
+
+    [TestMethod]
+    [DataRow(0, DisplayName = "a view that does not say its version")]
+    [DataRow(DesignerServerCapability.Code, DisplayName = "the version before the items")]
+    public async Task AnOlderView_ShowsHowManyItemsThereAre(int version)
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var older = await ItemsAsync(drawing, Listed, version);
+        var newer = await ItemsAsync(drawing, Listed, DesignerServerCapability.Format);
+
+        Assert.AreEqual((DesignerEditor.None, true, newer.Display), (older.Editor, older.IsReadOnly, older.Display));
+        Assert.IsNull(older.Items);
+        StringAssert.StartsWith(older.Display, "2 ");
+    }
+
+    [TestMethod]
+    [DataRow(DesignerServerCapability.Format, DesignerEditor.Picture, DesignerEditor.Picture)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Picture, DesignerEditor.Text)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Sides, DesignerEditor.Text)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Items, DesignerEditor.None)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Font, DesignerEditor.Font)]
+    public void AView_IsGivenAnEditorThatItHas(int version, DesignerEditor editor, DesignerEditor expected)
+        => Assert.AreEqual(expected, DesignerRequests.KnownTo(version, editor));
+
+    [TestMethod]
+    [DataRow(0, 0, DisplayName = "an item twice")]
+    [DataRow(0, 2, DisplayName = "an item the list has not")]
+    public async Task ItemsThatAreNotTheLists_AreRefusedWithASentence(int first, int second)
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams
+        {
+            Uri = Document, Text = Listed, Action = new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = [new() { From = first }, new() { From = second }] },
+        });
+
+        Assert.IsFalse(string.IsNullOrEmpty(answer.GetProperty("problem").GetString()));
+        Assert.AreEqual(0, answer.GetProperty("edits").GetArrayLength());
+    }
+
     [TestMethod]
     [DataRow("uc1", true)]
     [DataRow("A", false)]
@@ -354,13 +435,14 @@ public sealed class FormDrawingTests
     }
 
     // the text once the answer's edits are applied to it.
-    private static async Task<string> EditedAsync(DesignerAction action, FormDrawing? drawing = null)
+    private static async Task<string> EditedAsync(DesignerAction action, FormDrawing? drawing = null, string? text = null)
     {
+        text ??= Nested;
         using var own = Sut(() => new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options))));
-        var answer = await AskAsync(drawing ?? own, RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams { Uri = Document, Text = Nested, Action = action });
+        var answer = await AskAsync(drawing ?? own, RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams { Uri = Document, Text = text, Action = action });
         var result = answer.Deserialize<DesignerEditResult>(RDCorePlatformJson.Options)!;
         Assert.IsNull(result.Problem);
-        return RefactorTextEdit.Apply(Nested, result.Edits);
+        return RefactorTextEdit.Apply(text, result.Edits);
     }
 
     // nothing here asks of the code: DesignerCodeTests does.
