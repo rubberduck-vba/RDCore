@@ -286,6 +286,8 @@ avec sa ligne dans un formulaire VB6. Il n'en écrit aucun pour une propriété 
 Visual Basic), le `LinkTopic` d'un formulaire ou une propriété d'un UserForm laissée à sa valeur par défaut. Les données qu'une telle propriété a dans le
 `.frx` ne sont pas dans le `.xaml` : le `.frx` reste donc.
 
+Le portage écrit les positions et les tailles en pixels entiers, chacune arrondie séparément au pixel le plus proche, un demi vers le bas : des boutons de même taille le restent, et aucune taille supérieure à 0 ne devient 0. Il en va de même de la zone que fait défiler un formulaire ou un Frame, de la taille des onglets, de la largeur des colonnes, et des extrémités d'une Line là où elles sont en pixels. Une échelle, comme `ScaleWidth`, et la taille d'une police en points restent telles quelles. Une longueur qui tombait entre deux pixels devient donc une autre : un bouton de UserForm large de 85 points fait 113 pixels, ce que le code lit comme 84,75 points, et une ligne qui compare sa largeur à 85 ne les trouve plus égales. Ce que le code calcule n'est pas arrondi.
+
 Les classes d'un formulaire RDForms sont celles de RDForms, certains de leurs membres ont un autre nom ou d'autres valeurs, et son code lit les positions et les
 tailles en pixels, celui d'un formulaire VB6 en twips et celui d'un UserForm en points. Le portage réécrit le code pour tout cela, dans le module du formulaire
 et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées. Dans le code d'un formulaire VB6, où un pixel vaut 15 twips :

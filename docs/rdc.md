@@ -270,6 +270,8 @@ A property RDForms does not have does not stop the port: it is kept in the `.xam
 form. It writes none for a property that changes nothing, such as `_ExtentX` (used only by Visual Basic's designer), a form's `LinkTopic` or a UserForm's
 property left at its default value. What such a property has in the `.frx` is not in the `.xaml`, so the `.frx` stays.
 
+The port writes places and sizes in whole pixels, each rounded on its own to the nearest one, a half down: buttons of one size stay one size, and no size above 0 becomes 0. So are the area that a form or a Frame scrolls, a tab's size, the widths of columns, and the ends of a Line where they are in pixels. A scale, such as `ScaleWidth`, and a font's size in points stay as they are. A length that was between two pixels is then another one: a UserForm's button 85 points wide is 113 pixels, which the code reads as 84.75 points, so a line that compares its width with 85 no longer finds them equal. What the code computes is not rounded.
+
 An RDForms form's classes are RDForms' own, some of their members have another name or other values, and its code reads positions and sizes in pixels, where
 a VB6 form's reads twips and a UserForm's reads points. The port rewrites the code for all of these, in the form's module and in the others that use it, and
 lists the lines it changed. In a VB6 form's code, where a pixel is 15 twips:
