@@ -245,6 +245,7 @@ public sealed class LetAssignmentEvaluator(
         ExpressionNode source,
         VBTypedValue value)
     {
+        target = TheArrayAssigned(session, context, target);
         if (IndexListsOfARecordPath(session, context, target) is { } lists)
         {
             return AssignRecordPath(session, context, statement, target, source, value, lists, isSet: false);
@@ -293,6 +294,13 @@ public sealed class LetAssignmentEvaluator(
         return node is IndexExpressionNode element
             ? expressions.EvaluateSubscriptsFirst(session, context, element.Callee, element.Arguments, default, out failure)
             : default;
+    }
+
+    // MS-VBAL §5.6.13.1: `a()`, of a variable declared as an array, is `a` as a target too. A call that returns an array is left as it is written.
+    private ExpressionNode TheArrayAssigned(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+    {
+        var array = RuntimeExpressionEvaluator.TheArrayItself(session, context, target);
+        return !ReferenceEquals(array, target) && expressions.DenotesAVariable(session, context, array) ? array : target;
     }
 
     private static RuntimeExecutionOutcome Failed(RuntimeSemanticsEvaluationResult failed)
@@ -367,6 +375,7 @@ public sealed class LetAssignmentEvaluator(
         var (isThroughVariant, isAPlace) = (false, true);
         while (true)
         {
+            root = TheArrayAssigned(session, context, root);
             if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is (VBArrayType or VBVariantType) and var indexed)
             {
                 lists.Add(index.Arguments);

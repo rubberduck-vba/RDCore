@@ -88,7 +88,7 @@ public sealed class EmptyArgumentListTests
         "End Function",
         string.Empty);
 
-    // a Variant that holds an array is not declared as one: `v()` is an index with no subscript (observed in Excel). The line printed is Err.Number, the loop's
+    // a Variant that holds an array is not declared as one: `v()` is an index with no subscript (MS-VBA agrees). The line printed is Err.Number, the loop's
     // count, the type of x, s and v(1): nothing was assigned, and v keeps its array.
     [TestMethod]
     [DataRow("n = UBound(v())", "9 0 Empty |20", DisplayName = "its bounds")]

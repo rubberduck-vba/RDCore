@@ -2226,7 +2226,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return failed;
             }
 
-            // no subscript: an empty argument list of what is not declared as an array, a Variant that holds one (`v()`), is error 9 (observed in Excel).
+            // no subscript: an empty argument list of what is not declared as an array, a Variant that holds one (`v()`), is error 9 (MS-VBA agrees).
             if (argumentResult is null)
             {
                 return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, arguments[i].SourceLocation,
