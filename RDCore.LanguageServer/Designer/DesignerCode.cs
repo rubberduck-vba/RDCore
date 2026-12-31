@@ -225,8 +225,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
             Open = document,
         };
 
-        // the folder's address as the client writes it, with or without a slash at its end.
-        Uri FileOf(string extension) => new(new Uri(request.Folder!.OriginalString.TrimEnd('/') + "/"), Uri.EscapeDataString(name + extension));
+        Uri FileOf(string extension) => FileIn(request.Folder!, name + extension);
 
         string? WhyTaken(string each)
         {
@@ -423,6 +422,9 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
     }
 
     private static bool Same(string name, string other) => string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
+
+    // the folder's address as the client writes it, with or without a slash at its end, or a backslash where it is a path.
+    internal static Uri FileIn(Uri folder, string file) => new(new Uri(folder.OriginalString.TrimEnd('/', '\\') + "/"), Uri.EscapeDataString(file));
 
     private static string Say(string message, params object[] arguments) => string.Format(CultureInfo.CurrentUICulture, message, arguments);
 }

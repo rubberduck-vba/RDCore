@@ -539,6 +539,13 @@ public sealed class DesignerCodeTests
         Assert.IsEmpty(_files.AllFiles, "the client writes the files");
     }
 
+    // a client on Windows may write the folder as a path.
+    [TestMethod]
+    [DataRow("C:\\game\\", DisplayName = "a path")]
+    [DataRow("file:///C:/game\\", DisplayName = "an address")]
+    public void AFoldersAddress_ThatEndsWithABackslash_IsTheFolder(string folder)
+        => Assert.AreEqual("file:///C:/game/Menu.rdform", DesignerCode.FileIn(new Uri(folder), "Menu.rdform").AbsoluteUri);
+
     [TestMethod]
     [DataRow("Any", DisplayName = "a module's name")]
     [DataRow("game", DisplayName = "the project's name")]
