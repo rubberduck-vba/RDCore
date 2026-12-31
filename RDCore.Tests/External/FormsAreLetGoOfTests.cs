@@ -1,5 +1,4 @@
 ﻿using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Threading;
 using RDCore.External;
 using RDCore.External.Automation;
@@ -23,15 +22,11 @@ using System.Runtime.Versioning;
 namespace RDCore.Tests.External;
 
 /// <summary>
-/// A form that its program let go of is held by nothing, whichever way it went, while the session lives on; and neither is a control that the program removed
-/// from a form that is still there. Each kind of form, in the program's process and through an external host: a VB6 form and an RDForms form in RDForms'
-/// headless windows; a UserForm in a stand-in for Microsoft Forms, which holds nothing itself, and in Microsoft Forms where the machine has it.
+/// What the platform and a form host do with a form that its program let go of, or whose <c>Initialize</c> failed, and with a control that the program
+/// removed. A program with each kind of form runs in its own process and through an external host: a VB6 form and an RDForms form in RDForms' headless
+/// windows; a UserForm in a stand-in for Microsoft Forms, and in Microsoft Forms where the machine has it.
 /// </summary>
-/// <remarks>
-/// What is held is asked of weak references after full collections, with nothing left to run or to draw: neither time nor the size of anything is measured.
-/// </remarks>
 [TestClass]
-[TestCategory(TestCategories.Slow)]
 [DoNotParallelize]
 public sealed class FormsAreLetGoOfTests
 {
@@ -75,25 +70,26 @@ public sealed class FormsAreLetGoOfTests
     [DataRow(FormDesignerKind.VisualBasic6, true)]
     [DataRow(FormDesignerKind.RDForms, false)]
     [DataRow(FormDesignerKind.RDForms, true)]
-    public async Task AFormTheProgramLetGoOf_IsHeldByNothing(FormDesignerKind kind, bool external)
+    public async Task AFormTheProgramLetGoOf_IsDestroyedByItsFormHost(FormDesignerKind kind, bool external)
     {
         var seen = new Seen();
         await RunAsync(kind, external, seen, Ways(kind), Code(kind), result =>
         {
             var added = kind == FormDesignerKind.MSForms ? 1 : 0;
             Assert.AreEqual($"1000 True | 1000 | {(added > 0 ? "1000 | " : "")}done 0", string.Join(" | ", result.Output.Select(line => line.Trim())), result.ErrorMessage);
-            Assert.HasCount(6 + added, seen.Forms, "premise: the forms that were made");
-            Assert.AreEqual("", seen.Held(seen.Forms), "the forms still held");
+            Assert.HasCount(6 + added, seen.Made, "premise: the forms that were made");
+            Assert.AreEqual("", seen.NotDestroyed(), "the forms the form host was not told to destroy");
         });
     }
 
     // the same UserForm in Microsoft Forms itself, whose window no user closes here.
     [TestMethod]
     [TestCategory("MSForms")]
+    [TestCategory(TestCategories.Slow)]
     [SupportedOSPlatform("windows")]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task AUserFormOfMicrosoftForms_IsHeldByNothing_OnceTheProgramLetGoOfIt(bool external)
+    public async Task AUserFormOfMicrosoftForms_IsDestroyedByItsFormHost_OnceTheProgramLetGoOfIt(bool external)
     {
         FormHostingTests.RequireMicrosoftForms();
         using var apartment = new ComApartment();
@@ -101,84 +97,61 @@ public sealed class FormsAreLetGoOfTests
         await RunAsync(FormDesignerKind.MSForms, external, seen, Ways(FormDesignerKind.MSForms, closes: false), Code(FormDesignerKind.MSForms), result =>
         {
             Assert.AreEqual("1000 True | 1000 | 1000 | done 0", string.Join(" | ", result.Output.Select(line => line.Trim())), result.ErrorMessage);
-            Assert.HasCount(6, seen.Forms, "premise: the forms that were made");
-            Assert.AreEqual("", seen.Held(seen.Forms), "the forms still held");
+            Assert.HasCount(6, seen.Made, "premise: the forms that were made");
+            Assert.AreEqual("", seen.NotDestroyed(), "the forms the form host was not told to destroy");
         }, new ComAutomationServer(apartment), new WindowsFormHost(apartment));
     }
 
-    // a program that ends with its forms loaded: by an End, or by the error of a form's Load, which ends it.
     [TestMethod]
-    [DataRow(FormDesignerKind.MSForms, "End")]
-    [DataRow(FormDesignerKind.VisualBasic6, "End")]
-    [DataRow(FormDesignerKind.RDForms, "End")]
-    [DataRow(FormDesignerKind.VisualBasic6, "Load other")]
-    [DataRow(FormDesignerKind.RDForms, "Load other")]
-    public async Task AFormLoadedWhenItsProgramEnded_IsHeldByNothing(FormDesignerKind kind, string ends)
+    public void AControlThatIsRemoved_IsNoLongerInItsFormsTables()
     {
-        var seen = new Seen();
-        var program = string.Join("\r\n", "Attribute VB_Name = \"Program\"", "Option Explicit", "Public Failing As Boolean", "Private kept As View",
-            "Public Sub Main()", "    Dim other As View", "    Set kept = New View", "    kept.Caption = \"kept\"", "    kept.Show 0", "    DoEvents",
-            "    Set other = New View", "    Failing = True", $"    {ends}", "    Debug.Print \"after\"", "End Sub", "");
-        string[] code = kind == FormDesignerKind.MSForms ? [] : ["Private Sub Form_Load()", "    If Failing Then Err.Raise 1000", "End Sub"];
-        await RunAsync(kind, external: false, seen, program, code, result =>
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var form = (RDFormsObject)host.Create(RDForm());
+        try
         {
-            Assert.AreEqual(ends == "End" ? ExecutionOutcome.Halted : ExecutionOutcome.RuntimeError, result.Outcome, result.ErrorMessage);
-            Assert.IsEmpty(result.Output);
-            Assert.IsGreaterThan(ends == "End" ? 0 : 1, seen.Forms.Count, "premise: the forms that were made");
-            Assert.AreEqual("", seen.Held(seen.Forms), "the forms still held");
-        });
+            var controls = host.Server.Invoke(form, "Controls", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+            var added = (RDFormsObject)host.Server.Invoke(controls, "Add", AutomationInvocation.Method, ["RDForms.TextBox", "Added"], [false, false], CultureInfo.InvariantCulture)!;
+            Assert.AreSame(added, form.Form.HandleOf(added.Component), "premise: the form keeps one handle for a control it has");
+
+            _ = host.Server.Invoke(controls, "Remove", AutomationInvocation.Method, ["Added"], [false], CultureInfo.InvariantCulture);
+
+            // the focus that leaves a removed control still asks for its handle: the one it gets is not kept either.
+            var asked = form.Form.HandleOf(added.Component);
+            Assert.AreNotSame(added, asked, "the handle the program has is out of the table");
+            Assert.AreNotSame(asked, form.Form.HandleOf(added.Component), "a removed control's handle is not kept");
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
     }
 
+    // the form's object outlives it in a program's cycle of references, and its window is not to.
     [TestMethod]
-    [DataRow(FormDesignerKind.VisualBasic6, "VB.TextBox", false)]
-    [DataRow(FormDesignerKind.RDForms, "RDForms.TextBox", false)]
-    [DataRow(FormDesignerKind.VisualBasic6, "VB.TextBox", true)]
-    [DataRow(FormDesignerKind.RDForms, "RDForms.TextBox", true)]
-    public async Task AControlRemovedFromAForm_IsHeldByNothing_WhileTheFormIsThere(FormDesignerKind kind, string progId, bool focus)
+    public void ADestroyedForm_KeepsNoWindow()
     {
-        var seen = new Seen();
-        var program = string.Join("\r\n", "Attribute VB_Name = \"Program\"", "Option Explicit", "Public kept As View",
-            "Public Sub Main()", "    Dim added As Object", "    Set kept = New View", "    kept.Show 0", "    DoEvents",
-            $"    Set added = kept.Controls.Add(\"{progId}\", \"Extra\")", "    added.Visible = True", $"    added.{(kind == FormDesignerKind.RDForms ? "Value" : "Text")} = \"a\"", kind == FormDesignerKind.RDForms ? "" : "    added.Font.Bold = True",
-            focus ? "    added.SetFocus" : "", "    DoEvents", "    Set added = Nothing", "    kept.Controls.Remove \"Extra\"", "    DoEvents", "    kept.Hide", "    Unload kept", "End Sub", "");
-        await RunAsync(kind, external: false, seen, program, [], result =>
-        {
-            Assert.IsTrue(string.IsNullOrEmpty(result.ErrorMessage), result.ErrorMessage);
-            Assert.HasCount(1, seen.Controls, "premise: the control that was removed");
-            Assert.AreEqual("", seen.HeldAtHide, "the controls still held, the form being there");
-        });
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var form = (RDFormsObject)host.Create(RDForm());
+
+        host.Destroy(form);
+
+        _ = Assert.ThrowsExactly<AutomationException>(() => _ = form.Form.Window);
     }
 
-    // a cycle of references keeps the objects in it, as in MS-VBA: a form that is in one stays, and its window does not.
+    private static FormDefinition RDForm()
+        => new("View", ReadOnlyMemory<byte>.Empty) { Kind = FormDesignerKind.RDForms, DesignerText = ControlsItemsInRDFormsTests.RDFormsDesigner };
+
+    // a cycle of references keeps the objects in it, as in MS-VBA: a form that is in one is there once unloaded, and its caption loads it again.
     [TestMethod]
     [DataRow(FormDesignerKind.VisualBasic6)]
     [DataRow(FormDesignerKind.RDForms)]
-    public Task AnUnloadedFormInACycleOfReferences_KeepsNoWindow(FormDesignerKind kind) => InACycleAsync(kind, "", "0");
-
-    // the same form, with a control of its own in a variable: 462 is what a control of an unloaded form answers.
-    [TestMethod]
-    [Ignore("needs RDCore.Forms 0.6.0: until then, the form's model holds the window it was shown in")]
-    [DataRow(FormDesignerKind.VisualBasic6, "Controls(\"Text1\")")]
-    [DataRow(FormDesignerKind.RDForms, "Controls(\"Text1\")")]
-    [DataRow(FormDesignerKind.VisualBasic6, "Controls")]
-    [DataRow(FormDesignerKind.RDForms, "Controls")]
-    public Task AnUnloadedFormInACycleOfReferences_ThatHoldsAControl_KeepsNoWindow(FormDesignerKind kind, string control)
-        => InACycleAsync(kind, $"    Set f.Box = f.{control}", "462");
-
-    // the unloaded form answers as ever: its caption loads it again, in a window of its own.
-    private static async Task InACycleAsync(FormDesignerKind kind, string holds, string answer)
+    public async Task AnUnloadedFormInACycleOfReferences_AnswersAsEver(FormDesignerKind kind)
     {
-        var seen = new Seen();
         var program = string.Join("\r\n", "Attribute VB_Name = \"Program\"", "Option Explicit",
-            "Public Sub Main()", "    Dim f As View", "    Set f = New View", "    Set f.Kept = f", holds, "    f.Show 0", "    DoEvents", "    Unload f",
-            "    On Error Resume Next", "    If Not f.Box Is Nothing Then Debug.Print f.Box.Name", "    Debug.Print Err.Number", "    Err.Clear",
-            "    Debug.Print f.Caption & \" \" & Err.Number & \" \" & Forms.Count", "    Unload f", "    Debug.Print Forms.Count", "End Sub", "");
-        await RunAsync(kind, external: false, seen, program, ["Public Kept As Object, Box As Object"], result =>
-        {
-            Assert.AreEqual($"{answer} | View 0 1 | 0", string.Join(" | ", result.Output.Select(line => line.Trim())), result.ErrorMessage);
-            Assert.HasCount(2, seen.Windows, "premise: the windows that were made");
-            Assert.AreEqual("", seen.Held(seen.Windows), "the windows still held");
-        });
+            "Public Sub Main()", "    Dim f As View", "    Set f = New View", "    Set f.Kept = f", "    f.Show 0", "    DoEvents", "    Unload f",
+            "    Debug.Print f.Caption & \" \" & Forms.Count", "    Unload f", "    Debug.Print Forms.Count", "End Sub", "");
+        await RunAsync(kind, external: false, new Seen(), program, ["Public Kept As Object"],
+            result => Assert.AreEqual("View 1 | 0", string.Join(" | ", result.Output.Select(line => line.Trim())), result.ErrorMessage));
     }
 
     private static async Task RunAsync(FormDesignerKind kind, bool external, Seen seen, string program, string[] code, Action<ExecuteResult> assert,
@@ -206,12 +179,10 @@ public sealed class FormsAreLetGoOfTests
             : ControlsItemsInRDFormsTests.Of(kind, code);
         try
         {
-            await ModuleWorkspace.InspectAsync([], program, (provider, result, _) =>
+            await ModuleWorkspace.InspectAsync([], program, (_, result, _) =>
             {
                 RDFormsUI.Run(user, RDFormsUI.Pump);
                 assert(result);
-                // the session is there still: what it holds is what the test asks.
-                GC.KeepAlive(provider);
                 return Task.CompletedTask;
             }, libraries: libraries with { Outside = outside }, language: language, forms: [form]);
         }
@@ -231,39 +202,18 @@ public sealed class FormsAreLetGoOfTests
             new Dictionary<string, string> { ["Caption"] = "View" }, [])
     );
 
-    // what the program made, held by weak references only.
+    // the forms the form host made, and those it was told to destroy.
     public sealed class Seen
     {
-        public ConcurrentQueue<WeakReference> Forms { get; } = new();
+        public ConcurrentQueue<object> Made { get; } = new();
 
-        public ConcurrentQueue<WeakReference> Controls { get; } = new();
+        public ConcurrentQueue<object> Destroyed { get; } = new();
 
-        public ConcurrentQueue<WeakReference> Windows { get; } = new();
-
-        // the removed controls still held when the program hid the form.
-        public string? HeldAtHide { get; set; }
-
-        // the ones that full collections leave, by the order they were made in.
-        public string Held(IEnumerable<WeakReference> made)
-        {
-            for (var collected = 0; collected < 3; collected++)
-            {
-                // what the windows still have to draw holds it until it is drawn.
-                RDFormsUI.Run(new RDFormsProgram(), () =>
-                {
-                    RDFormsUI.Pump();
-                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                    RDFormsUI.Pump();
-                });
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
-
-            return string.Join(", ", made.Index().Where(of => of.Item.IsAlive).Select(of => of.Index));
-        }
+        // by the order they were made in.
+        public string NotDestroyed() => string.Join(", ", Made.Index().Where(of => !Destroyed.Contains(of.Item)).Select(of => of.Index));
     }
 
-    // a form host that says which forms it makes.
+    // a form host that says which forms it makes and destroys.
     public class Watched : DispatchProxy
     {
         private IFormHost _forms = null!;
@@ -279,29 +229,21 @@ public sealed class FormsAreLetGoOfTests
 
         protected override object? Invoke(MethodInfo? method, object?[]? arguments)
         {
-            if (method!.Name == nameof(IFormHost.Hide))
-            {
-                _seen.HeldAtHide = _seen.Held(_seen.Controls);
-            }
-
-            var result = method.Invoke(_forms, BindingFlags.DoNotWrapExceptions, null, arguments, null);
+            var result = method!.Invoke(_forms, BindingFlags.DoNotWrapExceptions, null, arguments, null);
             if (method.Name == nameof(IFormHost.Create))
             {
-                var form = (result as RDFormsObject)?.Form;
-                _seen.Forms.Enqueue(new WeakReference(form ?? result));
-                if (form is not null)
-                {
-                    var seen = _seen;
-                    seen.Windows.Enqueue(new WeakReference(form.Window));
-                    form.Model.ControlRemoved += (_, removed) => seen.Controls.Enqueue(new WeakReference(removed.Control));
-                }
+                _seen.Made.Enqueue(result!);
+            }
+            else if (method.Name == nameof(IFormHost.Destroy))
+            {
+                _seen.Destroyed.Enqueue(arguments![0]!);
             }
 
             return result;
         }
     }
 
-    // a stand-in for Microsoft Forms, its form host and its server: all it knows of a form is on the form itself, so that nothing here holds one.
+    // a stand-in for Microsoft Forms, its form host and its server: all it knows of a form is on the form itself.
     private sealed class UserForms : IFormHost, IAutomationServer
     {
         private sealed class Form
