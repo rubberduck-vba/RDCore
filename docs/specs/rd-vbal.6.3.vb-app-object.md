@@ -44,6 +44,14 @@ taskbar button is hidden.
 |`OleServerBusyMsgTitle`, `OleRequestPendingMsgTitle`|`App.Title`, until one is assigned.|
 |`OleServerBusyMsgText`, `OleRequestPendingMsgText`|`""`.|
 
+## The theme of the forms
+
+RD-VBA addition.
+
+|Member|Initial value|
+|---|---|
+|`KeepSystemTheme`|`False`: the program's forms are light, as Visual Basic 6.0 shows them. `True` shows them in the system's theme, those already open included.|
+
 ## The process
 
 |Member|Value|

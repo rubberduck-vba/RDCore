@@ -47,7 +47,7 @@ namespace RDCore.Runtime.Execution.External.Application;
 /// </para>
 /// <para>
 /// <c>KeepSystemTheme</c> is an RD-VBA addition: whether the program's forms follow the system's theme (<c>True</c>) or stay light (<c>False</c>). It
-/// starts as the project's value, keeps what the program assigns, and tells the form host each value, so a program with no form reads back what it set.
+/// starts <c>False</c>, keeps what the program assigns, and tells the form host each value, so a program with no form reads back what it set.
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose program asks.</param>
