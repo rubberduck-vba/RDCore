@@ -21,7 +21,8 @@ internal static class FormControlNames
     /// <param name="isReported">Whether a name breaks the rule.</param>
     public static IEnumerable<DeclaredName> In(ModuleAnalysisContext context, Func<string, bool> isReported)
     {
-        if (context.ParseResult.Designer is not { } form || (form.Kind is FormDesignerKind.RDForms && !IsFormDocument(context.Document)))
+        var document = context.Document.IsAbsoluteUri ? context.Document.LocalPath : context.Document.OriginalString;
+        if (context.ParseResult.Designer is not { } form || (form.Kind is FormDesignerKind.RDForms && !FormDesigner.IsRDFormsDocument(document)))
         {
             yield break;
         }
@@ -34,8 +35,4 @@ internal static class FormControlNames
             }
         }
     }
-
-    private static bool IsFormDocument(Uri document)
-        => Path.GetExtension(document.IsAbsoluteUri ? document.LocalPath : document.OriginalString)
-            .Equals(FormDesigner.RDFormsDocumentExtension, StringComparison.OrdinalIgnoreCase);
 }
