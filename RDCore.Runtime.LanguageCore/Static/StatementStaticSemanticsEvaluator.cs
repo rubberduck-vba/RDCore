@@ -1633,9 +1633,6 @@ public static class StatementStaticSemanticsEvaluator
             : null;
     }
 
-    // the declared type of the value parameter of the default Property Let that a Let to a variable of a class of the workspace calls, `h = 5` or
-    // `h(1) = 5`; null when the target is anything else, when the class has no default member that is read, and when the arguments written are not the
-    // ones the Property Let takes: an empty argument list, or arguments that index what a Property Get with no parameter returns.
     // the variable a target names bare, `a`, or with an empty argument list, `a()`, which is the array itself (MS-VBAL §5.6.13.1). Null for another target.
     private static SimpleNameExpressionNode? ArrayNameAssigned(StaticEvaluationContext context, ExpressionNode target) => target switch
     {
@@ -1645,6 +1642,9 @@ public static class StatementStaticSemanticsEvaluator
         _ => null,
     };
 
+    // the declared type of the value parameter of the default Property Let that a Let to a variable of a class of the workspace calls, `h = 5` or
+    // `h(1) = 5`; null when the target is anything else, when the class has no default member that is read, and when the arguments written are not the
+    // ones the Property Let takes: an empty argument list, or arguments that index what a Property Get with no parameter returns.
     private static VBType? DefaultLetValueTypeOf(StaticEvaluationContext context, ExpressionNode target)
     {
         var index = target as IndexExpressionNode;
