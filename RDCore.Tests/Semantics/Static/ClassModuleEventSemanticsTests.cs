@@ -101,6 +101,12 @@ public sealed class ClassModuleEventSemanticsTests
     #region Handlers
 
     [TestMethod]
+    public void AHandlerNamedInAnotherCase_IsCheckedAsAHandler()
+        => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
+            "Private WithEvents Src As Source\r\n" +
+            "Private Function SRC_changed(ByVal Value As Long)\r\nEnd Function\r\n"));
+
+    [TestMethod]
     public void AHandlerThatIsAFunction_IsInvalid()
         => AssertOnly(VBCompileErrorId.InvalidEventHandler, Check(
             "Private WithEvents Src As Source\r\nPrivate Function Src_Changed(ByVal Value As Long) As Long\r\nEnd Function\r\n"));
