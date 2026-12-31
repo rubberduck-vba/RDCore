@@ -29,7 +29,7 @@ public sealed class RDFormsCommonDialogTests
     {
         private readonly List<object> _forms = [];
 
-        public RDFormsFormHost Host { get; } = new(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        public RDFormsFormHost Host { get; } = new(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
 
         public object Create(string name, bool unattended = false)
         {

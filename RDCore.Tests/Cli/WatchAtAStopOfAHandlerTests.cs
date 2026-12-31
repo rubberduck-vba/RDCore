@@ -235,7 +235,7 @@ public sealed class WatchAtAStopOfAHandlerTests
     {
         using var apartment = new ComApartment();
         var cells = new FormReadInAServersEventTests.Cells(apartment, raisesOnAThreadOfItsOwn: true, UnavailableAutomationServer.Instance);
-        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         using var host = ExternalHosts.InThisProcess(servers, forms, RDFormsHosting.DialogsOf(forms));
         var form = FormReadInAServersEventTests.VisualBasicForm("Text1.Text = \"stopped\": Debug.Print \"changed\"");
         var program = StandardModule("Program", "Public Sub Main()", "Load Form1", "Form1.Command1.Value = True", "Unload Form1", "End Sub");

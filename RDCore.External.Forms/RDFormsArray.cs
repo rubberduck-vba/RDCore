@@ -1,7 +1,7 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Menus;
 using RDCore.Forms.Model;
-using System.Globalization;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.External.Forms.RDForms;
 
@@ -92,7 +92,7 @@ internal static class RDFormsArrayMembers
     public const string DefaultMember = "[DISPID=0]";
     public const string EnumerationMember = "[DISPID=-4]";
 
-    public static object? Invoke(RDFormsArray array, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
+    public static object? Invoke(RDFormsArray array, string member, AutomationInvocation invocation, object?[] arguments, ILetCoercion coercion)
     {
         if (invocation is AutomationInvocation.Let or AutomationInvocation.Set)
         {
@@ -117,7 +117,7 @@ internal static class RDFormsArrayMembers
 
                 case "ITEM" or "_DEFAULT" or DefaultMember:
                     Takes(array, member, arguments, 1);
-                    return array.Form.HandleOf(array[IndexOf(arguments[0], culture)]);
+                    return array.Form.HandleOf(array[IndexOf(arguments[0], coercion)]);
 
                 // the elements loaded when For Each starts, in the order of their indexes.
                 case "_NEWENUM" or EnumerationMember:
@@ -126,12 +126,12 @@ internal static class RDFormsArrayMembers
 
                 case "[LOAD]" when member == FormControlArrayMembers.Load:
                     Takes(array, member, arguments, 1);
-                    array.Load(IndexOf(arguments[0], culture));
+                    array.Load(IndexOf(arguments[0], coercion));
                     return null;
 
                 case "[UNLOAD]" when member == FormControlArrayMembers.Unload:
                     Takes(array, member, arguments, 1);
-                    array.Unload(IndexOf(arguments[0], culture));
+                    array.Unload(IndexOf(arguments[0], coercion));
                     return null;
 
                 default:
@@ -152,5 +152,5 @@ internal static class RDFormsArrayMembers
         }
     }
 
-    public static int IndexOf(object? index, CultureInfo culture) => (int)RDFormsValues.FromNeutral(index, typeof(int), culture)!;
+    public static int IndexOf(object? index, ILetCoercion coercion) => RDFormsValues.LongOf(index, coercion);
 }

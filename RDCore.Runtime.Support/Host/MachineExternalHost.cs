@@ -7,6 +7,7 @@ using RDCore.External.Hosting;
 using RDCore.External.Interaction;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Client;
 using RDCore.SDK.Server;
 using System.Runtime.CompilerServices;
@@ -74,7 +75,8 @@ public sealed class MachineExternalHost(string? logFileName, bool hostsRDForms =
         IAutomationServer platform, IFormHost microsoftForms, IConfiguration configuration)
     {
         var (automation, forms) = RDFormsHosting.Compose(
-            platform, microsoftForms, configuration.GetSection("Configuration:Forms").Get<FormsOptions>() ?? new FormsOptions());
+            platform, microsoftForms, regional => new AutomationLetCoercion(regional),
+            configuration.GetSection("Configuration:Forms").Get<FormsOptions>() ?? new FormsOptions());
         return (automation, forms, RDFormsHosting.DialogsOf(forms));
     }
 

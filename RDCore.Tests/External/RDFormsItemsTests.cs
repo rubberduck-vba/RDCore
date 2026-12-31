@@ -81,7 +81,7 @@ public sealed class RDFormsItemsTests
     // a control of a class, alone on a form, as its designer leaves it.
     private static void On(string className, Action<RDFormsFormHost, object> test)
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.RDForms,

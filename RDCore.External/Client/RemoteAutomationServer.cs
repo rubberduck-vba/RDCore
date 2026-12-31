@@ -1,6 +1,7 @@
 ﻿using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -53,6 +54,10 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     // the program's App.Title, as it was last said, and the incarnation last told it, as for the theme.
     private string _applicationName = string.Empty;
     private Incarnation? _nameTold;
+
+    // the program's regional settings, as they were last said, and the incarnation last told them, as for the name.
+    private RegionalSettings _regional = RegionalSettings.Default;
+    private Incarnation? _regionalTold;
 
     [ThreadStatic]
     private static long _handlingEvent;
@@ -235,13 +240,14 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
 
     // an incarnation not told yet (one the window starts, the session having got it ready in the background too late, or one that is up and was never
     // told) is told, before it makes a window (a form, or a dialog, which can be its first), whether a program runs, false as well as true, so that what
-    // the window posts as it is made waits as it would in a host told; the theme its windows are in, so that the window is made in it; and the program's
-    // name, which the first window of the host names its application with.
+    // the window posts as it is made waits as it would in a host told; the theme its windows are in, so that the window is made in it; the program's
+    // name, which the first window of the host names its application with; and its regional settings, which a form converts by.
     private void TellBeforeAWindow(Incarnation incarnation)
     {
         TellHold(incarnation, onlyIfUntold: true);
         TellTheme(incarnation, onlyIfUntold: true);
         TellName(incarnation, onlyIfUntold: true);
+        TellRegional(incarnation, onlyIfUntold: true);
     }
 
     /// <inheritdoc/>
@@ -470,6 +476,62 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         lock (_holdGate)
         {
             _nameTold = incarnation;
+        }
+    }
+
+    // kept and told as the name is.
+    RegionalSettings Forms.IFormHost.RegionalSettings
+    {
+        get
+        {
+            lock (_holdGate)
+            {
+                return _regional;
+            }
+        }
+        set
+        {
+            lock (_holdGate)
+            {
+                _regional = value;
+            }
+
+            if (_host.Running is { } incarnation)
+            {
+                try
+                {
+                    TellRegional(incarnation, onlyIfUntold: false);
+                }
+                catch (AutomationException)
+                {
+                    lock (_holdGate)
+                    {
+                        _regionalTold = null;
+                    }
+                }
+            }
+        }
+    }
+
+    // says to an incarnation the regional settings of the program whose forms it shows; one that was told already is not told again when only the untold are.
+    private void TellRegional(Incarnation incarnation, bool onlyIfUntold)
+    {
+        RegionalSettings regional;
+        lock (_holdGate)
+        {
+            if (onlyIfUntold && ReferenceEquals(_regionalTold, incarnation))
+            {
+                return;
+            }
+
+            regional = _regional;
+        }
+
+        _ = Send<FormRegionalSettingsParams, ExternalDoneResult>(
+            incarnation, ExternalProtocol.FormRegionalSettings, new FormRegionalSettingsParams { Regional = regional, HandlingEvent = _handlingEvent });
+        lock (_holdGate)
+        {
+            _regionalTold = incarnation;
         }
     }
 

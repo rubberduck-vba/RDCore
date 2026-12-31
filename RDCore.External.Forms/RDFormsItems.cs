@@ -1,5 +1,6 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Model;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -147,7 +148,7 @@ internal static class RDFormsItemsMembers
 
             case "ITEM" or "_DEFAULT" or RDFormsArrayMembers.DefaultMember:
                 RDFormsArrayMembers.Takes(target, member, arguments, 1);
-                return form.Items.HandleOf(items.Component, Find(items, arguments[0], culture));
+                return form.Items.HandleOf(items.Component, Find(items, arguments[0], server.LetCoercion));
 
             // the items there are when For Each starts; the program has the object of one once the loop comes to it.
             case "_NEWENUM" or RDFormsArrayMembers.EnumerationMember:
@@ -159,7 +160,7 @@ internal static class RDFormsItemsMembers
 
             case "REMOVE":
                 RDFormsArrayMembers.Takes(target, member, arguments, 1);
-                form.Items.TakeOut(items, RDFormsItemHandles.Found(() => Find(items, arguments[0], culture)), () =>
+                form.Items.TakeOut(items, RDFormsItemHandles.Found(() => Find(items, arguments[0], server.LetCoercion)), () =>
                 {
                     if (arguments[0] is string name)
                     {
@@ -167,7 +168,7 @@ internal static class RDFormsItemsMembers
                     }
                     else
                     {
-                        items.Remove(RDFormsArrayMembers.IndexOf(arguments[0], culture));
+                        items.Remove(RDFormsArrayMembers.IndexOf(arguments[0], server.LetCoercion));
                     }
                 });
                 return null;
@@ -183,8 +184,8 @@ internal static class RDFormsItemsMembers
     }
 
     // by its name, or by its index from 0.
-    private static ComponentItem Find(ItemCollection items, object? key, CultureInfo culture)
-        => key is string name ? items[name] : items[RDFormsArrayMembers.IndexOf(key, culture)];
+    private static ComponentItem Find(ItemCollection items, object? key, ILetCoercion coercion)
+        => key is string name ? items[name] : items[RDFormsArrayMembers.IndexOf(key, coercion)];
 
     private static RDFormsItem Add(
         RDFormsAutomationServer server, RDFormsObject owner, RDFormsItems target, MethodDefinition add, object?[] arguments, CultureInfo culture)
@@ -211,7 +212,7 @@ internal static class RDFormsItemsMembers
         {
             RDFormsArrayMembers.Takes(target, member, arguments, 1);
             var given = RDFormsValues.ArgumentOf(
-                server.AssignedValueOf(owner, invocation, described.Value, arguments[0], culture), described.Value, culture);
+                server.AssignedValueOf(owner, invocation, described.Value, arguments[0], culture), described.Value, server.LetCoercion);
             target.Item = described.Assign(component, target.Item, given);
             if (RDFormsPictures.IsPicture(described.Value))
             {

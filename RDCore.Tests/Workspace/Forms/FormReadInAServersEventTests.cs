@@ -334,7 +334,7 @@ public sealed class FormReadInAServersEventTests
     {
         using var apartment = new ComApartment();
         var cells = new Cells(apartment, raisesOnAThreadOfItsOwn: true, UnavailableAutomationServer.Instance);
-        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         var source = VisualBasicForm(changed);
         var clock = new ManualClock();
         RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
@@ -417,7 +417,7 @@ public sealed class FormReadInAServersEventTests
     {
         using var apartment = new ComApartment();
         var cells = new Cells(apartment, raisesOnAThreadOfItsOwn: true, UnavailableAutomationServer.Instance) { Meanwhile = meanwhile };
-        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         var source = VisualBasicForm(changed);
         return await RunAsync(servers, forms, cells, ["VB", "VBRUN"], ("Form1", source, FormDesigner.Read(source)!), SupportedLanguages.VB6,
             "Load Form1", main, "Unload Form1");

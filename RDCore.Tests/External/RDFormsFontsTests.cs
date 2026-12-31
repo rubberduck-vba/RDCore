@@ -24,7 +24,7 @@ public sealed class RDFormsFontsTests
     private static ComponentInstance Label(string name) => new(ComponentClasses.Label, name);
 
     private static void Assign(RDFormsFont font, string member, object value)
-        => _ = RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Let, [value], CultureInfo.InvariantCulture);
+        => _ = RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Let, [value], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
 
     private static SessionObjectReference ProgramFont(ISessionObjectHost host) => new(Program, host) { Font = Arial };
 
@@ -115,7 +115,7 @@ public sealed class RDFormsFontsTests
         var font = fonts.FontOf(label, Properties.Font);
 
         Assign(font, "Italic", true);
-        var name = RDFormsFontMembers.Invoke(font, "[DISPID=0]", AutomationInvocation.Get, [], CultureInfo.InvariantCulture);
+        var name = RDFormsFontMembers.Invoke(font, "[DISPID=0]", AutomationInvocation.Get, [], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
 
         host.Received(1).Invoke(Arg.Is<SessionObjectCall>(call => call.SessionObject == Program && call.Name == "Italic"
             && call.Invocation == AutomationInvocation.Let && call.Arguments.SequenceEqual(new object?[] { true }) && call.IsSynchronous));
@@ -139,7 +139,7 @@ public sealed class RDFormsFontsTests
         Assert.AreEqual(12m, Assert.IsInstanceOfType<CurrencyWrapper>(SizeOf(fonts.FontOf(own, Properties.Font))).WrappedObject);
         Assert.AreEqual(9.75m, Assert.IsInstanceOfType<CurrencyWrapper>(SizeOf(fonts.FontOf(shared, Properties.Font))).WrappedObject);
 
-        static object? SizeOf(RDFormsFont font) => RDFormsFontMembers.Invoke(font, "Size", AutomationInvocation.Get, [], CultureInfo.InvariantCulture);
+        static object? SizeOf(RDFormsFont font) => RDFormsFontMembers.Invoke(font, "Size", AutomationInvocation.Get, [], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
     }
 #pragma warning restore CS0618
 
@@ -243,7 +243,7 @@ public sealed class RDFormsFontsTests
     public void AChangeToldToTheServer_IsDrawnByTheFormsControl_WhichReadsBackTheProgramsFont_UntilTheFormIsGone()
     {
         var host = Substitute.For<ISessionObjectHost>();
-        var forms = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var forms = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = forms.Create(new RDCore.External.Forms.FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.VisualBasic6,

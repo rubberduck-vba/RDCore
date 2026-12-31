@@ -40,7 +40,7 @@ public sealed class RDFormsListMemberTests
         "End\r\n" +
         "Attribute VB_Name = \"Form1\"\r\n";
 
-    private static RDFormsFormHost Host() => new(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+    private static RDFormsFormHost Host() => new(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
 
     private static FormDefinition VisualBasicForm()
         => new("Form1", ReadOnlyMemory<byte>.Empty) { Kind = FormDesignerKind.VisualBasic6, Caption = "Form1", DesignerText = Designer };

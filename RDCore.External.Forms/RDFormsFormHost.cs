@@ -3,6 +3,7 @@ using RDCore.Forms.Avalonia.Rendering;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
 using RDCore.Forms.Xaml;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace.Forms;
 using Model = RDCore.Forms.Model;
 
@@ -97,6 +98,14 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         }
     }
 
+    // the forms made next are given it: a program's settings are told before its first form is made, and stay.
+    /// <inheritdoc/>
+    public RegionalSettings RegionalSettings
+    {
+        get => Server.Regional;
+        set => Server.Regional = value;
+    }
+
     /// <inheritdoc/>
     public ScreenSize GetScreenSize(bool unattended)
     {
@@ -173,7 +182,7 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             // a VB6 form's code reads a control's position and size in its container's scale (twips in a Frame), and the form's own, its window's, in twips; an
             // RDForms form's code reads them in pixels.
             var visualBasic = form.Kind == FormDesignerKind.VisualBasic6;
-            var hosted = new RDFormsForm(new Model.FormDefinition(root), visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program)
+            var hosted = new RDFormsForm(new Model.FormDefinition(root), visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program, Server.LetCoercion)
             {
                 IsVisualBasic = visualBasic,
                 IsUnattended = form.Unattended,

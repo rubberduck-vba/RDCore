@@ -1,7 +1,8 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Model;
 using RDCore.SDK.Runtime.Stdole;
-using System.Globalization;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.External.Forms.RDForms;
 
@@ -264,7 +265,7 @@ internal static class RDFormsFontMembers
 
     public static bool TryShorthand(string member, out string fontMember) => Shorthands.TryGetValue(member, out fontMember!);
 
-    public static object? Invoke(RDFormsFont handle, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
+    public static object? Invoke(RDFormsFont handle, string member, AutomationInvocation invocation, object?[] arguments, ILetCoercion coercion)
     {
         var font = handle.Font;
         var name = member is "_Default" or RDFormsArrayMembers.DefaultMember ? "Name" : member;
@@ -301,14 +302,14 @@ internal static class RDFormsFontMembers
         var value = arguments[0];
         var failure = name.ToUpperInvariant() switch
         {
-            "NAME" => font.TrySetName((string)RDFormsValues.LetCoerced(value, typeof(string), culture)!),
-            "SIZE" => font.TrySetSize((decimal)RDFormsValues.LetCoerced(value, typeof(decimal), culture)!),
-            "WEIGHT" => font.TrySetWeight((short)RDFormsValues.LetCoerced(value, typeof(short), culture)!),
-            "CHARSET" => font.TrySetCharset((short)RDFormsValues.LetCoerced(value, typeof(short), culture)!),
-            "BOLD" => Assigned(() => font.Bold = Truth(value, culture)),
-            "ITALIC" => Assigned(() => font.Italic = Truth(value, culture)),
-            "UNDERLINE" => Assigned(() => font.Underline = Truth(value, culture)),
-            "STRIKETHROUGH" => Assigned(() => font.Strikethrough = Truth(value, culture)),
+            "NAME" => font.TrySetName(RDFormsValues.TextOf(value, coercion)),
+            "SIZE" => font.TrySetSize((decimal)RDFormsValues.Unwrapped(RDFormsValues.LetCoerced(value, VBCurrencyType.TypeInfo, coercion))!),
+            "WEIGHT" => font.TrySetWeight(RDFormsValues.IntegerOf(value, coercion)),
+            "CHARSET" => font.TrySetCharset(RDFormsValues.IntegerOf(value, coercion)),
+            "BOLD" => Assigned(() => font.Bold = Truth(value, coercion)),
+            "ITALIC" => Assigned(() => font.Italic = Truth(value, coercion)),
+            "UNDERLINE" => Assigned(() => font.Underline = Truth(value, coercion)),
+            "STRIKETHROUGH" => Assigned(() => font.Strikethrough = Truth(value, coercion)),
             _ => throw new AutomationException(UnknownName, $"Font has no member named {member}."),
         };
 
@@ -327,7 +328,7 @@ internal static class RDFormsFontMembers
         return new AutomationException(VisualBasicError | error.Number, error.Description);
     }
 
-    private static bool Truth(object? value, CultureInfo culture) => (bool)RDFormsValues.LetCoerced(value, typeof(bool), culture)!;
+    private static bool Truth(object? value, ILetCoercion coercion) => (bool)RDFormsValues.LetCoerced(value, VBBooleanType.TypeInfo, coercion);
 
     private static StdFontFailure Assigned(Action assign)
     {

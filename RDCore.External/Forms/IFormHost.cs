@@ -1,4 +1,6 @@
-﻿namespace RDCore.External.Forms;
+﻿using RDCore.SDK.Runtime;
+
+namespace RDCore.External.Forms;
 
 /// <summary>
 /// Where a form starts up when it is shown the first time: the form's <c>StartUpPosition</c>, as a VBA UserForm's designer has it.
@@ -192,6 +194,19 @@ public interface IFormHost
     string ApplicationName
     {
         get => string.Empty;
+        set { }
+    }
+
+    /// <summary>
+    /// The regional settings of the program whose forms this host shows, which its forms read a text and write a number or a date by: those of the forms made
+    /// after they are set. <see cref="RegionalSettings.Default"/> unless they are set.
+    /// </summary>
+    /// <remarks>
+    /// By default setting them does nothing, as for a host whose forms read the settings of the system.
+    /// </remarks>
+    RegionalSettings RegionalSettings
+    {
+        get => RegionalSettings.Default;
         set { }
     }
 

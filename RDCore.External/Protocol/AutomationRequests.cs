@@ -132,6 +132,12 @@ public static class ExternalProtocol
     public const string FormApplicationName = "rdcore/external/forms/applicationName";
 
     /// <summary>
+    /// <c>rdcore/external/forms/regionalSettings</c>: the regional settings of the program whose forms the windows show
+    /// (<see cref="Forms.IFormHost.RegionalSettings"/>).
+    /// </summary>
+    public const string FormRegionalSettings = "rdcore/external/forms/regionalSettings";
+
+    /// <summary>
     /// <c>rdcore/external/forms/screen</c>: the size of the primary screen (<see cref="Forms.IFormHost.GetScreenSize"/>).
     /// </summary>
     public const string FormScreen = "rdcore/external/forms/screen";

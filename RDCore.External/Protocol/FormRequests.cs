@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Forms;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.External.Protocol;
 
@@ -147,6 +148,17 @@ public sealed record class FormApplicationNameParams : AutomationRequest
     /// The name of the program whose forms the windows show.
     /// </summary>
     public string Name { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Request for <see cref="ExternalProtocol.FormRegionalSettings"/>.
+/// </summary>
+public sealed record class FormRegionalSettingsParams : AutomationRequest
+{
+    /// <summary>
+    /// The regional settings of the program whose forms the windows show.
+    /// </summary>
+    public RegionalSettings Regional { get; init; } = RegionalSettings.Default;
 }
 
 /// <summary>

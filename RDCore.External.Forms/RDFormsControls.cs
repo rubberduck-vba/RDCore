@@ -1,6 +1,8 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Model;
 using RDCore.Forms.Porting;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 
 namespace RDCore.External.Forms.RDForms;
@@ -52,7 +54,7 @@ internal static class RDFormsControlsMembers
         .GroupBy(type => $"{type.LegacyLibrary}.{type.LegacyName}", StringComparer.OrdinalIgnoreCase)
         .ToDictionary(group => group.Key, group => group.First().RDFormsName, StringComparer.OrdinalIgnoreCase);
 
-    public static object? Invoke(RDFormsControls collection, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
+    public static object? Invoke(RDFormsControls collection, string member, AutomationInvocation invocation, object?[] arguments, ILetCoercion coercion)
     {
         if (invocation is AutomationInvocation.Let or AutomationInvocation.Set)
         {
@@ -73,12 +75,12 @@ internal static class RDFormsControlsMembers
                     // the name of a control array is the array, as Form1.Command2 is, not its first element: an object with no Name (438), as in VB6.
                     return arguments[0] is string arrayName && form.ArrayOf(arrayName) is { } array
                         ? array
-                        : form.HandleOf(ItemOf(form, arguments[0], culture));
+                        : form.HandleOf(ItemOf(form, arguments[0], coercion));
 
                 case "ADD":
                     Takes(collection, member, arguments, 2, 3);
-                    var progId = (string)RDFormsValues.FromNeutral(arguments[0], typeof(string), culture)!;
-                    var name = (string)RDFormsValues.FromNeutral(arguments[1], typeof(string), culture)!;
+                    var progId = RDFormsValues.TextOf(arguments[0], coercion);
+                    var name = RDFormsValues.TextOf(arguments[1], coercion);
                     var container = arguments.Length == 3 && arguments[2] is not System.Reflection.Missing ? ContainerOf(form, arguments[2]) : null;
                     // the form is a Visual Basic 6.0 form, whose code names the control's class by its VB6 ProgID (VB.Label): the RDForms class it ports to
                     // (RDForms.Label). A ProgID the map has no class for is the model's to refuse (711).
@@ -100,7 +102,7 @@ internal static class RDFormsControlsMembers
                     }
                     else
                     {
-                        form.Model.RemoveControl(Find(form, arguments[0], culture));
+                        form.Model.RemoveControl(Find(form, arguments[0], coercion));
                     }
 
                     return null;
@@ -135,9 +137,9 @@ internal static class RDFormsControlsMembers
 
     // a control of the collection as Item reaches it, as VB6 does: by its name, else by its position, which a String that reads as a number is too. A position
     // the collection does not hold is 9, Subscript out of range, where a name it does not hold is 730.
-    private static ComponentInstance ItemOf(RDFormsForm form, object? key, CultureInfo culture)
+    private static ComponentInstance ItemOf(RDFormsForm form, object? key, ILetCoercion coercion)
     {
-        if (key is string name && double.TryParse(name, NumberStyles.Float, culture, out var number) && double.IsFinite(number)
+        if (key is string name && coercion.LetCoerce(name, VBDoubleType.TypeInfo, out var number) == 0
             && !form.Model.Controls.Any(control => string.Equals(control.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             key = number;
@@ -145,7 +147,7 @@ internal static class RDFormsControlsMembers
 
         try
         {
-            return Find(form, key, culture);
+            return Find(form, key, coercion);
         }
         catch (FormErrorException) when (key is not (string or RDFormsObject))
         {
@@ -155,7 +157,7 @@ internal static class RDFormsControlsMembers
 
     // a control of the collection: by its name, without regard to case, or by its index from 0; a control object is the one it is, when it is the form's. One the
     // collection does not hold is 730, Control not found.
-    private static ComponentInstance Find(RDFormsForm form, object? key, CultureInfo culture)
+    private static ComponentInstance Find(RDFormsForm form, object? key, ILetCoercion coercion)
     {
         var controls = form.Model.Controls;
         switch (key)
@@ -171,10 +173,10 @@ internal static class RDFormsControlsMembers
                 throw new AutomationException(TypeMismatch, "Type mismatch");
 
             default:
-                var index = (int)RDFormsValues.FromNeutral(key, typeof(int), culture)!;
+                var index = RDFormsValues.LongOf(key, coercion);
                 return index >= 0 && index < controls.Count
                     ? controls[index]
-                    : throw new FormErrorException(FormError.ControlNotFound(index.ToString(culture)));
+                    : throw new FormErrorException(FormError.ControlNotFound(index.ToString(CultureInfo.InvariantCulture)));
         }
     }
 
