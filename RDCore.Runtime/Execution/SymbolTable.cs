@@ -247,7 +247,7 @@ internal sealed class SymbolTable
         if (added)
         {
             _scopeTree = null;
-            _modules = null;
+            ForgetModulesOf(symbol);
             PublishIfWhole(symbol);
             Version++;
             ForgetTypeScopeTreeOf(symbol);
@@ -289,12 +289,22 @@ internal sealed class SymbolTable
             }
 
             _scopeTree = null;
-            _modules = null;
+            ForgetModulesOf(symbol);
             Version++;
             ForgetTypeScopeTreeOf(symbol);
         }
 
         return removed;
+    }
+
+    // the modules are indexed again when one of them changes, and not for each member of one: a symbol's identity includes its concrete type, so what takes the
+    // place of a module is a module.
+    private void ForgetModulesOf(Symbol symbol)
+    {
+        if (symbol is VBModuleSymbol)
+        {
+            _modules = null;
+        }
     }
 
     // the type scope tree is built again when a symbol of it changes: a symbol's identity includes its concrete type, so a newer definition is of it when the
@@ -321,7 +331,7 @@ internal sealed class SymbolTable
         TableFor(scope)[SymbolIdentity.Of(symbol)] = symbol;
         PublishIfWhole(symbol);
         _scopeTree = null;
-        _modules = null;
+        ForgetModulesOf(symbol);
         Version++;
         ForgetTypeScopeTreeOf(symbol);
     }
