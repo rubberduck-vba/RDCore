@@ -6,7 +6,7 @@
     "guid": "{60254CA0-953B-11CF-8C96-00AA00B8708C}",
     "version": "5.6",
     "file": "wscript.exe",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

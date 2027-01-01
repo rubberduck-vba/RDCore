@@ -6,7 +6,7 @@
     "guid": "{00020905-0000-0000-C000-000000000046}",
     "version": "8.7",
     "file": "MSWORD.OLB",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
     {

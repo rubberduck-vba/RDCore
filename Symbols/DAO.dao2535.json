@@ -6,7 +6,7 @@
     "guid": "{00025E04-0000-0000-C000-000000000046}",
     "version": "3.5",
     "file": "DAO2535.TLB",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

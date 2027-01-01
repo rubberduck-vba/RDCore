@@ -6,7 +6,7 @@
     "guid": "{F935DC20-1CF0-11D0-ADB9-00C04FD58A0B}",
     "version": "1.0",
     "file": "wshom.ocx",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

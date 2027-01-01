@@ -6,7 +6,7 @@
     "guid": "{0D452EE1-E08F-101A-852E-02608C4D0BB4}",
     "version": "2.0",
     "file": "FM20.DLL",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
     {

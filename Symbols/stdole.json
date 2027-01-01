@@ -6,7 +6,7 @@
     "guid": "{00020430-0000-0000-C000-000000000046}",
     "version": "2.0",
     "file": "stdole2.tlb",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

@@ -6,7 +6,7 @@
     "guid": "{4AC9E1DA-5BAD-4AC7-86E3-24F4CDCECA28}",
     "version": "12.0",
     "file": "ACEDAO.DLL",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

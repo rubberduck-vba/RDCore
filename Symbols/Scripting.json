@@ -6,7 +6,7 @@
     "guid": "{420B2830-E718-11CF-893D-00A0C9054228}",
     "version": "1.0",
     "file": "scrrun.dll",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

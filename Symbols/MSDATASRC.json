@@ -6,7 +6,7 @@
     "guid": "{7C0FFAB0-CD84-11D0-949A-00A0C91110ED}",
     "version": "1.0",
     "file": "msdatsrc.tlb",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "classes": [
     {

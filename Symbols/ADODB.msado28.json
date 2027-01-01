@@ -6,7 +6,7 @@
     "guid": "{2A75196C-D9EB-4129-B803-931327F72D5C}",
     "version": "2.8",
     "file": "msado28.tlb",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

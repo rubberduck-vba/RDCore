@@ -6,7 +6,7 @@
     "guid": "{B691E011-1797-432E-907A-4D8C69339129}",
     "version": "6.1",
     "file": "msado15.dll",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

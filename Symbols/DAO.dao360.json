@@ -6,7 +6,7 @@
     "guid": "{00025E01-0000-0000-C000-000000000046}",
     "version": "5.0",
     "file": "dao360.dll",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {

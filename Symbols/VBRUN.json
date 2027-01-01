@@ -6,7 +6,7 @@
     "guid": "{EA544A21-C82D-11D1-A3E4-00A0C90AEA82}",
     "version": "6.0",
     "file": "msvbvm60.dll\\3",
-    "exportedBy": "rdc export-library 0.7"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
     {
