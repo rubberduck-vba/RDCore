@@ -530,7 +530,8 @@ variable of an object, which any call may change. Compiled code runs such a stat
 `Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand outside the arguments of a call. It reads the variable where it is
 written, or after the right operand in a comparison that is made the other way round, as MS-VBA does
 ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)). A comparison of `String`s or the typed form of a
-library function that calls nothing is made there too: `N = Len(S) + Grown(S)` takes the length before the call.
+library function that calls nothing is made there too: `N = Len(S) + Grown(S)`, of `Long`s, takes the length before the call, and
+`N = Len(S) * 1.5 + Grown(S)`, of `Double`s, takes it after.
 
 A read of the variable in an argument that calls no procedure of the workspace does not leave the statement to the interpreter either, whatever the
 types are (`E = Add(Add(E, A), K(I))`, `X = Sum2(A, Bump(A))`), except in the last two cases below. Compiled code evaluates the argument after the
