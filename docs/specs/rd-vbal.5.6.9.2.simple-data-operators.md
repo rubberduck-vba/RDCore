@@ -87,6 +87,7 @@ converted to, and what the left operand is, decide:
 |Of `String` operands, when the left one is a `String` in a place|Read after the right operand|
 |Of a `Variant` operand, when the left one is a `Variant` in a place|Read after the right operand|
 |Of a `Variant` operand, when the left one is a `String` in a place and the operator is not a logical one|Read after the right operand|
+|A comparison of a `Byte`, `Integer`, `Long`, `Single` or `Double` with a `Currency` on its right|Evaluated after the right operand: the comparison is made the other way round|
 |Any other|Evaluated after the calls made ahead and before the rest of the right operand, and its value kept|
 
 A *place* is a variable, a field of a record or an element of an array, in parentheses or not. These are not places: a
@@ -110,6 +111,20 @@ In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by r
 |`x = B(a) + a + B(a)`|`Double`|`17`|
 |`x = B(a) - Sqr(a)`|`Long`, `Double`|`3`|
 
+In `<`, `<=`, `>`, `>=`, `=` and `<>`, the `Currency` on the right is evaluated first, whole: `F() < G()` is made as
+`G() > F()`. Nothing of it is made ahead of the expression around the comparison. With a `LongLong` or a `Currency` on the left, or with
+the `Currency` on the left, a comparison is as any other operation. `+`, `-` and `*` are never made the other way round.
+
+In these, `n` is a variable of the type given, which holds `4`, and `C` adds 1 to it and returns the new value as a `Currency`:
+
+|Expression|Type of `n`|Value|
+|---|---|---|
+|`n + C(n)`|`Long`, `LongLong`, `Single`, `Double`|`9`|
+|`n * C(n)`|`Long`, `LongLong`|`20`|
+|`n * C(n)`|`Single`, `Double`|`25`|
+|`n < C(n)`|`Long`, `Single`, `Double`|`False`|
+|`n < C(n)`|`LongLong`, `Currency`|`True`|
+
 ### The calls made ahead
 
 A call that a value waits for is made ahead of everything else in the expression, whatever the operations around it are. A value
@@ -123,7 +138,8 @@ waits for a call in two places:
 Nothing waits for a function whose returned array is indexed at once, as `Values()(1)` does: it is called in its place.
 
 Those calls are made in the order they are written. Only the calls are: the operations around them are computed in their place,
-with what the variables hold by then. A call in the argument of a call made ahead is part of it.
+with what the variables hold by then. A call in the argument of a call made ahead is part of it: in
+`1.5 * (n + Add(H(), 1))`, `H` is called once, for `Add`.
 
 With `F`, `G`, `H` and `K` that return a `Double`:
 
