@@ -23,7 +23,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
     {
         Answer<DesignerShowParams, DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, ShowAsync);
         Answer<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, _) => Task.FromResult(PropertiesOf(request)));
-        Answer<object, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (_, _) => Task.FromResult(Toolbox()));
+        Answer<DesignerToolboxParams, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (request, _) => Task.FromResult(Toolbox(request)));
         Answer<DesignerDropParams, DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, DropAsync);
         Answer<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
         Answer<DesignerHandlerParams, DesignerHandlerResult>(RDCorePlatformProtocol.DesignerHandler, code.HandlerAsync);
@@ -171,10 +171,11 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             _ => editor,
         };
 
-    public static DesignerToolboxResult Toolbox() => new()
+    // without the panels for a client that does not show what is in one.
+    public static DesignerToolboxResult Toolbox(DesignerToolboxParams request) => new()
     {
         DesignerVersion = Version,
-        Classes = [.. FormDesign.Classes(CultureInfo.CurrentUICulture).Select(each => new DesignerClass
+        Classes = [.. FormDesign.Classes(CultureInfo.CurrentUICulture).Where(each => !each.IsPanel || request.DesignerVersion >= DesignerServerCapability.Layout).Select(each => new DesignerClass
         {
             ClassName = each.ClassName,
             Label = each.Label,
@@ -195,8 +196,8 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                 edit = FormDesign.Delete(text, [.. action.Controls.Select(Named)], culture);
                 break;
             case DesignerActionKind.Set when action.Items is { } items:
-                edit = FormDesign.SetItems(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty,
-                    [.. items.Select(item => new DesignItem(item.From, item.Values))], culture);
+                edit = await Task.Run(() => FormDesign.SetItems(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty,
+                    [.. items.Select(item => new DesignItem(item.From, item.Values))], culture), token);
                 break;
             case DesignerActionKind.Set:
                 edit = FormDesign.Set(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture);

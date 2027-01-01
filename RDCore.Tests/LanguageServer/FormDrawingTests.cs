@@ -428,14 +428,17 @@ public sealed class FormDrawingTests
     }
 
     [TestMethod]
-    public async Task TheToolbox_HasEachClassOfAForm()
+    [DataRow(DesignerServerCapability.Layout, true)]
+    [DataRow(0, false)]
+    public async Task TheToolbox_HasEachClassOfAForm_ThePanelsForAClientThatShowsThem(int version, bool hasPanels)
     {
         using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
 
-        var classes = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerToolbox, new { })).GetProperty("classes").EnumerateArray().ToList();
+        var classes = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerToolbox, new { designerVersion = version })).GetProperty("classes").EnumerateArray().ToList();
 
-        CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Select(each => each.ClassName).ToList(),
+        CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Where(each => hasPanels || !each.IsPanel).Select(each => each.ClassName).ToList(),
             classes.Select(each => each.GetProperty("className").GetString()).ToList());
+        Assert.AreEqual(hasPanels, classes.Any(each => each.GetProperty("className").GetString() == "StackPanel"));
         Assert.IsTrue(classes.Single(each => each.GetProperty("className").GetString() == "CommandButton").GetProperty("width").GetDouble() > 0);
         Assert.IsTrue(classes.All(each => each.GetProperty("icon").GetString() is { Length: > 0 }), "each class has an icon");
     }

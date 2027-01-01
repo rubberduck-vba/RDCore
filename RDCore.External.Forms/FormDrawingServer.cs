@@ -210,9 +210,10 @@ public static class FormDrawingServer
             PlacesControls = place.PlacesControls,
             Cells = [.. place.Cells.Select(BoundsOf)],
             Cell = place.Cell,
-            CanMove = known?.CanMove == true && !place.IsPlaced,
-            IsPlaced = place.IsPlaced,
-            CanResize = isForm || known?.CanResize == true,
+            // a page's own area fills the page whatever the user does: it is not one a container places either, which could be dragged.
+            CanMove = known?.CanMove == true && !place.IsPlaced && !place.IsOwnArea,
+            IsPlaced = place.IsPlaced && !place.IsOwnArea,
+            CanResize = isForm || (known?.CanResize == true && !place.IsOwnArea),
             Handles = HandlesOf(place.Dock),
             Pages = place.Pages,
             SelectedPage = place.SelectedPage,

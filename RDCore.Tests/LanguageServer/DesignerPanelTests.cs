@@ -174,6 +174,25 @@ public sealed class DesignerPanelTests
         Assert.AreEqual(Named("grdFields"), controls.Single(each => each.Control == Named("lblName")).Parent);
     }
 
+    [TestMethod]
+    public async Task ThePanelThatIsThePageItself_StaysWhereItIs()
+    {
+        const string text = """
+            <Form xmlns="https://rubberduckvba.ca/schemas/2026.1/rdforms" Name="Form1" Width="480" Height="320">
+              <MultiPage Name="mlt" Left="8" Top="8" Width="300" Height="200">
+                <Page Name="pag" Caption="One"><GridPanel Anchor="Left, Top, Right, Bottom" RowHeights="*, *"><StackPanel Left="4" Top="4" Width="80" Height="60" /></GridPanel></Page>
+              </MultiPage>
+            </Form>
+            """;
+
+        var controls = (await AskAsync(sut => sut.ShowAsync(new DesignerShowParams { Uri = Document, Text = text, DesignerVersion = DesignerServerCapability.Layout }, CancellationToken.None))).Controls;
+
+        var area = controls.Single(each => each.Control?.Panel == 0);
+        Assert.AreEqual((false, false, false), (area.CanMove, area.CanResize, area.IsPlaced));
+        var inside = controls.Single(each => each.Control?.Panel == 1);
+        Assert.AreEqual((true, true, false), (inside.CanMove, inside.CanResize, inside.IsPlaced));
+    }
+
     // a panel in a panel, on the second page of a control.
     [TestMethod]
     public void WhatIsInAPanelWithoutAName_IsOnThePage_OfTheControlAroundIt()
