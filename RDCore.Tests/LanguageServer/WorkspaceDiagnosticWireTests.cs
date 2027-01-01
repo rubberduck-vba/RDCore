@@ -96,6 +96,11 @@ public sealed class WorkspaceDiagnosticWireTests
                         {
                             _errorSent.TrySetResult();
                         }
+
+                        if (wire.Any(message => message.Value<string>("method") == "workspace/diagnostic/refresh"))
+                        {
+                            _refreshAsked.TrySetResult();
+                        }
                     }
 
                     await toClient.Writer.WriteAsync(segment);
@@ -128,13 +133,9 @@ public sealed class WorkspaceDiagnosticWireTests
             .WithEveryRequestAnswered()
             .WithHandler<WorkspaceDiagnosticHandler>()
             .AddHandler(new DidSaveTextDocumentHandler(_lifecycle, new TextDocumentSelector(new TextDocumentFilter { Pattern = "**/*.bas" }))), token);
+        // the client says it is asked to refresh; that it handles no such request changes nothing of what the server wrote.
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
-            .WithCapability(new DiagnosticWorkspaceClientCapabilities { RefreshSupport = true })
-            .OnRequest("workspace/diagnostic/refresh", () =>
-            {
-                _refreshAsked.TrySetResult();
-                return Task.CompletedTask;
-            }), token);
+            .WithCapability(new DiagnosticWorkspaceClientCapabilities { RefreshSupport = true }), token);
         await Task.WhenAll(serving, connecting);
         _refresh.Attach(await serving);
         return (await serving, await connecting, wire);
