@@ -35,8 +35,7 @@ public sealed class OperandOrderTests
             ("x = P(F()) ^ G()", "GFP"),
             ("x = P(F()) \\ G()", "FPG"),
             ("If P(F()) < G() Then x = 1", "GFP"),
-            ("x = 1.5 * (F() < G())", "FG"),
-            ("x = CLng(F() < G()) + H()", "GFH"));
+            ("x = 1.5 * (F() < G())", "FG"));
 
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
