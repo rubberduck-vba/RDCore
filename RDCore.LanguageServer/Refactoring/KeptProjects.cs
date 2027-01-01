@@ -19,7 +19,7 @@ internal sealed class KeptProjects(
     /// is: a change made meanwhile is then another state to the next request.
     /// </summary>
     public WorkspaceState Now()
-        => new(compositions, (documents.Changes, parsing.Changes, openForms.Changes, documents.WorkspaceRoot), projects.Projects);
+        => new(compositions, (documents.Changes, parsing.Changes, openForms.Changes), projects.Projects);
 }
 
 /// <summary>
@@ -27,7 +27,7 @@ internal sealed class KeptProjects(
 /// project files. A project file is another object once it changed: its name, its references, its conditional compilation constants or the files it lists.
 /// </summary>
 internal sealed class WorkspaceState(
-    WorkspaceCompositionCache compositions, (long Documents, long Parses, long Forms, string WorkspaceRoot) counts, IReadOnlyList<WorkspaceProject> projects)
+    WorkspaceCompositionCache compositions, (long Documents, long Parses, long Forms) counts, IReadOnlyList<WorkspaceProject> projects)
 {
     private sealed record class Kept(WorkspaceState State, RenameWorkspace.ProjectPart Part);
 
@@ -49,6 +49,6 @@ internal sealed class WorkspaceState(
 
     private bool IsThatOf(WorkspaceState other) => _counts == other._counts && _projects.SequenceEqual(other._projects, ReferenceEqualityComparer.Instance);
 
-    private readonly (long Documents, long Parses, long Forms, string WorkspaceRoot) _counts = counts;
+    private readonly (long Documents, long Parses, long Forms) _counts = counts;
     private readonly IReadOnlyList<WorkspaceProject> _projects = projects;
 }
