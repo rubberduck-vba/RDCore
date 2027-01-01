@@ -916,7 +916,7 @@ public sealed partial class RuntimeExpressionEvaluator
         ahead = ArgumentCalls.Begin(session);
         foreach (var node in binary.Ahead)
         {
-            if (ahead.Know(this, session, node, context) is { } failed)
+            if (ahead.KnowAhead(this, session, node, context) is { } failed)
             {
                 ahead.End();
                 ahead = null;

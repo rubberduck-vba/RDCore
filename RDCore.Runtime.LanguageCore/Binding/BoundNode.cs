@@ -34,8 +34,13 @@ public sealed record class BoundBinary(VBBinaryOperatorExpressionNode Operation,
 
     // RD-VBAL §5.6.9.2
     // what is evaluated ahead of both operands, in order: the calls a value of either waits for, then the subscripts of LeftPlaceFirst.
-    public ImmutableArray<BoundNode> Ahead { get; init; } = [];
+    public ImmutableArray<EvaluatedAhead> Ahead { get; init; } = [];
 }
+
+// RD-VBAL §5.6.9.2
+// a node an operation evaluates ahead of its operands, and the calls it is written in the arguments or the object of, the outermost first. To make one of
+// those is to make this one: when one of them is made already, for an operation or a call around this operation, this one is too, and is not made again.
+public sealed record class EvaluatedAhead(BoundNode Node, ImmutableArray<BoundNode> Within);
 
 // MS-VBAL §5.6.9, §5.6.6, §5.6.9.3.1, §5.6.16.1
 // MS-VBA evaluates a negated constant expression as it compiles: the least Long is negated as the Long it is, where any other negation of it overflows.

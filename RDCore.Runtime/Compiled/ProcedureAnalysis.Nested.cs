@@ -489,7 +489,7 @@ internal sealed partial class ProcedureAnalysis
     private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
     {
         List<CallAhead> found = [];
-        CollectCalls(value, library: -1, at: -1, among: null, found);
+        CollectCalls(value, library: -1, at: -1, among: null, [], found);
         return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
     }
 
@@ -508,8 +508,8 @@ internal sealed partial class ProcedureAnalysis
         }
 
         List<CallAhead> found = [];
-        CollectCalls(left, library: -1, at: -1, operation.Ahead, found);
-        CollectCalls(right, library: -1, at: -1, operation.Ahead, found);
+        CollectCalls(left, library: -1, at: -1, operation.Ahead, [], found);
+        CollectCalls(right, library: -1, at: -1, operation.Ahead, [], found);
         if (found.Count == operation.Ahead.Length)
         {
             return found;
@@ -522,7 +522,7 @@ internal sealed partial class ProcedureAnalysis
     // whether an operation makes no call ahead of its operands; refused when it does, by an operation compiled code makes none ahead of.
     private bool CallsNoneAhead(BoundBinary operation)
     {
-        if (!operation.Ahead.Any(ArgumentOrder.ContainsCall))
+        if (!operation.Ahead.Any(static each => ArgumentOrder.ContainsCall(each.Node)))
         {
             return true;
         }
@@ -531,13 +531,18 @@ internal sealed partial class ProcedureAnalysis
         return false;
     }
 
-    // the calls the translated node is made of that no other of them makes, left to right: those given, or any.
-    private void CollectCalls(object node, int library, int at, ImmutableArray<BoundNode>? among, List<CallAhead> found)
+    // the calls the translated node is made of that no other of them makes, left to right: those given, or any. within: the calls the node is written in.
+    private void CollectCalls(object node, int library, int at, ImmutableArray<EvaluatedAhead>? among, ImmutableArray<object> within, List<CallAhead> found)
     {
-        if (_called.TryGetValue(node, out var made) && (among is not { } calls || calls.Any(call => ReferenceEquals(call, made))))
+        if (_called.TryGetValue(node, out var made))
         {
-            found.Add(new CallAhead(node, library, at));
-            return;
+            if (among is not { } calls || calls.Any(call => ReferenceEquals(call.Node, made)))
+            {
+                found.Add(new CallAhead(node, library, at, within));
+                return;
+            }
+
+            within = within.Add(node);
         }
 
         // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
@@ -554,7 +559,7 @@ internal sealed partial class ProcedureAnalysis
         {
             if (child is not null)
             {
-                CollectCalls(child, given, position, among, found);
+                CollectCalls(child, given, position, among, within, found);
             }
 
             position++;

@@ -1073,8 +1073,8 @@ internal sealed record class CompiledField(int Slot, SDK.Model.Symbols.Abstract.
 
 // a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead), or inside an operand, made ahead of both (OperandOrder): the node
 // it was translated to, and, of a CallValueNode given to a function or a member of the standard library, the number of that call among the body's and which
-// of its arguments it is; -1 otherwise.
-internal sealed record class CallAhead(object Node, int Library, int At);
+// of its arguments it is; -1 otherwise. Within is what the calls it is written in were translated to (EvaluatedAhead.Within).
+internal sealed record class CallAhead(object Node, int Library, int At, IReadOnlyList<object> Within);
 
 /// <summary>
 /// A call compiled code makes of a procedure that is compiled too: the callee's typed entry, which the caller's IL calls with the

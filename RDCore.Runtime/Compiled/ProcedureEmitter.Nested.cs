@@ -214,14 +214,14 @@ internal sealed partial class ProcedureEmitter
         };
     }
 
-    // the calls an operation makes ahead of both its operands (OperandOrder), but those an operation it is an operand of made; what is to be forgotten of
-    // them once its operands are evaluated (ForgetAhead), null when it is nothing.
+    // the calls made ahead, but those something around what makes them made, itself or a call they are written in: it is the only place that makes one. What
+    // is to be forgotten of them once what takes their results is evaluated (ForgetAhead), null when it is nothing.
     private List<object>? EmitAhead(IReadOnlyList<CallAhead> calls, Label failure)
     {
         List<object>? kept = null;
         foreach (var call in calls)
         {
-            if (!_ahead.ContainsKey(call.Node))
+            if (!_ahead.ContainsKey(call.Node) && !call.Within.Any(_ahead.ContainsKey))
             {
                 EmitCallAhead(call, failure);
                 (kept ??= []).Add(call.Node);
