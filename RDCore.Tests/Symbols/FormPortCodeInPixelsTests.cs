@@ -159,6 +159,17 @@ public sealed class FormPortCodeInPixelsTests
         Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), null, Pixels), "the unit is the one it had");
     }
 
+    // the line the documentation has for a unit changed by hand is in twips in either unit: the port that changes it leaves it.
+    [TestMethod]
+    [DataRow("n = VB.Screen.Width / VB.Screen.TwipsPerPixelX * 15")]
+    public async Task TwipsOfEitherUnit_Stand(string statements)
+    {
+        (string, string)[] files = [("Board.frm", Board()), Helpers(Procedure(statements))];
+
+        Assert.AreEqual(statements, await Rewritten("Board", "Helpers.bas", files, null, NewlyPixels));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), null, NewlyPixels));
+    }
+
     private static int CountOf(string reason, string warned) => warned.Split($"AnotherResult {reason}:").Length - 1;
 
     // f may be any form: the line is right as it is written once each of them is ported, and no other text is right for the one that is and the one that is not.

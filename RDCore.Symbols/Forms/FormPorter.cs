@@ -60,6 +60,9 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
     /// </summary>
     public bool IsRefused => Refusal is not null;
 
+    // whether the form was a Visual Basic 6.0 one: its port reads what the other modules do with a form they do not name.
+    internal bool IsOfVisualBasic { get; init; }
+
     private IEnumerable<WorkspaceEditDocumentChange> Changes => Edit.DocumentChanges ?? Enumerable.Empty<WorkspaceEditDocumentChange>();
 
     /// <summary>
@@ -79,7 +82,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
         // what an object of this form's module is, this port knows better: it has its own finding where it does not.
         var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
-        return isJudgedAgain || finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen) || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
+        var isFoundAgain = IsOfVisualBasic && finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen);
+        return isJudgedAgain || isFoundAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
             ? null
             : finding with { Location = LocationAfter(place) };
     }
@@ -127,8 +131,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
 /// <c>UserControl</c>, a <c>PropertyPage</c>), when the form holds a control RDForms cannot show, at any depth, which the refusal names with its class, and
 /// when a module of the project has a syntax error, which leaves code unchecked. It is refused too when another project lists the form, or a module whose
-/// lines about <c>Screen</c> the port writes again, and its <c>Screen</c> is not in the same unit: one text can't be right in both. No code of a project that parses refuses it: what <see cref="FormsPortMap"/>
-/// ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept,
+/// lines about <c>Screen</c> the port writes again, and its <c>Screen</c> is not in the same unit: one text can't be right in both. No code of a project
+/// that parses refuses it: what <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept,
 /// and so is one that another form may use, with a notice that says whose. The port runs no git.
 /// </para>
 /// </remarks>
@@ -239,7 +243,8 @@ public static class FormPorter
         }
 
         var files = modules.Select(each => each.Parse.SyntaxTree!.SourceLocation.Uri).ToList();
-        var notPorted = files.FirstOrDefault(file => FormPortProject.IsAnUnportedForm(file) && !FormPortProject.IsOneFile(file, request.Form));
+        var notPorted = modules.Where(each => each.Parse.Designer is not { Kind: FormDesignerKind.MSForms }).Select(each => each.Parse.SyntaxTree!.SourceLocation.Uri)
+            .FirstOrDefault(file => FormPortProject.IsAnFrm(file) && !FormPortProject.IsOneFile(file, request.Form));
         string? MixedBy(Uri document) => notPorted is { } left ? Path.GetFileName(left.LocalPath)
             : request.Others.FirstOrDefault(other => other.Lists(document) && other.IsMixedAfter(request.Form))?.Name;
 
@@ -307,7 +312,10 @@ public static class FormPorter
         }
 
         // a warning is of the file as the port leaves it: the .frm is gone.
-        var port = new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, notes);
+        var port = new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, notes)
+        {
+            IsOfVisualBasic = kind == FormDesignerKind.VisualBasic6,
+        };
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
             Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,

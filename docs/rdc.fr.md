@@ -319,8 +319,19 @@ projet VB6 est en twips, à moins que son fichier de projet dise pixels ou que v
 
 En pixels, une ligne dont toutes les longueurs sont celles du formulaire, de ses contrôles ou de l'écran n'a pas à être convertie. Une variable garde les
 twips qu'elle contenait avant le portage : une ligne qui en lit ou en affecte une est donc convertie dans les deux unités, comme une ligne qui lit le
-`ScaleWidth` du formulaire, qui reste dans son échelle. Le portage qui fait passer un projet VB6 en pixels réécrit aussi les lignes de ses modules qui
-lisent `Screen`, mais pas les formulaires VB6 que vous n'avez pas portés : portez-les tous à la fois, en donnant à `rdc port` le dossier du projet.
+`ScaleWidth` du formulaire, qui reste dans son échelle.
+
+Le portage qui fait passer un projet VB6 en pixels change `Screen` pour tout le projet. Portez tous ses formulaires VB6 à la fois, en donnant à `rdc port`
+le dossier du projet. Dans un projet qui en garde quelques-uns :
+
+|Code|Ce que fait le portage|
+|---|---|
+|Une ligne d'un module qui lit `Screen`, comme `n = Screen.Width`|Il la réécrit : `n = CSng(Screen.Width * 15)`.|
+|Une ligne d'un formulaire qui n'est pas porté, comme `Me.Left = (Screen.Width - Me.Width) / 2`|Il la laisse, avec un avertissement : les longueurs du formulaire sont encore en twips.|
+|Une ligne qui compare `Screen` à un formulaire tenu par une variable, comme `f.Left = (Screen.Width - f.Width) / 2`|Il la laisse, avec un avertissement. Elle est juste une fois tous les formulaires VB6 portés, et n'a alors pas d'avertissement.|
+
+Un module que liste aussi un autre projet de l'espace de travail n'a qu'un texte pour les deux. Quand le portage devrait réécrire ses lignes qui lisent
+`Screen`, et que l'unité de l'autre projet ne change pas, le portage est refusé et aucun fichier ne change.
 
 `--unit` est refusé pour les twips dans un projet RD-VBA, et pour l'autre unité dans un projet qui a déjà un formulaire RDForms.
 

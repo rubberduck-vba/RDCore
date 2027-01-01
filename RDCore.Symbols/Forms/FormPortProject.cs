@@ -1,4 +1,5 @@
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.Text.RegularExpressions;
 
 namespace RDCore.Symbols;
@@ -31,14 +32,15 @@ public sealed partial record FormPortProject(string Name, FormPortUnit Unit, IRe
 
     internal static bool IsOneFile(Uri one, Uri other) => WorkspacePaths.Same(one.LocalPath, other.LocalPath);
 
-    internal static bool IsAnUnportedForm(Uri module) => string.Equals(Path.GetExtension(module.LocalPath), ".frm", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsAnFrm(Uri module) => string.Equals(Path.GetExtension(module.LocalPath), ".frm", StringComparison.OrdinalIgnoreCase);
 
     internal bool Lists(Uri module) => Modules.Any(listed => IsOneFile(listed, module));
 
-    // whether some of its forms are in another unit than its Screen once the form is ported: one that is not ported, in pixels, or one that is, in twips.
+    // whether some of its forms are in another unit than its Screen once the form is ported: a VB6 form that is not ported, in pixels, or one that is, in twips.
+    // A UserForm is none of them: it is in points, and no variable of VB's classes holds it.
     internal bool IsMixedAfter(Uri form)
         => Unit.Unit == ProjectScreenUnit.Pixels
-            ? Modules.Any(module => IsAnUnportedForm(module) && !IsOneFile(module, form))
+            ? Modules.Any(module => IsAnFrm(module) && !IsOneFile(module, form) && FormDesigner.KindOf(TextOf(module)) != FormDesignerKind.MSForms)
             : Lists(form) || Modules.Any(module => ProjectModuleKinds.IsRDFormsModule(module.LocalPath));
 
     // the files of its own modules that name Screen: the port of a form in another project does not write them again.

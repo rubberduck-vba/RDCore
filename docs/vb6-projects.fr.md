@@ -138,13 +138,16 @@ le `ProjectInfo` du `.rdproj` :
 
 Sans cela, ou avec `"Twips"`, le projet reste en twips. Un programme de plusieurs projets a l'unité du projet que vous exécutez.
 
+`Screen` est en pixels pour tout le projet, et une feuille VB6 qui n'est pas portée reste en twips : `(Screen.Width - Me.Width) / 2` est alors faux dans cette
+feuille. Le portage donne un avertissement pour chaque ligne semblable.
+
 Changer `ScreenUnit` à la main dans un projet dont les feuilles sont portées ne change aucun code. Pour passer des twips aux pixels, réécrivez les lignes qui
 lisent `Screen` :
 
 |Code|Réécrit|
 |---|---|
 |`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|`Me.Left = (Screen.Width - Me.Width) / 2`|
-|`VB.Screen.Width`, dans toute autre ligne|`(VB.Screen.Width * 15)`|
+|`VB.Screen.Width`, dans toute autre ligne|`(VB.Screen.Width / VB.Screen.TwipsPerPixelX * 15)`, en twips dans les deux unités|
 |`VB.Screen.TwipsPerPixelX`|`15`|
 
 Un projet RD-VBA dont le code lit `VB.Screen` en twips demande les mêmes changements.
