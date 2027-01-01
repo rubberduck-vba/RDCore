@@ -16,7 +16,7 @@ namespace RDCore.Tests.External;
 public sealed class RDFormsListRowsTests
 {
     private const int InvalidPropertyValue = unchecked((int)0x800A017C);
-    private const int TypeMismatch = unchecked((int)0x80020005);
+    private const int TypeMismatch = unchecked((int)0x800A000D);
 
     private static object? Invoke(RDFormsFormHost host, object target, string member, AutomationInvocation invocation, params object?[] arguments)
         => host.Server.Invoke(target, member, invocation, arguments, new bool[arguments.Length], CultureInfo.InvariantCulture);

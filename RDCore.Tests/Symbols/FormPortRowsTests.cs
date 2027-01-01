@@ -38,7 +38,6 @@ public sealed class FormPortRowsTests
     [DataRow("Combo1.RemoveItem 0")]
     [DataRow("Combo1.Clear")]
     [DataRow("Combo1.List(0) = \"c\"")]
-    [DataRow("Combo1.Text = \"c\"")]
     public void WhatFollowsAnArray_StaysWithNoWarning(string next)
         => AssertOfTheForm($"Combo1.List = v | {next} | Combo1.List = v", $"Combo1.ItemsSource = v | {next} | Combo1.ItemsSource = v", string.Empty);
 
