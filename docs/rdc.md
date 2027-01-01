@@ -297,12 +297,13 @@ project is in twips, unless its project file says pixels or you port it with `--
 |---|---|---|
 |`Me.Left = (Screen.Width - Me.Width) / 2`|`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|As written.|
 |`If Me.Width > Screen.Width Then`|`If CSng(Me.Width * 15) > VB.Screen.Width Then`|As written.|
-|`cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 120`|Each length is converted.|`cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 8`|
+|`cmdOK.Left = Text1.Left + Text1.Width + 120`|`cmdOK.Left = (CSng(Text1.Left * 15) + CSng(Text1.Width * 15) + 120) / 15`|`cmdOK.Left = Text1.Left + Text1.Width + 8`|
 |`n = Screen.Width`|`n = VB.Screen.Width`|`n = CSng(Screen.Width * 15)`|
 
-In pixels, a line whose lengths are all the form's, its controls' or the screen's needs no conversion. A variable keeps the twips it held before the port, so a
-line that reads or sets one is converted in both units. The port that changes a VB6 project to pixels also rewrites the lines of its modules that read `Screen`,
-but not the VB6 forms you have not ported: port them all at once, by giving `rdc port` the project's folder.
+In pixels, a line whose lengths are all the form's, its controls' or the screen's needs no conversion. A variable keeps the twips it held before the port,
+so a line that reads or sets one is converted in both units, and so is a line that reads the form's `ScaleWidth`, which stays in its scale. The port that
+changes a VB6 project to pixels also rewrites the lines of its modules that read `Screen`, but not the VB6 forms you have not ported: port them all at
+once, by giving `rdc port` the project's folder.
 
 `--unit` is refused in an RD-VBA project for twips, and in a project that already has an RDForms form for the other unit.
 

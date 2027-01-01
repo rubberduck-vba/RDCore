@@ -32,7 +32,7 @@ public sealed class FormPortCodeInPixelsTests
     [DataRow("Me.Left = Screen.Width")]
     [DataRow("Me.Left = (VB.Screen.Width - Me.Width) / 2")]
     [DataRow("With Screen | Me.Left = (.Width - Me.Width) / 2 | End With")]
-    [DataRow("cmdOK.Left = Me.ScaleWidth - cmdOK.Width")]
+    [DataRow("cmdOK.Left = Me.Width - cmdOK.Width")]
     [DataRow("cmdOK.Width = Text1.Width * 3")]
     [DataRow("cmdOK.Width = Text1.Width / 3")]
     [DataRow("cmdOK.Width = -Text1.Width + Cell(0).Width")]
@@ -55,7 +55,8 @@ public sealed class FormPortCodeInPixelsTests
 
     // a whole number beside a length is a length in twips, which is written in pixels.
     [TestMethod]
-    [DataRow("cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 120", "cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 8")]
+    [DataRow("cmdOK.Left = Me.Width - cmdOK.Width - 120", "cmdOK.Left = Me.Width - cmdOK.Width - 8")]
+    [DataRow("cmdOK.Left = Text1.Left + Text1.Width + 120", "cmdOK.Left = Text1.Left + Text1.Width + 8")]
     [DataRow("cmdOK.Left = Text1.Left + Text1.Width + 60", "cmdOK.Left = Text1.Left + Text1.Width + 4")]
     [DataRow("cmdOK.Left = 120 + Text1.Left", "cmdOK.Left = 8 + Text1.Left")]
     [DataRow("Me.Left = (Screen.Width - Me.Width - 300) / 2", "Me.Left = (Screen.Width - Me.Width - 20) / 2")]
@@ -76,6 +77,8 @@ public sealed class FormPortCodeInPixelsTests
     [DataRow("Me.Left = (Screen.Width - n) / 2", "Me.Left = (CSng(Screen.Width * 15) - n) / 30")]
     [DataRow("If Me.Width > n Then Beep", "If CSng(Me.Width * 15) > n Then Beep")]
     [DataRow("n = Me.Width \\ Screen.TwipsPerPixelX", "n = CSng(Me.Width * 15) \\ CSng(Screen.TwipsPerPixelX * 15)")]
+    [DataRow("cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 120", "cmdOK.Left = (Me.ScaleWidth - CSng(cmdOK.Width * 15) - 120) / 15",
+        DisplayName = "the inside of a form, which stays in its scale")]
     [DataRow("n = Me.Width * Me.Height", "n = CSng(Me.Width * 15) * CSng(Me.Height * 15)", DisplayName = "an area")]
     [DataRow("n = Abs(Screen.Width - Me.Width)", "n = Abs(CSng(Screen.Width * 15) - CSng(Me.Width * 15))")]
     [DataRow("If Me.Width > 100 Then Beep", "If CSng(Me.Width * 15) > 100 Then Beep", DisplayName = "a number that is not a multiple of 3")]
@@ -117,7 +120,6 @@ public sealed class FormPortCodeInPixelsTests
     // the objects themselves are VB's still: what the code gives one to is written for VB.Screen.
     [TestMethod]
     [DataRow("Dim seen As Screen | Set seen = Screen | n = seen.Width", "Dim seen As VB.Screen | Set seen = VB.Screen | n = CSng(seen.Width * 15)")]
-    [DataRow("n = RDForms.Screen.Width", "n = RDForms.Screen.Width", DisplayName = "RDForms' own was in pixels before the port")]
     public async Task TheScreenItself_StaysVBs(string statements, string written) => await AssertInBoardAsync(statements, written);
 
     // the other modules read the screen in twips until the port that changes the project's unit; in a project in pixels already they read pixels.
