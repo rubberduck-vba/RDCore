@@ -482,14 +482,15 @@ public sealed class FormDrawingTests
     [TestMethod]
     [DataRow(DesignerServerCapability.Layout, true)]
     [DataRow(0, false)]
-    public async Task TheToolbox_HasEachClassOfAForm_ThePanelsForAClientThatShowsThem(int version, bool hasPanels)
+    public async Task TheToolbox_HasEachClassAFormIsOffered_ThePanelsForAClientThatShowsThem(int version, bool hasPanels)
     {
         using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
 
         var classes = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerToolbox, new { designerVersion = version })).GetProperty("classes").EnumerateArray().ToList();
 
-        CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Where(each => hasPanels || !each.IsPanel).Select(each => each.ClassName).ToList(),
+        CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Where(each => each.IsOffered && (hasPanels || !each.IsPanel)).Select(each => each.ClassName).ToList(),
             classes.Select(each => each.GetProperty("className").GetString()).ToList());
+        Assert.IsFalse(classes.Any(each => each.GetProperty("className").GetString() == "TabStrip"), "a MultiPage takes its place");
         Assert.AreEqual(hasPanels, classes.Any(each => each.GetProperty("className").GetString() == "StackPanel"));
         Assert.IsTrue(classes.Single(each => each.GetProperty("className").GetString() == "CommandButton").GetProperty("width").GetDouble() > 0);
         Assert.IsTrue(classes.All(each => each.GetProperty("icon").GetString() is { Length: > 0 }), "each class has an icon");

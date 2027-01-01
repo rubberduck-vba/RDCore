@@ -187,11 +187,11 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             _ => editor,
         };
 
-    // without the panels for a client that does not show what is in one.
+    // the classes a toolbox offers, without the panels for a client that does not show what is in one.
     public static DesignerToolboxResult Toolbox(DesignerToolboxParams request) => new()
     {
         DesignerVersion = Version,
-        Classes = [.. FormDesign.Classes(CultureInfo.CurrentUICulture).Where(each => !each.IsPanel || request.DesignerVersion >= DesignerServerCapability.Layout).Select(each => new DesignerClass
+        Classes = [.. FormDesign.Classes(CultureInfo.CurrentUICulture).Where(each => each.IsOffered && (!each.IsPanel || request.DesignerVersion >= DesignerServerCapability.Layout)).Select(each => new DesignerClass
         {
             ClassName = each.ClassName,
             Label = each.Label,
