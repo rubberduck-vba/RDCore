@@ -193,14 +193,15 @@ public sealed class RunAgainTests
         Assert.AreEqual("main 1 1 1 1 4 1 1 9 1", await shell.PrintedAsync(Program(), discards: false));
     }
 
-    // whatever changed a symbol, and not only what came as a definition: the module that declares Shots goes without one.
+    // whatever changed a symbol, and not only what came as a definition: the module that declares Pair goes without one.
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public async Task ASymbolThatWentOtherwise_IsNotThereForTheNextRun(bool discards)
     {
         await using var shell = await Shell.LoadedAsync();
-        Assert.AreEqual(First, await shell.PrintedAsync(Program(), discards: true));
+        var program = Module("Program", "Private Rec As Pair | Public Sub Main() | Debug.Print UBound(Rec.A) | End Sub");
+        Assert.AreEqual("2", await shell.PrintedAsync(program, discards: true));
         var session = shell.Platform.Session;
         if (discards)
         {
@@ -210,15 +211,15 @@ public sealed class RunAgainTests
         _ = new RDCore.Runtime.Execution.ModuleUnloader(session.Session, session.Image)
             .Unload(SymbolUri.Module(Path.Combine(InProcessPlatform.Workspace, Project), "Rules"));
 
-        Assert.AreEqual("SyntaxError 0", await shell.PrintedAsync(Program(), discards: false));
+        Assert.AreEqual("SyntaxError 0", await shell.PrintedAsync(program, discards: false));
     }
 
-    // the module's own constant, which is defined after the array it sizes; an edit of what it reads sizes the array again, discarded since or not.
+    // an edit of the constant another module has sizes the array again, in a program that was discarded and put back as in any other.
     [TestMethod]
     public async Task AnArraySizedByAConstant_HasItsBoundsEachTime()
     {
         await using var shell = await Shell.LoadedAsync();
-        var program = Module("Program", "Private Fixed(1 To Size) As Long | Private Const Size As Long = Limit | "
+        var program = Module("Program", "Private Const Size As Long = Limit | Private Fixed(1 To Size) As Long | "
             + "Public Sub Main() | Fixed(1) = Fixed(1) + 1 | Debug.Print UBound(Fixed); Fixed(1) | End Sub");
         Assert.AreEqual("3 1", await shell.PrintedAsync(program, discards: true));
         Assert.AreEqual("3 1", await shell.PrintedAsync(program, discards: true));
