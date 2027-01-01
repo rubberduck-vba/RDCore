@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics;
@@ -24,9 +25,9 @@ namespace RDCore.Runtime.LanguageCore.Flow;
 
 /// <summary>
 /// The places of a procedure that give the program an address of the session's own, which native code in the process that runs the program cannot use: a
-/// call of the VBA library's <c>VarPtr</c>, <c>StrPtr</c> or <c>ObjPtr</c>, bound by symbol; an <c>AddressOf</c>, the address of a stub of the session's,
-/// which native code would call into; and an <c>LSet</c> of a record whose source holds an object anywhere, which copies the address of the object's
-/// interface.
+/// call of the VBA library's <c>VarPtr</c>, <c>StrPtr</c> or <c>ObjPtr</c>, bound by symbol; a call of a <c>Declare</c> that gives the address of an array
+/// variable (<see cref="GivesArrayAddress"/>); an <c>AddressOf</c>, the address of a stub of the session's, which native code would call into; and an
+/// <c>LSet</c> of a record whose source holds an object anywhere, which copies the address of the object's interface.
 /// </summary>
 public static class SessionAddressSites
 {
@@ -43,19 +44,31 @@ public static class SessionAddressSites
             .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Whether <paramref name="member"/> is the <c>Declare</c> programs name <c>ArrPtr</c>: <c>VarPtr</c> of one of the Visual Basic runtimes, under any
+    /// name, a function that returns a <c>LongPtr</c>, a <c>LongLong</c> or a <c>Long</c>, with an array as its one
+    /// parameter. It gives the address of the array variable, which is the session's to give: no library is loaded.
+    /// </summary>
+    /// <param name="member">The member a call is bound to.</param>
+    public static bool GivesArrayAddress(VBTypeMemberSymbol member)
+        => member is VBExternalFunctionMemberSymbol { ResolvedType: VBLongPtrType_x64 or VBLongPtrType_x86 or VBLongLongType or VBLongType }
+            && ExecutionTarget.Of(member) is { Library: "vbe7" or "vbe6" or "msvbvm60" or "msvbvm50" }
+            && ExecutionTarget.EntryPointOf(member) is nameof(IStdHiddenModule.VarPtr)
+            && MemberParameters.Of(member) is [{ ResolvedType: VBArrayType } and not ParamArrayParameterSymbol];
+
+    /// <summary>
     /// What the first such place of the procedure is: the function's name, <c>AddressOf</c> or <c>LSet</c>; <see langword="null"/> where it has none.
     /// </summary>
     /// <param name="instructions">The procedure's lowered body.</param>
     /// <param name="context">
     /// The procedure's scope, as the static pass evaluates in it; <see langword="null"/> where it is not known, which counts every <c>LSet</c> and every name
-    /// of the three functions as such a place.
+    /// of the three functions as such a place, and no call of a <c>Declare</c>, whose name says nothing.
     /// </param>
     public static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context) => FirstIn(instructions, context, unimagedOnly: false);
 
     /// <summary>
     /// What the first place of the procedure is that gives an address (<see cref="FirstIn(InstructionList, StaticEvaluationContext?)"/>) of memory that
     /// address mode keeps no image of in native memory: every such place but a <c>StrPtr</c>, and a <c>VarPtr</c> of a variable, an element or a field of a
-    /// fixed-width type, a <c>String</c>, or a record of only those and of arrays of them, dynamic or not.
+    /// fixed-width type, a <c>String</c>, or a record of only those and of arrays of them, dynamic or not, and the address of an array variable of those.
     /// A program with no such place may run its trusted libraries in its own process.
     /// </summary>
     /// <param name="instructions">The procedure's lowered body.</param>
@@ -105,6 +118,16 @@ public static class SessionAddressSites
                     continue;
                 }
 
+                if (ArrayAddressIn(at, node) is var (declared, array))
+                {
+                    if (unimagedOnly && at is { } within && IsImaged(within, array))
+                    {
+                        continue;
+                    }
+
+                    return declared;
+                }
+
                 if (FunctionOf(at, node) is { } function)
                 {
                     return function;
@@ -113,6 +136,31 @@ public static class SessionAddressSites
         }
 
         return null;
+    }
+
+    // the call of a Declare that gives the address of an array variable (GivesArrayAddress): the name it is declared with, and the array it is given, as the
+    // expression that names it (`a()` is `a`, MS-VBAL §5.6.13.1). None for any other node, and where there is no scope to bind the name in.
+    private static (string Name, ExpressionNode Array)? ArrayAddressIn(StaticEvaluationContext? context, SyntaxNode node)
+    {
+        if (context is not { } scope || node is not IndexExpressionNode { Arguments: [var argument], Callee: var callee })
+        {
+            return null;
+        }
+
+        var called = callee switch
+        {
+            SimpleNameExpressionNode name => scope.Resolver.ResolveValue(name, ScopeKind.Local, scope.Scope.Uri).Symbol,
+            MemberAccessExpressionNode { Owner: { } owner } access when scope.NamespaceOf(owner) is { } module
+                => scope.Resolver.ResolveMember(module, access.Member, scope.Scope.Uri).Symbol,
+            _ => null,
+        };
+        if (called is not VBTypeMemberSymbol member || !GivesArrayAddress(member))
+        {
+            return null;
+        }
+
+        var given = argument is NamedArgumentNode named ? named.Value : argument;
+        return (member.Name, given is IndexExpressionNode whole && IndexExpressionNode.IsEmptyArgumentList(whole.Arguments) ? whole.Callee : given);
     }
 
     // whether address mode keeps the image of what an argument of VarPtr is: a fixed-width intrinsic, a String, an array of those, a record of those.
@@ -139,8 +187,8 @@ public static class SessionAddressSites
     /// The scope it is evaluated in; <see langword="null"/> where it is not known, which counts every name of the three functions.
     /// </param>
     public static string? FirstIn(ExpressionNode expression, StaticEvaluationContext? context)
-        => FunctionOf(context, expression)
-            ?? FlowSymbols.ExpressionsOf(expression).Select(node => FunctionOf(context, node)).FirstOrDefault(name => name is not null);
+        => FlowSymbols.ExpressionsOf(expression).Prepend(expression)
+            .Select(node => FunctionOf(context, node) ?? ArrayAddressIn(context, node)?.Name).FirstOrDefault(name => name is not null);
 
     /// <summary>
     /// Whether a record of <paramref name="type"/> holds an object anywhere: a field, a field of a record field, or an element of a fixed-size array field.

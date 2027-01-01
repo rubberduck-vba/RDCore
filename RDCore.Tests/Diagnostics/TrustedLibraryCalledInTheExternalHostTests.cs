@@ -35,9 +35,9 @@ public sealed class TrustedLibraryCalledInTheExternalHostTests
 
     // the module as the host loads it, under a policy that trusts one library, with a profile of the process's bitness or of the other.
     private static async Task<(ImmutableArray<TrustedDeclareFact> Facts, AnalyzerFinding[] Findings)> AnalyzeAsync(
-        string program, bool otherBitness = false, string? refused = null)
+        string program, bool otherBitness = false, string? refused = null, string trusted = Trusted)
     {
-        var imports = new SdkLibraryImportsRuleOptions { TrustedLibraries = [Trusted] };
+        var imports = new SdkLibraryImportsRuleOptions { TrustedLibraries = [trusted] };
         if (refused is not null)
         {
             imports.Rules[$"{Trusted}!{refused}"] = new() { Mode = ExecutionPolicyMode.Block };
@@ -118,6 +118,28 @@ public sealed class TrustedLibraryCalledInTheExternalHostTests
         Assert.AreEqual(TrustedDeclareHostReason.UntrustedLibraryDeclared, facts.Single().Reason);
         Assert.AreEqual("GetTickCount", TextOf(program, findings.Single()));
         Assert.Contains($"Sleep ({Trusted})", findings.Single().Message);
+    }
+
+    private const string ArrPtr = "Private Declare PtrSafe Function ArrPtr Lib \"vbe7\" Alias \"VarPtr\" (Ptr() As Any) As LongPtr";
+
+    // ArrPtr loads no library: declared, it is none of the libraries that are not trusted; called, it gives an address.
+    [TestMethod]
+    [DataRow("Debug.Print GetTickCount", null)]
+    [DataRow("Dim a() As Long: Debug.Print ArrPtr(a)", "ArrPtr")]
+    public async Task ADeclareOfArrPtr_IsNoUntrustedLibrary_AndACallOfItGivesAnAddress(string statement, string? site)
+    {
+        var (facts, _) = await AnalyzeAsync(Program(statement, ArrPtr));
+
+        Assert.AreEqual(site, facts.SingleOrDefault()?.Detail);
+    }
+
+    // the settings may trust the library it names: its calls are still not made in the external host.
+    [TestMethod]
+    public async Task ADeclareOfArrPtr_OfATrustedLibrary_IsNotReported()
+    {
+        var (facts, _) = await AnalyzeAsync(Program("Debug.Print 1", ArrPtr), otherBitness: true, trusted: "vbe7");
+
+        Assert.IsEmpty(facts);
     }
 
     // a Lib that names no file is loaded as written, which the settings cannot name: it is not trusted.

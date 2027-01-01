@@ -127,8 +127,8 @@ A session decides once, at its first call to a trusted library, and keeps the de
 |Reason|Why|
 |---|---|
 |The program's profile is 32-bit in a 64-bit process, or the reverse.|A program written for the other bitness declares its handles another width.|
-|The project's code uses `VarPtr`, `StrPtr`, `ObjPtr` or `AddressOf`, or an `LSet` copies a record that holds an object, wherever it is written; or a run of the session gave out such an address before then.|These give addresses in the session's own memory, which native code in RDCore's process cannot use.|
-|The project declares, called or not, a library the settings do not trust, a function of a trusted one whose trust they withdraw (`UntrustedFunctions`), or a function the execution policy refuses.|A handle a library gives out is valid only in the process that loaded it, and the program may give it to another library.|
+|The project's code uses `VarPtr`, `StrPtr`, `ObjPtr`, [`ArrPtr`](rd-vbal.6.1.2.13.hidden-module.md#arrptr) or `AddressOf`, or an `LSet` copies a record that holds an object, wherever it is written; or a run of the session gave out such an address before then.|These give addresses in the session's own memory, which native code in RDCore's process cannot use.|
+|The project declares, called or not, a library the settings do not trust, a function of a trusted one whose trust they withdraw (`UntrustedFunctions`), or a function the execution policy refuses.|A handle a library gives out is valid only in the process that loaded it, and the program may give it to another library. The `Declare` of `ArrPtr` loads no library, and doesn't count.|
 
 The run says why once: in its output, or on the error stream of a built program. A function the policy refuses never runs: its call raises the policy's
 error where it is reached, on every host ([**RD-VBAL §2.6.3**](rd-vbal.2.6.3.runtime-errors.md#run-time-errors-raised-by-the-execution-policy)).

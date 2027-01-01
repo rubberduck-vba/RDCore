@@ -2576,10 +2576,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var external = procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
 
-            // a native function is given no array: it is refused, before an argument is evaluated or any call made.
+            // a native function is given no array: it is refused, before an argument is evaluated or any call made. The one that gives the address of an
+            // array variable is answered here, and its library is not loaded.
             if (external && !argumentNodes.IsDefaultOrEmpty
                 && parameters.FirstOrDefault(parameter => parameter.ResolvedType is VBArrayType) is { } arrayParameter)
             {
+                if (LanguageCore.Flow.SessionAddressSites.GivesArrayAddress(procedure)
+                    && AddressOfArray(session, context, (VBExternalFunctionMemberSymbol)procedure, arrayParameter, argumentNodes[0], borrowed) is { } answered)
+                {
+                    return answered;
+                }
+
                 return Execution.External.Native.NativeRefusals.ArrayNotPassed(procedure.Name, arrayParameter, argumentNodes[0].SourceLocation);
             }
 
@@ -2619,6 +2626,59 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             borrowed.Clear();
             Volatile.Write(ref _spareBorrowed, borrowed);
         }
+    }
+
+    // what a Declare that gives the address of an array variable returns (SessionAddressSites.GivesArrayAddress): the address of the slot of the dynamic
+    // array the argument names - a variable, a parameter, a field of a record - which VarPtr would give of a variable of another type. An address the
+    // declared type has no room for is error 6, not half an address. None, for the call to be refused, of anything else: a fixed-size array's address is its
+    // first element's, and in address mode an address native code could not use is not given.
+    private RuntimeSemanticsEvaluationResult? AddressOfArray(IRuntimeSession session, RuntimeEvaluationContext context, VBExternalFunctionMemberSymbol procedure,
+        VBParameterSymbol parameter, ExpressionNode argument, List<MemoryAddress> borrowed)
+    {
+        // an analysis knows no address, as it knows none an outside function returns (OutsideWorldCallProvider).
+        if (AssumesVariables || Observation is not null)
+        {
+            Observation?.Assume();
+            return RuntimeSemanticsEvaluationResult.Success(procedure.ResolvedType.CreateIndeterminateValue());
+        }
+
+        if (argument is NamedArgumentNode named)
+        {
+            if (!string.Equals(named.Name, parameter.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            argument = named.Value;
+        }
+
+        // the place is found as VarPtr's argument is, whose parameter is As Any.
+        if (!TryResolveByRefArgument(session, context, argument, parameter with { ResolvedType = VBUnknownType.TypeInfo }, borrowed, out var slot,
+                out var evaluated, anyByAddress: true))
+        {
+            return evaluated is { IsSuccess: false } ? evaluated : null;
+        }
+
+        if (session.Storage is not Execution.Memory.SessionStorage storage || !storage.HoldsDynamicArray(slot.Value)
+            || storage.GivesProcessAddresses && !storage.TryGetProcessAddress(slot.Value, out _))
+        {
+            return null;
+        }
+
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, procedure.Name);
+        var given = new StdLib.StdHidden(session).VarPtr(new VBLongLongValue(slot.Value.Value));
+        if (given is not { IsSuccess: true, Result: { } pointer })
+        {
+            return null;
+        }
+
+        // a Long where a pointer has 32 bits.
+        var address = pointer is VBLongValue narrow ? narrow.Value : ((VBLongLongValue)pointer).Value;
+
+        return procedure.ResolvedType is VBLongType && address is < int.MinValue or > int.MaxValue
+            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, argument.SourceLocation,
+                Exceptions.LetCoercionRuntimeErrorExceptionOverflow_Verbose))
+            : RuntimeSemanticsEvaluationResult.Success(Execution.External.Native.NativeValues.Typed(address, procedure.ResolvedType));
     }
 
     // the first argument written as AddressOf, with the parameter it is given to (by position, or by the name it is written with); null when none is.

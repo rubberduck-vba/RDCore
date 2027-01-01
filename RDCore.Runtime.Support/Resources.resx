@@ -314,7 +314,7 @@
   </data>
   <data name="Host_Edit_GivesAnAddress" xml:space="preserve">
     <value>{0}, which gives an address in the session's own memory: a trusted library this program calls in its own process could be given it, and could not read it</value>
-    <comment>{0}: VarPtr, StrPtr, ObjPtr, AddressOf or LSet</comment>
+    <comment>{0}: VarPtr, StrPtr, ObjPtr, AddressOf, LSet, or the name of a Declare of VarPtr that takes an array</comment>
   </data>
   <data name="Host_Edit_DeclaresUntrusted" xml:space="preserve">
     <value>a Declare of {0}, which the settings do not trust or the policy refuses: a handle it gives out is valid only in the external host, and a trusted library this program calls in its own process could be given it</value>

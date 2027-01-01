@@ -73,6 +73,14 @@ internal sealed partial class SessionStorage
         return true;
     }
 
+    /// <summary>
+    /// Whether a dynamic array is held at <paramref name="holder"/> itself: a variable or a field of a record declared as one, whatever its dimensions. A
+    /// fixed-size array, whose elements are where it is, is not one, nor is a <c>Variant</c> that holds an array.
+    /// </summary>
+    /// <param name="holder">The address of the variable or the field.</param>
+    public bool HoldsDynamicArray(MemoryAddress holder)
+        => TryFindArrayAt(holder, out var array, out var inVariant) && !inVariant && array is VBResizableArrayValue;
+
     // whether what is bound is a dynamic array variable, which is the pointer to its descriptor in address mode, whatever it holds. Outside address mode, its
     // address is of nothing that has bytes.
     private bool IsArrayPointer(IBindingHandle handle)
