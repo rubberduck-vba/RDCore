@@ -1,7 +1,10 @@
 using RDCore.External.Forms.RDForms;
 using RDCore.SDK.Workspace.Pictures;
 using RDCore.Tests.Runtime.Pictures;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using System.Globalization;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.External;
@@ -93,6 +96,64 @@ public sealed class PictureFilesTests
         {
             CultureInfo.CurrentUICulture = before;
         }
+    }
+
+    [TestMethod]
+    [DataRow("empty.png", DisplayName = "the file itself")]
+    [DataRow("link.png", DisplayName = "what a link leads to")]
+    public void AFileWithNoLength_IsNotOpened_AndTheProblemNamesIt(string path)
+    {
+        var onDisk = Files(("empty.png", new MockFileData([])));
+        _ = onDisk.File.CreateSymbolicLink(Path.Combine(Folder, "link.png"), Path.Combine(Folder, "empty.png"));
+        var opened = Substitute.For<IFile>();
+        opened.Exists(Arg.Any<string>()).Returns(true);
+
+        Assert.IsNull(new PictureFiles(With(onDisk, opened), Folder).NewReading()(path, out var problem));
+
+        Assert.Contains(path, problem!);
+        opened.DidNotReceiveWithAnyArgs().Open(default!, default, default, default);
+    }
+
+    // a file that is a link to one of the project is read as any other.
+    [TestMethod]
+    public void ALinkToAFile_IsThePictureOfThatFile()
+    {
+        var fileSystem = Files(("logo.png", new MockFileData(Png)));
+        _ = fileSystem.File.CreateSymbolicLink(Path.Combine(Folder, "link.png"), Path.Combine(Folder, "logo.png"));
+        var opened = Substitute.For<IFile>();
+        opened.Exists(Arg.Any<string>()).Returns(true);
+        opened.GetAttributes(Arg.Any<string>()).Returns(FileAttributes.ReparsePoint);
+        opened.Open(Path.Combine(Folder, "link.png"), FileMode.Open, FileAccess.Read, Arg.Any<FileShare>())
+            .Returns(_ => fileSystem.File.OpenRead(Path.Combine(Folder, "logo.png")));
+
+        CollectionAssert.AreEqual(Png, new PictureFiles(With(fileSystem, opened), Folder).NewReading()("link.png", out _));
+    }
+
+    [TestMethod]
+    [DataRow(typeof(IOException))]
+    [DataRow(typeof(UnauthorizedAccessException))]
+    [DataRow(typeof(NotSupportedException))]
+    public void AFileThatFailsToOpen_IsNoPicture_WhateverTheReason(Type failure)
+    {
+        var opened = Substitute.For<IFile>();
+        opened.Exists(Arg.Any<string>()).Returns(true);
+        opened.Open(default!, default, default, default).ThrowsForAnyArgs((Exception)Activator.CreateInstance(failure)!);
+
+        var files = new PictureFiles(With(Files(("logo.png", new MockFileData(Png))), opened), Folder);
+
+        Assert.IsEmpty(files.PicturesOf(Document("logo.png"), out var problems));
+        Assert.Contains("logo.png", problems.Single());
+    }
+
+    // the files of one file system, opened by another.
+    private static IFileSystem With(MockFileSystem files, IFile opened)
+    {
+        var fileSystem = Substitute.For<IFileSystem>();
+        fileSystem.File.Returns(opened);
+        fileSystem.FileInfo.Returns(files.FileInfo);
+        fileSystem.Directory.Returns(files.Directory);
+        fileSystem.Path.Returns(files.Path);
+        return fileSystem;
     }
 
     private static string ExternalMessagesIn(string culture)

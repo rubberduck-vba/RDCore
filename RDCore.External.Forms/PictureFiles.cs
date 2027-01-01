@@ -40,16 +40,19 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
                 return null;
             }
 
-            problem = null;
+            byte[]? content;
             try
             {
-                return now.TryGetValue(file, out var read) ? read.Content : ContentOf(file, before.GetValueOrDefault(file), now);
+                content = now.TryGetValue(file, out var read) ? read.Content : HasContent(file) ? ContentOf(file, before.GetValueOrDefault(file), now) : null;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception)
             {
-                problem = string.Format(CultureInfo.CurrentUICulture, ExternalMessages.PictureUnreadable, path);
-                return null;
+                // whatever the reason, the form is made without the picture, and the problem is told.
+                content = null;
             }
+
+            problem = content is null ? string.Format(CultureInfo.CurrentUICulture, ExternalMessages.PictureUnreadable, path) : null;
+            return content;
         }
     }
 
@@ -74,6 +77,13 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
         });
         problems = [.. read.Diagnostics.Where(each => each.Kind == FormXamlDiagnosticKind.PictureNotRead).Select(each => each.Message)];
         return found;
+    }
+
+    // whether the file, or the one a link leads to, says that it has a length: one that does not is no picture, and is not opened.
+    private bool HasContent(string file)
+    {
+        var info = fileSystem.FileInfo.New(file);
+        return (info.ResolveLinkTarget(returnFinalTarget: true) is { } target ? fileSystem.FileInfo.New(target.FullName) : info).Length > 0;
     }
 
     // one byte more than a picture may have is enough for the reader to refuse the file as too large.
