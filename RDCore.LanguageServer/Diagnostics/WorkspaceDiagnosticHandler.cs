@@ -145,7 +145,7 @@ internal sealed class WorkspaceDiagnosticHandler(
 
             // written by the repaired serializer, which OmniSharp's progress manager does not write a partial result with (WorkspaceDiagnosticReports).
             void Send(IReadOnlyList<WorkspaceDocumentDiagnosticReport> reports)
-                => server.SendNotification(new ProgressParams { Token = partial, Value = WorkspaceDiagnosticReports.ToJson(WorkspaceDiagnosticReports.PartialOf(reports), serializer) });
+                => server.SendNotification(new ProgressParams { Token = partial!, Value = WorkspaceDiagnosticReports.ToJson(WorkspaceDiagnosticReports.PartialOf(reports), serializer) });
         }));
 
         return WorkspaceDiagnosticReports.Of(reports);
