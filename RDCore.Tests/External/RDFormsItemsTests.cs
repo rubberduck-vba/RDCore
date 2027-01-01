@@ -127,12 +127,6 @@ public sealed class RDFormsItemsTests
     private static void Remove(RDFormsFormHost host, object control, object items, int index)
         => _ = ((RDFormsItems)items).Items.Class.Add is null ? Call(host, control, "RemoveItem", index) : Call(host, items, "Remove", index);
 
-    [TestMethod]
-    [Ignore("not implemented: a Frame's Controls have no object for a program yet")]
-    [DataRow("Frame", "Controls", 0)]
-    public void TheControlsInAContainer_AreAnObjectOfTheProgram(string className, string property, int count)
-        => On(className, (host, control) => Assert.AreEqual(count, Get(host, Get(host, control, property)!, "Count")));
-
     // what the program changes on an item is the control's: read from the control's own data, not through the item's object.
     [TestMethod]
     public void AnItemsCaption_ThatTheProgramChanges_IsTheControls() => On("StatusBar", (host, status) =>

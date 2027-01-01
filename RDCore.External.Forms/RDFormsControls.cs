@@ -82,14 +82,11 @@ internal static class RDFormsControlsMembers
                     var progId = RDFormsValues.TextOf(arguments[0], coercion);
                     var name = RDFormsValues.TextOf(arguments[1], coercion);
                     var container = arguments.Length == 3 && arguments[2] is not System.Reflection.Missing ? ContainerOf(form, arguments[2]) : null;
-                    // the form is a Visual Basic 6.0 form, whose code names the control's class by its VB6 ProgID (VB.Label): the RDForms class it ports to
-                    // (RDForms.Label). A ProgID the map has no class for is the model's to refuse (711).
-                    var type = FormsPortMap.VB6.ProgIdOf(progId) ?? VisualBasicClasses.GetValueOrDefault(progId) ?? progId;
+                    var (type, orientation) = ClassOf(progId);
                     var added = form.Model.AddControl(type, name, container);
-                    // VB's two scroll bars are one class of RDForms: the ProgID says which way the bar goes.
-                    if (FormsPortMap.VB6.TypeOf(progId)?.Orientation is { } orientation)
+                    if (orientation is { } way)
                     {
-                        added.Set(Properties.Orientation, orientation);
+                        added.Set(Properties.Orientation, way);
                     }
 
                     return form.HandleOf(added);
@@ -120,6 +117,12 @@ internal static class RDFormsControlsMembers
             throw new AutomationException(VisualBasicError | exception.Error.Number, exception.Error.Description);
         }
     }
+
+    // the RDForms class of a ProgID that Add is given. A Visual Basic 6.0 form's code names the control's class by its VB6 ProgID (VB.Label): the RDForms class it
+    // ports to (RDForms.Label). A ProgID the map has no class for is the model's to refuse (711). VB's two scroll bars are one class of RDForms: the ProgID says
+    // which way the bar goes.
+    public static (string Type, ControlOrientation? Orientation) ClassOf(string progId)
+        => (FormsPortMap.VB6.ProgIdOf(progId) ?? VisualBasicClasses.GetValueOrDefault(progId) ?? progId, FormsPortMap.VB6.TypeOf(progId)?.Orientation);
 
     private static void Takes(RDFormsControls collection, string member, object?[] arguments, int fewest, int most)
     {
