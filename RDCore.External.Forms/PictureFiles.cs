@@ -83,7 +83,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     private bool HasContent(string file)
     {
         var info = fileSystem.FileInfo.New(file);
-        return (info.ResolveLinkTarget(returnFinalTarget: true) is { } target ? fileSystem.FileInfo.New(target.FullName) : info).Length > 0;
+        return (info.LinkTarget is not null && info.ResolveLinkTarget(returnFinalTarget: true) is { } target ? fileSystem.FileInfo.New(target.FullName) : info).Length > 0;
     }
 
     // one byte more than a picture may have is enough for the reader to refuse the file as too large.
