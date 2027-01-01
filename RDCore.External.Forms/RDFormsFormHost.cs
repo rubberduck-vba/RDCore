@@ -210,7 +210,12 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         Model.FormDefinition? model;
         if (form.Kind == FormDesignerKind.RDForms)
         {
-            var read = FormXaml.Read(text);
+            // what is wrong with a picture was said by whoever opened it: the form is made without the ones it was not given.
+            var read = FormXaml.Read(text, (string path, out string? problem) =>
+            {
+                problem = null;
+                return form.Pictures.FirstOrDefault(picture => picture.Path == path)?.Content;
+            });
             model = read.Form ?? throw new AutomationException(Failed,
                 $"{form.Name}: its document cannot be read. {string.Join(" ", read.Diagnostics.Where(d => d.Severity == FormXamlSeverity.Error))}");
         }

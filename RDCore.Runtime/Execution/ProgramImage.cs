@@ -87,6 +87,12 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     public IReadOnlyDictionary<string, FormDescriptor> Forms => _forms;
 
     /// <summary>
+    /// What gives the pictures that a form of the session names by the path of their files, when the form is made: of its module's address, and of what its
+    /// designer declares. <see langword="null"/> in a session that makes no form.
+    /// </summary>
+    public Func<Uri, FormDescriptor, IReadOnlyList<RDCore.External.Forms.FormPicture>>? FormPictures { get; set; }
+
+    /// <summary>
     /// Keeps what a form module's designer declares, replacing what was kept for it before; a module that is no form is forgotten as one.
     /// </summary>
     /// <param name="module">The <see cref="Symbol.Uri"/> of the module.</param>

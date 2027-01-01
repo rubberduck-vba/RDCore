@@ -66,4 +66,7 @@
   <data name="RDFormsWindowsAreOnTheDesktop" xml:space="preserve">
     <value>Les formulaires de cette session sont affichés sur le bureau, et un formulaire ne peut pas aussi être chargé sans écran pour l'afficher. Exécutez le programme dans une nouvelle session.</value>
   </data>
+  <data name="PictureUnreadable" xml:space="preserve">
+    <value>« {0} » ne peut pas être lu.</value>
+  </data>
 </root>

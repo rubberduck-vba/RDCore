@@ -36,6 +36,13 @@ public readonly record struct FormBounds(double Left, double Top, double Width, 
 public readonly record struct ScreenSize(double Width, double Height);
 
 /// <summary>
+/// A picture that an RDForms form names by the path of its file (<c>Icon="assets/app.ico"</c>).
+/// </summary>
+/// <param name="Path">The path, as the form's document writes it.</param>
+/// <param name="Content">The content of the file.</param>
+public sealed record class FormPicture(string Path, byte[] Content);
+
+/// <summary>
 /// A form to host: its name, the designer's state of it, and how its window starts up.
 /// </summary>
 /// <param name="Name">The name of the form, as its module is named.</param>
@@ -101,6 +108,11 @@ public sealed record class FormDefinition(string Name, ReadOnlyMemory<byte> Stat
     /// does not use it. Windows-1252 unless said otherwise.
     /// </summary>
     public int AnsiCodePage { get; init; } = SDK.Workspace.ModuleFileText.DefaultAnsiCodePage;
+
+    /// <summary>
+    /// The pictures the form names by the path of their files. A host opens no file of a project: a path that is not here is a picture the form does not have.
+    /// </summary>
+    public IReadOnlyList<FormPicture> Pictures { get; init; } = [];
 
     /// <summary>
     /// Whether the program that makes the form runs unattended, with nobody to see the form: a host that can make it where no screen shows it makes it there,

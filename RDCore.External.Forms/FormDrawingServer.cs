@@ -8,6 +8,7 @@ using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
 using System.Globalization;
+using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
 
@@ -54,7 +55,9 @@ public static class FormDrawingServer
     // the last form that was shown, kept for the next request of its document. Used on the UI thread only.
     private sealed class DrawnForm(CultureInfo culture) : IDisposable
     {
+        private readonly FileSystem _files = new();
         private DesignForm? _form;
+        private PictureFiles? _pictures;
         private Uri? _uri;
         private HashSet<DesignerControlName> _pages = [];
 
@@ -126,10 +129,11 @@ public static class FormDrawingServer
                 _form?.Dispose();
                 _form = new DesignForm();
                 _uri = uri;
+                _pictures = PictureFiles.ProjectFolderOf(_files, uri) is { } folder ? new PictureFiles(_files, folder) : null;
                 _pages = [];
             }
 
-            var read = _form.Read(text);
+            var read = _form.Read(text, _pictures?.NewReading());
             if (chosen is not null && read.Form is not null)
             {
                 _pages = [.. chosen.Keys];

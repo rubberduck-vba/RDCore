@@ -140,6 +140,13 @@ public static class ProgramComposer
         var loaded = await loader.LoadAsync(workspace, profile, services.Outside, cancellationToken, definitions);
         var problems = loaded.Problems.ToList();
         IReadOnlyList<RDCoreDocument> documents = problems.Count == 0 ? loader.DocumentsOfLiveLines(workspace, loaded, problems) : [];
+        IReadOnlyList<ProgramPicture> pictures = [];
+        if (problems.Count == 0)
+        {
+            pictures = ProgramPictures.Of(fileSystem, loaded.Provider.Image, out var missing);
+            problems.AddRange(missing);
+        }
+
         if (problems.Count > 0)
         {
             await loaded.Provider.DisposeAsync();
@@ -151,6 +158,7 @@ public static class ProgramComposer
         {
             ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),
+            Pictures = pictures,
         };
         return (image, services, loaded.Provider, loaded.Libraries, workspace.ProgramName);
     }

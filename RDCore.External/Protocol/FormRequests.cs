@@ -53,6 +53,11 @@ public sealed record class FormCreateParams : AutomationRequest
     public int AnsiCodePage { get; init; } = SDK.Workspace.ModuleFileText.DefaultAnsiCodePage;
 
     /// <summary>
+    /// <see cref="FormDefinition.Pictures"/>.
+    /// </summary>
+    public IReadOnlyList<FormPicture> Pictures { get; init; } = [];
+
+    /// <summary>
     /// Whether the program that makes the form runs unattended (<see cref="FormDefinition.Unattended"/>).
     /// </summary>
     public bool Unattended { get; init; }
@@ -73,6 +78,7 @@ public sealed record class FormCreateParams : AutomationRequest
         Kind = form.Kind,
         DesignerText = form.DesignerText,
         AnsiCodePage = form.AnsiCodePage,
+        Pictures = form.Pictures,
         Unattended = form.Unattended,
         HandlingEvent = handlingEvent,
     };
@@ -89,6 +95,7 @@ public sealed record class FormCreateParams : AutomationRequest
         Kind = Kind,
         DesignerText = DesignerText,
         AnsiCodePage = AnsiCodePage,
+        Pictures = Pictures,
         Unattended = Unattended,
     };
 }

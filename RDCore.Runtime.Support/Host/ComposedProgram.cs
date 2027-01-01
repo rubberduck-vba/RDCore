@@ -44,6 +44,9 @@ internal sealed record class ProgramCompositionImage(
     // references (MS-VBAL §4.1). A composition that does not say has none.
     public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
 
+    // the pictures the program's forms name by the path of their files. A composition that does not say has none.
+    public IReadOnlyList<ProgramPicture> Pictures { get; init; } = [];
+
     // the environment a machine runs in, under the stricter of the policy the program was composed with and its host's (BuiltEnvironment.ProfileUnder).
     public RuntimeEnvironmentProfile ProfileUnder(ExecutionPolicy host) => Environment.ProfileUnder(host) with { ExecutionEngine = ExecutionEngine };
 
@@ -183,7 +186,7 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
         var profile = image.ProfileUnder(services.Policy);
         var provider = new EnvironmentSessionProvider(
             profile, services.FileSystem, services.Loggers.CreateLogger<EnvironmentSessionProvider>(), services.Libraries, services.Outside,
-            options: services.Options) { ComposedElsewhere = true };
+            options: services.Options) { ComposedElsewhere = true, Pictures = image.Pictures };
         try
         {
             provider.Compose(image.Project, image.Root, image.Known, image.ReferencedProjects);
