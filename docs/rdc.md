@@ -418,6 +418,8 @@ as described above, and gives the members of the form and of its controls RDForm
 |`TextBox1.TextAlign = fmTextAlignRight`|`TextBox1.Alignment = 1`|
 |`If TextBox1.TextAlign = 3 Then`|`If TextBox1.Alignment = 1 Then`|
 |`ListBox1.ListStyle = fmListStyleOption`|`ListBox1.CheckBoxes = True`|
+|`ComboBox1.List = Array("a", "b")`|`ComboBox1.ItemsSource = Array("a", "b")`|
+|`rows = ListBox1.List`|`rows = ListBox1.ItemsSource`|
 |`Dim box As MSForms.TextBox`|`Dim box As RDForms.TextBox`|
 |`Controls.Add("Forms.Label.1", "box")`|`Controls.Add("RDForms.Label", "box")`, with a warning|
 
@@ -426,6 +428,14 @@ In a UserForm, the port also rewrites the numbers and the constants of MSForms t
 or an expression, or is compared with one, where it is compared with `<` or `>` or with a range, and where its value goes to a variable or a procedure.
 RDForms has only the flat and sunken effects, not the raised, etched and bumped ones: a line that gives one of these stays, with a warning, and so does a line
 that reads `SpecialEffect`, except on a CheckBox or an OptionButton, which have only flat and sunken.
+
+`ItemsSource` is every row of a `ListBox` or a `ComboBox` at once. It takes an array of one dimension, or of two with the rows first, and gives one of two
+dimensions, from 0. A `List` with an index, as in `ListBox1.List(0)`, keeps its name.
+A line that gives `List` a value the port cannot tell is an array, such as a `Variant` variable or what a function returns in a `Variant`, is rewritten with a
+warning. These lines stay as they are, with a warning:
+
+- A `List` with no index where the port cannot tell the class of the object, such as an `Object` variable or a control whose name the code computes.
+- A `Column` with no index, as in `ListBox1.Column = values`. Its array has the columns first, and RDForms has no `Column`.
 
 #### Classes in the other modules
 

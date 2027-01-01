@@ -247,6 +247,7 @@ public sealed class PortedHandlersTests
         var source = form ?? UserForm1;
         var designer = new FormDescriptor("UserForm1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
             [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, []),
+                new FormControlDescriptor("Combo1", new FormControlClass("MSForms", "ComboBox"), null, null, []),
                 new FormControlDescriptor("Pages1", new FormControlClass("MSForms", "MultiPage"), null, null, [])]);
         var (composition, modules) = FormPortCodeTests.Compose(
             [("UserForm1.frm", source, ReadOnlyMemory<byte>.Empty), .. others.Select(other => (other.File, other.Source, ReadOnlyMemory<byte>.Empty))],

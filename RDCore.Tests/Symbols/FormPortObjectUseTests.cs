@@ -237,7 +237,7 @@ public sealed class FormPortObjectUseTests
     }
 
     // the code and the warnings of a UserForm1 with the controls List1, Combo1, Book1 and Pages, and of a module beside it, once the form is ported.
-    private static (string Form, string Module, string Warned) AfterThePort(string form, string module)
+    internal static (string Form, string Module, string Warned) AfterThePort(string form, string module)
     {
         var source = PortedHandlersTests.UserForm1With(form.Split(" | "));
         var helpers = Helpers(module);

@@ -105,6 +105,18 @@
   <data name="DefaultMember" xml:space="preserve">
     <value>{0} seul est {0}.{1} dans MSForms, et {0}.{2} dans RDForms. Écrivez {0}.{1}.</value>
   </data>
+  <data name="RowsOfAList" xml:space="preserve">
+    <value>List sans index représente toutes les rangées de la liste, soit {0} dans RDForms. Écrivez {0}.</value>
+  </data>
+  <data name="RowsGiven" xml:space="preserve">
+    <value>{0} n'accepte qu'un tableau.</value>
+  </data>
+  <data name="UnknownArray" xml:space="preserve">
+    <value>Le portage ne peut pas savoir si la valeur est un tableau. Si elle n'en est pas un : {1}</value>
+  </data>
+  <data name="ColumnsOfAList" xml:space="preserve">
+    <value>Column sans index représente toutes les rangées de la liste, dans un tableau dont le premier index est la colonne. RDForms n'a pas de Column. Utilisez {0}, dont le premier index est la rangée.</value>
+  </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} s'appelle {1} dans RDForms. Écrivez {1}.</value>
   </data>

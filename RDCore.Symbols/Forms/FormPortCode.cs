@@ -295,7 +295,7 @@ internal sealed partial class FormPortCode
 
                 case MemberAccessExpressionNode access:
                     if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access)
-                        ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? LibraryUse(access)) is { } used)
+                        ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? RowsUse(access) ?? LibraryUse(access)) is { } used)
                     {
                         yield return used;
                     }

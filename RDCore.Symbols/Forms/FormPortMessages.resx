@@ -105,6 +105,18 @@
   <data name="DefaultMember" xml:space="preserve">
     <value>{0} alone is {0}.{1} in MSForms, and {0}.{2} in RDForms. Write {0}.{1}.</value>
   </data>
+  <data name="RowsOfAList" xml:space="preserve">
+    <value>List with no index is every row of the list, which is {0} in RDForms. Write {0}.</value>
+  </data>
+  <data name="RowsGiven" xml:space="preserve">
+    <value>{0} takes only an array.</value>
+  </data>
+  <data name="UnknownArray" xml:space="preserve">
+    <value>The port cannot tell whether the value is an array. If it is not: {1}</value>
+  </data>
+  <data name="ColumnsOfAList" xml:space="preserve">
+    <value>Column with no index is every row of the list, in an array whose first index is the column. RDForms has no Column. Use {0}, whose first index is the row.</value>
+  </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} is {1} in RDForms. Write {1}.</value>
   </data>
