@@ -91,6 +91,8 @@ internal static class LanguageServerServices
             .AddSingleton<RDCore.SDK.Server.Progress.IWorkProgressReporter>(_ => new RDCore.SDK.Server.Progress.WorkProgressReporter())
             // the workspace as it was composed last, which completion, signature help and rename reuse for as long as no module changed.
             .AddSingleton(_ => new RDCore.Symbols.WorkspaceCompositionCache())
+            // and what the editor's requests read of it, which a request that no change came before doesn't make again.
+            .AddSingleton<KeptProjects>()
             // the annotations of the platform's extensions, which completion offers after a `'@`.
             .AddSingleton<PlatformAnnotations>()
             .AddSingleton<ICompletionService, CompletionService>()
