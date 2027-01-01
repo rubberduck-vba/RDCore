@@ -219,7 +219,7 @@ public sealed partial class CompiledActivation
             return null;
         }
 
-        var member = (_bareMembers ??= new BareMember?[_body.Callees.Count])[callee];
+        var member = (_bareMembers ??= new BareMember?[_body.Callees.Length])[callee];
         if ((form.Entry == 0 || member is null || !ReferenceEquals(member.Form, form) || !ReferenceEquals(member.Image, image)) && !IsWhatTheProgramHas(form))
         {
             return null;
