@@ -112,7 +112,7 @@ In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by r
 |`x = B(a) - Sqr(a)`|`Long`, `Double`|`3`|
 
 In `<`, `<=`, `>`, `>=`, `=` and `<>`, the `Currency` on the right is evaluated first, whole: `F() < G()` is made as
-`G() > F()`. Nothing of it is made ahead of the expression around the comparison. With a `LongLong` or a `Currency` on the left, or with
+`G() > F()`. Neither operand waits for the calls in the other. With a `LongLong` or a `Currency` on the left, or with
 the `Currency` on the left, a comparison is as any other operation. `+`, `-` and `*` are never made the other way round.
 
 In these, `n` is a variable of the type given, which holds `4`, and `C` adds 1 to it and returns the new value as a `Currency`:
