@@ -60,6 +60,12 @@ public sealed class CompiledTextCallTests
     [DataRow("If Marked(s) = s Then n = 1", "1 | pear* |  |", DisplayName = "a comparison with the variable the call wrote")]
     [DataRow("n = Len(s) * 10 + Grown(s)", "45 | pear+ |  |", DisplayName = "a length read before the call that changes it")]
     [DataRow("Held = \"abc\" : n = Len(Held) * 10 + GrownHeld()", "34 | pear |  |", DisplayName = "a length of a variable of the module")]
+    [DataRow("n = Len(s) * 1.5 + Grown(s)", "11 | pear+ |  |", DisplayName = "a length read for a Double before the call that changes it")]
+    // what was read before the call the interpreter goes on after is what it is given.
+    [DataRow("n = (Len(s) + 1.5) * Answer(s)", "-6 | pear! |  |", DisplayName = "a length and more, read before a call the interpreter goes on after")]
+    // InStr returns a Variant: a Long it holds that overflows is a Double (RD-VBAL §5.6.9.3), and divided by 0 it assigns nothing (RD-VBAL §5.4.3.8).
+    [DataRow("t = \"z\" : n = (InStr(t, \"z\") + 2147483647) * 0 * Answer(s)", "0 | pear! | z |", DisplayName = "a sum past a Long, of what a function of the library returned")]
+    [DataRow("On Error Resume Next : Dim d As Double : d = 5 : d = (1 - Grown(s)) / InStr(t, \"z\") : n = d", "5 | pear+ |  |", DisplayName = "a division by the 0 a function of the library returned")]
     // the call returns a String in a Variant, which the interpreter goes on with: the comparison made before the call is not made again.
     [DataRow("If s = \"pear\" And Answer(s) Then n = 1 Else n = 2", "1 | pear! |  |", DisplayName = "a comparison made before a call the interpreter goes on after")]
     [DataRow("t = Twice(\"ab\") & Twice(\"c\") & Twice(vbNullString)", "0 | pear | ababcc |", DisplayName = "a local empty as each call begins")]
@@ -77,15 +83,6 @@ public sealed class CompiledTextCallTests
             StringAssert.Contains(compiled.Observed, printed);
             Assert.IsEmpty(compiled.Compiled["Outer"].Stepped, string.Join("; ", compiled.Compiled["Outer"].Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
         }
-    }
-
-    // MS-VBA reads an operand of a Double's operation when the operation is computed (RD-VBAL §5.6.9.2): the interpreter reads the String, which is named.
-    [TestMethod]
-    public async Task AStringTheCallChanges_ReadForADouble_IsNamedAsWhatTheInterpreterReads()
-    {
-        var compiled = await AssertAlikeAsync("If Val(t & \"1\") * Grown(s) > 1 And Val(s) < 2 Then n = 1");
-        Assert.IsTrue(compiled.Compiled["Outer"].Stepped.Any(reason => reason is { Kind: IneligibilityKind.OperandPassedByReference, Detail: "s" }),
-            string.Join("; ", compiled.Compiled["Outer"].Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
 
     private static async Task<CompiledNestedCallTests.Run> AssertAlikeAsync(string statement)

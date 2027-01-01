@@ -63,7 +63,8 @@ internal sealed partial class ProcedureAnalysis
 
             if (step is not null && _nesting is not null && ReadAndPassed(step) is { } read)
             {
-                Refuse(IneligibilityKind.OperandPassedByReference, read, instruction.Node?.SourceLocation);
+                Refuse(IneligibilityKind.OperandPassedByReference, (KnownOperands.At(_nesting, read.Syntax) as SimpleNameExpressionNode)?.IdentifierName ?? string.Empty,
+                    instruction.Node?.SourceLocation);
                 return null;
             }
 
@@ -556,7 +557,8 @@ internal sealed partial class ProcedureAnalysis
                 calledAfter = true;
                 return call.Arguments.All(Admits) && Admits(call.ReceiverCall);
 
-            // the typed form of a function of the library, made where it is written: the interpreter would make one left of a call again after the call.
+            // the typed form of a function of the library, made where it is written: the interpreter would make one left of a call again after the call, and
+            // the clock of a Time$ goes on.
             case IntrinsicTextNode intrinsic:
                 return !calledAfter && AdmitsArguments(intrinsic.Arguments, ref calledAfter);
 
@@ -668,8 +670,7 @@ internal sealed partial class ProcedureAnalysis
     // also calls, or in an expression that computes anything of a type MS-VBA reads when its operation is computed. When it is read there is the
     // interpreter's to say. A read an argument that makes no call makes is not (ReadAsTheirCallIsMade), nor one a String Let or a Debug.Print makes after
     // every call of the statement (ReadAfterEveryCall).
-    // Named as it is written, a String a comparison or a function of the library reads too; with no name, of what is no variable; null when there is none.
-    private string? ReadAndPassed(CompiledStep step)
+    private KnownNode? ReadAndPassed(CompiledStep step)
     {
         var after = ReadAfterEveryCall(step);
         after.UnionWith(ReadAsTheirCallIsMade(step));
@@ -681,35 +682,17 @@ internal sealed partial class ProcedureAnalysis
                 .. list.SelectMany(static argument => argument is ParamArrayArgumentNode collected ? collected.Elements : [argument])])
             .ToList();
         var passed = given.SelectMany(list => list.OfType<ReferenceNode>().Select(reference => reference.Slot)
-            .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))
-            .Concat(list.OfType<TextReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
+            .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
         var arguments = new HashSet<KnownNode>(given.SelectMany(list => list.SelectMany(Within)).OfType<KnownNode>(), ReferenceEqualityComparer.Instance);
         // a whole number joined to a String is an operand of an operation of the String type, which is read when it is computed.
         var early = step is not (TextLetStep or TextResultLetStep or PrintStep) && nodes.All(node => IsReadWhereWritten(node.Kind));
 
-        var byReference = Parameters.Where(parameter => parameter.ByReference).Select(parameter => parameter.Slot)
-            .Concat(TextSlots.Where(slot => _slotSymbols[slot] is VBParameterSymbol parameter && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))).ToHashSet();
+        var byReference = Parameters.Where(parameter => parameter.ByReference).Select(parameter => parameter.Slot).ToHashSet();
         var aliased = passed.Overlaps(byReference);
-        bool MayChange(int slot) => passed.Contains(slot) || aliased && byReference.Contains(slot) || FieldSlots.Contains(slot);
-        var found = nodes.OfType<KnownNode>().FirstOrDefault(read => !after.Contains(read) && (read.Value is SlotNode { Slot: var slot } && (!early || arguments.Contains(read))
-            && MayChange(slot)
-            // a String read by a comparison or a function of the library.
-            || read.Value is TextCompareNode or IntrinsicNode && (!early || arguments.Contains(read)) && Within(read.Value).Any(part => part switch
-            {
-                TextSlotNode text => MayChange(text.Slot),
-                // what any call may change, as a field.
-                TextElementNode or MemberTextNode or ErrTextNode => true,
-                _ => false,
-            })
+        return nodes.OfType<KnownNode>().FirstOrDefault(read => !after.Contains(read) && (read.Value is SlotNode { Slot: var slot } && (!early || arguments.Contains(read))
+            && (passed.Contains(slot) || aliased && byReference.Contains(slot) || FieldSlots.Contains(slot))
             // a field of a record, an element of an array, and a public variable of an object, which any call may change, as a field.
             || read.Value is FieldNode or ElementNode or MemberFieldNode && (!early || arguments.Contains(read))));
-        if (found is null)
-        {
-            return null;
-        }
-
-        var changed = Within(found.Value).OfType<TextSlotNode>().FirstOrDefault(text => MayChange(text.Slot));
-        return changed is not null ? _slotSymbols[changed.Slot].Name : (KnownOperands.At(_nesting!, found.Syntax) as SimpleNameExpressionNode)?.IdentifierName ?? string.Empty;
     }
 
     // the reads made by the arguments that call nothing of the workspace, which compiled code evaluates where the interpreter does, in the order of their
