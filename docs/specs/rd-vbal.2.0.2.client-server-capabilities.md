@@ -264,7 +264,7 @@ The language server answers `workspace/diagnostic` (**LSP 3.17** §Workspace Dia
 
 A pull analyzes every module, so:
 
-- **A client that gives a `partialResultToken` is sent each module's report as it is made,** as a partial result (`$/progress`), and an empty answer. A client that does not is answered every report at once.
+- **A client that gives a `partialResultToken` is sent each module's `full` report as it is made,** as a partial result (`$/progress`), then every `unchanged` report in one partial result, and an empty answer. A client that does not is answered every report at once.
 - **The work is reported to the `workDoneToken`,** module by module.
 - **A change to any document gives the pull up,** answered `ContentModified` (-32801) as the change arrives: the keystroke, and the client's next request, don't wait for the whole workspace ([`IncomingDocumentChanges.WhileWorkspaceCurrentAsync`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.IncomingDocumentChanges.html)). The client pulls again, sending the result ids it has, and is answered `unchanged` for every module that did not change.
 - **A dialog of a program that is open declines the pull,** as it does `textDocument/diagnostic`'s ([below](#rdcoresessioninteraction)).
