@@ -158,7 +158,7 @@ internal sealed partial class ProcedureEmitter
     private void EmitFieldLet(FieldLetStep let)
     {
         var failure = FailureAt(let.Offset);
-        var value = EmitPayload(let.Value, failure);
+        var value = EmitPayload(let.Value, FailureOf(let.Value, let.Offset));
         var record = LoadScalarFieldOf(let.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)let.Value.Kind);
         Load(value, let.Value.Kind);
@@ -297,6 +297,6 @@ internal sealed partial class ProcedureEmitter
         LoadRecordOf(let.Field, HolderOf(let.Field, failure));
         _il.Emit(OpCodes.Ldloc, text);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.WriteText))!);
-        _il.Emit(OpCodes.Brfalse, failure);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 }

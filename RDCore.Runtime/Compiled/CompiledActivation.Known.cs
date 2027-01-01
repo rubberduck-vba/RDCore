@@ -45,13 +45,12 @@ public sealed partial class CompiledActivation
         => (_knownObjects ??= []).Add((syntax, text is null ? VBStringValue.VBNullString : new VBStringValue(text)));
 
     /// <summary>
-    /// Keeps the object a call of an instruction returned (<see cref="TakeReturnedObject"/>), or the <c>String</c> (<see cref="TakeReturnedText"/>), for the
-    /// interpreter it hands the activation to after the call, as <see cref="Know"/> keeps a payload: the interpreter does not make the call again. The
-    /// statement's temporaries hold an object until the instruction is over.
+    /// Keeps the object a call of an instruction returned (<see cref="TakeReturnedObject"/>) for the interpreter it hands the activation to after the call,
+    /// as <see cref="Know"/> keeps a payload: the interpreter does not make the call again. The statement's temporaries hold an object until the
+    /// instruction is over.
     /// </summary>
     /// <param name="syntax">Where the call is in the instruction's statement (<c>KnownOperands.IndexOf</c>).</param>
-    /// <param name="returned">The object, or the reference to it, as <see cref="TakeReturnedObject"/> took it, or the <c>String</c>, as
-    /// <see cref="TakeReturnedText"/> took it.</param>
+    /// <param name="returned">The object, or the reference to it, as <see cref="TakeReturnedObject"/> took it.</param>
     public void KnowObject(int syntax, object? returned)
     {
         if ((returned is IRuntimeValue reference ? ObjectOperations.ValueOf(reference) : returned as VBTypedValue) is { } value)
@@ -138,20 +137,38 @@ public sealed partial class CompiledActivation
         return cells[site] = new ValueBindingHandle(value);
     }
 
-    // what the last call of a function or a Property Get that returns a String returned (CallUse.Text).
+    /// <summary>
+    /// Keeps the <c>String</c> a call of an instruction returned (<see cref="TakeReturnedText"/>), for the interpreter it hands the activation to after the
+    /// call, as <see cref="KnowObject"/> keeps it: the value as the call returned it, or, when only its text was kept, a <c>String</c> made of the text.
+    /// </summary>
+    /// <param name="syntax">Where the call is in the instruction's statement (<c>KnownOperands.IndexOf</c>).</param>
+    /// <param name="returned">The <c>String</c>, as <see cref="TakeReturnedText"/> took it; <see langword="null"/> when only its text was kept.</param>
+    /// <param name="text">The text, as <see cref="TakeReturnedText"/> took it.</param>
+    public void KnowReturnedText(int syntax, object? returned, string? text) => KnowObject(syntax, returned ?? TextValue(text));
+
+    // what the last call of a function or a Property Get that returns a String returned (CallUse.Text): a value, of a call through the invoker or of one
+    // whose activation had a frame; the text alone, of a call made directly with no frame.
     private VBTypedValue? _returnedText;
+    private string? _returnedOwnText;
+    private bool _returnsOwnText;
 
     /// <summary>
     /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns a <c>String</c> (<see cref="CallUse.Text"/>),
     /// inside the text of an expression (MS-VBAL §5.6.9.4): its text, as the interpreter's call returns it.
     /// </summary>
     /// <param name="returned">The <c>String</c>, as the call returned it, which the interpreter is given when the statement is handed to it
-    /// (<see cref="KnowObject"/>).</param>
+    /// (<see cref="KnowReturnedText"/>); <see langword="null"/> when only its text was kept.</param>
     /// <param name="text">Its text; <see langword="null"/> for <c>vbNullString</c>.</param>
     /// <returns>Whether what the call returned holds a text compiled code reads; when not, the interpreter is given it, and goes on with the
     /// statement.</returns>
     public bool TakeReturnedText(out object? returned, out string? text)
     {
+        if (_returnsOwnText)
+        {
+            (returned, text, _returnedOwnText, _returnsOwnText) = (null, _returnedOwnText, null, false);
+            return true;
+        }
+
         var value = _returnedText;
         _returnedText = null;
         returned = value;

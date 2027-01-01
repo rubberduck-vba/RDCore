@@ -18,12 +18,13 @@ namespace RDCore.Runtime.Compiled;
 
 /// <summary>
 /// Compiles the procedures of a program image to IL: each the first time it is called, or after its first calls when it has no loop
-/// (<see cref="FirstCalls"/>), into one collectible assembly for the image, which goes with it.
+/// (<see cref="FirstCalls"/>), into a collectible assembly, which goes once nothing runs or keeps a procedure of it.
 /// </summary>
 /// <remarks>
 /// A body is compiled for the scopes the session binds its names in: a module defined again binds them anew, and the body is compiled again on its next
-/// call. A procedure that is not compiled - <see cref="ProcedureAnalysis"/> says why - runs in the interpreter, and so does one whose compiled code the
-/// runtime refuses to run, and every one where values are held boxed (<see cref="IneligibilityKind.BoxedEvaluation"/>).
+/// call; the next run lets go of what was compiled for the scopes there were before (<see cref="LetGoOfOlderCode"/>). A procedure that is not compiled
+/// (<see cref="ProcedureAnalysis"/> says why) runs in the interpreter, and so does one whose compiled code the runtime refuses to run, and every one where
+/// values are held boxed (<see cref="IneligibilityKind.BoxedEvaluation"/>).
 /// <para>
 /// A compiler given a <see cref="PersistTarget"/> writes the procedures into the assembly a build saves instead, where nothing is run; one given the procedures
 /// of an assembly a build saved (<see cref="Use"/>) runs a procedure that was compiled into it as it was, when it is the same procedure, and compiles the
@@ -34,16 +35,16 @@ namespace RDCore.Runtime.Compiled;
 internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 {
     private readonly object _compiling = new();
-    private readonly Lazy<ModuleBuilder> _module = new(() =>
-    {
-        if (persist is not null)
-        {
-            return persist.Module;
-        }
 
+    // what the next procedure is written into: none until one is compiled, and again once older code was let go of (LetGoOfOlderCode).
+    private ModuleBuilder? _module;
+    private ModuleBuilder Module => _module ??= persist?.Module ?? NewModule();
+
+    private static ModuleBuilder NewModule()
+    {
         var name = new AssemblyName($"RDCore.Compiled.{Guid.NewGuid():N}");
         return AssemblyBuilder.DefineDynamicAssembly(name, AssemblyBuilderAccess.RunAndCollect).DefineDynamicModule(name.Name!);
-    });
+    }
 
     private PrebuiltProcedures? _prebuilt;
     private int _bound;
@@ -59,7 +60,11 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     public int Bound => Volatile.Read(ref _bound);
 
     private readonly ConditionalWeakTable<InstructionList, Entry> _bodies = [];
-    private readonly ConcurrentDictionary<SemanticId, (VBTypeMemberSymbol Procedure, CompilationResult Result)> _results = [];
+    private readonly ConcurrentDictionary<SemanticId, (VBTypeMemberSymbol Procedure, Entry Entry)> _results = [];
+
+    // the scopes procedures were first compiled for since older code was last let go of, and whether any was compiled since for others, or again.
+    private ScopeTree? _scopes;
+    private bool _hasOlderCode;
     private int _types;
     private long _elapsedTicks;
 
@@ -76,8 +81,50 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     /// <summary>How long compiling the procedures took, all told.</summary>
     public TimeSpan Elapsed => TimeSpan.FromTicks(Interlocked.Read(ref _elapsedTicks));
 
-    /// <summary>Each procedure that was compiled, or found not to be, by its identity: the last time it was.</summary>
-    public IEnumerable<(VBTypeMemberSymbol Procedure, CompilationResult Result)> Results => _results.Values;
+    /// <summary>
+    /// Each procedure that was compiled, or found not to be, by its identity: the last time it was. One compiled for older scopes is there until the next run
+    /// starts (<see cref="LetGoOfOlderCode"/>).
+    /// </summary>
+    public IEnumerable<(VBTypeMemberSymbol Procedure, CompilationResult Result)> Results => _results.Values.Select(each => (each.Procedure, each.Entry.Result));
+
+    /// <summary>
+    /// Lets go of what was compiled for other scopes than the session has now, and has what is compiled next written into an assembly of its own, when older
+    /// code was left in the last one: an assembly is freed as a whole. Called as a run starts, when nothing of the last one runs.
+    /// </summary>
+    /// <remarks>
+    /// Code that still runs, or that something still holds, keeps its assembly until it is done. A procedure compiled for the scopes the session has stays as it
+    /// was compiled. One that is let go of had its first calls (<see cref="FirstCalls"/>): its next call compiles it.
+    /// </remarks>
+    /// <param name="session">The session the run is of.</param>
+    public void LetGoOfOlderCode(IRuntimeSession session)
+    {
+        lock (_compiling)
+        {
+            if (_scopes is null)
+            {
+                return;
+            }
+
+            var scopes = session.Symbols.Scopes;
+            if (!_hasOlderCode && ReferenceEquals(_scopes, scopes))
+            {
+                return;
+            }
+
+            foreach (var (list, _) in _bodies.Where(body => !ReferenceEquals(body.Value.Scopes, scopes)).ToList())
+            {
+                _callsLeft.AddOrUpdate(list, new StrongBox<int>(0));
+                _ = _bodies.Remove(list);
+            }
+
+            foreach (var (procedure, _) in _results.Where(result => !ReferenceEquals(result.Value.Entry.Scopes, scopes)).ToList())
+            {
+                _ = _results.TryRemove(procedure, out _);
+            }
+
+            (_module, _scopes, _hasOlderCode) = (null, scopes, false);
+        }
+    }
 
     /// <summary>
     /// How many calls of a procedure that has no loop the interpreter runs before the procedure is compiled: most procedures of a program are called a few
@@ -151,8 +198,10 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
             // compiled code works on payloads: where the process holds its values boxed, no procedure is compiled, and each says why, once for its body.
             (result, failure) = UnboxedEvaluation.IsEnabled ? Make(session, evaluator, procedure, list) : (Boxed, null);
-            _bodies.AddOrUpdate(list, new Entry(scopes, givesAddresses, result));
-            _results[procedure.SemanticId] = (procedure, result);
+            var entry = new Entry(scopes, givesAddresses, result);
+            _hasOlderCode |= _results.ContainsKey(procedure.SemanticId) || !ReferenceEquals(_scopes ??= scopes, scopes);
+            _bodies.AddOrUpdate(list, entry);
+            _results[procedure.SemanticId] = (procedure, entry);
         }
 
         if (failure is not null)
@@ -263,7 +312,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     {
         // what only a build does, done before the type is defined: a type of the assembly a build saves that is never created fails the save of all of them.
         var lines = persist?.LinesOf(list);
-        var type = _module.Value.DefineType($"P{++_types}.{procedure.Name}", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
+        var type = Module.DefineType($"P{++_types}.{procedure.Name}", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
         var entry = type.DefineMethod("Body", MethodAttributes.Public | MethodAttributes.Static, typeof(long), ParametersOf(analysis));
         var method = type.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(RuntimeExecutionOutcome), [typeof(CompiledActivation)]);
 
@@ -381,7 +430,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
         if (form.Source is not null)
         {
-            var type = _module.Value.DefineType($"P{++_types}.{form.Procedure.Name}", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
+            var type = Module.DefineType($"P{++_types}.{form.Procedure.Name}", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
             EmitBare(form, type);
             form.Method = type.CreateType().GetMethod("Bare") ?? throw new MissingMethodException(type.Name, "Bare");
         }
