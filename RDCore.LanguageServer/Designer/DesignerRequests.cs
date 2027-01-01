@@ -257,7 +257,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         DesignControl[] controls = [.. action.Controls.Select(Named)];
         var edit = FormDesign.Set(text, controls, action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture);
 
-        // a picture taken away, or the one the form has, is no file to look for.
+        // there is no file to look for where a picture is taken away, or is the one the form has.
         return edit.Edits.Count > 0 && action.Value is { Length: > 0 } path && IsPicture() && code.WhyNoPicture(request.Uri, path) is { } problem
             ? new DesignEdit([], [], problem)
             : edit;

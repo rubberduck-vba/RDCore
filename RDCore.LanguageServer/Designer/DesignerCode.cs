@@ -264,7 +264,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
     private const string AssetsFolder = "assets";
 
     // the project's folder a form's pictures are named from, and the one a client copies a file to; null for a form of no project, which has neither. A link
-    // named assets may lead out of the project, and comes with it: the copy goes in the project's folder itself then.
+    // named assets may come with the project and lead out of it: the copy goes in the project's folder itself then.
     public DesignerPictureFiles? PictureFilesOf(Uri? document)
     {
         if (ProjectFolderOf(document) is not { } folder)
@@ -276,7 +276,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         var assets = fileSystem.Path.Combine(folder, AssetsFolder);
         return new DesignerPictureFiles { ProjectFolder = project, CopyFolder = IsLink(assets) ? project : FolderOf(assets) };
 
-        // one that cannot be read is no better.
+        // one that cannot be read counts as a link.
         bool IsLink(string path)
         {
             try
