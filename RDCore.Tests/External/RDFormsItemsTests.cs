@@ -128,8 +128,7 @@ public sealed class RDFormsItemsTests
         => _ = ((RDFormsItems)items).Items.Class.Add is null ? Call(host, control, "RemoveItem", index) : Call(host, items, "Remove", index);
 
     [TestMethod]
-    [Ignore("not implemented: a Frame's Controls and a MultiPage's Pages have no object for a program yet")]
-    [DataRow("Frame", "Controls", 0)]
+    [Ignore("not implemented: a MultiPage's Pages have no object for a program yet")]
     [DataRow("MultiPage", "Pages", 0)]
     public void TheControlsInAContainer_AreAnObjectOfTheProgram(string className, string property, int count)
         => On(className, (host, control) => Assert.AreEqual(count, Get(host, Get(host, control, property)!, "Count")));
