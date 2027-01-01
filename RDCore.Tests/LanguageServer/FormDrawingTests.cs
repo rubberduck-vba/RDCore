@@ -479,15 +479,40 @@ public sealed class FormDrawingTests
 
     private static async Task<JsonElement> AskAsync(FormDrawing drawing, string method, object parameters)
     {
-        var handlers = new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>();
+        var (alone, inOrder) = Handlers(drawing);
+        var handler = alone.GetValueOrDefault(method) ?? inOrder[method];
+        return (await handler(JsonSerializer.SerializeToElement(parameters, RDCorePlatformJson.Options), CancellationToken.None))!.Value;
+    }
+
+    private static (Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>> Alone, Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>> InOrder)
+        Handlers(FormDrawing drawing)
+    {
+        var (alone, inOrder) = (new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>(), new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>());
         var builder = Substitute.For<IRDCoreLSPHandlerConfigurationBuilder>();
-        builder.WithJsonRequest(Arg.Any<string>(), Arg.Any<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>()).Returns(call =>
+        builder.WithSelfContainedJsonRequest(Arg.Any<string>(), Arg.Any<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>()).Returns(call => Kept(call, alone));
+        builder.WithJsonRequest(Arg.Any<string>(), Arg.Any<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>()).Returns(call => Kept(call, inOrder));
+        Requests(drawing).Configure(builder);
+        return (alone, inOrder);
+
+        IRDCoreLSPHandlerConfigurationBuilder Kept(NSubstitute.Core.CallInfo call, Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>> handlers)
         {
             handlers.Add(call.ArgAt<string>(0), call.ArgAt<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>(1));
             return builder;
-        });
-        Requests(drawing).Configure(builder);
-        return (await handlers[method](JsonSerializer.SerializeToElement(parameters, RDCorePlatformJson.Options), CancellationToken.None))!.Value;
+        }
+    }
+
+    // a drag is not to wait for the diagnostics of another module, which a change of any document before it does.
+    [TestMethod]
+    public void WhatIsAnsweredFromTheFormsTextAlone_WaitsForNoOtherRequest_AndWhatReadsTheProjectDoes()
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("Nothing is asked."));
+
+        var (alone, inOrder) = Handlers(drawing);
+
+        string[] ofTheForm = [RDCorePlatformProtocol.DesignerShow, RDCorePlatformProtocol.DesignerDrop, RDCorePlatformProtocol.DesignerEdit, RDCorePlatformProtocol.DesignerProperties];
+        string[] ofTheProject = [RDCorePlatformProtocol.DesignerHandler, RDCorePlatformProtocol.DesignerEvents, RDCorePlatformProtocol.DesignerRename, RDCorePlatformProtocol.DesignerNewForm, RDCorePlatformProtocol.DesignerFiles];
+        CollectionAssert.IsSubsetOf(ofTheForm, alone.Keys);
+        CollectionAssert.IsSubsetOf(ofTheProject, inOrder.Keys);
     }
 
     // the real process: rdc, from the tests' folder.

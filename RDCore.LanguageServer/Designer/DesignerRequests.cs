@@ -18,14 +18,16 @@ namespace RDCore.LanguageServer.Designer;
 // the last form it was asked about: what needs the places of its controls is asked there.
 internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, DesignerFiles files, ILogger<DesignerRequests> logger)
 {
-    // the messages are the Protocols package's, read and written as a client that has only that package does.
+    // the messages are the Protocols package's, read and written as a client that has only that package does. Those about the form alone have its whole text,
+    // and wait for nothing: the picture that follows an edit would else wait for the diagnostics of every module that is being checked. The others read the
+    // project, which is to have every change that came before.
     public void Configure(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
-        Answer<DesignerShowParams, DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, ShowAsync);
-        Answer<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, token) => Task.Run(() => PropertiesOf(request), token));
-        Answer<DesignerToolboxParams, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (request, _) => Task.FromResult(Toolbox(request)));
-        Answer<DesignerDropParams, DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, DropAsync);
-        Answer<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
+        AnswerAlone<DesignerShowParams, DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, ShowAsync);
+        AnswerAlone<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, token) => Task.Run(() => PropertiesOf(request), token));
+        AnswerAlone<DesignerToolboxParams, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (request, _) => Task.FromResult(Toolbox(request)));
+        AnswerAlone<DesignerDropParams, DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, DropAsync);
+        AnswerAlone<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
         Answer<DesignerHandlerParams, DesignerHandlerResult>(RDCorePlatformProtocol.DesignerHandler, code.HandlerAsync);
         Answer<DesignerEventsParams, DesignerEventsResult>(RDCorePlatformProtocol.DesignerEvents, code.EventsAsync);
         Answer<DesignerRenameParams, DesignerRenameResult>(RDCorePlatformProtocol.DesignerRename, code.RenameAsync);
@@ -33,8 +35,14 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         Answer<DesignerFilesParams, DesignerFilesResult>(RDCorePlatformProtocol.DesignerFiles, files.FilesAsync);
 
         void Answer<TParams, TResult>(string method, Func<TParams, CancellationToken, Task<TResult>> handler) where TParams : new()
-            => builder.WithJsonRequest(method, async (parameters, token) => JsonSerializer.SerializeToElement(
-                await handler(parameters is { } sent ? sent.Deserialize<TParams>(RDCorePlatformJson.Options) ?? new() : new(), token), RDCorePlatformJson.Options));
+            => builder.WithJsonRequest(method, Json(handler));
+
+        void AnswerAlone<TParams, TResult>(string method, Func<TParams, CancellationToken, Task<TResult>> handler) where TParams : new()
+            => builder.WithSelfContainedJsonRequest(method, Json(handler));
+
+        static Func<JsonElement?, CancellationToken, Task<JsonElement?>> Json<TParams, TResult>(Func<TParams, CancellationToken, Task<TResult>> handler) where TParams : new()
+            => async (parameters, token) => JsonSerializer.SerializeToElement(
+                await handler(parameters is { } sent ? sent.Deserialize<TParams>(RDCorePlatformJson.Options) ?? new() : new(), token), RDCorePlatformJson.Options);
     }
 
     private const int Version = DesignerServerCapability.Layout;
