@@ -163,7 +163,8 @@ public sealed class CompiledBareMemberCallTests
             "    Set t = New T",
             "    For i = 1 To 4",
             "        v = i",
-            "        Go = Go & CStr(t.Swapped(v)) & \" \"",
+            "        v = t.Swapped(v)",
+            "        Go = Go & CStr(v) & \" \"",
             "    Next",
             "End Function"), bare: 3, classes: Class("T", $"Private x As {type}", $"Public Function Swapped(ByVal n As {type}) As {type}",
                 "    Swapped = x", "    x = n", "End Function"));
