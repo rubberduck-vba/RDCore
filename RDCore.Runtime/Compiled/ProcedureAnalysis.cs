@@ -2231,8 +2231,9 @@ internal sealed partial class ProcedureAnalysis
 
         if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
-            // F() < G() whose right operand comes first is G() > F(): a node's operands are evaluated left to right.
-            if (binary.Order is OperandOrder.RightFirst or OperandOrder.RightTaken)
+            // F() < G() whose right operand comes first is G() > F(): a node's operands are evaluated left to right. One that only makes a call first has
+            // it made ahead, in the order written.
+            if (binary is { Order: OperandOrder.RightTaken } or { Order: OperandOrder.RightFirst, Ahead.IsEmpty: true })
             {
                 (comparison, l, r) = (TheOtherWayRound(comparison), r, l);
             }

@@ -212,7 +212,7 @@ public sealed class CallsMadeOnceTests
 
         private string Double(int depth) => depth == 0 || Next(6) == 0
             ? OneOf("1.5", "x", "md", "r.D", Call("Dbl", "0.5"))
-            : Next(10) switch
+            : Next(12) switch
             {
                 0 or 1 or 2 => $"({Double(depth - 1)} {OneOf("+", "-", "*")} {Any(depth - 1)})",
                 3 => $"(1.5 {OneOf("+", "*")} {Long(depth - 1)})",
@@ -221,6 +221,7 @@ public sealed class CallsMadeOnceTests
                 6 => $"CDbl({Long(depth - 1)})",
                 7 => $"Val({Text(depth - 1)})",
                 8 => $"da({Index(depth - 1)})",
+                9 or 10 => $"(1.5 {OneOf("+", "*")} {Truth(depth - 1)})",
                 _ => Call("DTwo", "0.25", Double(depth - 1), Any(depth - 1)),
             };
 
@@ -250,7 +251,7 @@ public sealed class CallsMadeOnceTests
                 0 when depth > 0 => $"({Truth(depth - 1)} {OneOf("And", "Or")} {Truth(depth - 1)})",
                 1 => $"({Text(Math.Max(0, depth - 1))} {compared} {Text(Math.Max(0, depth - 1))})",
                 2 => $"({Double(Math.Max(0, depth - 1))} {compared} {Any(Math.Max(0, depth - 1))})",
-                _ => $"({Long(Math.Max(0, depth - 1))} {compared} {Long(Math.Max(0, depth - 1))})",
+                _ => $"({Long(Math.Max(0, depth - 1))} {compared} {OneOf(Long(Math.Max(0, depth - 1)), Currency(Math.Max(0, depth - 1)))})",
             };
         }
     }

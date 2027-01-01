@@ -34,7 +34,9 @@ public sealed class OperandOrderTests
             ("x = Cos(6.28 * G()) * Sqr(2 * Log(F()))", "GF"),
             ("x = P(F()) ^ G()", "GFP"),
             ("x = P(F()) \\ G()", "FPG"),
-            ("If P(F()) < G() Then x = 1", "GFP"));
+            ("If P(F()) < G() Then x = 1", "GFP"),
+            ("x = 1.5 * (F() < G())", "FG"),
+            ("x = CLng(F() < G()) + H()", "GFH"));
 
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
