@@ -1251,7 +1251,7 @@ public sealed class BuildCommandTests
             """);
         var shipped = RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform;
 
-        var built = await BuildAndRunAsync(WithAVisualBasicForm(fileSystem), shipped, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
+        var built = await BuildAndRunAsync(fileSystem, shipped, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
 
         Assert.AreEqual(0, built.Exit, built.Error);
         CollectionAssert.AreEqual(new[] { twipsPerPixel }, built.Output, built.Error);
