@@ -100,7 +100,7 @@ public sealed class MainModuleKeptTests
 
     [TestMethod]
     [DoNotParallelize]
-    [DataRow(VBExecutionEngine.Interpreted)]
+    [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task ARunWithNoEdit_NeitherLoadsNorCompilesItsModuleAgain(VBExecutionEngine engine)
     {
@@ -138,7 +138,7 @@ public sealed class MainModuleKeptTests
             Assert.AreEqual((first.Outcome, first.ErrorNumber, second), (again.Outcome, again.ErrorNumber, Printed(again)), again.ErrorMessage);
             Assert.AreSame(loaded, Loaded(provider));
             _ = await provider.Execution.TerminateAsync(wipe: true);
-        }, VBExecutionEngine.Interpreted, debug);
+        }, VBExecutionEngine.Interpreter, debug);
 
     [TestMethod]
     public async Task AnotherTextOfTheModule_IsLoaded_ThoughNoSymbolChanged()
@@ -146,7 +146,7 @@ public sealed class MainModuleKeptTests
         {
             Assert.AreEqual("edited 2 2 2 10 3 2 7 11", Printed(await ExecuteAsync(provider, Program(text: "edited"))));
             Assert.AreEqual("main 3 3 3 15 3 3 7 11", Printed(await runAgain()));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
 
     [TestMethod]
     public async Task AChangedSignatureOfMain_IsLoaded()
@@ -160,7 +160,7 @@ public sealed class MainModuleKeptTests
 
             StringAssert.StartsWith(Printed(result), "args ", result.ErrorMessage);
             Assert.AreNotSame(loaded, Loaded(provider));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
 
     // what another module says is read by the load of this one: a symbol that changed loads it again.
     [TestMethod]
@@ -185,7 +185,7 @@ public sealed class MainModuleKeptTests
 
             Assert.AreEqual(printed, Printed(result), result.ErrorMessage);
             Assert.AreNotSame(loaded, Loaded(provider));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
 
     // a load that fails keeps the code the module had, but what was made with it is the failed text's.
     [TestMethod]
@@ -200,7 +200,7 @@ public sealed class MainModuleKeptTests
             Assert.AreEqual("main 2 2 2 10 3 2 7 11", Printed(await runAgain()));
 
             Assert.AreNotSame(loaded, Loaded(provider));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
 
     [TestMethod]
     public async Task ARunAfterAnotherLoadOfTheModule_RunsTheRequestsText()
@@ -211,7 +211,7 @@ public sealed class MainModuleKeptTests
             Assert.IsEmpty(new ModuleLoader(provider.Session, provider.Image, Substitute.For<IErrorDetailsRecorder>()).Load(module, other));
 
             Assert.AreEqual("main 2 2 2 10 3 2 7 11", Printed(await runAgain()));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
 
     [TestMethod]
     public async Task ARunAfterTheModuleWasUnloaded_LoadsItAgain()
@@ -220,7 +220,7 @@ public sealed class MainModuleKeptTests
             Assert.IsTrue(provider.Image.Unload(ProgramUri(provider)));
 
             Assert.AreEqual("main 2 2 2 10 3 2 7 11", Printed(await runAgain()));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
 
     // what the project file says of references and constants is composed into a new session, with code of its own.
     [TestMethod]
@@ -236,7 +236,7 @@ public sealed class MainModuleKeptTests
             Assert.IsEmpty(await ModuleWorkspace.ReloadAsync(provider, All(program)));
 
             Assert.AreEqual("fast", Printed(await runAgain()));
-        }, VBExecutionEngine.Interpreted);
+        }, VBExecutionEngine.Interpreter);
     }
 
     [TestMethod]
@@ -255,5 +255,5 @@ public sealed class MainModuleKeptTests
             Assert.AreEqual((ExecutionOutcome.Suspended, 15), (result.Outcome, result.ErrorLine), result.ErrorMessage);
             Assert.AreSame(loaded, Loaded(provider));
             _ = await provider.Execution.TerminateAsync(wipe: true);
-        }, VBExecutionEngine.Interpreted, debug: true);
+        }, VBExecutionEngine.Interpreter, debug: true);
 }
