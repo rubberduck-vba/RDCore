@@ -419,8 +419,8 @@ public static class SymbolRename
         var sites = TypeSites(context, type, type.Name).ToList();
 
         // where the type is named, the new name must mean nothing else: no other type, as near or nearer, and no value before a member of an Enum. Where a module
-        // writes its own name, no scope is asked what it means.
-        foreach (var (module, range, scope, kind, document) in sites.Where(site => site.Kind is not OccurrenceKind.ModuleName))
+        // writes its own name, or a string adds a form by it (UserForms.Add), no scope is asked what it means.
+        foreach (var (module, range, scope, kind, document) in sites.Where(site => site.Kind is not (OccurrenceKind.ModuleName or OccurrenceKind.ControlKey)))
         {
             var meant = context.Resolver.ResolveType(newName, ScopeKind.Local, scope.Uri).Symbol;
             if (meant is not null && meant.SemanticId != type.SemanticId && RenameBinding.ChainIndex(scope, meant) <= RenameBinding.ChainIndex(scope, type))
@@ -502,7 +502,7 @@ public static class SymbolRename
     }
 
     // where a name means the type: its declaration, a module's own name, where a type is named, the qualifier of an Enum's member (a value's
-    // place) and a class's default instance. With no type, every place the name names one.
+    // place), a class's default instance, and for a form the string it is added by. With no type, every place the name names one.
     private static IEnumerable<(Uri Module, SourceRange Range, LexicalScope Scope, OccurrenceKind Kind, Uri? Document)> TypeSites(
         RenameContext context, Symbol? type, string name)
     {
@@ -583,6 +583,11 @@ public static class SymbolRename
         {
             edits.Add(inserted);
         }
+
+        // a constant that the program's forms are given to add one: its string is the form's name there, and may be something else elsewhere.
+        edits.AddRange(NameOccurrences.KeysInConstants(context, module.Name)
+            .Where(given => given.Key.Binding == module.SemanticId)
+            .Select(given => new RenameEdit(given.Text.Module, given.Text.Range, newName, IsInString: true, Document: given.Text.Document)));
 
         if (module is VBClassModuleSymbol && BindingEdits(context, [module], newName, edits) is { } refusal)
         {

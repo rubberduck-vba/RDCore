@@ -23,7 +23,8 @@ namespace RDCore.Tests.Semantics.Refactoring;
 /// <summary>
 /// The name of a control given as a string or a key to a collection that finds controls by their names (<c>Controls("Text1")</c>, <c>Me!Text1</c>) is a use of
 /// the control: it is renamed where the form is known, and offered where the form is only likely. The library says which members give such a collection
-/// (<see cref="MemberDescription.GivesControlsByName"/>).
+/// (<see cref="MemberDescription.GivesControlsByName"/>). The name of a form given to the program's forms to add one (<c>UserForms.Add("UserForm1")</c>) is a
+/// use of the form.
 /// </summary>
 [TestClass]
 public sealed class ControlKeyRenameTests
@@ -50,8 +51,11 @@ public sealed class ControlKeyRenameTests
         new LibraryDescription
         {
             Name = VB6,
+            // the GUID by which the reader knows the Visual Basic 6.0 library, whose Global's members are names of the project.
+            Origin = new LibraryOrigin { Guid = "{FCFB3D2E-A0FA-1068-A738-08002B3371B5}", Version = "6.0", ExportedBy = "tests" },
             Classes =
             [
+                new ClassDescription { Name = "Global", IsApplication = true, IsCreatable = true, DefaultInterface = "VBGlobal", Members = [Get("Forms", "Object")] },
                 Class("Form", Get("_Default", "Object", 0, marked), Get("Controls", "Object", null, marked)),
                 Class("UserControl", Get("_Default", "Object", 0, marked), Get("Controls", "Object", null, marked)),
                 Class("TextBox", Get("Tag", "String")),
@@ -204,7 +208,11 @@ public sealed class ControlKeyRenameTests
     private static (string Made, string Offered) After(string kind, string module, string statements, string control = "Text1", bool marked = true)
     {
         var context = Workspace(kind, module, statements, control, marked);
-        var plan = PlanOf(context, control.Split('(')[0], "Title");
+        return StatementsOf(context, PlanOf(context, control.Split('(')[0], "Title"), module, statements);
+    }
+
+    private static (string Made, string Offered) StatementsOf(RenameContext context, RenamePlan plan, string module, string statements)
+    {
         string Statements(IEnumerable<RenameEdit> edits)
         {
             var lines = Edited(context, module, edits);
@@ -212,6 +220,16 @@ public sealed class ControlKeyRenameTests
         }
 
         return (Statements(plan.Edits.Where(edit => !IsOffered(edit))), Statements(plan.Edits.Where(IsOffered)));
+    }
+
+    // the plan that renames a module of the workspace to Title, from its VB_Name.
+    private static RenamePlan ModulePlanOf(RenameContext context, string module = "Board")
+    {
+        var preparation = SymbolRename.Prepare(context, ModuleUri(module), At(context, module, "Attribute VB_Name", module));
+        Assert.IsNotNull(preparation.Target, preparation.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var plan = SymbolRename.Plan(context, preparation.Target, "Title");
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        return plan;
     }
 
     // {Form} is the library's class of a form.
@@ -520,5 +538,125 @@ public sealed class ControlKeyRenameTests
 
         Assert.AreEqual(source.Replace("Text1", "Title"), string.Join("\r\n", Edited(context, "Board", plan.Edits)));
         Assert.IsFalse(plan.Edits.Any(IsOffered));
+    }
+
+    // Program's statements once Board is renamed to Title.
+    private static (string Made, string Offered) AfterFormRename(string kind, string statements, string constants = "")
+    {
+        var context = Workspace(kind, "Program", statements, constants: constants);
+        return StatementsOf(context, ModulePlanOf(context), "Program", statements);
+    }
+
+    // a form added by its name.
+    [TestMethod]
+    [DataRow("Set x = UserForms.Add(\"Board\")", DisplayName = "UserForms")]
+    [DataRow("Set x = VBA.UserForms.Add(\"Board\")", DisplayName = "VBA.UserForms")]
+    [DataRow("Set x = Forms.Add(\"Board\")", DisplayName = "Forms")]
+    [DataRow("Set x = VB.Global.Forms.Add(\"Board\")", DisplayName = "VB.Global.Forms")]
+    [DataRow("UserForms.Add \"Board\"", DisplayName = "a statement")]
+    [DataRow("UserForms.Add (\"Board\")", DisplayName = "a statement with parentheses")]
+    [DataRow("Call UserForms.Add(\"Board\")", DisplayName = "Call")]
+    [DataRow("Set x = UserForms.Add(Name:=\"Board\")", DisplayName = "a named argument")]
+    [DataRow("UserForms.Add Name:=\"Board\"", DisplayName = "a named argument of a statement")]
+    [DataRow("With UserForms | Set x = .Add(\"Board\") | End With", DisplayName = "in a With block")]
+    [DataRow("With Forms | .Add \"Board\" | End With", DisplayName = "a statement in a With block")]
+    [DataRow("Set x = UserForms.Add(\"BOARD\")", DisplayName = "in another case")]
+    public void AFormNamedInAdd_IsRenamedThere(string statements)
+    {
+        foreach (var kind in Kinds)
+        {
+            Assert.AreEqual((Titled(statements, "Board"), statements), AfterFormRename(kind, statements), kind);
+        }
+    }
+
+    // each is left beside a use of the form that is renamed.
+    [TestMethod]
+    [DataRow("Dim c As New Collection | c.Add \"Board\"", DisplayName = "a Collection")]
+    [DataRow("Dim UserForms As New Collection | UserForms.Add \"Board\"", DisplayName = "a variable named UserForms")]
+    [DataRow("Dim Forms As Object | Set x = Forms.Add(\"Board\")", DisplayName = "a variable named Forms")]
+    [DataRow("Dim d As Object | Set x = d.Add(\"Board\")", DisplayName = "an Object")]
+    [DataRow("Set x = UserForms(\"Board\")", DisplayName = "the forms' default member")]
+    public void ANameGivenToAnotherAdd_IsLeft(string statements)
+    {
+        const string added = "Set x = VBA.UserForms.Add(\"Board\")";
+        foreach (var kind in Kinds)
+        {
+            var written = $"{statements} | {added}";
+
+            Assert.AreEqual(($"{statements} | {Titled(added, "Board")}", written), AfterFormRename(kind, written), kind);
+        }
+    }
+
+    [TestMethod]
+    public void AClassNamedInAdd_IsLeft()
+    {
+        const string statements = "Set x = UserForms.Add(\"Keyed\") | Set x = UserForms.Add(\"Board\")";
+        foreach (var kind in Kinds)
+        {
+            var context = Workspace(kind, "Program", statements);
+
+            var form = StatementsOf(context, ModulePlanOf(context), "Program", statements);
+            var other = StatementsOf(context, ModulePlanOf(context, "Keyed"), "Program", statements);
+
+            Assert.AreEqual(("Set x = UserForms.Add(\"Keyed\") | Set x = UserForms.Add(\"Title\")", statements), form, kind);
+            Assert.AreEqual((statements, statements), other, kind);
+        }
+    }
+
+    // MS-VBAL §5.6.10 finds what a name means; no scope is asked what a form's name in a string means.
+    [TestMethod]
+    public void ATypeOfTheNewName_DoesNotRefuseAFormsKey()
+    {
+        const string statements = "Set x = UserForms.Add(\"Board\")";
+        foreach (var kind in Kinds)
+        {
+            var made = AfterFormRename(kind, statements, "Private Type Title\r\n    Width As Long\r\nEnd Type").Made;
+
+            Assert.AreEqual(Titled(statements, "Board"), made, kind);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Set x = UserForms.Add(BOX)", true, DisplayName = "given to UserForms.Add")]
+    [DataRow("UserForms.Add BOX", true, DisplayName = "given by a statement")]
+    [DataRow("UserForms.Add (BOX)", true, DisplayName = "given by a statement with parentheses")]
+    [DataRow("Set x = Forms.Add(Program.BOX)", true, DisplayName = "qualified by its module")]
+    [DataRow("Dim c As New Collection | c.Add BOX", false, DisplayName = "given to a Collection")]
+    [DataRow("s = BOX", false, DisplayName = "used for something else")]
+    public void AConstantGivenToAdd_IsOffered(string statements, bool isOffered)
+    {
+        const string constant = "Public Const BOX As String = \"Board\"";
+        foreach (var kind in Kinds)
+        {
+            var context = Workspace(kind, "Program", statements, constants: constant);
+
+            var offered = ModulePlanOf(context).Edits.Where(IsOffered).ToArray();
+
+            Assert.HasCount(isOffered ? 1 : 0, offered, kind);
+            Assert.IsTrue(offered.All(edit => edit.IsInString), kind);
+            CollectionAssert.Contains(Edited(context, "Program", offered), isOffered ? Titled(constant, "Board") : constant, kind);
+        }
+    }
+
+    [TestMethod]
+    public void AFormsKey_IsFoundByReferences_AndGoesToTheForm()
+    {
+        const string statement = "Set x = UserForms.Add(\"Board\")";
+        foreach (var kind in Kinds)
+        {
+            var context = Workspace(kind, "Program", statement);
+            var position = At(context, "Program", statement, "Board");
+
+            var target = SymbolNavigation.DefinitionsAt(context, ModuleUri("Program"), position);
+            var references = ReferenceQuery.At(context, ModuleUri("Program"), position);
+
+            Assert.IsNotNull(target, kind);
+            Assert.AreEqual("Board", target.Symbol.Name, kind);
+            Assert.AreEqual(
+                new SourceRange(position.Line, position.Character - 1, position.Line, position.Character + 4), target.Origin, "the name, without its quotes");
+            Assert.IsNotNull(references, kind);
+            Assert.IsTrue(references.References.Any(use => use.Range == target.Origin), kind);
+            Assert.IsEmpty(references.Unknown, kind);
+        }
     }
 }
