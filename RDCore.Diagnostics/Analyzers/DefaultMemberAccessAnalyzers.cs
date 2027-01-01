@@ -115,7 +115,15 @@ internal static class DefaultMemberAccesses
                 continue;
             }
 
-            yield return (statement, target, defaultMember, objectOperands.Contains(statement.Value.SourceLocation.Range));
+            // a property with a Property Let of its own is given the value: no default member of the object that it reads as takes it (MS-VBAL §5.4.3.8). An
+            // object assigned to it is still one that the code assigns without Set.
+            var valueIsAnObject = objectOperands.Contains(statement.Value.SourceLocation.Range);
+            if (!valueIsAnObject && target.Accessors.HasFlag(PropertyAccessors.Let))
+            {
+                continue;
+            }
+
+            yield return (statement, target, defaultMember, valueIsAnObject);
         }
     }
 
