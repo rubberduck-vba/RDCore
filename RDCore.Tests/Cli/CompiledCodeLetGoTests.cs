@@ -1,5 +1,6 @@
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
