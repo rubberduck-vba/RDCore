@@ -57,7 +57,8 @@ public sealed class RDFormsListRowsTests
         {
             for (var column = 0; column < (lengths.Length > 1 ? lengths[1] : 1); column++)
             {
-                array.SetValue(values[next++], lengths.Length > 1 ? [lowerBounds[0] + row, lowerBounds[1] + column] : [lowerBounds[0] + row]);
+                int[] at = lengths.Length > 1 ? [lowerBounds[0] + row, lowerBounds[1] + column] : [lowerBounds[0] + row];
+                array.SetValue(values[next++], at);
             }
         }
 
