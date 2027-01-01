@@ -32,6 +32,7 @@ public sealed class PortedNewNamesTests
     [DataRow("v = Null: On Error Resume Next: cmdOK.Default = v: Debug.Print Err.Number", "94", DisplayName = "Null")]
     [DataRow("b.Cancel = True: With b: Debug.Print .Cancel & cmd(1).Cancel: End With", "TrueFalse", DisplayName = "a variable")]
     [DataRow("Debug.Print Picture1.Align: Picture1.Align = vbAlignTop: Debug.Print Picture1.Align", "2| 1")]
+    [DataRow("Dim c As Object, s As String: For Each c In Controls: s = s & c.Name & \"/\": Next: Debug.Print s & Controls(0).Name", "cmdOK/cmd/Picture1/cmdOK", DisplayName = "the order of Controls")]
     public async Task TheCodeOfTheForm_PrintsTheSame_BeforeAndAfterTheFormIsPorted(string statements, string expected)
     {
         var form = Form1(statements);
