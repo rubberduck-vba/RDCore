@@ -859,7 +859,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     /// <summary>
-    /// The value of a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) that is no part of the code of <paramref name="module"/>, evaluated as if it
+    /// The value of a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) that is not part of the code of <paramref name="module"/>, evaluated as if it
     /// were written in the module's declarations section: its names are bound there, under the module's directives.
     /// </summary>
     /// <param name="session">The session the expression is evaluated in.</param>

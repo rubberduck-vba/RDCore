@@ -68,7 +68,7 @@ Diagnostic results are staleness-gated:
 
 1. The document version, and the workspace's generation, are captured before the diagnostics fan-out.
 2. The version is re-checked after the fan-out.
-3. A report that raced a later edit is dropped rather than returned, and the pull is answered `ContentModified` (-32801), which the client asks again after. No report is made of text that is not there any more: its `resultId`, sent again, would be answered `unchanged` for findings the client never had.
+3. A report that raced a later edit is dropped rather than returned, and the pull is answered `ServerCancelled` (-32802) with `retriggerRequest: true`, which the client asks again after. No report is made of text that is not there any more: its `resultId`, sent again, would be answered `unchanged` for findings the client never had.
 
 ## The document of an RDForms form
 
