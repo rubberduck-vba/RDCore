@@ -316,7 +316,7 @@ End Sub
 
 Two handlers that land on one event are both kept the same way, and called from one handler, in the order the form's library raised them: Change before Click,
 and BeforeUpdate before Exit, which is not called once `Cancel` is True. A UserForm's `ByVal Cancel As MSForms.ReturnBoolean` becomes `Cancel As Boolean`. The
-Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: Excel never
+Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: MS-VBA never
 raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
 The handlers of an RDForms form's own events start with `Form_`. The port renames a UserForm's handlers of the events that RDForms raises, but for the
@@ -332,8 +332,21 @@ mouse handler `X` and `Y` in pixels, of 0.75 points each, so the port multiplies
 |`startX = X`|`startX = X * 0.75!`|
 |`Label1.Left = Label1.Left + X - startX`|`Label1.Left = (CSng(Label1.Left * 0.75) + (X * 0.75!) - startX) / 0.75`|
 
+A procedure that a handler passes `KeyCode`, `KeyAscii` or `Cancel` to is rewritten with it, in any module, where it declares the parameter as MSForms does. What it
+sets still reaches the control:
+
+|UserForm code|Rewritten|
+|---|---|
+|`Sub Digits(ByVal key As MSForms.ReturnInteger)`|`Sub Digits(key As Integer)`|
+|`If key.Value < 48 Then key.Value = 0`|`If key < 48 Then key = 0`|
+|`Event Pressed(ByVal key As MSForms.ReturnInteger)`|`Event Pressed(key As Integer)`|
+
+A member of an interface is rewritten together with every procedure that implements it, and an event of a class together with its handlers. Each stays as it is,
+with a warning, where one of them uses the parameter as an object or is given anything else. While another UserForm is not ported yet, only the procedures that
+the handlers of the ported form alone call are rewritten: the port of the last form rewrites the others.
+
 A key or double-click handler stays as it is, with a warning that has the header to write, where its code uses `KeyCode`, `KeyAscii` or `Cancel` as an object,
-as in a `With` block, or passes it to a parameter that is neither another handler's nor a `ByVal` number, String, Boolean or Date. So does one that the code
+as in a `With` block, or passes it to a parameter that is not rewritten and is not a `ByVal` number, String, Boolean or Date. So does one that the code
 calls and gives anything but such a parameter of another handler. A mouse handler stays as it is, with the same warning, where its code assigns `X` or `Y`, or
 passes one to a parameter through which it may be assigned, and where it reads one and the code calls it with anything but the `X` or `Y` of another handler:
 those calls give points. A mouse handler of a VB6 form's control stays for the same reasons. It compiles, and its warning gives the factor, 15.
@@ -353,8 +366,9 @@ it, unless it is a ScrollBar. A `KeyAscii` of 0 in its `KeyPress` handler still 
 again. `Unload` does not end an instance of the form: `Form_Terminate` runs when no variable refers to it any more, and `Form_Initialize` runs once for each
 instance. A form shown from an explicit instance, `With New Board`, runs both each time.
 
-The port rewrites the use of a member only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does
-differently as it is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the
+The port rewrites the use of a member only where it knows that the object is a form or a control that RDForms has: the ported form, one of its controls, or a
+variable whose class is RDForms' after the port (below). It leaves any other line that RDForms does differently as it is, and writes a warning with the file,
+the line, what the port cannot tell and what to write instead. The line number is that of the ported file. A warning about the
 form's description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
 
 |Warning|Example|
@@ -389,7 +403,6 @@ These lines are the ones to look for in a VB6 form:
   scale is in pixels and no code changes it, and have a warning otherwise.
 - A PictureBox that the code makes with `Controls.Add` is in pixels in RDForms, and in twips in VB6. The port sets its `ScaleMode` to 1 on the same line,
   where the PictureBox is given to a variable or has a name the port can write again. Any other has a warning.
-- A class such as `VB.TextBox` in another module does not take a control of the ported form. Write `RDForms.TextBox`.
 
 In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers, the form's own and the key, mouse and double-click handlers
 as described above, and gives the members of the form and of its controls RDForms' names and values. A pixel is 0.75 points:
@@ -414,17 +427,74 @@ or an expression, or is compared with one, where it is compared with `<` or `>` 
 RDForms has only the flat and sunken effects, not the raised, etched and bumped ones: a line that gives one of these stays, with a warning, and so does a line
 that reads `SpecialEffect`, except on a CheckBox or an OptionButton, which have only flat and sunken.
 
-A variable or a parameter of an MSForms class may also hold a control of a worksheet, or of a UserForm that is not ported. The port rewrites its class where the
-form's module gives it only the form or its controls. It keeps the class, with a warning, for a variable that is `Public` or `As New`, for a
-parameter that is not `ByVal` or whose procedure is not `Private`, for what a function returns, and in every other module. `MSForms.DataObject` stays as it is.
+#### Classes in the other modules
 
-A `WithEvents` variable of the form's module whose class is rewritten has its handlers rewritten too, like those of the form's own controls. In a class module
-they stay, as the class may also serve a form that is not ported, and each one that RDForms treats differently has a warning.
+The classes of a form's library, such as `MSForms.TextBox` and `VB.TextBox`, are rewritten in every module of the project, and so are the members and the
+lengths of the variables, parameters, functions and record fields that are declared as one. When the port rewrites them depends on the other forms:
+
+|Project|Classes in the other modules|
+|---|---|
+|No other form of the same kind is left|Rewritten: `Public Sub Fit(box As MSForms.TextBox)` becomes `Public Sub Fit(box As RDForms.TextBox)`.|
+|Another form of the same kind is not ported yet|Kept, with a warning, as the variable may hold a control of that form. The port of the last form rewrites them.|
+
+A `ListBox` that the code names alone, as a control of the form or as a variable, gets the name of its value only where the code reads or assigns the value:
+
+|Code|Rewritten|
+|---|---|
+|`text = list`, `Debug.Print list`, `If list = "a" Then`|`list.SelectedValue`|
+|`If list Is Nothing Then`, `all.Add list`, `TypeName(list)`|Kept: the code uses the object.|
+|`item.Attach list`, where `item` is an `Object`|Kept, with a warning: the port cannot tell whether `Attach` reads the value.|
+
+Check by hand each `IsNull` of a `ListBox` that the code reaches in another way than by the control's name or a `ListBox` variable, such as through a
+`Collection`, an `Object`, `Variant` or `Control` variable, `Me("List1")` or `Controls("List" & i)`. When nothing is picked, it is `True` in MSForms and
+`False` in RDForms, and the port gives no warning there.
+
+A `MultiPage` or a `TabStrip` named alone stands for its pages or its tabs:
+
+|Code|Rewritten|
+|---|---|
+|`book(0).Caption`, where `book` is a `MultiPage`|`book.Pages(0).Caption`|
+|`strip(0).Caption`, where `strip` is a `TabStrip`|`strip.Tabs(0).Caption`|
+|`item = book`, where `item` is a `Variant`|Kept, with a warning: RDForms gives the selected index there.|
+
+Once the last UserForm of a project is ported, the project no longer uses MSForms, and every name of that library becomes RDForms':
+
+|Code|Rewritten|
+|---|---|
+|`Dim box As TextBox`|`Dim box As RDForms.TextBox`, unless the project has a class named `TextBox`|
+|`If TypeOf item Is MSForms.CheckBox Then`|`If TypeOf item Is RDForms.CheckBox Then`, whatever `item` is declared as|
+|`Dim edge As MSForms.fmBorderStyle`|`Dim edge As RDForms.fmBorderStyle`|
+|`edge = MSForms.fmBorderStyleSingle`|`edge = RDForms.fmBorderStyleSingle`|
+
+`rdc port` then removes the reference to MSForms from the `.rdproj`, unless the code still names the library. Port all the UserForms of a project together, by
+giving `rdc port` its folder. An RDForms variable takes no control of a worksheet: the `Set` raises error 13 (Type mismatch), and a `TypeOf` of an RDForms
+class is False for one.
+
+These have a warning:
+
+- A name that RDForms does not have, such as `MSForms.IReturnBoolean`. It stays as it is, and so does the reference.
+- A `New` of a font or of a `DataObject`. It is rewritten, but RDForms makes neither with `New`: set the members of a control's `Font`, and use `Clipboard`
+  for the text of the clipboard.
+- A `Declare` of `ConnectToConnectionPoint`, which connects the events of a control by the identifier of an interface. RDForms' controls have no such
+  interface: declare a `WithEvents` variable for each control instead.
+
+The ported form's own file has RDForms' names at once, even while other forms are not ported, such as `As RDForms.TextBox` for `As MSForms.TextBox`. Code of
+a form that is not ported then cannot pass its MSForms controls to a procedure of the ported form.
+
+A class with no library in front, such as `As Control` or `As TextBox`, is RDForms' as soon as a project that uses MSForms has a ported form. Wherever the
+class stays MSForms', in the UserForms that are not ported too, the port writes `MSForms.` in front of it.
+
+The port does not change another project that the workspace references: where its public members take or return MSForms controls, port that project's code by
+hand.
+
+A `WithEvents` variable whose class is rewritten has its handlers rewritten too, in any module, like those of the form's own controls. While another form
+is not ported yet, a class module keeps its handlers too. Each one that RDForms treats differently has a warning, with the header to write for a control of a
+ported form.
 
 RDForms adds a control hidden and does not name it, and its `Controls.Add` takes the container as the third argument, where a UserForm's takes `Visible`. The
 port rewrites the ProgID, and the warning says what is left to do: `Me.Controls.Add("Forms.Label.1")` needs a name, and then `Visible = True` on the control. An
-RDForms form's `Controls` holds the controls in its frames and pages too, and a `Frame` or a `Page` has no `Controls` of its own: the lengths and the ProgIDs
-reached through one keep their warnings.
+RDForms form's `Controls` holds the controls in its frames and pages too. The lengths and the ProgIDs reached through the `Controls` of a `Frame` or a `Page`
+keep their warnings.
 
 It also warns about the `InsideWidth` and `InsideHeight` of a Frame or a Page, which has neither in RDForms, about the `Scroll` handler of the form or of a
 Frame, and about any other member that RDForms does differently.

@@ -43,6 +43,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     private const string ContainerMember = "Container";
     private const string ControlClass = "Control";
     private const string CheckBoxClass = "CheckBox";
+    private const string ControlsClass = $"{RDFormsLibrary}.Controls";
     private const string FontProperty = "Font";
     private const string StdFontClass = "stdole.StdFont";
 
@@ -924,11 +925,12 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
     /// <inheritdoc/>
     public string? ClassNameOf(object target)
-        // the form's Controls collection and a control array are not of a library's class: a late-bound Object.
+        // a control array, and the Controls of a VB6 form, are not of a library's class: a late-bound Object.
         => target is RDFormsFont ? StdFontClass
             : target is RDFormsPicture ? StdPictureClass
             : OwnClassOf(target) is { } own ? $"{RDFormsLibrary}.{own}"
-            : target is RDFormsControls or RDFormsArray ? null
+            : target is RDFormsControls controls ? controls.Form.IsVisualBasic ? null : ControlsClass
+            : target is RDFormsArray ? null
             : HandleOf(target) is { Form.IsVisualBasic: true, VisualBasicClass: { } ported }
                 ? $"{ported.LegacyLibrary}.{ported.LegacyName}"
                 : HandleOf(target).Component.Class.TypeName;
@@ -965,15 +967,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
                 : null;
         }
 
-        if (target is RDFormsControls or RDFormsArray)
+        // what is not a component, a collection or an item of one, is of the class it names.
+        if (target is RDFormsControls or RDFormsArray || OwnClassOf(target) is not null)
         {
-            return null;
-        }
-
-        if (OwnClassOf(target) is { } own)
-        {
-            return string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
-                ? string.Equals(className, own, StringComparison.OrdinalIgnoreCase)
+            return ClassNameOf(target) is { } named && string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(named, $"{RDFormsLibrary}.{className}", StringComparison.OrdinalIgnoreCase)
                 : null;
         }
 

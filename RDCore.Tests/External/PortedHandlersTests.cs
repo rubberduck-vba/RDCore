@@ -14,6 +14,7 @@ using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Symbols;
 using RDCore.Tests.Workspace.Forms;
+using TextEdit = OmniSharp.Extensions.LanguageServer.Protocol.Models.TextEdit;
 using Window = Avalonia.Controls.Window;
 
 namespace RDCore.Tests.External;
@@ -31,7 +32,7 @@ namespace RDCore.Tests.External;
 [TestCategory(TestCategories.Slow)]
 public sealed class PortedHandlersTests
 {
-    private static string Lines(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
+    internal static string Lines(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
 
     // Form1: a TextBox, a CheckBox, two OptionButtons and an array of two, a ComboBox of style 0 and a ListBox, with a handler of each that prints what it is.
     private static readonly string Form1 = Lines(
@@ -127,7 +128,7 @@ public sealed class PortedHandlersTests
     private static string Program(string main)
         => Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Load Form1", $"    {main}", "    Unload Form1", "End Sub");
 
-    private static ModuleWorkspace.WorkspaceLibraries Libraries
+    internal static ModuleWorkspace.WorkspaceLibraries Libraries
         => new ModuleWorkspace.WorkspaceLibraries([], VisualBasicFormLifecycleTests.Shipped) with { Outside = VisualBasicFormLifecycleTests.RDFormsWorld() };
 
     // the port of Form1, or of another form of its name, in a project of the other modules: its .rdform's code and the .xaml's form.
@@ -238,18 +239,29 @@ public sealed class PortedHandlersTests
 
     // the port of the code of UserForm1, or of another form of its name, whose List1 selects one item or more than one, as an .rdform: the code the port writes,
     // from the module's first line.
-    internal static string PortedUserForm(bool multiSelect, string? form = null)
+    internal static string PortedUserForm(bool multiSelect, string? form = null) => PortedProject(multiSelect, form)["UserForm1.frm"];
+
+    // the same port, in a project of the other modules: the code of each file.
+    internal static Dictionary<string, string> PortedProject(bool multiSelect, string? form = null, params (string File, string Source)[] others)
     {
         var source = form ?? UserForm1;
         var designer = new FormDescriptor("UserForm1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
-            [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
-        var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
+            [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, []),
+                new FormControlDescriptor("Pages1", new FormControlClass("MSForms", "MultiPage"), null, null, [])]);
+        var (composition, modules) = FormPortCodeTests.Compose(
+            [("UserForm1.frm", source, ReadOnlyMemory<byte>.Empty), .. others.Select(other => (other.File, other.Source, ReadOnlyMemory<byte>.Empty))],
+            module => module == "UserForm1.frm" ? designer : null, libraries: others.Length > 0 ? FormPortCodeTests.UserFormLibraries.Value : null);
         var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, source, FormScale.Twips, modules, composition,
             FormPortCodeTests.SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.SelectionMode.Multiple : RDCore.Forms.Model.SelectionMode.Single));
 
+        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits)).ToDictionary(file => Path.GetFileName(new Uri(file.Key).LocalPath), file => file.Value);
+        return others.Prepend((File: "UserForm1.frm", Source: source)).ToDictionary(each => each.File, each => Edited(each.Source, edits.GetValueOrDefault(each.File) ?? []));
+    }
+
+    internal static string Edited(string source, IEnumerable<TextEdit> written)
+    {
         var lines = source.Split("\r\n").ToList();
-        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits)).Values.SelectMany(each => each)
-            .OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character);
+        var edits = written.OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character);
         foreach (var edit in edits)
         {
             var text = string.Join("\r\n", lines);
@@ -379,6 +391,27 @@ public sealed class PortedHandlersTests
         CollectionAssert.AreEqual(expected, printed, string.Join(" | ", printed));
     }
 
+    // a class that holds the list of the form gets its key, gives it to a procedure that sets it, and reads it again. The test runs alone, as the one above.
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task AClassThatHoldsAControl_GetsItsKeys_AfterThePort()
+    {
+        var ported = PortedProject(multiSelect: false, UserForm1With("Private held As Watcher", "Private Sub UserForm_Initialize()",
+            "    Set held = New Watcher", "    Set held.Box = List1", "End Sub"),
+            ("Watcher.cls", Lines("Attribute VB_Name = \"Watcher\"", "Option Explicit", "Public WithEvents Box As MSForms.ListBox",
+                "Private Sub Box_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)", "    Drop KeyCode",
+                "    Debug.Print \"left \" & KeyCode.Value", "End Sub",
+                "Private Sub Drop(ByVal key As MSForms.ReturnInteger)", "    Debug.Print \"key \" & key.Value", "    key.Value = 0", "End Sub")));
+
+        var printed = await PrintedAsTheUserActsAsync(ported["UserForm1.frm"], "The user and a class", window =>
+        {
+            Drag(window, new Point(28, 28));
+            window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        }, ("Watcher", ported["Watcher.cls"]));
+
+        CollectionAssert.AreEqual(new[] { "key 46", "left 0", "closed" }, printed, string.Join(" | ", printed));
+    }
+
     private static void Drag(Window window, Point from)
     {
         window.MouseDown(from, MouseButton.Left);
@@ -503,16 +536,18 @@ public sealed class PortedHandlersTests
         CollectionAssert.AreEqual(new[] { "300,420,120", "closed" }, after, "the port: " + string.Join(" | ", after));
     }
 
-    private static Task<string[]> PrintedAsTheUserActsAsync(string code, string caption, Action<Window> act)
+    private static Task<string[]> PrintedAsTheUserActsAsync(
+        string code, string caption, Action<Window> act, params (string Name, string Source)[] classes)
         => PrintedAsTheUserActsAsync("UserForm1", code, FormXamlDocumentReader.DescriptorOf(
             "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"2\" Name=\"UserForm1\" "
             + $"Caption=\"{caption}\" Width=\"320\" Height=\"240\">\n"
             + "  <ListBox Name=\"List1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"60\" TabIndex=\"0\" />\n"
-            + "</Form>\n"), caption, act);
+            + "</Form>\n"), caption, act, classes);
 
     // what a program that shows a form modal prints. The user acts once the form is shown, then closes it, whatever the handlers did: the program does not wait
     // for ever.
-    private static async Task<string[]> PrintedAsTheUserActsAsync(string form, string code, FormDescriptor designer, string caption, Action<Window> act)
+    private static async Task<string[]> PrintedAsTheUserActsAsync(
+        string form, string code, FormDescriptor designer, string caption, Action<Window> act, params (string Name, string Source)[] classes)
     {
         var program = Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", $"    {form}.Show vbModal",
             "    Debug.Print \"closed\"", "End Sub");
@@ -528,7 +563,7 @@ public sealed class PortedHandlersTests
         }));
         try
         {
-            return await ModuleWorkspace.RunAsync([], program, Libraries, [(form, code, designer)], SupportedLanguages.VB6)
+            return await ModuleWorkspace.RunAsync(classes, program, Libraries, [(form, code, designer)], SupportedLanguages.VB6)
                 .WaitAsync(TimeSpan.FromSeconds(30));
         }
         finally

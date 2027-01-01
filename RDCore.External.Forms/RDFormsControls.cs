@@ -69,7 +69,7 @@ internal static class RDFormsControlsMembers
                     Takes(collection, member, arguments, 0, 0);
                     return form.Model.Controls.Count;
 
-                case "ITEM" or RDFormsArrayMembers.DefaultMember:
+                case "ITEM" or "_DEFAULT" or RDFormsArrayMembers.DefaultMember:
                     Takes(collection, member, arguments, 1, 1);
                     // the name of a control array is the array, as Form1.Command2 is, not its first element: an object with no Name (438), as in VB6.
                     return arguments[0] is string arrayName && form.ArrayOf(arrayName) is { } array
@@ -103,7 +103,7 @@ internal static class RDFormsControlsMembers
 
                     return null;
 
-                case RDFormsArrayMembers.EnumerationMember:
+                case "_NEWENUM" or RDFormsArrayMembers.EnumerationMember:
                     Takes(collection, member, arguments, 0, 0);
                     return new RDFormsControlsEnumerator([.. form.Model.Controls.Select(form.HandleOf)]);
 

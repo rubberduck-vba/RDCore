@@ -30,8 +30,10 @@ namespace RDCore.Symbols;
 /// <param name="CompanionProblem">Why the reader of the <c>.frx</c> did not read it (<see cref="FormDesigner.ReadCompanion"/>), a link to another machine
 /// among the reasons; <see langword="null"/> when it was read, and when there is none to read.</param>
 /// <param name="AnsiCodePage">The code page the texts in a VB6 form's <c>.frx</c> are in: the environment's (<c>Environment.AnsiCodePage</c>).</param>
+/// <param name="TextOf">The text of another module of the project, by its document: a handler the port writes in it ends its lines as they do.
+/// <see langword="null"/>, or a result of it, when the text is not known: the lines end as the form's.</param>
 public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion,
-    Exception? CompanionProblem, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage);
+    Exception? CompanionProblem, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage, Func<Uri, string?>? TextOf = null);
 
 /// <summary>
 /// What a port of a form to RDForms makes: the edit that does it, and what it reports. A port that is refused makes an empty edit and a
@@ -53,6 +55,15 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
     /// </summary>
     public bool IsRefused => Refusal is not null;
 
+    /// <summary>
+    /// The library of the form, where nothing of the project uses it any more once the edit is made: <c>MSForms</c>, when no other UserForm is left and no code
+    /// names it. The project needs no reference to it then. <see langword="null"/> otherwise, and for a Visual Basic 6.0 form.
+    /// </summary>
+    public string? UnusedLibrary { get; init; }
+
+    // what this port says of the code it read, where that is before the edit is made: nothing, or a warning.
+    internal IReadOnlyList<(Uri Document, SourcePosition Start, FormCodeWarning? Warning)> Judged { get; init; } = [];
+
     private IEnumerable<WorkspaceEditDocumentChange> Changes => Edit.DocumentChanges ?? Enumerable.Empty<WorkspaceEditDocumentChange>();
 
     /// <summary>
@@ -60,7 +71,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
     /// </summary>
     /// <param name="finding">A finding whose place is that of its code before the edit is made.</param>
     /// <returns>
-    /// The finding, on the line its code is at then; <see langword="null"/> when this port writes other code there, or is the one that tells what the object is.
+    /// The finding, on the line its code is at then. It is <see langword="null"/> when this port writes other code there, when this port is the one that tells
+    /// what the object is, and when it finds that the code is right or says something else of it.
     /// </returns>
     public RefactorNotice? After(RefactorNotice finding)
     {
@@ -71,7 +83,9 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
         // what an object of this form's module is, this port knows better: it has its own finding where it does not.
         var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
-        return isJudgedAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
+        var isSettled = Judged.Any(use => use.Start == place.Range.Start && use.Document.AbsoluteUri == place.Uri.AbsoluteUri
+            && (use.Warning is not { } warning || (warning.Code == finding.Code && warning.Message != finding.Message)));
+        return isJudgedAgain || isSettled || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
             ? null
             : finding with { Location = LocationAfter(place) };
     }
@@ -226,7 +240,7 @@ public static class FormPorter
 
         var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
         var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, ScaleOf(form), modules, composition,
-            SuppressionsOf(form));
+            SuppressionsOf(form), request.TextOf, out var isUnnamed);
         var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
@@ -270,7 +284,11 @@ public static class FormPorter
         }
 
         // a warning is of the file as the port leaves it: the .frm is gone.
-        var port = new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, notes);
+        var port = new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, notes)
+        {
+            UnusedLibrary = isUnnamed ? map.Library : null,
+            Judged = [.. uses.Select(use => (use.Document, use.Range.Start, use.Warning))],
+        };
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
             Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,

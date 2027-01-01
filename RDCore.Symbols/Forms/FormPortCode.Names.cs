@@ -101,7 +101,7 @@ internal sealed partial class FormPortCode
 
         var scope = ScopeOf(written);
         var found = isType ? _context.Resolver.ResolveType(name, ScopeKind.Local, scope) : _context.Resolver.ResolveValue(name, ScopeKind.Local, scope);
-        var range = written is AsTypeExpressionNode ? TypeRange(written, name) : written.SourceLocation.Range;
+        var range = TypeRange(written);
         return found is not { IsError: false, Symbol: { } symbol } || !IsOf(FormsPortMap.VB6.Library, symbol) ? null
             : range is { } at && QualifierOfLibrary(FormsPortMap.VB6.Library, scope) is { } qualifier
                 ? Use(written, name, [new(written.SourceLocation.Uri, at, qualifier, "")])

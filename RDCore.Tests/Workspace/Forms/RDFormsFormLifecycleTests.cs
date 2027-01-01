@@ -262,6 +262,15 @@ public sealed class RDFormsFormLifecycleTests
             await RunAsync(Document, "Dim c As Object", "Set c = Form2.Controls.Add(\"RDForms.TextBox\", \"Added\")", "c.Name = \"Renamed\"",
                 "Debug.Print Form2.Controls(\"Renamed\").Name", "Unload Form2"));
 
+    // the Controls of a form is an RDForms.Controls, which a variable of the class takes and goes through.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AFormsControls_IsAnRDFormsControls()
+        => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "True", "1", "Text1", "Text1", "Text1", "QueryUnload 1", "Unload" },
+            await RunAsync(Document, "Dim all As RDForms.Controls, c As RDForms.Control", "Set all = Form2.Controls",
+                "Debug.Print TypeOf Form2.Controls Is RDForms.Controls", "Debug.Print all.Count", "For Each c In all: Debug.Print c.Name: Next",
+                "Debug.Print all(0).Name", "Debug.Print all.Item(\"Text1\").Name", "Unload Form2"));
+
     // one font object serves as VB's Font, a stdole.StdFont, and as MSForms', an RDForms.Font, as a UserForm control's is a StdFont and an MSForms Font
     // in Excel: TypeOf says both, a variable of either takes it, and it is the same object.
     [TestMethod]

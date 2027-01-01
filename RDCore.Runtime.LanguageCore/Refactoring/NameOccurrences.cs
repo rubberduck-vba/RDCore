@@ -1071,7 +1071,14 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     public static Func<ExpressionNode, SemanticId?> BindingsOf(RenameContext context, RenameModule module)
     {
+        var facts = FactsIn(context, module);
+        return expression => facts(expression)?.Binding;
+    }
+
+    // what the static pass states of each expression of the module; none for one it cannot evaluate.
+    public static Func<ExpressionNode, ExpressionFact?> FactsIn(RenameContext context, RenameModule module)
+    {
         var facts = FactsOf(context, module);
-        return expression => FactOf(context, expression, facts, ScopeAt(context, module, expression.SourceLocation.Range.Start))?.Binding;
+        return expression => FactOf(context, expression, facts, ScopeAt(context, module, expression.SourceLocation.Range.Start));
     }
 }

@@ -63,17 +63,29 @@
   <data name="AValue" xml:space="preserve">
     <value>(valeur)</value>
   </data>
+  <data name="AnObject" xml:space="preserve">
+    <value>cet objet</value>
+  </data>
+  <data name="UnknownObject" xml:space="preserve">
+    <value>Le portage ne peut pas savoir ce qu'est {0}. Si c'est le formulaire porté ou l'un de ses contrôles : {1}</value>
+  </data>
+  <data name="UnknownClass" xml:space="preserve">
+    <value>Le portage ne peut pas connaître la classe de {0}. {1}</value>
+  </data>
+  <data name="UnknownUse" xml:space="preserve">
+    <value>{0} reste, car le portage ne peut pas savoir si le code qui reçoit cet objet lit sa valeur. Si oui : {1}</value>
+  </data>
   <data name="LengthGiven" xml:space="preserve">
-    <value>{0} est en pixels dans RDForms, et cette valeur est en {1}. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {2}.</value>
+    <value>{0} est en pixels dans RDForms, et cette valeur est en {1}. Écrivez {2}.</value>
   </data>
   <data name="LengthRead" xml:space="preserve">
-    <value>{0} est en pixels dans RDForms, et ce code attend des {1}. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {2}.</value>
+    <value>{0} est en pixels dans RDForms, et ce code attend des {1}. Écrivez {2}.</value>
   </data>
   <data name="LengthInAScale" xml:space="preserve">
-    <value>{0} est en pixels dans RDForms. Si l'objet est le formulaire porté, écrivez {1}. Si c'est l'un de ses contrôles, convertissez cette valeur depuis l'échelle du formulaire.</value>
+    <value>{0} est en pixels dans RDForms. Pour le formulaire, écrivez {1}. Pour un contrôle, convertissez cette valeur depuis l'échelle du formulaire.</value>
   </data>
   <data name="ModalShow" xml:space="preserve">
-    <value>Show attend qu'un UserForm soit fermé ou masqué, et n'attend pas un formulaire RDForms. Si l'objet est le formulaire porté, écrivez Show {0}.</value>
+    <value>Show attend qu'un UserForm soit fermé ou masqué, et n'attend pas un formulaire RDForms. Écrivez Show {0}.</value>
   </data>
   <data name="AddedHidden" xml:space="preserve">
     <value>RDForms ajoute un contrôle masqué. Après cet appel, mettez son Visible à True.</value>
@@ -90,11 +102,11 @@
   <data name="Values" xml:space="preserve">
     <value>{0} a d'autres valeurs dans RDForms (ancienne = nouvelle) : {1}.</value>
   </data>
+  <data name="DefaultMember" xml:space="preserve">
+    <value>{0} seul est {0}.{1} dans MSForms, et {0}.{2} dans RDForms. Écrivez {0}.{1}.</value>
+  </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} s'appelle {1} dans RDForms. Écrivez {1}.</value>
-  </data>
-  <data name="RenamedIf" xml:space="preserve">
-    <value>{0} s'appelle {1} dans RDForms. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {1}.</value>
   </data>
   <data name="RenamedValues" xml:space="preserve">
     <value>{0} s'appelle {1} dans RDForms, avec d'autres valeurs (ancienne = nouvelle) : {2}.</value>
@@ -106,7 +118,7 @@
     <value>RDForms n'a pas d'Accelerator. Mettez &amp; devant la lettre dans le Caption, comme "&amp;OK".</value>
   </data>
   <data name="OfAClass" xml:space="preserve">
-    <value>Si l'objet est le formulaire porté ou l'un de ses contrôles, de la classe {0} : {1}</value>
+    <value>Pour la classe {0} : {1}</value>
   </data>
   <data name="ClassOfAControl" xml:space="preserve">
     <value>Un contrôle du formulaire porté n'est pas un {0}. Pour l'un d'eux, écrivez {1}.</value>
@@ -114,8 +126,26 @@
   <data name="ClassOfTheForm" xml:space="preserve">
     <value>Le formulaire porté n'est pas un {0}. Pour lui, écrivez {1}.</value>
   </data>
+  <data name="ClassNotPorted" xml:space="preserve">
+    <value>{0} reste, car un autre formulaire du projet n'est pas encore porté, et la variable peut contenir un de ses contrôles. Pour un contrôle du formulaire porté, écrivez {1}.</value>
+  </data>
+  <data name="NotOfRDForms" xml:space="preserve">
+    <value>RDForms n'a pas de {0}. Écrivez la ligne autrement.</value>
+  </data>
+  <data name="NotMadeByNew" xml:space="preserve">
+    <value>Le code ne peut pas créer un {0} avec New. Réglez plutôt les membres du Font qu'a un contrôle, comme son Name et son Size.</value>
+  </data>
+  <data name="DataObjectMadeByNew" xml:space="preserve">
+    <value>Le code ne peut pas créer un {0} avec New. Pour le texte du presse-papiers, appelez plutôt SetText et GetText du Clipboard de RDForms.</value>
+  </data>
+  <data name="ConnectedEvents" xml:space="preserve">
+    <value>{0} relie les événements d'un contrôle par l'identificateur d'une interface, que les contrôles de RDForms n'ont pas. Déclarez plutôt une variable WithEvents pour chaque contrôle.</value>
+  </data>
+  <data name="NameOfTheLibrary" xml:space="preserve">
+    <value>{0} est la classe de RDForms une fois qu'un formulaire est porté, et ce code utilise celle de {1}. Écrivez {1}.{0}. Si le projet a autre chose qui s'appelle {1}, renommez-le d'abord.</value>
+  </data>
   <data name="Parent" xml:space="preserve">
-    <value>Le Parent d'un contrôle est le formulaire dans Visual Basic 6.0, et ce qui contient directement le contrôle dans RDForms, comme un Frame. Si l'objet est un contrôle du formulaire porté, écrivez plutôt le formulaire, comme dans Me.</value>
+    <value>Le Parent d'un contrôle est le formulaire dans Visual Basic 6.0, et ce qui contient directement le contrôle dans RDForms, comme un Frame. Écrivez plutôt le formulaire, comme dans Me.</value>
   </data>
   <data name="ScrollBarClass" xml:space="preserve">
     <value>RDForms a une seule classe pour les barres de défilement horizontales et verticales : aucun objet n'est donc un {0}. Testez {1}, puis son Orientation, qui est {2} pour celle-ci.</value>
@@ -214,10 +244,10 @@
     <value>{0} est porté vers RDForms, avec {1} avertissements : voir la sortie RDCore. Enregistrez les fichiers qui ne le sont pas encore.</value>
   </data>
   <data name="EndOfALine" xml:space="preserve">
-    <value>{0} d'une Line dans un Frame est en pixels dans RDForms, et ce code l'a en twips. Si l'objet est une Line dans un Frame du formulaire porté, écrivez {1}.</value>
+    <value>{0} d'une Line dans un Frame est en pixels dans RDForms, et ce code l'a en twips. Pour une Line dans un Frame, écrivez {1}.</value>
   </data>
   <data name="ScaleReset" xml:space="preserve">
-    <value>Scale sans points met l'échelle en pixels dans RDForms, et en twips dans Visual Basic 6.0. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {0} à la place de Scale.</value>
+    <value>Scale sans points met l'échelle en pixels dans RDForms, et en twips dans Visual Basic 6.0. Écrivez {0} à la place de Scale.</value>
   </data>
   <data name="AddedScale" xml:space="preserve">
     <value>Une PictureBox créée par le code a son échelle en pixels dans RDForms, et en twips dans Visual Basic 6.0. Donnez à son ScaleMode la valeur 1 après cette ligne.</value>

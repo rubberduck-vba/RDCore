@@ -63,17 +63,29 @@
   <data name="AValue" xml:space="preserve">
     <value>(value)</value>
   </data>
+  <data name="AnObject" xml:space="preserve">
+    <value>this object</value>
+  </data>
+  <data name="UnknownObject" xml:space="preserve">
+    <value>The port cannot tell what {0} is. If it is the ported form or one of its controls: {1}</value>
+  </data>
+  <data name="UnknownClass" xml:space="preserve">
+    <value>The port cannot tell the class of {0}. {1}</value>
+  </data>
+  <data name="UnknownUse" xml:space="preserve">
+    <value>{0} stays, as the port cannot tell whether the code that gets this object reads its value. If it does: {1}</value>
+  </data>
   <data name="LengthGiven" xml:space="preserve">
-    <value>{0} is in pixels in RDForms, and this value is in {1}. If the object is the ported form or one of its controls, write {2}.</value>
+    <value>{0} is in pixels in RDForms, and this value is in {1}. Write {2}.</value>
   </data>
   <data name="LengthRead" xml:space="preserve">
-    <value>{0} is in pixels in RDForms, and this code expects {1}. If the object is the ported form or one of its controls, write {2}.</value>
+    <value>{0} is in pixels in RDForms, and this code expects {1}. Write {2}.</value>
   </data>
   <data name="LengthInAScale" xml:space="preserve">
-    <value>{0} is in pixels in RDForms. If the object is the ported form, write {1}. If it is one of its controls, convert this value from the scale of the form.</value>
+    <value>{0} is in pixels in RDForms. For the form, write {1}. For a control, convert this value from the scale of the form.</value>
   </data>
   <data name="ModalShow" xml:space="preserve">
-    <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. If the object is the ported form, write Show {0}.</value>
+    <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. Write Show {0}.</value>
   </data>
   <data name="AddedHidden" xml:space="preserve">
     <value>RDForms adds a control hidden. After this call, set its Visible to True.</value>
@@ -90,11 +102,11 @@
   <data name="Values" xml:space="preserve">
     <value>{0} has other values in RDForms (old = new): {1}.</value>
   </data>
+  <data name="DefaultMember" xml:space="preserve">
+    <value>{0} alone is {0}.{1} in MSForms, and {0}.{2} in RDForms. Write {0}.{1}.</value>
+  </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} is {1} in RDForms. Write {1}.</value>
-  </data>
-  <data name="RenamedIf" xml:space="preserve">
-    <value>{0} is {1} in RDForms. If the object is the ported form or one of its controls, write {1}.</value>
   </data>
   <data name="RenamedValues" xml:space="preserve">
     <value>{0} is {1} in RDForms, with other values (old = new): {2}.</value>
@@ -106,7 +118,7 @@
     <value>RDForms has no Accelerator. Put &amp; before the letter in the Caption, such as "&amp;OK".</value>
   </data>
   <data name="OfAClass" xml:space="preserve">
-    <value>If the object is the ported form or one of its controls, of the class {0}: {1}</value>
+    <value>For the class {0}: {1}</value>
   </data>
   <data name="ClassOfAControl" xml:space="preserve">
     <value>A control of the ported form is not a {0}. For one, write {1}.</value>
@@ -114,8 +126,26 @@
   <data name="ClassOfTheForm" xml:space="preserve">
     <value>The ported form is not a {0}. For it, write {1}.</value>
   </data>
+  <data name="ClassNotPorted" xml:space="preserve">
+    <value>{0} stays, as another form of the project is not ported yet, and the variable may hold a control of it. For a control of the ported form, write {1}.</value>
+  </data>
+  <data name="NotOfRDForms" xml:space="preserve">
+    <value>RDForms has no {0}. Write the line another way.</value>
+  </data>
+  <data name="NotMadeByNew" xml:space="preserve">
+    <value>Code cannot make an {0} with New. Set the members of the Font that a control has instead, such as its Name and its Size.</value>
+  </data>
+  <data name="DataObjectMadeByNew" xml:space="preserve">
+    <value>Code cannot make an {0} with New. For the text of the clipboard, call SetText and GetText of RDForms' Clipboard instead.</value>
+  </data>
+  <data name="ConnectedEvents" xml:space="preserve">
+    <value>{0} connects the events of a control by the identifier of an interface, which the controls of RDForms do not have. Declare a variable WithEvents for each control instead.</value>
+  </data>
+  <data name="NameOfTheLibrary" xml:space="preserve">
+    <value>{0} means the class of RDForms once a form is ported, and this code uses the one of {1}. Write {1}.{0}. If the project has something else named {1}, rename that first.</value>
+  </data>
   <data name="Parent" xml:space="preserve">
-    <value>The Parent of a control is the form in Visual Basic 6.0, and what holds the control directly in RDForms, such as a Frame. If the object is a control of the ported form, write the form instead, as in Me.</value>
+    <value>The Parent of a control is the form in Visual Basic 6.0, and what holds the control directly in RDForms, such as a Frame. Write the form instead, as in Me.</value>
   </data>
   <data name="ScrollBarClass" xml:space="preserve">
     <value>RDForms has one class for horizontal and vertical scroll bars, so no object is a {0}. Test for {1}, then for its Orientation, which is {2} for this one.</value>
@@ -214,10 +244,10 @@
     <value>{0} is ported to RDForms, with {1} warnings: see the RDCore output. Save any file that is still unsaved.</value>
   </data>
   <data name="EndOfALine" xml:space="preserve">
-    <value>{0} of a Line in a Frame is in pixels in RDForms, and this code has it in twips. If the object is a Line in a Frame of the ported form, write {1}.</value>
+    <value>{0} of a Line in a Frame is in pixels in RDForms, and this code has it in twips. For a Line in a Frame, write {1}.</value>
   </data>
   <data name="ScaleReset" xml:space="preserve">
-    <value>Scale with no points sets the scale to pixels in RDForms, and to twips in Visual Basic 6.0. If the object is the ported form or one of its controls, write {0} in place of Scale.</value>
+    <value>Scale with no points sets the scale to pixels in RDForms, and to twips in Visual Basic 6.0. Write {0} in place of Scale.</value>
   </data>
   <data name="AddedScale" xml:space="preserve">
     <value>A PictureBox made by code has its scale in pixels in RDForms, and in twips in Visual Basic 6.0. Set its ScaleMode to 1 after this line.</value>

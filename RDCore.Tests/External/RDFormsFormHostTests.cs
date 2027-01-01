@@ -199,6 +199,13 @@ public sealed class RDFormsFormHostTests
             Assert.IsNull(host.Server.IsInstanceOf(text, "VB", "TextBox"), "a ported form's control is no VB class's");
             Assert.AreEqual("VB.TextBox", host.Server.ClassNameOf(legacy), "a VB6 form of the same program keeps VB's");
             Assert.IsNull(host.Server.IsInstanceOf(legacy, "RDForms", "TextBox"));
+
+            var controls = Get(host, ported, "Controls")!;
+            Assert.AreEqual("RDForms.Controls", host.Server.ClassNameOf(controls));
+            Assert.IsTrue(host.Server.IsInstanceOf(controls, "RDForms", "Controls"));
+            Assert.IsFalse(host.Server.IsInstanceOf(controls, "RDForms", "TextBox"));
+            Assert.IsNull(host.Server.IsInstanceOf(controls, "MSForms", "Controls"));
+            Assert.IsNull(host.Server.ClassNameOf(Get(host, unported, "Controls")!), "a VB6 form's is of no library's class");
         }
         finally
         {

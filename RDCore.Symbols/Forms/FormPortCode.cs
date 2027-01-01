@@ -49,12 +49,17 @@ internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reaso
     // it holds only for a control of a ported form, in code that may be given another library's control as well.
     public bool IsOfAPortedFormOnly { get; init; }
 
+    // the key of what is said before the reason where the port does not know the object, or its class, and what the code writes it as.
+    public string? Unknown { get; init; }
+
+    public string Object { get; init; } = string.Empty;
+
     // what is shown: what the line does and why, after the condition where there is one.
     public string Message
     {
         get
         {
-            var said = FormPorter.Format($"Effect{Effect}", Text);
+            var said = FormPorter.Format($"Effect{Effect}", Unknown is { } unknown ? FormPorter.Format(unknown, Object, Text) : Text);
             return IsOfAPortedFormOnly ? FormPorter.Format("OfAPortedFormOnly", said) : said;
         }
     }
@@ -84,9 +89,18 @@ internal sealed partial class FormPortCode
     private const string CallByName = "CallByName";
     private const string ControlsCollection = "Controls";
     private const string AddMethod = "Add";
+    private const string ItemMethod = "Item";
+
+    // the reason of a warning about shlwapi's ConnectToConnectionPoint, which connects the events of a control of MSForms by the identifier of an interface.
+    private const string ConnectedEvents = "ConnectedEvents";
+    private const string ConnectingFunction = "ConnectToConnectionPoint";
+    private const string ConnectingOrdinal = "#168";
 
     // what a control with a value is worth where the code names the control alone: VB describes it as a hidden _Default.
     private const string ValueMember = "Value";
+
+    // the controls of MSForms whose default member is not a value: MultiPage1(0) is MultiPage1.Pages(0), and MS-VBA compiles no MultiPage1 = 1.
+    private static readonly Dictionary<string, string> DefaultCollections = new(StringComparer.OrdinalIgnoreCase) { ["MultiPage"] = "Pages", ["TabStrip"] = "Tabs" };
 
     private readonly FormsPortMap _map;
     private readonly ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> _described;
@@ -106,14 +120,18 @@ internal sealed partial class FormPortCode
     private readonly IReadOnlyDictionary<string, MemberPort> _valued;
     private readonly IReadOnlyDictionary<SyntaxNode, SyntaxNode> _parents;
     private readonly Lazy<Func<ExpressionNode, SemanticId?>> _bindings;
+    private readonly Lazy<Func<ExpressionNode, ExpressionFact?>> _facts;
 
     // what the module's code does with the parameters of its procedures.
     private readonly Lazy<IReadOnlyDictionary<SemanticId, DeclarationFact>> _parameters;
+
+    // every name the module writes, by its text.
+    private readonly Lazy<ILookup<string, SimpleNameExpressionNode>> _names;
     private readonly string[] _lines;
     private readonly Lazy<FormScale> _scale;
 
-    // the line ending of the form's file, which a procedure the port writes there ends its lines with.
-    private readonly string _newLine;
+    // the line ending of the module's file, or of the form's where its text is not known, which a procedure the port writes there ends its lines with.
+    private readonly Lazy<string> _newLine;
 
     // whether a map row's NeverRaisedWhen holds for the control of a name (a ListBox of MSForms whose MultiSelect is not 0 raises no Click): its handler
     // of that event never ran, and is renamed <name>_Legacy, called by nothing.
@@ -128,35 +146,50 @@ internal sealed partial class FormPortCode
     // the module read for a form of its own, which is not the one that is ported; none for a module of another kind.
     private readonly FormPortCode? _own;
 
+    // what is known of the project once the form is ported.
+    private readonly PortedProject _project;
+
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
-        RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses)
+        RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses,
+        PortedProject project, Func<Uri, string?>? textOf)
     {
+        _project = project;
         (_map, _described, _context, _module, _form, _designer, _scale, _suppresses) = (map, described, context, module, form, designer, scale, suppresses);
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
-        _newLine = text.Contains('\n') && !text.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
+        _newLine = new(() => (_isForm ? null : textOf?.Invoke(module.Document)) is var own && (own ?? text) is var written && written.Contains('\n')
+            && !written.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n");
         _ends = map.Members.Where(IsAnEnd).Select(member => member.LegacyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _framedLines = new(FramedLines(), ReferenceEqualityComparer.Instance);
         // the end of a Line is ported where the form has one in a Frame: any other keeps its value.
         _members = map.Members.Where(member => IsPorted(member) && (!IsAnEnd(member) || _framedLines.Count > 0)).Select(member => member.LegacyName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         _valued = (designer?.AllControls() ?? []).Where(HasPortedValue).GroupBy(control => control.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(array => array.Key, array => map.MemberOf(array.First().Class.Name!, ValueMember)!, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(array => array.Key, array => PortOfTheValue(array.First().Class.Name!)!, StringComparer.OrdinalIgnoreCase);
         _parents = module.Syntax.WrittenParents();
         // a module that writes none of the names is not analyzed.
         _bindings = new(() => NameOccurrences.BindingsOf(context, module));
+        _facts = new(() => NameOccurrences.FactsIn(context, module));
         _parameters = new(() => NameOccurrences.ParametersOf(context, module));
+        _names = new(() => module.Syntax.WrittenDescendants().OfType<SimpleNameExpressionNode>()
+            .ToLookup(name => name.IdentifierName, StringComparer.OrdinalIgnoreCase));
         _held = new(() => [.. HeldObjects()]);
         _own = !_isForm && module.Designer is { } its
-            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false)
+            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false, PortedProject.Mixed, textOf)
             : null;
     }
 
     // the uses in the order of the modules, and of the text of each. text is the form's file; designed, the scale its designer gives its controls. Code that
     // sets a scale makes the factor of a control's lengths unknown: they are not rewritten then. designer is null when the form's controls could not be read:
     // their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none does where it is not given.
+    // textOf gives the text of another module by its document. isUnnamed: the library is MSForms, and no code of the project names it once the edits are made.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
         IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null)
+        => UsesOf(map, form, designer, text, designed, modules, composition, suppresses, textOf: null, out _);
+
+    public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
+        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses,
+        Func<Uri, string?>? textOf, out bool isUnnamed)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -170,21 +203,39 @@ internal sealed partial class FormPortCode
         // library's unit, as one of a VB6 form whose scale is twips.
         var scale = new Lazy<FormScale>(() => map.Members.All(member => member.Unit != PortUnit.ContainerLength) ? FormScale.Twips
             : designed != FormScale.Other && readers.Any(reader => reader.ChangesTheScale()) ? FormScale.Other : designed);
+        var project = new PortedProject(IsWholeOnce(map, form, context.Modules),
+            new(() => HasAFormInAnotherScale(map, form, context.Modules) ? FormScale.Other : scale.Value),
+            new(() => readers.SelectMany(reader => reader.VariablesNamedForAValue()).ToHashSet(StringComparer.OrdinalIgnoreCase)),
+            new(() => readers));
         readers = [.. context.Modules.Select(module
-            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false))
+            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false), project, textOf)
             {
                 Trivia = modules.SelectMany(each => each.Parse.Trivia),
             })];
-        var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers(readers) ?? HandlerMoves.None;
-        var uses = readers.SelectMany(reader => reader.Uses(moves)).ToList();
+        var moves = readers.Any(reader => reader._isForm) ? MovesOfHandlers(readers) : HandlerMoves.None;
         var order = context.Modules.Select(module => module.Document.AbsoluteUri).ToList();
-        return [.. uses.DistinctBy(use => (use.Document.AbsoluteUri, use.Range, use.Written))
-            .OrderBy(use => order.IndexOf(use.Document.AbsoluteUri)).ThenBy(use => use.Range.Start)];
+        var found = readers.SelectMany(reader => reader.Uses(moves)).DistinctBy(use => (use.Document.AbsoluteUri, use.Range, use.Written))
+            .OrderBy(use => order.IndexOf(use.Document.AbsoluteUri)).ThenBy(use => use.Range.Start).ToList();
+        // a constant of the library that is written as RDForms' value has no name to write again; and the calls that connect events are said once.
+        var replaced = found.SelectMany(use => use.Edits).Where(edit => edit.Instead is not null).ToList();
+        var connected = found.Find(use => use.Warning?.Reason == ConnectedEvents);
+        IReadOnlyList<FormCodeUse> uses = [.. found.Where(use => !(use.Edits is [{ Instead: not null } own] && replaced.Any(edit => IsWithin(own, edit)))
+            && (use.Warning?.Reason != ConnectedEvents || ReferenceEquals(use, connected)))];
+        var edits = uses.SelectMany(use => use.Edits).ToList();
+        isUnnamed = project.IsWhole && map.Library != FormsPortMap.VB6.Library && !readers.Any(reader => reader.NamesTheLibrary(edits));
+        return uses;
+
+        static bool IsWithin(FormCodeEdit edit, FormCodeEdit outer) => edit.Range != outer.Range && edit.Document.AbsoluteUri == outer.Document.AbsoluteUri
+            && outer.Range.Start <= edit.Range.Start && edit.Range.End <= outer.Range.End;
     }
 
-    // a control whose own value, when the code names the control for it (Check1 = 1), ports to others.
+    // a control whose own value, when the code names the control for it (Check1 = 1), ports to others, or to a member of another name.
     private bool HasPortedValue(FormControlDescriptor control)
-        => control.Class is { Library: { } library, Name: { } name } && library == _map.Library && _map.MemberOf(name, ValueMember)?.Value is not null;
+        => control.Class is { Library: { } library, Name: { } name } && library == _map.Library && PortOfTheValue(name) is not null;
+
+    // what the value of a control named alone ports to, whether the code names the control itself or a variable of its class; none where nothing changes.
+    private MemberPort? PortOfTheValue(string legacyClass)
+        => _map.MemberOf(legacyClass, ValueMember) is { } port && (port.Value is not null || port.IsRenamed) ? port : null;
 
     private IEnumerable<FormCodeUse> Uses(HandlerMoves moves)
     {
@@ -196,12 +247,23 @@ internal sealed partial class FormPortCode
                     yield return moved;
                     break;
 
-                // the declaration of a handler's parameter, which the handler's own use writes again or warns about.
-                case AsTypeExpressionNode type when _parents[type] is ParameterDeclarationNode declared && moves.Parameters.Contains(declared):
+                // the declaration of a handler's parameter, which the handler's own use writes again or warns about, or the port of its own form does.
+                case AsTypeExpressionNode type when _parents[type] is ParameterDeclarationNode declared
+                    && (moves.Parameters.Contains(declared) || (ValueTypeOf(declared) is not null && IsOfAHandlerOfItsOwnForm(declared))):
                     break;
 
-                case AsTypeExpressionNode type when IsPortedType(type.TypeName, type.QualifierName, node) && !IsOfItsOwnForm(type):
-                    yield return TypeUse(node, type.TypeName, type.QualifierName, FormCodeEffect.Fails);
+                case AsTypeExpressionNode type when IsPortedType(type.TypeName, type.QualifierName, node)
+                    || (IsOfRDForms && IsTheLibrary(type.QualifierName)):
+                    if (TypeUse(node, type.TypeName, type.QualifierName, FormCodeEffect.Fails, !_project.IsWhole && IsOfItsOwnForm(type)) is { } clause)
+                    {
+                        yield return clause;
+                    }
+
+                    break;
+
+                case NewExpressionNode { TypeExpression: var made } when TypeNameOf(made) is var (name, library) && IsPortedType(name, library, node)
+                    && TypeUse(made, name, library, FormCodeEffect.Fails, isOfItsOwnForm: false) is { } created:
+                    yield return created;
                     break;
 
                 case AsTypeExpressionNode { QualifierName: null } type when ScreenUse(type, type.TypeName, isType: true) is { } screen:
@@ -209,8 +271,13 @@ internal sealed partial class FormPortCode
                     break;
 
                 case TypeOfIsExpressionNode { TypeExpression: var tested, Operand: var operand } when TypeNameOf(tested) is var (name, library)
-                    && IsPortedType(name, library, node) && _own?.PlacedOf(operand) is null or Placed.Unknown:
-                    yield return TypeUse(tested, name, library, FormCodeEffect.AnotherResult);
+                    && IsPortedType(name, library, node):
+                    var isOfItsOwnForm = !_project.IsWhole && _own?.PlacedOf(operand) is Placed.Form or Placed.Control;
+                    if (TypeUse(tested, name, library, FormCodeEffect.AnotherResult, isOfItsOwnForm) is { } test)
+                    {
+                        yield return test;
+                    }
+
                     break;
 
                 // X or Y of a mouse handler, which RDForms gives in pixels.
@@ -228,36 +295,39 @@ internal sealed partial class FormPortCode
 
                 case MemberAccessExpressionNode access:
                     if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access)
-                        ?? MemberUse(access, access.Member, ReceiverOf(access))) is { } used)
+                        ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? LibraryUse(access)) is { } used)
                     {
                         yield return used;
                     }
 
                     break;
 
-                case DictionaryAccessExpressionNode access when IsPortedValue(access, access.Member.IdentifierName, ReceiverOf(access)):
-                    yield return ValueUse(access, access.Member, access.Member.IdentifierName, IsTheForm(ReceiverOf(access)));
+                case DictionaryAccessExpressionNode access when IsPortedValue(access, access.Member.IdentifierName, ReceiverOf(access))
+                    && ValueUse(access, access.Member, access.Member.IdentifierName, _valued[access.Member.IdentifierName],
+                        ReceiverOf(access), IsTheForm(ReceiverOf(access))) is { } keyed:
+                    yield return keyed;
                     break;
 
                 // a ProgID is written again where Controls.Add makes a control of the form of it. A VB6 one names the RDForms class of its name to the form host: any
                 // other stands, and a scroll bar's too, which says which way the bar goes, as the name of RDForms' one class does not.
                 case LiteralExpressionNode { StaticValue: VBStringValue { Value: var text } } literal when _map.ProgIdOf(text) is { } progId:
-                    var isAdded = IsAdded(literal, out var addedTo, out var added);
+                    var addedTo = CollectionAddedTo(literal, out var added);
+                    var isAdded = addedTo is not null;
                     var isOfVisualBasic = _map.Library == FormsPortMap.VB6.Library;
                     var hasAScale = isOfVisualBasic && isAdded && HasAScale(progId);
-                    if (isAdded && IsTheForm(addedTo) && (!isOfVisualBasic || (_isForm && _map.TypeOf(text)?.Orientation is null)))
+                    if (isAdded && IsOfControlsOfTheForm(addedTo!) && (!isOfVisualBasic || (_isForm && _map.TypeOf(text)?.Orientation is null)))
                     {
                         var inTwips = hasAScale ? TwipsOfAnAddedControl(literal, added) : null;
                         FormCodeEdit written = new(node.SourceLocation.Uri, node.SourceLocation.Range, "", "", $"\"{progId}\"");
                         yield return Use(node, $"\"{text}\"", inTwips is { } scaled ? [written, scaled] : [written],
                             !isOfVisualBasic ? AddWarning(added) : hasAScale && inTwips is null ? new(FormCodeEffect.AnotherResult, "AddedScale") : null);
                     }
-                    else if (hasAScale && MayBeOfTheForm(addedTo))
+                    else if (hasAScale && MayBeControlsOfTheForm(addedTo!))
                     {
                         yield return Use(node, $"\"{text}\"", [],
-                            new(FormCodeEffect.AnotherResult, "AddedScale") { IsOfAnUnknownObject = !IsTheForm(addedTo) });
+                            new(FormCodeEffect.AnotherResult, "AddedScale") { IsOfAnUnknownObject = !IsOfControlsOfTheForm(addedTo!) });
                     }
-                    else if (!isOfVisualBasic && (!isAdded || MayBeOfTheForm(addedTo)))
+                    else if (!isOfVisualBasic && (!isAdded || MayBeControlsOfTheForm(addedTo!)))
                     {
                         yield return Use(node, $"\"{text}\"", [], new(FormCodeEffect.Fails, "Renamed", text, progId));
                     }
@@ -274,9 +344,15 @@ internal sealed partial class FormPortCode
                     break;
 
                 // a handler the port renames, named by a string (CallByName Me, "Check1_Click"): what the string names is not known. In another module that has
-                // a procedure of that name, as every UserForm may have a UserForm_Initialize, it is taken for the module's own.
-                case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named) && (_isForm || !Declares(named)):
+                // a procedure of that name, as every UserForm may have a UserForm_Initialize, it is taken for the module's own. One that is printed names
+                // nothing.
+                case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named)
+                    && _parents[node] is not PrintOutputItemNode && (NewNameOf(named, moves) is not null || !Declares(named)):
                     yield return Use(node, $"\"{named}\"", [], Renamed(named, moves));
+                    break;
+
+                case ExternalMemberDeclarationNode connecting when IsOfRDForms && ConnectsEvents(connecting):
+                    yield return Use(node, connecting.Name, [], new(FormCodeEffect.NeverRuns, ConnectedEvents, connecting.Name));
                     break;
 
                 case GraphicsMethodStatementNode drawn when ScaleUse(drawn) is { } reset:
@@ -293,6 +369,12 @@ internal sealed partial class FormPortCode
             }
         }
     }
+
+    // shlwapi exports the function by its ordinal alone, so a Declare has the ordinal as its Alias, and any name.
+    private bool ConnectsEvents(ExternalMemberDeclarationNode declared)
+        => _map.Library != FormsPortMap.VB6.Library
+            && string.Equals(Path.GetFileNameWithoutExtension(declared.Library), "shlwapi", StringComparison.OrdinalIgnoreCase)
+            && (declared.Alias == ConnectingOrdinal || string.Equals(declared.Alias ?? declared.Name, ConnectingFunction, StringComparison.OrdinalIgnoreCase));
 
     private static FormCodeUse Use(SyntaxNode node, string written, IReadOnlyList<FormCodeEdit> edits, FormCodeWarning? warning = null)
         => new(node.SourceLocation.Uri, node.SourceLocation.Range, written, edits, warning);
@@ -391,6 +473,11 @@ internal sealed partial class FormPortCode
     // in a module that is not the form's: its own members, its own controls, and another form or its controls, named as such.
     private bool IsOfAnotherForm(ExpressionNode? receiver)
     {
+        if (receiver is not null && IsOfAClassWrittenAgain(receiver))
+        {
+            return false;
+        }
+
         if (receiver is null or InstanceExpressionNode || _own?.PlacedOf(receiver) is Placed.Form or Placed.Control)
         {
             return true;
@@ -407,17 +494,10 @@ internal sealed partial class FormPortCode
         };
     }
 
-    // the control is used for its value: named where its object is not what is asked for.
+    // the name is a control's that the form has, alone or after an object that is the form or may be.
     private bool IsPortedValue(ExpressionNode node, string name, ExpressionNode? receiver)
-    {
-        if (!_valued.ContainsKey(name) || !MayBeOfTheForm(receiver)
-            || (SymbolOf(node) is { } symbol && !(symbol.GetProperty(SymbolProperties.DesignerControl) && IsOfTheForm(symbol))))
-        {
-            return false;
-        }
-
-        return IsUsedForItsValue(ElementOf(node));
-    }
+        => _valued.ContainsKey(name) && MayBeOfTheForm(receiver)
+            && (SymbolOf(node) is not { } symbol || (symbol.GetProperty(SymbolProperties.DesignerControl) && IsOfTheForm(symbol)));
 
     // the element of an array of controls whose name the node is, or the node.
     private SyntaxNode ElementOf(SyntaxNode node)
@@ -430,24 +510,16 @@ internal sealed partial class FormPortCode
         return node;
     }
 
-    private bool IsUsedForItsValue(SyntaxNode used) => _parents[used] switch
-    {
-        MemberAccessExpressionNode access => !ReferenceEquals(access.Owner, used),
-        WithStatementNode with => !ReferenceEquals(with.WithExpression, used),
-        AssignmentStatementNode assignment => assignment.Kind != AssignmentKind.Set,
-        CallStatementNode call => !IsObject(ParameterOf(call.Callee, call.Arguments, used)),
-        IndexExpressionNode call => !IsObject(ParameterOf(call.Callee, call.Arguments, used)),
-        _ => true,
-    };
-
-    private static bool IsObject(VBParameterSymbol? parameter) => parameter?.ResolvedType is VBObjectType or VBClassType;
-
-    private static bool IsControls(ExpressionNode expression) => expression switch
+    private bool IsControls(ExpressionNode expression) => IsAVariableOfControls(expression) || expression switch
     {
         SimpleNameExpressionNode name => string.Equals(name.IdentifierName, ControlsCollection, StringComparison.OrdinalIgnoreCase),
         MemberAccessExpressionNode access => string.Equals(access.Member.IdentifierName, ControlsCollection, StringComparison.OrdinalIgnoreCase),
         _ => false,
     };
+
+    // a variable that holds the Controls of a ported form, by the class it is declared as.
+    private bool IsAVariableOfControls(ExpressionNode expression)
+        => IsOfAClassWrittenAgain(expression) && ClassTypeOf(SymbolOf(CalleeOf(expression)))?.Symbol.Name == ControlsCollection;
 
     private static string? TextOf(ExpressionNode argument)
         => GivenBy(argument) is LiteralExpressionNode { StaticValue: VBStringValue text } ? text.Value : null;
