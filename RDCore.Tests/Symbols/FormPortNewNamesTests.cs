@@ -168,6 +168,27 @@ public sealed class FormPortNewNamesTests
         Assert.AreEqual(warned, await WarnedFor("Order", files));
     }
 
+    // a block keeps the form it was given: what it calls, or a Set of Module.name, may give a module's variable another one. A local and a parameter that the block does
+    // not name are written again.
+    [TestMethod]
+    [DataRow("With f.cmdCancel | NextOne | .Default = True | End With", "With f.cmdCancel | NextOne | .Default = True | End With",
+        "AnotherResult ButtonOfTheForm: .Default = True", DisplayName = "a variable of the module, which a procedure of the block may give another form")]
+    [DataRow("With f.cmdCancel | Set Helpers.f = New Order | .Default = True | End With",
+        "With f.cmdCancel | Set Helpers.f = New Order | .Default = True | End With", "AnotherResult ButtonOfTheForm: .Default = True",
+        DisplayName = "a variable of the module, set by its qualified name in the block")]
+    [DataRow("Dim g As Order | With g.cmdCancel | NextOne | .Default = True | End With",
+        "Dim g As Order | With g.cmdCancel | NextOne | g.DefaultButtonName = \"cmdCancel\" | End With", "", DisplayName = "a local variable")]
+    [DataRow("With p.cmdCancel | NextOne | .Default = True | End With", "With p.cmdCancel | NextOne | p.DefaultButtonName = \"cmdCancel\" | End With", "",
+        DisplayName = "a parameter")]
+    public async Task AVariableOfABlocksButton_IsWrittenAgain_WhereOnlyTheBlockCanChangeIt(string statements, string written, string warned)
+    {
+        string Helper(string lines) => $"Private f As Order | Private Sub NextOne() | Set f = New Order | End Sub | Public Sub Go(ByVal p As Order) | {lines} | End Sub";
+        Companioned[] files = [Order("Beep"), Helpers(Helper(statements))];
+
+        Assert.AreEqual(Helper(written), await CodeAfterPort("Order", "Helpers.bas", files));
+        Assert.AreEqual(warned, await WarnedFor("Order", files));
+    }
+
     // another form's button, that the port is not of.
     [TestMethod]
     public async Task AButtonOfAFormThatIsNotPorted_Stays()
@@ -230,7 +251,7 @@ public sealed class FormPortNewNamesTests
     public async Task AZOrderOfAVisualBasicForm_HasAWarning_WhereItReachesAnotherLayer(string statement, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Docked", [Docked(statement, Boxes)]));
 
-    // a control that code adds is over the others: in Visual Basic it is under those of its kind.
+    // a control that code adds is over the others: in Visual Basic a Label or an Image it adds is under the others.
     [TestMethod]
     [DataRow("Load lblCell(1)", "AnotherResult OrderOfVisualBasic: Load lblCell(1)")]
     [DataRow("Load Me.lblCell(i)", "AnotherResult OrderOfVisualBasic: Load Me.lblCell(i)")]

@@ -135,12 +135,14 @@ internal sealed partial class FormPortCode
         return null;
     }
 
-    // what names a form, and can be written again (IsTheSameAgain). since is the block that keeps the form it was given, in which a variable must still hold it.
+    // what names a form, and can be written again (IsTheSameAgain). since is the block that keeps the form it was given, in which a variable must still hold it:
+    // a module's or an instance's may be given another by what the block calls, or by a Set of Module.name.
     private string? FormNamed(ExpressionNode? form, WithStatementNode? since) => form switch
     {
         InstanceExpressionNode => Tokens.Me,
         SimpleNameExpressionNode name when NameUse(name) is null && IsTheSameAgain(name) && (since is null || SymbolOf(name) is VBPredeclaredInstanceSymbol
-            || OccurrencesOf(name.IdentifierName, since).All(use => _parents[use] is MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode))
+            || SymbolOf(name) is not (VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol)
+            && OccurrencesOf(name.IdentifierName, since).All(use => _parents[use] is MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode))
             => name.IdentifierName,
         _ => null,
     };
