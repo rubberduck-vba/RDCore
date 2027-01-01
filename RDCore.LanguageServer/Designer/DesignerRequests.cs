@@ -24,7 +24,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
     public void Configure(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
         AnswerAlone<DesignerShowParams, DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, ShowAsync);
-        AnswerAlone<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, token) => Task.Run(() => PropertiesOf(request), token));
+        AnswerAlone<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, token) => Task.Run(() => PropertiesOf(request, code.PictureFilesOf(request.Uri)), token));
         AnswerAlone<DesignerToolboxParams, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (request, _) => Task.FromResult(Toolbox(request)));
         AnswerAlone<DesignerDropParams, DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, DropAsync);
         AnswerAlone<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
@@ -114,17 +114,18 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             : drop with { Problem = UnknownClassOf(request.Text, request.Controls) ?? drop.Problem };
 
     // in the order a list shows them: the groups by the name they are shown under, in the user's language, and the properties of each by theirs.
-    public static DesignerPropertiesResult PropertiesOf(DesignerPropertiesParams request)
+    // The pictures are files of the project's folder, which is null for a form of no project.
+    public static DesignerPropertiesResult PropertiesOf(DesignerPropertiesParams request, DesignerPictureFiles? pictures)
         => FormDesign.PropertiesOf(request.Text, [.. request.Controls.Select(Named)], request.IsDark, CultureInfo.CurrentUICulture) is not { } properties
             ? new DesignerPropertiesResult { Problem = UnknownClassOf(request.Text, request.Controls) ?? DesignerMessages.NoProperties }
             : new DesignerPropertiesResult
             {
                 Properties = [.. properties.OrderBy(property => property.Category, StringComparer.Create(CultureInfo.CurrentUICulture, ignoreCase: true))
-                    .ThenBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Select(property => PropertyOf(property, request.DesignerVersion))],
+                    .ThenBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Select(property => PropertyOf(property, request.DesignerVersion, pictures))],
             };
 
     // a property of the list, or a column of a property's items, with the editor that a view of the version given has for it.
-    private static DesignerProperty PropertyOf(DesignProperty property, int version)
+    private static DesignerProperty PropertyOf(DesignProperty property, int version, DesignerPictureFiles? pictures)
     {
         var editor = KnownTo(version, property.Editor switch
         {
@@ -136,6 +137,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             DesignEditor.Font => DesignerEditor.Font,
             DesignEditor.Items => DesignerEditor.Items,
             DesignEditor.Sides => DesignerEditor.Sides,
+            DesignEditor.Picture => DesignerEditor.Picture,
             _ => DesignerEditor.None,
         });
         return new DesignerProperty
@@ -163,11 +165,12 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                     IsStrikethrough = font.Strikethrough,
                 }
                 : null,
+            PictureFiles = editor == DesignerEditor.Picture && pictures is not null ? pictures with { Extensions = property.PictureExtensions } : null,
             // an item is under no other: MaxLevel and each Level are 0.
             Items = editor == DesignerEditor.Items && property.Items is { } items
                 ? new DesignerItems
                 {
-                    Columns = [.. items.Columns.Select(column => PropertyOf(column, version))],
+                    Columns = [.. items.Columns.Select(column => PropertyOf(column, version, pictures))],
                     Rows = [.. items.Rows.Select(row => new DesignerItem { From = row.From, Values = row.Values })],
                     Note = items.Note,
                 }
@@ -213,7 +216,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                     [.. items.Select(item => new DesignItem(item.From, item.Values))], culture), token);
                 break;
             case DesignerActionKind.Set when !FormDesign.SetsWithPicture(action.Property):
-                edit = await Task.Run(() => FormDesign.Set(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture), token);
+                edit = await Task.Run(() => SetOf(request, culture), token);
                 break;
             case DesignerActionKind.Order:
                 edit = await Task.Run(() => FormDesign.Order(text, [.. action.Controls.Select(Named)], action.ToFront, culture), token);
@@ -246,6 +249,21 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             Problem = edit.Problem is null ? null
                 : UnknownClassOf(text, action.Controls.Concat(action.Moves.Select(move => move.Control).OfType<DesignerControlName>())) ?? edit.Problem,
         };
+    }
+
+    private DesignEdit SetOf(DesignerEditParams request, CultureInfo culture)
+    {
+        var (text, action) = (request.Text, request.Action);
+        DesignControl[] controls = [.. action.Controls.Select(Named)];
+        var edit = FormDesign.Set(text, controls, action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture);
+
+        // there is no file to look for where a picture is taken away, or is the one the form has.
+        return edit.Edits.Count > 0 && action.Value is { Length: > 0 } path && IsPicture() && code.WhyNoPicture(request.Uri, path) is { } problem
+            ? new DesignEdit([], [], problem)
+            : edit;
+
+        bool IsPicture() => FormDesign.PropertiesOf(text, controls, culture)?.Any(each =>
+            each.Editor == DesignEditor.Picture && string.Equals(each.Name, action.Property, StringComparison.OrdinalIgnoreCase)) == true;
     }
 
     public static DesignerCopyResult CopyOf(DesignerCopyParams request)

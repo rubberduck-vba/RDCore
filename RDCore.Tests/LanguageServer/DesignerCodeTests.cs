@@ -583,6 +583,92 @@ public sealed class DesignerCodeTests
     public void ADocumentThatIsNoFile_HasNoProjectFolder()
         => Assert.IsNull(_sut.ProjectFolderOf(new Uri("untitled:Board.xaml")));
 
+    // ---- a picture by the path of its file ----
+
+    private static readonly string Pictured = LogoForm.Replace("<Image ", "<Image MouseIcon=\"assets/hand.cur\" ", StringComparison.Ordinal);
+
+    private DesignerProperty PictureOf(string name, int version, Uri? document = null)
+        => DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Text = Pictured, Controls = [Control("imgLogo")], DesignerVersion = version },
+            _sut.PictureFilesOf(document ?? At("Board.xaml"))).Properties.Single(each => each.Name == name);
+
+    [TestMethod]
+    public void APicture_IsAPath_AndSaysWhereTheProjectsFilesAre()
+    {
+        var (picture, pointer) = (PictureOf("Picture", DesignerServerCapability.Layout), PictureOf("MouseIcon", DesignerServerCapability.Layout));
+
+        Assert.AreEqual((DesignerEditor.Picture, "logo.png", false), (picture.Editor, picture.Value, picture.IsReadOnly));
+        Assert.AreEqual((At("logo.png"), At("assets/logo.png")), (new Uri(picture.PictureFiles!.ProjectFolder!, "logo.png"), new Uri(picture.PictureFiles.CopyFolder!, "logo.png")));
+        CollectionAssert.Contains(picture.PictureFiles.Extensions.ToArray(), "png");
+        CollectionAssert.AreEquivalent(new[] { "ico", "cur" }, pointer.PictureFiles!.Extensions.ToArray());
+    }
+
+    [TestMethod]
+    public void APicture_IsTypedInAnOlderView_AndHasNoFilesToChooseWithoutAProject()
+    {
+        var old = PictureOf("Picture", DesignerServerCapability.Code);
+        Assert.AreEqual((DesignerEditor.Text, "logo.png", false, null), (old.Editor, old.Value, old.IsReadOnly, old.PictureFiles));
+
+        var outside = PictureOf("Picture", DesignerServerCapability.Layout, new Uri("untitled:Board.xaml"));
+        Assert.AreEqual((DesignerEditor.Picture, null), (outside.Editor, outside.PictureFiles));
+    }
+
+    [TestMethod]
+    public void AnAssetsFolderThatIsALink_IsNotCopiedTo()
+    {
+        var elsewhere = Path.GetFullPath(Path.Combine(Root, "../elsewhere"));
+        _files.AddDirectory(elsewhere);
+        _files.AddDirectory(Root);
+        _files.Directory.CreateSymbolicLink(Path.Combine(Root, "assets"), elsewhere);
+
+        var files = _sut.PictureFilesOf(At("Board.xaml"))!;
+
+        Assert.AreEqual(files.ProjectFolder, files.CopyFolder);
+    }
+
+    private async Task<DesignerEditResult> SetPictureAsync(string? path, string property = "picture")
+    {
+        _files.AddFile(Path.Combine(Root, "assets", "new.png"), new MockFileData(string.Empty));
+        _files.AddFile(Path.GetFullPath(Path.Combine(Root, "../outside.png")), new MockFileData(string.Empty));
+        return await new DesignerRequests(null!, _sut, null!, NullLogger<DesignerRequests>.Instance).EditAsync(new DesignerEditParams
+        {
+            Uri = At("Board.xaml"), Text = LogoForm,
+            Action = new DesignerAction { Kind = DesignerActionKind.Set, Controls = [Control("imgLogo")], Property = property, Value = path },
+        }, CancellationToken.None);
+    }
+
+    [TestMethod]
+    [DataRow("assets/new.png", " Picture=\"assets/new.png\"", DisplayName = "a file of the project")]
+    [DataRow("ASSETS\\New.png", " Picture=\"ASSETS/New.png\"", DisplayName = "in another case, with a backslash")]
+    [DataRow("logo.png", " Picture=\"logo.png\"", DisplayName = "the one it has, which is not there")]
+    [DataRow("", "", DisplayName = "none")]
+    public async Task APictureSet_IsWrittenAsItsPath(string path, string attribute)
+    {
+        var edited = await SetPictureAsync(path);
+
+        Assert.IsNull(edited.Problem);
+        Assert.AreEqual(LogoForm.Replace(" Picture=\"logo.png\"", attribute, StringComparison.Ordinal), RefactorTextEdit.Apply(LogoForm, edited.Edits));
+    }
+
+    [TestMethod]
+    [DataRow("assets/none.png", DisplayName = "no such file")]
+    [DataRow("../outside.png", DisplayName = "above the project")]
+    [DataRow("assets/../../outside.png", DisplayName = "above it, through a folder")]
+    [DataRow("C:/outside.png", DisplayName = "a drive")]
+    [DataRow("//host/share/new.png", DisplayName = "another machine")]
+    [DataRow("https://example.org/new.png", DisplayName = "a web address")]
+    [DataRow("NUL.png", DisplayName = "a device")]
+    public async Task APathThatNamesNoFileOfTheProject_IsRefused(string path)
+    {
+        var edited = await SetPictureAsync(path);
+
+        Assert.IsEmpty(edited.Edits);
+        StringAssert.Contains(edited.Problem, path);
+    }
+
+    [TestMethod]
+    public async Task ATextWithAPoint_IsNoPathForAnotherProperty()
+        => Assert.IsNull((await SetPictureAsync("assets/none.png", "Tag")).Problem);
+
     // ---- a new form ----
 
     private Task<DesignerNewFormResult> NewFormAsync(string? name, string? folder = null)

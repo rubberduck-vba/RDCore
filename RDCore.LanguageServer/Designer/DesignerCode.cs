@@ -260,6 +260,45 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         => PathOf(document) is not { } path ? null
             : (projects.Listing(fileSystem.Path.ChangeExtension(path, ProjectModuleKinds.RDFormsModuleExtension)).FirstOrDefault() ?? projects.ClosestTo(path))?.Root;
 
+    // the folder of a project where its pictures are recommended to be, next to its sources.
+    private const string AssetsFolder = "assets";
+
+    // the project's folder a form's pictures are named from, and the one a client copies a file to; null for a form of no project, which has neither. A link
+    // named assets may come with the project and lead out of it: the copy goes in the project's folder itself then.
+    public DesignerPictureFiles? PictureFilesOf(Uri? document)
+    {
+        if (ProjectFolderOf(document) is not { } folder)
+        {
+            return null;
+        }
+
+        var project = FolderOf(folder);
+        var assets = fileSystem.Path.Combine(folder, AssetsFolder);
+        return new DesignerPictureFiles { ProjectFolder = project, CopyFolder = IsLink(assets) ? project : FolderOf(assets) };
+
+        // one that cannot be read counts as a link.
+        bool IsLink(string path)
+        {
+            try
+            {
+                return fileSystem.DirectoryInfo.New(path).LinkTarget is not null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+
+        static Uri FolderOf(string path) => DocumentUri.FromFileSystemPath(path.TrimEnd('/', '\\') + "/").ToUri();
+    }
+
+    // why a form's picture cannot be the file of a path: it is asked as the picture is drawn, and the file is not opened. Null where it can, and for a form of no
+    // project, whose pictures are not read.
+    public string? WhyNoPicture(Uri? document, string path)
+        => ProjectFolderOf(document) is { } folder && ProjectFilePaths.FileOf(fileSystem, folder, path, out var problem) is null && problem is { } why
+            ? ProjectFilePaths.MessageOf(why, folder, path)
+            : null;
+
     // whether a project of the workspace could have the form, and none has it. Asked with the picture, it reads the projects as they are and composes nothing.
     public bool IsOutsideProject(Uri? document)
     {

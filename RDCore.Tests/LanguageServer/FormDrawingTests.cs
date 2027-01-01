@@ -198,7 +198,7 @@ public sealed class FormDrawingTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
 
-            var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Text = Form, Controls = [new DesignerControlName { Name = "A" }] }).Properties;
+            var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Text = Form, Controls = [new DesignerControlName { Name = "A" }] }, null).Properties;
 
             var groups = properties.Select(property => property.Category).ToArray();
             var shown = groups.Distinct().ToArray();
