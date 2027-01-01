@@ -309,8 +309,10 @@ assigns the field. A subscript that calls a procedure or may run a default membe
 - A member of the object an object field holds is called, and a scalar public variable of it read, as a member of an object variable is (see Objects,
   above): `this.Random.Maybe(Sometimes)`, `If this.Player.Kind = Human Then`.
 - A scalar field is an operand of a statement that calls inside an expression (`Equal = Other.X = this.X`, see Calls inside an expression, below).
-- A field is assigned what a call returns (`this.Count = Grid.PerGrid`): compiled code makes the call, then the interpreter assigns the result, let-coerced
-  to the field's declared type, as it assigns the value of any `Let` (see Variant function results, above).
+- A field is assigned what a call returns (`this.Count = Grid.PerGrid`) as it is assigned an expression that calls (see Calls inside an expression, below),
+  when compiled code converts the result to the field's type itself. Otherwise (a `Currency` given to an integer field, a `Variant` given to a `Variant` or a
+  `String` field) compiled code makes the call, then the interpreter assigns the result, let-coerced to the field's declared type, as it assigns the value
+  of any `Let` (see Variant function results, above). In an element of an array of records, the interpreter runs such a statement.
 
 - An array field (`this.State(X, Y)`, `UBound(this.State, 1)`) is an array compiled code handles (see Arrays, below).
 
@@ -322,7 +324,7 @@ the field itself when it is passed `ByRef`.
 A `Let` of a member of an object declared as a class is compiled (MS-VBAL §5.4.3.8). The object can be held by one of the procedure's object variables
 or fields (`P.X = 1`) or by an element of one of its arrays (`A(I).X = 1`), be `Me` (`Me.X = 1`), or be the object of the enclosing `With` block (`.X = 1`).
 Compiled code writes a public field of a scalar type itself, and a `String` field named through `Me` (see Fields of `Me`, above), when it evaluates the
-value and the value is not what a call returns. It calls a `Property Let` itself as described below. Otherwise it evaluates the value, then the interpreter
+value, what a call returns included. It calls a `Property Let` itself as described below. Otherwise it evaluates the value, then the interpreter
 assigns it, as it assigns the value of any `Let`. The interpreter evaluates the object after the value, then finds the member on the object:
 
 - a public field is assigned the value, let-coerced to the field's declared type;
@@ -459,6 +461,10 @@ Compiled code calls a function inside an expression, such as `X = F(A) + 1`, `If
   (**MS-VBAL §5.4.3.8**). The value is evaluated first, then the target is
   found, as the interpreter finds it: a subscript is read as the call left it. When the target cannot be assigned after the call, because a subscript
   is out of range or the object variable holds `Nothing`, the interpreter raises the error, given what was evaluated, and the call is not made again;
+- a `Let` of such a target given what a function returns (`A(I) = F(2)`, `this.N = F(2)`, `P.X = F(2)`), in the same order, when compiled code converts the
+  result to the type of the target itself;
+- a `Let` of an element of an array of `String`s, or of a `String` field of a record, made of `String`s as a `String` variable's is (`A(I) = F(2)`,
+  `this.Name = "a" & F(2)`), when no subscript of it calls;
 - a `Let` of an element whose subscripts call, whatever the value (`this.State(Position.X, Position.Y) = Hit`). A value that calls is evaluated
   first, as above. A value that calls nothing is evaluated first too, as the interpreter evaluates it, but for a variable alone, which is read after the calls of
   the subscripts. An element of the array a
