@@ -442,7 +442,8 @@ Voici les lignes à chercher dans un formulaire VB6 :
   Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
 - `Default` et `Cancel`, là où le portage ne peut pas savoir de quel bouton de quel formulaire parle la ligne, comme un élément d'un tableau que contient une
   variable. Donnez plutôt le nom du bouton au `DefaultButtonName` ou au `CancelButtonName` du formulaire.
-- `Align`, pour un contrôle dans un Frame ou une PictureBox : il ne déplace rien dans VB6, et `Dock` y ancre le contrôle.
+- `Align`, donné à une variable, quand le formulaire a une PictureBox dans un Frame ou dans une autre PictureBox. `Align` n'y déplace rien dans VB6, et `Dock` y ancre
+  le contrôle. Si le code nomme un tel contrôle, le portage laisse la ligne, qui continue de ne rien déplacer.
 - `ZOrder`, dans un conteneur qui a des Label, des Image, des Shape ou des Line, et d'autres contrôles aussi. VB6 montre toujours les premiers sous les autres.
   RDForms met un contrôle par-dessus ou par-dessous n'importe quel autre.
 - Un contrôle qui chevauche deux contrôles ancrés, par-dessus le premier et par-dessous le second. Un formulaire RDForms empile ses contrôles ancrés dans l'ordre

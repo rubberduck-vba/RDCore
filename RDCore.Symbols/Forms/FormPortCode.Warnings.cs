@@ -94,6 +94,8 @@ internal sealed partial class FormPortCode
         _ when IsMissing(row, of ?? row.LegacyClass) => new(FormCodeEffect.Fails, "NotInRDForms", of is null ? row.LegacyName : $"{of}.{row.LegacyName}"),
         { IsRenamed: true, Value: { } values } => new(FormCodeEffect.Fails, "RenamedValues", row.LegacyName, row.RDFormsName, ValuesOf(values)),
         { Value: { } values } => new(FormCodeEffect.AnotherResult, "Values", row.LegacyName, ValuesOf(values)),
+        // RDForms' controls take the name, which docks nothing on a form that is ported.
+        { LegacyName: var name } when row.RDFormsName == Properties.Dock.Name => new(FormCodeEffect.AnotherResult, "Renamed", name, row.RDFormsName),
         // the inside of a UserForm is in the unit of its scale in RDForms, pixels.
         { Unit: not PortUnit.None } => new(FormCodeEffect.Fails, "Renamed", row.LegacyName, FormLengths.Converted(_map.LegacyUnit, row.RDFormsName).Converted),
         _ => new(FormCodeEffect.Fails, "Renamed", row.LegacyName, row.RDFormsName),
@@ -306,6 +308,11 @@ internal sealed partial class FormPortCode
         if (ButtonNames.TryGetValue(member, out var held) && MayBeAButtonOfTheForm(target))
         {
             return Use(call, CallByName, [], WarningOfAButton(member, held, target));
+        }
+
+        if (string.Equals(member, Properties.Align.Name, StringComparison.OrdinalIgnoreCase) && IsInAContainer(target) == true)
+        {
+            return null;
         }
 
         var of = ClassOf(target);

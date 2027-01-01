@@ -255,9 +255,6 @@
   <data name="ButtonOfTheForm" xml:space="preserve">
     <value>Un bouton n'a pas de {0} dans RDForms : {1}, du formulaire, est le nom de ce bouton. Au lieu de {0} = True, donnez à {1} le nom du bouton. Au lieu de lire {0}, comparez {1} à ce nom.</value>
   </data>
-  <data name="AlignInAContainer" xml:space="preserve">
-    <value>Align ne déplace aucun contrôle que contient un Frame ou une PictureBox dans Visual Basic 6.0. Dans RDForms, c'est Dock, qui ancre le contrôle à un bord de ce qui le contient. Retirez la ligne.</value>
-  </data>
   <data name="AlignMayBeInAContainer" xml:space="preserve">
     <value>Align s'appelle Dock dans RDForms. Si le contrôle est dans un Frame ou une PictureBox, Align ne déplace rien dans Visual Basic 6.0, et Dock l'y ancre. Écrivez Dock seulement pour les contrôles qui sont sur le formulaire même.</value>
   </data>

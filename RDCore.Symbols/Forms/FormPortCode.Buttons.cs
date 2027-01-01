@@ -51,7 +51,7 @@ internal sealed partial class FormPortCode
     private FormCodeWarning WarningOfAButton(string name, string held, ExpressionNode button)
     {
         var isKnown = PlacedOf(button) != Placed.Unknown;
-        var warning = new FormCodeWarning(FormCodeEffect.Fails, "ButtonOfTheForm", name, held) { IsOfAnUnknownObject = !isKnown };
+        var warning = new FormCodeWarning(FormCodeEffect.AnotherResult, "ButtonOfTheForm", name, held) { IsOfAnUnknownObject = !isKnown };
         return isKnown ? warning : OfAnObject(warning, button, isKnown: false);
     }
 

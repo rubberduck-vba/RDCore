@@ -70,8 +70,8 @@ internal sealed partial class FormPortCode
         => value is LiteralExpressionNode literal ? FormLengths.WholeOf(literal) is { } number ? (double)number : null
             : _facts.Value(value)?.ConstantValue is VBNumericTypedValue constant ? constant.AsDouble : null;
 
-    // the Align that the code gives a control which a Frame or a PictureBox holds. Visual Basic aligns to the edges of a form alone, and leaves it where it is;
-    // Dock would place it at an edge of what holds it.
+    // the Align that the code gives a control which a Frame or a PictureBox holds. Visual Basic aligns to the edges of a form alone, and leaves it where it is:
+    // the line stays, and does as little in RDForms. Dock would place the control at an edge of what holds it.
     private FormCodeUse? AlignUse(MemberAccessExpressionNode access)
     {
         if (!IsSet(access) || !string.Equals(access.Member.IdentifierName, Properties.Align.Name, StringComparison.OrdinalIgnoreCase)
@@ -80,11 +80,19 @@ internal sealed partial class FormPortCode
             return null;
         }
 
-        var held = (_designer?.AllControls() ?? []).Except(_designer?.Controls ?? []).Where(IsAligned).ToList();
-        return NamedControl(control) is { } named ? named.Found.Any(held.Contains) ? Warned("AlignInAContainer") : null
-            : held.Count > 0 ? Warned("AlignMayBeInAContainer") : null;
+        return IsInAContainer(control) switch
+        {
+            true => Use(access.Member, access.Member.IdentifierName, []),
+            false => null,
+            null => Use(access.Member, access.Member.IdentifierName, [], new(FormCodeEffect.AnotherResult, "AlignMayBeInAContainer")),
+        };
+    }
 
-        FormCodeUse Warned(string reason) => Use(access.Member, access.Member.IdentifierName, [], new(FormCodeEffect.Fails, reason));
+    // whether a Frame or a PictureBox holds the control, which has an Align: null where the code does not say which one it is, and one is held so.
+    private bool? IsInAContainer(ExpressionNode control)
+    {
+        var held = (_designer?.AllControls() ?? []).Except(_designer?.Controls ?? []).Where(IsAligned).ToList();
+        return NamedControl(control) is { } named ? named.Found.Any(held.Contains) : held.Count > 0 ? null : false;
     }
 
     private bool IsAligned(FormControlDescriptor control)

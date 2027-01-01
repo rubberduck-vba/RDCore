@@ -416,7 +416,8 @@ These lines are the ones to look for in a VB6 form:
   scale is in pixels and no code changes it, and have a warning otherwise.
 - `Default` and `Cancel`, where the port cannot tell which button of which form the line means, such as an element of an array that a variable holds. Give the
   form's `DefaultButtonName` or `CancelButtonName` the button's name instead.
-- `Align`, for a control in a Frame or a PictureBox: it moves nothing in VB6, and `Dock` docks the control there.
+- `Align`, set on a variable, when the form has a PictureBox in a Frame or in another PictureBox. `Align` moves nothing there in VB6, and `Dock` docks the control. Where
+  the code names such a control, the port leaves the line, which goes on moving nothing.
 - `ZOrder`, in a container that has Labels, Images, Shapes or Lines and other controls too. VB6 always shows the first kind under the others. RDForms puts a control
   over or under any other.
 - A control that overlaps two docked ones, over the first and under the second. An RDForms form stacks its docked controls in the order they dock in, so it may not

@@ -94,19 +94,19 @@ public sealed class FormPortNewNamesTests
 
         StringAssert.EndsWith(await CodeAfterPort("Order", "Order.rdform", [Order("Choose1 cmdOK | Choose1 cmdCancel", called)]),
             called.Replace("b.Default = True", "Me.DefaultButtonName = b.Name"));
-        Assert.AreEqual("Fails ButtonOfTheForm: b.Default = True", await WarnedFor("Order", [Order("Choose1 cmdOK | Choose1 cmd(1)", called)]));
+        Assert.AreEqual("AnotherResult ButtonOfTheForm: b.Default = True", await WarnedFor("Order", [Order("Choose1 cmdOK | Choose1 cmd(1)", called)]));
     }
 
     // which button it is, or of which form, is not shown: an element's Name does not say its index, and Order may be another instance.
     [TestMethod]
-    [DataRow("Dim b As Object | Set b = cmd(1) | b.Default = True", "Fails ButtonOfTheForm: b.Default = True", DisplayName = "an element of an array")]
-    [DataRow("Dim b As Object | Set b = Order.cmdOK | b.Default = True", "Fails ButtonOfTheForm: b.Default = True", DisplayName = "another instance's")]
-    [DataRow("o.Default = True", "Fails ButtonOfTheForm: o.Default = True", DisplayName = "an Object that others give")]
-    [DataRow("Controls(i).Default = True", "Fails ButtonOfTheForm: Controls(i).Default = True")]
-    [DataRow("cmd(i + 1).Default = True", "Fails ButtonOfTheForm: cmd(i + 1).Default = True", DisplayName = "an index that the code computes")]
-    [DataRow("With cmd(i) | .Default = True | End With", "Fails ButtonOfTheForm: .Default = True", DisplayName = "an index that may change in the block")]
-    [DataRow("CallByName cmdOK, \"Default\", VbLet, True", "Fails ButtonOfTheForm: CallByName cmdOK, \"Default\", VbLet, True")]
-    [DataRow("Dim f As Order | With f.cmdOK | Set f = New Order | .Default = True | End With", "Fails ButtonOfTheForm: .Default = True",
+    [DataRow("Dim b As Object | Set b = cmd(1) | b.Default = True", "AnotherResult ButtonOfTheForm: b.Default = True", DisplayName = "an element of an array")]
+    [DataRow("Dim b As Object | Set b = Order.cmdOK | b.Default = True", "AnotherResult ButtonOfTheForm: b.Default = True", DisplayName = "another instance's")]
+    [DataRow("o.Default = True", "AnotherResult ButtonOfTheForm: o.Default = True", DisplayName = "an Object that others give")]
+    [DataRow("Controls(i).Default = True", "AnotherResult ButtonOfTheForm: Controls(i).Default = True")]
+    [DataRow("cmd(i + 1).Default = True", "AnotherResult ButtonOfTheForm: cmd(i + 1).Default = True", DisplayName = "an index that the code computes")]
+    [DataRow("With cmd(i) | .Default = True | End With", "AnotherResult ButtonOfTheForm: .Default = True", DisplayName = "an index that may change in the block")]
+    [DataRow("CallByName cmdOK, \"Default\", VbLet, True", "AnotherResult ButtonOfTheForm: CallByName cmdOK, \"Default\", VbLet, True")]
+    [DataRow("Dim f As Order | With f.cmdOK | Set f = New Order | .Default = True | End With", "AnotherResult ButtonOfTheForm: .Default = True",
         DisplayName = "a variable that is given another form in the block")]
     public Task AButtonThatTheCodeDoesNotShow_Stays_WithAWarning(string statements, string warned) => AssertInTheForm(statements, statements, warned);
 
@@ -115,9 +115,11 @@ public sealed class FormPortNewNamesTests
     [DataRow("Text1.Visible = o Is Nothing | o.Cancel", DisplayName = "a method of an object")]
     [DataRow("Dim Cancel As Boolean | Cancel = True", DisplayName = "a variable")]
     [DataRow("Dim t As Ticket | Set t = New Ticket | t.Default = True", DisplayName = "a class of the project")]
+    [DataRow("Ticket.Default = True", DisplayName = "the default instance of a class of the project")]
     public async Task ANameThatIsNoButtonsProperty_Stands(string statements)
     {
-        Companioned[] files = [Order(statements), ("Ticket.cls", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Ticket\"", "Option Explicit", "Public Default As Boolean"), default)];
+        Companioned[] files = [Order(statements), ("Ticket.cls", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END",
+            "Attribute VB_Name = \"Ticket\"", "Attribute VB_PredeclaredId = True", "Option Explicit", "Public Default As Boolean"), default)];
 
         Assert.AreEqual($"{Header} | {statements} | End Sub", await CodeAfterPort("Order", "Order.rdform", files));
         Assert.AreEqual(string.Empty, await WarnedFor("Order", files));
@@ -128,7 +130,7 @@ public sealed class FormPortNewNamesTests
     [DataRow("f.cmdCancel.Cancel = False", "f.CancelButtonName = IIf(f.CancelButtonName = \"cmdCancel\", \"\", f.CancelButtonName)", "")]
     [DataRow("With f.cmdOK | If .Default Then Beep | End With", "With f.cmdOK | If f.DefaultButtonName = \"cmdOK\" Then Beep | End With", "")]
     [DataRow("Made().cmdOK.Default = True", "Made().DefaultButtonName = \"cmdOK\"", "", DisplayName = "a form that a function gives, asked for once")]
-    [DataRow("Made().cmdOK.Default = False", "Made().cmdOK.Default = False", "Fails ButtonOfTheForm: Made().cmdOK.Default = False",
+    [DataRow("Made().cmdOK.Default = False", "Made().cmdOK.Default = False", "AnotherResult ButtonOfTheForm: Made().cmdOK.Default = False",
         DisplayName = "a form that a function gives, and that would be asked for twice")]
     public async Task AButtonOfTheFormInAnotherModule_IsTheFormsButton(string statements, string written, string warned)
     {
@@ -172,8 +174,10 @@ public sealed class FormPortNewNamesTests
     [DataRow("picTop.Align = vbAlignTop", "picTop.Dock = vbAlignTop", "")]
     [DataRow("If Me.pics(0).Align = 0 Then Beep", "If Me.pics(0).Dock = 0 Then Beep", "")]
     [DataRow("Debug.Print picIn.Align", "Debug.Print picIn.Dock", "")]
-    [DataRow("picIn.Align = 1", "picIn.Align = 1", "Fails AlignInAContainer: picIn.Align = 1")]
-    [DataRow("Dim p As VB.PictureBox | Set p = picTop | p.Align = 1", "Dim p As RDForms.PictureBox | Set p = picTop | p.Align = 1", "Fails AlignMayBeInAContainer: p.Align = 1",
+    [DataRow("picIn.Align = 1", "picIn.Align = 1", "", DisplayName = "in a Frame, where it moves nothing")]
+    [DataRow("CallByName picIn, \"Align\", VbLet, 1", "CallByName picIn, \"Align\", VbLet, 1", "")]
+    [DataRow("CallByName picTop, \"Align\", VbLet, 1", "CallByName picTop, \"Align\", VbLet, 1", "AnotherResult Renamed: CallByName picTop, \"Align\", VbLet, 1")]
+    [DataRow("Dim p As VB.PictureBox | Set p = picTop | p.Align = 1", "Dim p As RDForms.PictureBox | Set p = picTop | p.Align = 1", "AnotherResult AlignMayBeInAContainer: p.Align = 1",
         DisplayName = "a variable, in a form with a PictureBox in a Frame")]
     public async Task AnAlignTheCodeSets_IsDock_WhereTheFormHoldsTheControl(string statements, string written, string warned)
     {
