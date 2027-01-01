@@ -23,7 +23,7 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// </remarks>
 public enum OperandOrder
 {
-    /// <summary>The left operand, then the right one, which runs no code.</summary>
+    /// <summary>The left operand, then the right one: no other order would show.</summary>
     AsWritten,
 
     /// <summary>The left operand, whose value is taken; then the right one.</summary>
@@ -48,7 +48,8 @@ public enum OperandOrder
 /// <list type="bullet">
 /// <item>Operands let-coerced to <c>Single</c> or <c>Double</c>, which those of a <c>Date</c> operation and of <c>/</c> and <c>^</c> are: a call made while
 /// a value of the operation waits for it is made ahead, in the order the calls are written. Only what comes before every value is evaluated in its place,
-/// after those calls: <c>F() + G() + H()</c> calls <c>G</c>, <c>H</c>, then <c>F</c>.</item>
+/// after those calls: <c>F() + G() + H()</c> calls <c>G</c>, <c>H</c>, then <c>F</c>, and <c>F(a) - Sqr(a)</c> reads <c>a</c> for <c>Sqr</c> before
+/// <c>F</c> changes it.</item>
 /// <item>A variable-length <c>String</c> read from a place, in an operation of <c>String</c>, or of a <c>Variant</c> but for the logical ones, and a
 /// <c>Variant</c> read from a place: the place is found, and read after the right operand.</item>
 /// <item>Any other left operand is evaluated, and its value taken, before the right one.</item>
@@ -60,12 +61,13 @@ internal static class OperandOrders
 {
     public static (OperandOrder Order, ImmutableArray<BoundNode> Ahead) Of(string @operator, OperationPlan? plan, BoundNode left, BoundNode right, VBType? withTarget)
     {
-        if (!RunsCode(right))
+        var isFloating = IsFloating(plan);
+        if (!RunsCode(right) && !(isFloating && RunsCode(left) && ArgumentOrder.CallsIn(right).Any()))
         {
             return (OperandOrder.AsWritten, []);
         }
 
-        if (IsFloating(plan))
+        if (isFloating)
         {
             return OfFloating(left, right);
         }

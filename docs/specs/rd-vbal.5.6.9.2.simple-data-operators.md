@@ -106,6 +106,7 @@ In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by r
 |`x = a * 2 - B(a)`|`Double`|`5`|
 |`x = B(a) + a + B(a)`|`Long`, `Variant`|`16`|
 |`x = B(a) + a + B(a)`|`Double`|`17`|
+|`x = B(a) - Sqr(a)`|`Long`, `Double`|`3`|
 
 ### The calls of a floating-point operation
 
