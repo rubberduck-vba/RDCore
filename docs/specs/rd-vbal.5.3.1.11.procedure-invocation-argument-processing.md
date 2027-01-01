@@ -161,7 +161,7 @@ With `O` declared `Object`, `B` declared as the class, and `X` at `0`:
 |`O.Item(CLng("x")) = 1 / 0`|raises 13|raises 11|
 
 A call is a `Function`, `Sub` or `Property Get` called, a member of an object (a public variable of an object included), or a
-function of the standard library. `New` is not a call. The standard library evaluates `Len`, `LenB`, `InStr`, `StrComp`, `Abs`,
+function of the standard library. `New` is not a call. The standard library evaluates `Len`, `LenB`, `InStr`, `InStrB`, `StrComp`, `Abs`,
 `Sgn`, `Int`, `Fix`, `CBool`, `CByte`, `CCur`, `CDate`, `CDbl`, `CInt`, `CLng`, `CLngLng`, `CLngPtr`, `CSng`, `CStr` and `CVar`
 inline, as MS-VBA compiles them: none of them is a call. `UCase$`, `Mid$`, `Format$`, `Sqr` and `CDec` are calls.
 

@@ -80,7 +80,9 @@ internal sealed partial class ProcedureEmitter
     private void EmitTextAppend(TextAppendStep append)
     {
         var failure = RecoverAt(append.Offset);
+        var ahead = EmitAhead(append.Ahead, failure);
         var texts = append.Appended.Select(appended => EmitTextInto(appended, failure)).ToList();
+        ForgetAhead(ahead);
         var text = texts[0];
         foreach (var next in texts.Skip(1))
         {
@@ -159,8 +161,10 @@ internal sealed partial class ProcedureEmitter
     // compared where the text holds it (EmitCharactersInto).
     private void EmitTextCompare(TextCompareNode compared, Label failure)
     {
+        var ahead = EmitAhead(compared.Ahead, failure);
         var left = EmitCharactersInto(compared.Left, failure);
         var right = EmitCharactersInto(compared.Right, failure);
+        ForgetAhead(ahead);
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, (int)compared.Operator);
         _il.Emit(OpCodes.Ldloc, left);
@@ -266,8 +270,10 @@ internal sealed partial class ProcedureEmitter
                 break;
 
             case ConcatNode concat:
+                var ahead = EmitAhead(concat.Ahead, failure);
                 var left = EmitTextInto(concat.Left, failure);
                 var right = EmitTextInto(concat.Right, failure);
+                ForgetAhead(ahead);
                 _il.Emit(OpCodes.Ldloc, left);
                 _il.Emit(OpCodes.Ldloc, right);
                 _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.Concat))!);

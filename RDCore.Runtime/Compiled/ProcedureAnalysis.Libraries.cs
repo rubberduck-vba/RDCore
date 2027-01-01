@@ -108,14 +108,34 @@ internal sealed partial class ProcedureAnalysis
     {
         var parameters = MemberParameters.Of(function);
         var syntax = KnownAt(call);
-        if (bound is not { } arguments || _nesting is not null && syntax < 0 || LibraryArgumentsOf(parameters, arguments) is not { } values)
+        if (bound is not { } arguments || _nesting is not null && syntax < 0 || LibraryArgumentsOf(parameters, arguments) is not { } values
+            || LibraryOf(new CompiledLibraryCall(function, parameters, call.Expression.SourceLocation), arguments, values) is not { } library)
         {
             Unsupported(call);
             return null;
         }
 
-        Libraries.Add(new CompiledLibraryCall(function, parameters, call.Expression.SourceLocation));
-        return new LibraryVariantNode(Libraries.Count - 1, values, syntax);
+        return new LibraryVariantNode(library, values, syntax);
+    }
+
+    // the number, among the body's, of a call given values: in the order of its arguments (ArgumentOrder) when one of several calls the workspace. None when
+    // the interpreter, handed the instruction after such a call, would evaluate again what was evaluated.
+    private int? LibraryOf(CompiledLibraryCall call, ImmutableArray<BoundArgument> arguments, List<VariantNode> values)
+    {
+        if (values.Count > 1 && values.Any(CallsTheWorkspace))
+        {
+            var order = ArgumentOrder.Of([.. arguments.Take(values.Count)]);
+            if (EvaluatesAgainAfterACall(order, values, holdsObjects: values.Any(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode)))
+                || CallsAheadOf(order, arguments, values) is not { } ahead)
+            {
+                return null;
+            }
+
+            call = call with { Order = order, CallsAhead = ahead };
+        }
+
+        Libraries.Add(call);
+        return Libraries.Count - 1;
     }
 
     // where node is in the statement of an instruction that calls inside an expression, for the interpreter to be given what it evaluated to
@@ -243,13 +263,13 @@ internal sealed partial class ProcedureAnalysis
         var extension = SessionExtensionLibraries.ProvidesProcedure(_session, function);
         var keeps = extension || IsRnd(function);
         if (bound is not { } arguments || ScalarKinds.Of(resultType ?? ReturnedType(function)) is not { } kind || _nesting is not null && syntax < 0 || keeps && syntax < 0
-            || LibraryArgumentsOf(parameters, arguments) is not { } values)
+            || LibraryArgumentsOf(parameters, arguments) is not { } values
+            || LibraryOf(new CompiledLibraryCall(function, parameters, node.Expression.SourceLocation) { IsExtension = extension }, arguments, values) is not { } library)
         {
             return Unsupported(node);
         }
 
-        Libraries.Add(new CompiledLibraryCall(function, parameters, node.Expression.SourceLocation) { IsExtension = extension });
-        return new LibraryCallNode(Libraries.Count - 1, values, kind, syntax);
+        return new LibraryCallNode(library, values, kind, syntax);
     }
 
     // MS-VBAL §5.4.2.1: a call statement of a Sub or a Function of an extension's library, given its arguments as LibraryArgumentsOf gives them, outside an

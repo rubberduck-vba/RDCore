@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -469,15 +470,15 @@ internal sealed partial class ProcedureAnalysis
             : null;
     }
 
-    // what the calls of the body (ArgumentOrder.IsCall) were translated to.
-    private readonly HashSet<object> _called = new(ReferenceEqualityComparer.Instance);
+    // what the calls of the body (ArgumentOrder.IsCall) were translated to, each with the call.
+    private readonly Dictionary<object, BoundNode> _called = new(ReferenceEqualityComparer.Instance);
 
     // what node was translated to, kept when node is a call; a Variant of a payload is kept as the payload.
     private T? Called<T>(BoundNode node, T? made) where T : class
     {
         if (made is not (null or VariantOfNode) && ArgumentOrder.IsCall(node))
         {
-            _ = _called.Add(made);
+            _called[made] = node;
         }
 
         return made;
@@ -485,39 +486,103 @@ internal sealed partial class ProcedureAnalysis
 
     // the calls inside an argument that are made ahead of the rest of it (ArgumentOrder.CallsIn), left to right, in what the argument was translated to; null
     // when one of them is not found in it, and the call given the argument is the interpreter's.
-    private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
+    private List<CallAhead>? CallsAheadOf(BoundNode argument, object value)
     {
         List<CallAhead> found = [];
-        Collect(value, library: -1, at: -1);
+        CollectCalls(value, library: -1, at: -1, among: null, [], found);
         return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
+    }
 
-        void Collect(object node, int library, int at)
+    // the calls made ahead of the rest of each argument of a call, by the argument; null when one of them is not found, and empty when there are none.
+    private IReadOnlyList<CallAhead>?[]? CallsAheadOf(ArgumentOrder order, ImmutableArray<BoundArgument> arguments, IReadOnlyList<object> values)
+    {
+        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>?[values.Count] : [];
+        for (var i = 0; i < ahead.Length; i++)
         {
-            if (_called.Contains(node))
+            if (order.Hoists(i))
             {
-                found.Add(new CallAhead(node, library, at));
+                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
+                {
+                    return null;
+                }
+
+                ahead[i] = made;
+            }
+        }
+
+        return ahead;
+    }
+
+    // the calls an operation makes ahead of both its operands (BoundBinary.Ahead), in what they were translated to; refused, for the interpreter to
+    // evaluate, when one of them is not found. The place of a left operand read late is the interpreter's, beside a call.
+    private IReadOnlyList<CallAhead>? CallsAheadOf(BoundBinary operation, object left, object right)
+    {
+        if (operation.Order is OperandOrder.LeftPlaceFirst)
+        {
+            return CallsNoneAhead(operation) ? [] : null;
+        }
+
+        if (operation.Ahead.IsEmpty)
+        {
+            return [];
+        }
+
+        List<CallAhead> found = [];
+        CollectCalls(left, library: -1, at: -1, operation.Ahead, [], found);
+        CollectCalls(right, library: -1, at: -1, operation.Ahead, [], found);
+        if (found.Count == operation.Ahead.Length)
+        {
+            return found;
+        }
+
+        Refuse(IneligibilityKind.Operator, operation.Operation.Token, operation.Expression.SourceLocation);
+        return null;
+    }
+
+    // whether an operation makes no call ahead of its operands; refused when it does, by an operation compiled code makes none ahead of.
+    private bool CallsNoneAhead(BoundBinary operation)
+    {
+        if (!operation.Ahead.Any(static each => ArgumentOrder.ContainsCall(each.Node)))
+        {
+            return true;
+        }
+
+        Refuse(IneligibilityKind.Operator, operation.Operation.Token, operation.Expression.SourceLocation);
+        return false;
+    }
+
+    // the calls the translated node is made of that no other of them makes, left to right: those given, or any. within: the calls the node is written in.
+    private void CollectCalls(object node, int library, int at, ImmutableArray<EvaluatedAhead>? among, ImmutableArray<object> within, List<CallAhead> found)
+    {
+        if (_called.TryGetValue(node, out var made))
+        {
+            if (among is not { } calls || calls.Any(call => ReferenceEquals(call.Node, made)))
+            {
+                found.Add(new CallAhead(node, library, at, within));
                 return;
             }
 
-            // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
-            var given = node switch
-            {
-                LibraryCallNode call => call.Library,
-                LibraryVariantNode call => call.Library,
-                LibraryVariantTextNode call => call.Library,
-                LibraryMemberNode call => call.Library,
-                _ => -1,
-            };
-            var position = 0;
-            foreach (var child in ChildrenOf(node))
-            {
-                if (child is not null)
-                {
-                    Collect(child, given, position);
-                }
+            within = within.Add(node);
+        }
 
-                position++;
+        // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
+        var given = node switch
+        {
+            LibraryCallNode call => call.Library,
+            LibraryVariantNode call => call.Library,
+            LibraryVariantTextNode call => call.Library,
+            LibraryMemberNode call => call.Library,
+            _ => -1,
+        };
+        var position = 0;
+        foreach (var child in ChildrenOf(node))
+        {
+            if (child is not null)
+            {
+                CollectCalls(child, given, position, among, within, found);
             }
+
+            position++;
         }
     }
 
@@ -918,8 +983,8 @@ internal sealed partial class ProcedureAnalysis
         _ => null,
     };
 
-    // the types of an operand MS-VBA reads where it is written, before a call right of it changes it (RD-VBAL §5.6.9.2): what compiled code reads, and the
-    // interpreter. An operand of another type is read when its operation is computed, which compiled code leaves to the interpreter.
+    // the types of which every operation has its operands evaluated as they are written (OperandOrder): in an instruction of these alone, an operand is read
+    // before a call right of it changes it. An operand of any other instruction that a call may change is the interpreter's to read.
     private static bool IsReadWhereWritten(ScalarKind kind)
         => kind is ScalarKind.Byte or ScalarKind.Boolean or ScalarKind.Integer or ScalarKind.Long or ScalarKind.LongLong or ScalarKind.Currency;
 }

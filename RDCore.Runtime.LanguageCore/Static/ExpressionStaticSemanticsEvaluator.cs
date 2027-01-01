@@ -325,9 +325,9 @@ public static class ExpressionStaticSemanticsEvaluator
         // parameters, and returns a Variant or an object, is not given the arguments written after it: it is called, and they index what it returns.
         if (ProcedureNamedBy(context, indexExpression.Callee) is { } procedure)
         {
-            // Abs, Int and Fix of a number are of its declared type, as MS-VBA types them (ArgumentTypedFunctions).
-            if (indexExpression.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArgument(procedure)
-                && ArgumentTypedFunctions.DeclaredTypeOfCall(procedure, EvaluateIndexArgument(context, only)?.Result) is { } typed)
+            // Abs, Len, InStr and a few more are typed by what they are given, as MS-VBA types them.
+            if (ArgumentTypedFunctions.DeclaredTypeOfCall(
+                context, procedure, indexExpression, argument => EvaluateIndexArgument(context, argument.WithoutParentheses())?.Result) is { } typed)
             {
                 return StaticSemanticsEvaluationResult.Success(typed);
             }

@@ -340,7 +340,9 @@ internal sealed partial class ProcedureAnalysis
     // left Is right where either is an element of an array of objects, an object field of a record, or what a call returns (MS-VBAL §5.6.9.7): each operand
     // one of these, an object variable of the activation, or Nothing (null), as TryObjectOperand takes them.
     private PayloadNode? ElementIs(BoundBinary compared)
-        => TryElementOperand(compared.Left, out var left) && TryElementOperand(compared.Right, out var right) ? new ElementIsNode(left, right) : null;
+        => TryElementOperand(compared.Left, out var left) && TryElementOperand(compared.Right, out var right) && CallsNoneAhead(compared)
+            ? new ElementIsNode(left, right)
+            : null;
 
     private bool TryElementOperand(BoundNode operand, out ObjectOperand? read)
     {
