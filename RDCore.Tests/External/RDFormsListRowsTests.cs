@@ -65,18 +65,15 @@ public sealed class RDFormsListRowsTests
         return array;
     }
 
-    public static IEnumerable<object?[]> OneDimension =>
-    [
-        [Filled(typeof(object), [2], [0], "a", 5), new object?[] { "a", 5 }],
-        [Filled(typeof(string), [2], [1], "a", "b"), new object?[] { "a", "b" }],
-        [Filled(typeof(short), [2], [-1], (short)7, (short)8), new object?[] { (short)7, (short)8 }],
-    ];
-
     [TestMethod]
-    [DynamicData(nameof(OneDimension))]
-    public void AnArrayOfOneDimension_IsOneColumn(Array given, object?[] cells) => OnEachList((host, list) =>
+    [DataRow(typeof(object), 0, "a", 5)]
+    [DataRow(typeof(string), 1, "a", "b")]
+    [DataRow(typeof(short), -1, (short)7, (short)8)]
+    public void AnArrayOfOneDimension_IsOneColumn(Type element, int lower, object first, object second) => OnEachList((host, list) =>
     {
-        Let(host, list, "ItemsSource", given);
+        object?[] cells = [first, second];
+
+        Let(host, list, "ItemsSource", Filled(element, [2], [lower], cells));
 
         Assert.AreEqual(cells.Length, Get(host, list, "ItemCount"));
         Assert.AreEqual(Convert.ToString(cells[1], CultureInfo.InvariantCulture), Get(host, list, "List", 1));
