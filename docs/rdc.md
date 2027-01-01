@@ -431,8 +431,8 @@ that reads `SpecialEffect`, except on a CheckBox or an OptionButton, which have 
 
 `ItemsSource` is every row of a `ListBox` or a `ComboBox` at once. It takes an array of one dimension, or of two with the rows first, and gives one of two
 dimensions, from 0. A `List` with an index, as in `ListBox1.List(0)`, keeps its name.
-A line that gives `List` a value the port cannot tell is an array, such as a `Variant` variable or what a function returns in a `Variant`, is rewritten with a
-warning. These lines stay as they are, with a warning:
+The `List` of an empty list is `Null` in MSForms, and its `ItemsSource` is `Empty` in RDForms: `IsNull` of it is `False` there, and the port gives no warning.
+These lines stay as they are, with a warning:
 
 - A `List` with no index where the port cannot tell the class of the object, such as an `Object` variable or a control whose name the code computes.
 - A `Column` with no index, as in `ListBox1.Column = values`. Its array has the columns first, and RDForms has no `Column`.

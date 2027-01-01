@@ -2,8 +2,6 @@ using RDCore.Forms.Porting;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
-using RDCore.SDK.Model.Types;
-using StandardLibrary = RDCore.SDK.Runtime.StdLib.StandardLibrary;
 
 namespace RDCore.Symbols;
 
@@ -16,9 +14,6 @@ internal sealed partial class FormPortCode
     private const string RowsMember = "ItemsSource";
 
     private static readonly string[] ListClasses = ["ListBox", "ComboBox"];
-
-    // the functions of VBA that return a Variant, always with an array in it. Array is one after the library's name, and a keyword alone.
-    private static readonly string[] ArrayFunctions = ["Array", "Filter", "Split"];
 
     private FormCodeUse? RowsUse(MemberAccessExpressionNode access)
     {
@@ -42,29 +37,12 @@ internal sealed partial class FormPortCode
 
         if (isList && of is not null && IsShownToBeTheForms(receiver))
         {
-            return Use(access.Member, name, [new(access.Member.SourceLocation.Uri, access.Member.SourceLocation.Range, "", "", RowsMember)],
-                _parents[access] is AssignmentStatementNode { Kind: not AssignmentKind.Set } filled && ReferenceEquals(filled.Target, access) && !IsAnArray(filled.Value)
-                    ? new(FormCodeEffect.Fails, "RowsGiven", RowsMember) { Unknown = "UnknownArray" } : null);
+            return Use(access.Member, name, [new(access.Member.SourceLocation.Uri, access.Member.SourceLocation.Range, "", "", RowsMember)], null);
         }
 
         var warning = new FormCodeWarning(FormCodeEffect.Fails, isList ? "RowsOfAList" : "ColumnsOfAList", RowsMember);
         return Use(access.Member, name, [], of is not null && isKnown ? warning
             : OfAnObject(OfAClass(warning, of ?? string.Join('/', ListClasses)), receiver, isKnown) with { IsOfAnUnknownObject = !isKnown });
-    }
-
-    // whether the code shows that a value is an array: its type, Array, one of VBA's functions, or the rows of another list.
-    private bool IsAnArray(ExpressionNode value)
-    {
-        if (value is ArrayExpressionNode || _facts.Value(value)?.DeclaredType is VBArrayType)
-        {
-            return true;
-        }
-
-        var named = value is IndexExpressionNode call ? call.Callee : value;
-        return named is MemberAccessExpressionNode rows && string.Equals(rows.Member.IdentifierName, ListMember, StringComparison.OrdinalIgnoreCase)
-            && ReceiverOf(rows) is { } list && ListClasses.Contains(ClassOfTheList(list))
-            ? RowsUse(rows) is not null
-            : SymbolOf(named) is { } function && IsOf(StandardLibrary.LibraryName, function) && ArrayFunctions.Contains(function.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     // the class of what may be a list; none where nothing says it, as for an item of Controls whose name the code computes.

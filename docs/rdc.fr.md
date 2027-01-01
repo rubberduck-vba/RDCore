@@ -458,9 +458,9 @@ donne l'un de ceux-ci reste telle quelle, avec un avertissement, comme une ligne
 pour une CheckBox ou un OptionButton, qui n'ont que les effets plat et enfoncé.
 
 `ItemsSource` représente toutes les rangées d'un `ListBox` ou d'un `ComboBox` à la fois. Il prend un tableau d'une dimension, ou de deux avec les rangées en
-premier, et en donne un de deux dimensions, à partir de 0. Un `List` avec un index, comme `ListBox1.List(0)`, garde son nom. Une ligne qui donne à
-`List` une valeur dont le portage ne peut pas savoir si c'est un tableau, comme une variable `Variant` ou le résultat `Variant` d'une fonction, est réécrite avec
-un avertissement. Ces lignes restent telles quelles, avec un avertissement :
+premier, et en donne un de deux dimensions, à partir de 0. Un `List` avec un index, comme `ListBox1.List(0)`, garde son nom.
+Le `List` d'une liste vide vaut `Null` dans MSForms, et son `ItemsSource` vaut `Empty` dans RDForms : `IsNull` y vaut `False`, et le portage ne donne aucun
+avertissement. Ces lignes restent telles quelles, avec un avertissement :
 
 - Un `List` sans index là où le portage ne peut pas déterminer la classe de l'objet, comme une variable `Object` ou un contrôle dont le code calcule le nom.
 - Un `Column` sans index, comme dans `ListBox1.Column = values`. Son tableau a les colonnes en premier, et RDForms n'a pas de `Column`.

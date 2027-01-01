@@ -10,6 +10,7 @@ public sealed class FormPortRowsTests
     [DataRow("Combo1.List = Array(1, 2)", "Combo1.ItemsSource = Array(1, 2)")]
     [DataRow("Me.List1.list = v", "Me.List1.ItemsSource = v", DisplayName = "a name in another case")]
     [DataRow("v = List1.List", "v = List1.ItemsSource")]
+    [DataRow("List1.List = o.Value2", "List1.ItemsSource = o.Value2", DisplayName = "a value that may be no array")]
     [DataRow("v = List1.List()", "v = List1.ItemsSource()", DisplayName = "parentheses with no index")]
     [DataRow("List1.List = Combo1.List", "List1.ItemsSource = Combo1.ItemsSource")]
     [DataRow("Debug.Print UBound(List1.List, 1)", "Debug.Print UBound(List1.ItemsSource, 1)")]
@@ -40,16 +41,6 @@ public sealed class FormPortRowsTests
     [DataRow("Combo1.List(0) = \"c\"")]
     public void WhatFollowsAnArray_StaysWithNoWarning(string next)
         => AssertOfTheForm($"Combo1.List = v | {next} | Combo1.List = v", $"Combo1.ItemsSource = v | {next} | Combo1.ItemsSource = v", string.Empty);
-
-    [TestMethod]
-    [DataRow("w", "Fails RowsGiven", DisplayName = "a Variant")]
-    [DataRow("o.Value2", "Fails RowsGiven", DisplayName = "a value of an object, such as a Range")]
-    [DataRow("Combo1.List(0)", "Fails RowsGiven", DisplayName = "a row of a list")]
-    [DataRow("\"a\"", "Fails RowsGiven", DisplayName = "a text")]
-    [DataRow("Split(\"a b\")", "")]
-    [DataRow("VBA.array(1)", "")]
-    public void AListGivenAValue_IsItsItemsSource_WithAWarningWhereItMayBeNoArray(string value, string warned)
-        => AssertOfTheForm($"List1.List = {value}", $"List1.ItemsSource = {value}", warned);
 
     private static void AssertOfTheForm(string statement, string written, string warned)
     {
