@@ -26,22 +26,32 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// </remarks>
 public enum OperandOrder
 {
-    /// <summary>The left operand, then the right one: no other order would show.</summary>
+    /// <summary>
+    /// The left operand, then the right one: no other order would show.
+    /// </summary>
     AsWritten,
 
-    /// <summary>The left operand, whose value is taken; then the right one.</summary>
+    /// <summary>
+    /// The left operand, whose value is taken; then the right one.
+    /// </summary>
     LeftFirst,
 
-    /// <summary>The place the left operand is read from, by the subscripts <see cref="BoundBinary.Ahead"/> ends with; then the right operand; then what the
-    /// place holds.</summary>
+    /// <summary>
+    /// The place the left operand is read from, by the subscripts <see cref="BoundBinary.Ahead"/> ends with; then the right operand; then what the
+    /// place holds.
+    /// </summary>
     LeftPlaceFirst,
 
-    /// <summary>The right operand, whole; then the whole of the left one, which changes nothing of it. A call in <see cref="BoundBinary.Ahead"/> is the first
-    /// thing the right operand evaluates, and is not made ahead of it again.</summary>
+    /// <summary>
+    /// The right operand, whole; then the whole of the left one, which changes nothing of it. A call in <see cref="BoundBinary.Ahead"/> is the first
+    /// thing the right operand evaluates, and is not made ahead of it again.
+    /// </summary>
     RightFirst,
 
-    /// <summary>The right operand, whose value is taken; then the left one, which makes a call: of a comparison MS-VBA makes the other way round, as
-    /// <c>G() &gt; F()</c> where <c>F() &lt; G()</c> is written.</summary>
+    /// <summary>
+    /// The right operand, whose value is taken; then the left one, which makes a call: of a comparison MS-VBA makes the other way round, as
+    /// <c>G() &gt; F()</c> where <c>F() &lt; G()</c> is written.
+    /// </summary>
     RightTaken,
 }
 
@@ -49,7 +59,7 @@ public enum OperandOrder
 /// Decides the <see cref="OperandOrder"/> of an operation.
 /// </summary>
 /// <remarks>
-/// Measured in Excel 16.0, 64-bit:
+/// Observed in MS-VBA, 64-bit:
 /// <list type="bullet">
 /// <item>A call that a value waits for is made ahead of the whole expression, in the order those calls are written. The left operand of an operation whose
 /// operands are let-coerced to <c>Single</c> or <c>Double</c>, which those of a <c>Date</c> operation and of <c>/</c> and <c>^</c> are, waits for the calls

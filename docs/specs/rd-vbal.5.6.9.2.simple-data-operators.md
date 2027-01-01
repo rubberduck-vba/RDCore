@@ -75,8 +75,9 @@ A `VBVariantValue`'s `TypeInfo` mirrors its wrapped value's; see
 ## When an operand is read
 
 **MS-VBAL §5.6.9.2** says an operator evaluates its operands. It does not say in which order, nor when an operand that is
-a variable takes its value if a call in the same expression changes that variable. RD-VBA does what MS-VBA does. Only a
-right operand that makes a call, or creates an object with `New`, makes the order visible.
+a variable takes its value if a call in the same expression changes that variable. RD-VBA does what MS-VBA does. The order
+shows when the right operand makes a call or creates an object with `New`, and when the left operand of a comparison that is
+made the other way round does.
 
 Some calls are made ahead of the whole expression ([below](#the-calls-made-ahead)). For the rest, the type the operands are
 converted to, and what the left operand is, decide:
@@ -102,7 +103,7 @@ In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by r
 
 |Statement|Type of `a` and `B`|`x`|
 |---|---|---|
-|`x = a - B(a)`|`Byte`, `Integer`, `Long`, `LongLong`, `Currency`|`-1`|
+|`x = a - B(a)`|`Integer`, `Long`, `LongLong`, `Currency`|`-1`|
 |`x = a - B(a)`|`Single`, `Double`, `Date`, `Variant`|`0`|
 |`x = a / B(a)`|`Long`|`1`|
 |`x = a * 2 - B(a)`|`Long`, `Variant`|`3`|
@@ -112,8 +113,8 @@ In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by r
 |`x = B(a) - Sqr(a)`|`Long`, `Double`|`3`|
 
 In `<`, `<=`, `>`, `>=`, `=` and `<>`, the `Currency` on the right is evaluated first, whole: `F() < G()` is made as
-`G() > F()`. Neither operand waits for the calls in the other. With a `LongLong` or a `Currency` on the left, or with
-the `Currency` on the left, a comparison is as any other operation. `+`, `-` and `*` are never made the other way round.
+`G() > F()`. Neither operand waits for the calls in the other. With a `LongLong` or a `Currency` on the left, a comparison is
+as any other operation. `+`, `-` and `*` are never made the other way round.
 
 In these, `n` is a variable of the type given, which holds `4`, and `C` adds 1 to it and returns the new value as a `Currency`:
 
@@ -174,6 +175,14 @@ And with a `Long` `n` that is `4`, which `B` adds 1 to:
 |`1.5 * (n - B(n))`|`0`|Yes: `1.5` waits for `B`|
 |`(n - B(n)) * 1.5`|`-1.5`|No|
 |`n - CLng(1.5 * B(n))`|`-3`|Yes: `1.5` waits for `B`|
+
+> [!NOTE]
+> **Not implemented.** MS-VBA's order is not followed in these:
+>
+> - In `A(G()) = CLng(1.5 * H())` and `A(G(), CLng(1.5 * H()))`, MS-VBA calls `H` first, and RD-VBA `G`.
+> - In `F() * Items(H()) * Items(K())`, of a `Collection`, MS-VBA calls `H`, `K`, `F`, and RD-VBA `H`, `F`, `K`.
+> - In `n + Round(D())` and `n + CDec(D())`, of a `Long` `n` and a `Double` `D()`, MS-VBA reads `n` after the call, and RD-VBA before it.
+> - In `n + Len(Mid$(s, F()))`, where the last argument of `Mid$` is left out, MS-VBA reads `n` after the call, and RD-VBA before it.
 
 > [!NOTE]
 > **Deliberate difference.** When a call changes a `String` that is the left operand, MS-VBA may read the memory the old

@@ -864,7 +864,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
 
             // an operand that raised an error raises it with no value: a Variant operation of it assigns nothing (MS-VBA: e = s * 10 + v leaves e -
-            // observed in Excel).
+            // observed in MS-VBA).
             var (left, right) = EvaluateOperands(session, binary, anyWide: false, destination: null, context);
             return !left.IsSuccess ? Unvalued(left)
                 : !right.IsSuccess ? Unvalued(right)
@@ -1065,7 +1065,7 @@ public sealed partial class RuntimeExpressionEvaluator
             : evaluated;
 
     // a call of a declared type its procedure does not declare (ArgumentTypedFunctions) returns a value of it: the Variant the
-    // procedure returns holds one, which is what an operation of the call operates on, as MS-VBA has it (observed in Excel: `Fix(n) * 7000` overflows). It is
+    // procedure returns holds one, which is what an operation of the call operates on, as MS-VBA has it (observed in MS-VBA: `Fix(n) * 7000` overflows). It is
     // no better known than the Variant is. The library measures a variable as a Long, which VBA.Len(n) returns; the size Len(n) is of is an Integer.
     private static RuntimeSemanticsEvaluationResult OfResultType(BoundCall call, RuntimeSemanticsEvaluationResult returned)
     {

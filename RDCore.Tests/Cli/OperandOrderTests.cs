@@ -4,7 +4,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// When the operands of an operation are evaluated, beside a call that changes one of them or beside one another, as <strong>MS-VBA</strong> evaluates them
-/// (RD-VBAL §5.6.9.2): what each statement gives was observed in Excel 16.0, 64-bit. Each test is one program, run by either engine.
+/// (RD-VBAL §5.6.9.2): what each statement gives was observed in MS-VBA, 64-bit. Each test is one program, run by either engine.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.6.9.2 Simple Data Operators")]

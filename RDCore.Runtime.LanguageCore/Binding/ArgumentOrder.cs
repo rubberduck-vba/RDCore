@@ -269,7 +269,8 @@ public readonly struct ArgumentOrder
         }
     }
 
-    // the operands of a node that is not a call, which it evaluates, left to right but for a comparison made the other way round (OperandOrder); walked with no allocation, as the interpreter walks them for each call.
+    // the operands of a node that is not a call, which it evaluates, left to right but for a comparison made the other way round (OperandOrder); walked
+    // with no allocation, as the interpreter walks them for each call.
     internal static Operands OperandsOf(BoundNode node) => new(node);
 
     internal readonly struct Operands(BoundNode node)
