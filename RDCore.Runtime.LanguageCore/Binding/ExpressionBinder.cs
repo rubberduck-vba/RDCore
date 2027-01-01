@@ -187,7 +187,11 @@ public sealed class ExpressionBindings
 
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: { } owner } access } index
                 when context.NamespaceOf(owner) is null
-                => new BoundMember(index, access, ChildNode(owner), null, null, index) { IsLateBound = IsDeclaredObjectOrVariant(context, owner) },
+                => new BoundMember(index, access, ChildNode(owner), null, null, index)
+                {
+                    IsLateBound = IsDeclaredObjectOrVariant(context, owner),
+                    Subscripts = ArgumentNodes(index),
+                },
 
             // a member of the target of the enclosing With block (MS-VBAL §5.6.15), declared as a class: the object is the block's, not an expression's.
             MemberAccessExpressionNode { Owner: null } access
@@ -204,7 +208,11 @@ public sealed class ExpressionBindings
                 => new BoundMember(access, access, null, null, null, null) { IsLateBound = IsDeclaredObjectOrVariant(context, null) },
 
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: null } access } index
-                => new BoundMember(index, access, null, null, null, index) { IsLateBound = IsDeclaredObjectOrVariant(context, null) },
+                => new BoundMember(index, access, null, null, null, index)
+                {
+                    IsLateBound = IsDeclaredObjectOrVariant(context, null),
+                    Subscripts = ArgumentNodes(index),
+                },
 
             // the special forms and the dictionary access: their operands are bound, and what those evaluate to is the evaluation's to bound, gather or
             // look up, each time.

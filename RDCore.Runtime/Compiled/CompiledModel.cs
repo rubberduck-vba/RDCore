@@ -202,13 +202,15 @@ internal sealed record class ConstantNode(ScalarKind Kind, long Integral, double
 internal sealed record class ConvertNode(PayloadNode Operand, ScalarKind Kind) : PayloadNode(Kind);
 
 // PayloadOperations.Add, Subtract, Multiply, IntegerDivide, Modulo, of an integral kind; Site is the number of the operation's expression among the body's
-// (ProcedureAnalysis.ArithmeticSites), where the error the operation raises is raised.
-internal sealed record class IntegralNode(string Token, PayloadNode Left, PayloadNode Right, ScalarKind Kind, int Site) : PayloadNode(Kind);
+// (ProcedureAnalysis.ArithmeticSites), where the error the operation raises is raised. Ahead, here and in the operations below, is the calls made ahead of
+// both operands (BoundBinary.Ahead), which the operands take the results of.
+internal sealed record class IntegralNode(string Token, PayloadNode Left, PayloadNode Right, ScalarKind Kind, int Site, IReadOnlyList<CallAhead> Ahead)
+    : PayloadNode(Kind);
 
 // PayloadOperations.Logical.
-internal sealed record class LogicalNode(LogicalOperator Operator, PayloadNode Left, PayloadNode Right, ScalarKind Kind) : PayloadNode(Kind);
+internal sealed record class LogicalNode(LogicalOperator Operator, PayloadNode Left, PayloadNode Right, ScalarKind Kind, IReadOnlyList<CallAhead> Ahead)
+    : PayloadNode(Kind);
 
-// the operations of floating-point operands are given the calls made ahead of both (OperandOrder), which the operands take the results of.
 // PayloadOperations.Power, of two Doubles: a Double (MS-VBAL §5.6.9.3.7). A power it declines is the interpreter's, which raises the error.
 internal sealed record class PowerNode(PayloadNode Left, PayloadNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Double);
 
@@ -322,7 +324,7 @@ internal sealed record class TextSlotNode(int Slot) : TextNode;
 internal sealed record class TextResultNode : TextNode;
 
 // two Strings joined, by & or by + of two Strings (MS-VBAL §5.6.9.4, §5.6.5).
-internal sealed record class ConcatNode(TextNode Left, TextNode Right) : TextNode;
+internal sealed record class ConcatNode(TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead) : TextNode;
 
 // a Variant variable of the activation let-coerced to String (MS-VBAL §5.5.1.2.4, §5.5.1.2.11), by its slot: the text of what its cell holds
 // (CompiledActivation.VariantText), or of what the frame holds it as when it is in no Variant's cell (VariantOperations.TextOf); the interpreter's when it
@@ -386,7 +388,8 @@ internal sealed record class TextCallNode(int Callee, IReadOnlyList<PayloadNode>
 }
 
 // two Strings compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as RuntimeExpressionEvaluator.TryCompareText compares them.
-internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNode Left, TextNode Right) : PayloadNode(ScalarKind.Boolean);
+internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead)
+    : PayloadNode(ScalarKind.Boolean);
 
 // the argument of a String parameter (CompiledCallee.Parameters, null): the text of an expression of Strings, given to a parameter passed by value, or to
 // one passed by reference that is given no variable, of which the callee makes a cell of its own (MS-VBAL §5.3.1.11). Only an argument of a call; its
@@ -480,7 +483,7 @@ internal sealed record class MidStep(int Offset, int Slot, PayloadNode Start, Pa
 
 // a Let of a String variable of the activation that appends to it (S = S & ...): the texts appended, evaluated before anything is appended, then appended
 // together (StringOperations.TryAppend).
-internal sealed record class TextAppendStep(int Offset, int Slot, IReadOnlyList<TextNode> Appended) : CompiledStep(Offset);
+internal sealed record class TextAppendStep(int Offset, int Slot, IReadOnlyList<TextNode> Appended, IReadOnlyList<CallAhead> Ahead) : CompiledStep(Offset);
 
 // a Let of the function result variable of a function of the String type: the text assigned where its frame holds it, as the interpreter assigns it
 // (CompiledActivation.TryAssignResultText).

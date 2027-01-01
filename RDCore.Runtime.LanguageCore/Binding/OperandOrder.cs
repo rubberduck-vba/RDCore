@@ -4,9 +4,12 @@ using RDCore.Runtime.LanguageCore.Plans;
 using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Operators;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -29,15 +32,12 @@ public enum OperandOrder
     /// <summary>The left operand, whose value is taken; then the right one.</summary>
     LeftFirst,
 
-    /// <summary>The place the left operand is read from, which <see cref="BoundBinary.Ahead"/> finds; then the right operand; then what the place
-    /// holds.</summary>
+    /// <summary>The place the left operand is read from, by the subscripts <see cref="BoundBinary.Ahead"/> ends with; then the right operand; then what the
+    /// place holds.</summary>
     LeftPlaceFirst,
 
-    /// <summary>The right operand, then the whole of the left one.</summary>
+    /// <summary>The right operand, whose call in <see cref="BoundBinary.Ahead"/> is the first thing it evaluates; then the whole of the left one.</summary>
     RightFirst,
-
-    /// <summary>The calls in <see cref="BoundBinary.Ahead"/>, then the rest of both operands, as written.</summary>
-    CallsFirst,
 }
 
 /// <summary>
@@ -46,13 +46,14 @@ public enum OperandOrder
 /// <remarks>
 /// Measured in Excel 16.0, 64-bit:
 /// <list type="bullet">
-/// <item>Operands let-coerced to <c>Single</c> or <c>Double</c>, which those of a <c>Date</c> operation and of <c>/</c> and <c>^</c> are: a call made while
-/// a value of the operation waits for it is made ahead, in the order the calls are written. Only what comes before every value is evaluated in its place,
-/// after those calls: <c>F() + G() + H()</c> calls <c>G</c>, <c>H</c>, then <c>F</c>, and <c>F(a) - Sqr(a)</c> reads <c>a</c> for <c>Sqr</c> before
-/// <c>F</c> changes it.</item>
+/// <item>A call that a value waits for is made ahead of the whole expression, in the order those calls are written. The left operand of an operation whose
+/// operands are let-coerced to <c>Single</c> or <c>Double</c>, which those of a <c>Date</c> operation and of <c>/</c> and <c>^</c> are, waits for the calls
+/// in the right one; and the last argument of a call waits for the calls in the others (<see cref="ArgumentOrder"/>). So <c>F() + G() + H()</c> of
+/// <c>Double</c> calls <c>G</c>, <c>H</c>, then <c>F</c>; <c>J() + CLng(F() * G())</c> calls <c>G</c>, <c>J</c>, then <c>F</c>; and
+/// <c>n - CLng(1.5 * B(n))</c> reads <c>n</c> after <c>B</c> changes it. Only the calls are: <c>1.5 * (n - B(n))</c> does too.</item>
 /// <item>A variable-length <c>String</c> read from a place, in an operation of <c>String</c>, or of a <c>Variant</c> but for the logical ones, and a
 /// <c>Variant</c> read from a place: the place is found, and read after the right operand.</item>
-/// <item>Any other left operand is evaluated, and its value taken, before the right one.</item>
+/// <item>Any other left operand is evaluated, and its value taken, after those calls and before the rest of the right one.</item>
 /// </list>
 /// A place is a variable, a field of a record or an element of an array, in parentheses or not. A member of an object is none, nor is an element of the
 /// array a <c>Variant</c> holds.
@@ -61,49 +62,74 @@ internal static class OperandOrders
 {
     public static (OperandOrder Order, ImmutableArray<BoundNode> Ahead) Of(string @operator, OperationPlan? plan, BoundNode left, BoundNode right, VBType? withTarget)
     {
-        var isFloating = IsFloating(plan);
-        if (!RunsCode(right) && !(isFloating && RunsCode(left) && ArgumentOrder.CallsIn(right).Any()))
+        if (!ArgumentOrder.ContainsCall(right) && !ArgumentOrder.ContainsNew(right))
         {
             return (OperandOrder.AsWritten, []);
-        }
-
-        if (isFloating)
-        {
-            return OfFloating(left, right);
-        }
-
-        if (left is BoundLiteral)
-        {
-            return (OperandOrder.AsWritten, []);
-        }
-
-        if (!IsReadLate(@operator, plan, PlaceTypeOf(left, withTarget)))
-        {
-            return (OperandOrder.LeftFirst, []);
         }
 
         var ahead = ImmutableArray.CreateBuilder<BoundNode>();
-        CollectSubscripts(left, ahead);
-        return (OperandOrder.LeftPlaceFirst, ahead.ToImmutable());
+        CollectWaited(right, IsFloating(plan), ahead);
+        if (ahead.Count > 0 && (RunsCode(right) || RunsCode(left)))
+        {
+            return OfWaited(@operator, plan, left, right, ahead.ToImmutable(), withTarget);
+        }
+
+        return RunsCode(right) && !IsSettled(left, right) ? OfRest(@operator, plan, left, right, [], withTarget) : (OperandOrder.AsWritten, []);
     }
 
     private static bool IsFloating(OperationPlan? plan) => plan is { OperandDestination: VBSingleType or VBDoubleType };
 
-    private static (OperandOrder, ImmutableArray<BoundNode>) OfFloating(BoundNode left, BoundNode right)
+    // the order beside the calls of the right operand that are made ahead.
+    private static (OperandOrder, ImmutableArray<BoundNode>) OfWaited(
+        string @operator, OperationPlan? plan, BoundNode left, BoundNode right, ImmutableArray<BoundNode> ofRight, VBType? withTarget)
     {
         var ahead = ImmutableArray.CreateBuilder<BoundNode>();
-        CollectWaiting(left, isWaited: false, ahead);
+        CollectWaited(left, isWaited: false, ahead);
         var ofLeft = ahead.Count;
-        CollectWaiting(right, isWaited: true, ahead);
-        return ofLeft > 0 || ahead is not [var only] || !IsEvaluatedFirst(only, right) ? (OperandOrder.CallsFirst, ahead.ToImmutable())
-            : left is BoundLiteral ? (OperandOrder.AsWritten, [])
-            : (OperandOrder.RightFirst, [only]);
+        ahead.AddRange(ofRight);
+        var rest = RunsCode(right, ofRight);
+        if (ofLeft == 0 && !rest && ofRight is [var only] && IsEvaluatedFirst(only, right))
+        {
+            if (IsSettled(left, right))
+            {
+                return (OperandOrder.AsWritten, []);
+            }
+
+            // a left operand that can raise an error raises it before the rest of the right one does.
+            if (EnclosedBy(left) is BoundVariable || ReferenceEquals(EnclosedBy(right), only))
+            {
+                return (OperandOrder.RightFirst, ofRight);
+            }
+        }
+
+        // the right operand makes them ahead of itself.
+        if (!IsFloating(plan) && IsSettled(left, right))
+        {
+            return (OperandOrder.AsWritten, []);
+        }
+
+        return rest ? OfRest(@operator, plan, left, right, ahead.ToImmutable(), withTarget) : (OperandOrder.AsWritten, ahead.ToImmutable());
     }
 
-    // the calls of a floating-point operation made while a value of it waits, in the order they are written.
-    private static void CollectWaiting(BoundNode node, bool isWaited, ImmutableArray<BoundNode>.Builder calls)
+    // the order beside a right operand that runs code in its place, after the calls made ahead.
+    private static (OperandOrder, ImmutableArray<BoundNode>) OfRest(
+        string @operator, OperationPlan? plan, BoundNode left, BoundNode right, ImmutableArray<BoundNode> ahead, VBType? withTarget)
     {
-        if (isWaited && (ArgumentOrder.IsCall(node) || node is BoundNew))
+        if (!IsReadLate(@operator, plan, PlaceTypeOf(left, withTarget)))
+        {
+            return (OperandOrder.LeftFirst, ahead);
+        }
+
+        // a place found by nothing the right operand changes is found after it: the right operand makes the calls ahead of itself.
+        var subscripts = ImmutableArray.CreateBuilder<BoundNode>();
+        CollectSubscripts(left, right, subscripts);
+        return (OperandOrder.LeftPlaceFirst, subscripts.Count == 0 ? [] : [.. ahead, .. subscripts]);
+    }
+
+    // the calls of an expression that a value of it waits for, in the order they are written: every node that can make one is walked.
+    private static void CollectWaited(BoundNode node, bool isWaited, ImmutableArray<BoundNode>.Builder calls)
+    {
+        if (isWaited && (ArgumentOrder.IsCall(node) && !IsOfAReturnedArray(node) || node is BoundNew))
         {
             calls.Add(node);
             return;
@@ -111,37 +137,109 @@ internal static class OperandOrders
 
         switch (node)
         {
-            case BoundBinary binary:
-                CollectWaiting(binary.Left, isWaited, calls);
-                CollectWaiting(binary.Right, isWaited || IsFloating(binary.Plan), calls);
-                break;
-            case BoundUnary unary:
-                CollectWaiting(unary.Operand, isWaited, calls);
-                break;
-            case BoundCall { BoundArguments: [{ Value: { } argument }] }:
-                CollectWaiting(argument, isWaited, calls);
-                break;
-            case BoundIndex index:
-                foreach (var subscript in index.Arguments)
+            // nothing waits for an element of the array a function returns, whatever its type.
+            case var _ when IsOfAReturnedArray(node):
+                foreach (var operand in ArgumentOrder.OperandsOf(node))
                 {
-                    CollectWaiting(subscript, isWaited, calls);
+                    CollectWaited(operand, isWaited: false, calls);
+                }
+
+                break;
+
+            case BoundBinary binary:
+                CollectWaited(binary.Left, isWaited, calls);
+                CollectWaited(binary.Right, isWaited || IsFloating(binary.Plan), calls);
+                break;
+
+            case BoundCall { BoundArguments: { } arguments } when ArgumentOrder.IsCall(node):
+                var order = ArgumentOrder.Of(arguments);
+                for (var i = 0; i < arguments.Length; i++)
+                {
+                    CollectArgument(arguments[i], order.IsCall(i) || order.Hoists(i), calls);
+                }
+
+                break;
+
+            // a member of an object declared as its class: every argument waits for the object, when there is more than one.
+            case BoundMember { BoundArguments: { } arguments } member:
+                if (member.Owner is { } owner)
+                {
+                    CollectWaited(owner, isWaited: false, calls);
+                }
+
+                var isOne = arguments.Count(static argument => argument.Passing is not ArgumentPassing.Omitted) < 2;
+                foreach (var argument in arguments)
+                {
+                    CollectArgument(argument, !isOne && argument.Passing is not ArgumentPassing.ParamArray, calls);
+                }
+
+                break;
+
+            default:
+                foreach (var operand in ArgumentOrder.OperandsOf(node))
+                {
+                    CollectWaited(operand, isWaited, calls);
                 }
 
                 break;
         }
     }
 
-    // whether evaluating the node evaluates the call, which is the only one in it, before anything else it reads.
+    private static bool IsOfAReturnedArray(BoundNode node)
+        => node is BoundIndex { Callee: BoundCall { Procedure: ITypedSymbol { ResolvedType: VBArrayType } } };
+
+    private static void CollectArgument(BoundArgument argument, bool isWaited, ImmutableArray<BoundNode>.Builder calls)
+    {
+        if (argument.Value is { } value)
+        {
+            CollectWaited(value, isWaited, calls);
+        }
+
+        foreach (var element in argument.Elements)
+        {
+            CollectWaited(element, isWaited, calls);
+        }
+    }
+
+    // whether evaluating the node evaluates the call, which is the only one of it that is waited for, before anything that shows it.
     private static bool IsEvaluatedFirst(BoundNode call, BoundNode node) => node switch
     {
         _ when ReferenceEquals(call, node) => true,
-        BoundBinary { Order: OperandOrder.RightFirst, Right: var right } => IsEvaluatedFirst(call, right),
-        BoundBinary { Left: BoundLiteral, Right: var right } => IsEvaluatedFirst(call, right),
+        BoundBinary { Ahead: [var first, ..] } => ReferenceEquals(call, first),
+        BoundBinary { Left: var left, Right: var right } when IsSettled(left, right) => IsEvaluatedFirst(call, right),
         BoundBinary { Order: OperandOrder.AsWritten, Left: var left } => IsEvaluatedFirst(call, left),
         BoundUnary { Operand: var operand } => IsEvaluatedFirst(call, operand),
         BoundCall { BoundArguments: [{ Value: { } argument }] } => IsEvaluatedFirst(call, argument),
         _ => false,
     };
+
+    // whether nothing the code beside it runs can change the node, nor can reading it raise an error: a literal, or a variable of the activation that holds a
+    // value of its own and is given to no call by reference.
+    private static bool IsSettled(BoundNode node, BoundNode beside) => EnclosedBy(node) switch
+    {
+        BoundLiteral => true,
+        BoundVariable { Slot: not null, Variable: ITypedSymbol { ResolvedType: VBNumericType or VBBooleanType or VBDateType or VBStringType } and Symbol variable }
+            => !(variable is VBParameterSymbol parameter && BoundArgument.IsByRef(parameter)) && !MayBeGiven(variable, beside),
+        _ => false,
+    };
+
+    // whether a call the node makes may be given the variable itself: one of the standard library that takes values alone is not.
+    private static bool MayBeGiven(Symbol variable, BoundNode node)
+        => ArgumentOrder.CallsIn(node).Any(call => call is BoundCall { Procedure: var function, BoundArguments: { } arguments } && IsOfTheLibrary(function)
+                && arguments.All(static argument => argument.Passing is ArgumentPassing.Value or ArgumentPassing.Omitted)
+            ? arguments.Any(argument => argument.Value is { } value && MayBeGiven(variable, value))
+            : call.Expression.Descendants().Prepend(call.Expression).OfType<SimpleNameExpressionNode>()
+                .Any(name => string.Equals(name.IdentifierName, variable.Name, StringComparison.OrdinalIgnoreCase)));
+
+    private static BoundNode EnclosedBy(BoundNode node)
+    {
+        while (node is BoundUnary { Plan: null, Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: var enclosed })
+        {
+            node = enclosed;
+        }
+
+        return node;
+    }
 
     private static bool IsReadLate(string @operator, OperationPlan? plan, VBType? place) => plan switch
     {
@@ -169,29 +267,36 @@ internal static class OperandOrders
 
     private static VBType? ElementTypeOf(VBType? array) => (array as VBArrayType)?.ItemType;
 
-    // the subscripts a place is found by, which are evaluated as it is.
-    private static void CollectSubscripts(BoundNode? place, ImmutableArray<BoundNode>.Builder subscripts)
+    // the subscripts a place is found by, which are evaluated as it is, but those nothing beside it can change.
+    private static void CollectSubscripts(BoundNode? place, BoundNode beside, ImmutableArray<BoundNode>.Builder subscripts)
     {
         switch (place)
         {
             case BoundUnary unary:
-                CollectSubscripts(unary.Operand, subscripts);
+                CollectSubscripts(unary.Operand, beside, subscripts);
                 break;
             case BoundMember member:
-                CollectSubscripts(member.Owner, subscripts);
+                CollectSubscripts(member.Owner, beside, subscripts);
+                subscripts.AddRange(member.Subscripts.Where(subscript => !IsSettled(subscript, beside)));
                 break;
             case BoundIndex index:
-                CollectSubscripts(index.Callee, subscripts);
-                subscripts.AddRange(index.Arguments.Where(static subscript => subscript is not BoundLiteral));
+                CollectSubscripts(index.Callee, beside, subscripts);
+                subscripts.AddRange(index.Arguments.Where(subscript => !IsSettled(subscript, beside)));
                 break;
         }
     }
 
-    // whether evaluating the node runs code that can change what is beside it, or show when it runs: any call but one of a function that only computes.
-    private static bool RunsCode(BoundNode node) => ArgumentOrder.ContainsNew(node) || ArgumentOrder.CallsIn(node).Any(static call => call is not BoundCall
-    {
-        Procedure: var function, BoundArguments: [{ Value: { } argument }]
-    } || !IsComputed(function) || RunsCode(argument));
+    // whether evaluating the node runs code that can change what is beside it, or show when it runs: any call but one of a function that only computes, and
+    // but those already made.
+    private static bool RunsCode(BoundNode node, ImmutableArray<BoundNode> made = default)
+        => ArgumentOrder.NewIn(node).Any(created => !IsMade(created, made)) || ArgumentOrder.CallsIn(node).Any(call => !IsMade(call, made) && (call is not BoundCall
+        {
+            Procedure: var function, BoundArguments: [{ Value: { } argument }]
+        } || !IsComputed(function) || RunsCode(argument, made)));
+
+    private static bool IsMade(BoundNode call, ImmutableArray<BoundNode> made) => !made.IsDefault && made.Any(each => ReferenceEquals(each, call));
+
+    private static bool IsOfTheLibrary(Symbol function) => function.GetProperty(SymbolProperties.ExternalTarget) is not null;
 
     // the functions of the library's Math module, but Rnd, which draws a number.
     private static readonly Lazy<FrozenSet<string>> Computed = new(static () => typeof(IStdMathModule).GetMethods()

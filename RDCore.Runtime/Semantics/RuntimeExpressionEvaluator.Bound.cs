@@ -908,7 +908,7 @@ public sealed partial class RuntimeExpressionEvaluator
         IRuntimeSession session, BoundBinary binary, RuntimeEvaluationContext context, out ArgumentCalls? ahead)
     {
         ahead = null;
-        if (binary.Order is not (OperandOrder.CallsFirst or OperandOrder.LeftPlaceFirst) || binary.Ahead.IsEmpty)
+        if (binary.Order is OperandOrder.RightFirst || binary.Ahead.IsEmpty)
         {
             return null;
         }

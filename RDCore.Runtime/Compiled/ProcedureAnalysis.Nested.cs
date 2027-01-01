@@ -493,11 +493,16 @@ internal sealed partial class ProcedureAnalysis
         return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
     }
 
-    // the calls a floating-point operation makes ahead of both its operands (BoundBinary.Ahead), in what they were translated to; refused, for the
-    // interpreter to evaluate, when one of them is not found.
+    // the calls an operation makes ahead of both its operands (BoundBinary.Ahead), in what they were translated to; refused, for the interpreter to
+    // evaluate, when one of them is not found. The place of a left operand read late is the interpreter's, beside a call.
     private IReadOnlyList<CallAhead>? CallsAheadOf(BoundBinary operation, object left, object right)
     {
-        if (operation.Order is not (OperandOrder.RightFirst or OperandOrder.CallsFirst))
+        if (operation.Order is OperandOrder.LeftPlaceFirst)
+        {
+            return CallsNoneAhead(operation) ? [] : null;
+        }
+
+        if (operation.Ahead.IsEmpty)
         {
             return [];
         }
@@ -512,6 +517,18 @@ internal sealed partial class ProcedureAnalysis
 
         Refuse(IneligibilityKind.Operator, operation.Operation.Token, operation.Expression.SourceLocation);
         return null;
+    }
+
+    // whether an operation makes no call ahead of its operands; refused when it does, by an operation compiled code makes none ahead of.
+    private bool CallsNoneAhead(BoundBinary operation)
+    {
+        if (!operation.Ahead.Any(ArgumentOrder.ContainsCall))
+        {
+            return true;
+        }
+
+        Refuse(IneligibilityKind.Operator, operation.Operation.Token, operation.Expression.SourceLocation);
+        return false;
     }
 
     // the calls the translated node is made of that no other of them makes, left to right: those given, or any.

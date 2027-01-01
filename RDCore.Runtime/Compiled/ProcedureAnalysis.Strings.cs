@@ -69,9 +69,12 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var appended = new List<TextNode>();
+        // the outermost operation that makes calls ahead makes those of every one inside it.
+        IReadOnlyList<CallAhead> ahead = [];
         var node = text;
         while (node is ConcatNode concat)
         {
+            ahead = ahead.Count > 0 ? ahead : concat.Ahead;
             appended.Add(concat.Right);
             node = concat.Left;
         }
@@ -82,7 +85,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         appended.Reverse();
-        return new TextAppendStep(offset, slot, appended);
+        return new TextAppendStep(offset, slot, appended, ahead);
     }
 
     // MS-VBAL §5.4.3.5: a Mid statement of a String variable of the activation, in characters: its start and its length let-coerced to Long, as the
@@ -174,7 +177,9 @@ internal sealed partial class ProcedureAnalysis
                     return null;
                 }
 
-                return left is TextConstantNode { Text: var l } && right is TextConstantNode { Text: var r } ? new TextConstantNode(string.Concat(l, r)) : new ConcatNode(left, right);
+                return left is TextConstantNode { Text: var l } && right is TextConstantNode { Text: var r } ? new TextConstantNode(string.Concat(l, r))
+                    : CallsAheadOf(joined, left, right) is { } ahead ? new ConcatNode(left, right, ahead)
+                    : null;
 
             // the library's Chr$ of a whole number: any other argument is let-coerced to a Long by the interpreter's call.
             case BoundCall { Procedure: var chr, BoundArguments: [{ Value: { } code }] } when IsChrString(chr) && WholeOf(code) is { } whole:
@@ -286,7 +291,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return Read(new TextCompareNode(comparison, left, right), compared);
+        return CallsAheadOf(compared, left, right) is { } ahead ? Read(new TextCompareNode(comparison, left, right, ahead), compared) : null;
     }
 
     // whether a comparison of a Variant's value is one of two Strings: each side an expression of Strings Text translates, one of them at least joined by an &

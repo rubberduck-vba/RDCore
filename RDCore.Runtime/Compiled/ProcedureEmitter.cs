@@ -2397,8 +2397,10 @@ internal sealed partial class ProcedureEmitter
 
             case IntegralNode integral:
             {
+                var ahead = EmitAhead(integral.Ahead, failure);
                 var left = EmitPayload(integral.Left, failure);
                 var right = EmitPayload(integral.Right, failure);
+                ForgetAhead(ahead);
                 var result = _il.DeclareLocal(typeof(long));
                 _il.Emit(OpCodes.Ldc_I4, (int)integral.Kind);
                 Load(left, integral.Left.Kind);
@@ -2418,8 +2420,10 @@ internal sealed partial class ProcedureEmitter
 
             case LogicalNode logical:
             {
+                var ahead = EmitAhead(logical.Ahead, failure);
                 var left = EmitPayload(logical.Left, failure);
                 var right = EmitPayload(logical.Right, failure);
+                ForgetAhead(ahead);
                 var result = _il.DeclareLocal(typeof(long));
                 _il.Emit(OpCodes.Ldc_I4, (int)logical.Operator);
                 _il.Emit(OpCodes.Ldc_I4, (int)logical.Kind);

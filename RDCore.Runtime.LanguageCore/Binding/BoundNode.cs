@@ -33,7 +33,7 @@ public sealed record class BoundBinary(VBBinaryOperatorExpressionNode Operation,
     public OperandOrder Order { get; init; }
 
     // RD-VBAL §5.6.9.2
-    // what is evaluated ahead of both operands, in order: the calls of RightFirst and CallsFirst, the subscripts of LeftPlaceFirst.
+    // what is evaluated ahead of both operands, in order: the calls a value of either waits for, then the subscripts of LeftPlaceFirst.
     public ImmutableArray<BoundNode> Ahead { get; init; } = [];
 }
 
@@ -71,6 +71,11 @@ public sealed record class BoundMember(
     // MS-VBAL §5.6.12
     // what a late-bound member returns is a Variant whatever it declares: an Integer property read that way widens where an Integer overflows.
     public bool IsLateBound { get; init; }
+
+    // MS-VBAL §5.6.13
+    // what is written in the parentheses after a member bound with no declaration: the subscripts of an array field of a record, or the arguments of a
+    // member found as the call is made.
+    public ImmutableArray<BoundNode> Subscripts { get; init; } = [];
 }
 
 // MS-VBAL §5.6.10, §5.2.3.1.4

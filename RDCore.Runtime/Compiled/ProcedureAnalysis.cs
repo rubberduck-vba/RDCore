@@ -1744,7 +1744,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return Text(bound) is { } text ? new TextCompareNode(comparison, new TextSelectorNode(select), text) : null;
+        return Text(bound) is { } text ? new TextCompareNode(comparison, new TextSelectorNode(select), text, []) : null;
     }
 
     // an expression bound as the interpreter binds it where it is written: in a With block, a member with no object before the dot is a member of the
@@ -1931,6 +1931,7 @@ internal sealed partial class ProcedureAnalysis
             // MS-VBAL §5.6.9.7: two object references compared as they are.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } compared:
                 return TryObjectOperand(compared.Left, out var leftObject, out var leftMade) && TryObjectOperand(compared.Right, out var rightObject, out var rightMade)
+                    && CallsNoneAhead(compared)
                     ? new IsNode(leftObject, rightObject, leftMade, rightMade)
                     : null;
 
@@ -2116,7 +2117,9 @@ internal sealed partial class ProcedureAnalysis
                     return null;
                 }
 
-                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(@operator, left, right) : null;
+                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right && CallsNoneAhead(binary)
+                    ? new VariantBinaryNode(@operator, left, right)
+                    : null;
 
             case BoundUnary { Plan: { IsDeferred: true } plan, Operand: var operand } unary when plan.Operator is Tokens.NegationOp or Tokens.LogicalNotOp:
                 return Dynamic(operand) is { } value ? new VariantUnaryNode(plan.Operator, value, unary.NegatesAConstantExpression) : null;
@@ -2223,7 +2226,7 @@ internal sealed partial class ProcedureAnalysis
         if (effective is not ScalarKind.Boolean && ScalarKinds.IsIntegral(effective)
             && plan.Operator is Tokens.AdditionOp or Tokens.SubtractionOp or Tokens.MultiplicationOp or Tokens.IntegerDivisionOp or Tokens.ModuloOp)
         {
-            return new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary));
+            return CallsAheadOf(binary, l, r) is { } ahead ? new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary), ahead) : null;
         }
 
         if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
@@ -2233,7 +2236,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (VariantOperators.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
         {
-            return new LogicalNode(logical, l, r, effective);
+            return CallsAheadOf(binary, l, r) is { } ahead ? new LogicalNode(logical, l, r, effective, ahead) : null;
         }
 
         // MS-VBAL §5.6.9.3.7: ^ is of Doubles, its operands let-coerced to Double.

@@ -78,22 +78,24 @@ A `VBVariantValue`'s `TypeInfo` mirrors its wrapped value's; see
 a variable takes its value if a call in the same expression changes that variable. RD-VBA does what MS-VBA does. Only a
 right operand that makes a call, or creates an object with `New`, makes the order visible.
 
-The type the operands are converted to, and what the left operand is, decide:
+Some calls are made ahead of the whole expression ([below](#the-calls-made-ahead)). For the rest, the type the operands are
+converted to, and what the left operand is, decide:
 
 |Operation|The left operand|
 |---|---|
-|Of `Single` or `Double` operands, which every `/`, every `^` and any operation of a `Date` are|Evaluated after the calls of the right operand, whatever it is|
+|Of `Single` or `Double` operands, which every `/`, every `^` and any operation of a `Date` are|Evaluated after the calls of the right operand, which are made ahead|
 |Of `String` operands, when the left one is a `String` in a place|Read after the right operand|
 |Of a `Variant` operand, when the left one is a `Variant` in a place|Read after the right operand|
 |Of a `Variant` operand, when the left one is a `String` in a place and the operator is not a logical one|Read after the right operand|
-|Any other|Evaluated before the right operand, and its value kept|
+|Any other|Evaluated after the calls made ahead and before the rest of the right operand, and its value kept|
 
 A *place* is a variable, a field of a record or an element of an array, in parentheses or not. These are not places: a
 member of an object (`o.Name`), what a call or an operation gives, a fixed-length `String`, and an element of an array that
 a `Variant` holds. So `r.V + Change(r.V)` reads the `Variant` field `V` of the record `r` after the call, and
 `o.V + Change(o.V)` reads the member `V` of the object `o` before it.
 
-The index of a `String` or `Variant` element is evaluated before the right operand, and the element is read after it.
+The index of a `String` or `Variant` element is evaluated after the calls made ahead and before the rest of the right operand,
+and the element is read after it.
 
 In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by reference and returns the new value:
 
@@ -108,11 +110,22 @@ In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by r
 |`x = B(a) + a + B(a)`|`Double`|`17`|
 |`x = B(a) - Sqr(a)`|`Long`, `Double`|`3`|
 
-### The calls of a floating-point operation
+### The calls made ahead
 
-An operation of `Single` or `Double` operands makes a call ahead of both operands when a value of the operation would
-otherwise wait for it. Those calls are made in the order they are written. What comes before every value is evaluated in its
-place, after them. With functions that return a `Double`:
+A call that a value waits for is made ahead of everything else in the expression, whatever the operations around it are. A value
+waits for a call in two places:
+
+- The left operand of an operation of `Single` or `Double` operands waits for each call in the right operand.
+- The last argument of a call waits for each call in the arguments before it
+  ([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).
+  In a call of a member of an object declared as its class, with more than one argument, the object waits for the calls in all of them.
+
+Nothing waits for a function whose returned array is indexed at once, as `Values()(1)` does: it is called in its place.
+
+Those calls are made in the order they are written. Only the calls are: the operations around them are computed in their place,
+with what the variables hold by then. A call in the argument of a call made ahead is part of it.
+
+With `F`, `G`, `H` and `K` that return a `Double`:
 
 |Expression|The functions are called in this order|
 |---|---|
@@ -121,8 +134,26 @@ place, after them. With functions that return a `Double`:
 |`F() * G() + H() * K()`|`G`, `H`, `K`, `F`|
 |`Sqr(2 * Log(F())) * Cos(6.28 * G())`|`F`, `G`|
 
-In the last one, `2` waits for `Log`, so that no function is left in its place. The same functions, returning a `Long` or a
-`Variant`, are called from left to right.
+In the last one, `2` waits for `Log`, so that no function is left in its place.
+
+With `G`, `H` and `K` that return a `Long`, and `F` a `Double`:
+
+|Expression|The functions are called in this order|
+|---|---|
+|`G() - H()`|`G`, `H`|
+|`F() * (G() - H())`|`G`, `H`, `F`|
+|`G() + CLng(1.5 * H())`|`H`, `G`|
+|`G() + CLng(F() * H())`|`H`, `G`, `F`|
+|`G() + Add(H(), K())`|`H`, `G`, `K`, `Add`|
+
+And with a `Long` `n` that is `4`, which `B` adds 1 to:
+
+|Expression|Value|Read after the call|
+|---|---|---|
+|`n - B(n)`|`-1`|No: nothing waits for `B`|
+|`1.5 * (n - B(n))`|`0`|Yes: `1.5` waits for `B`|
+|`(n - B(n)) * 1.5`|`-1.5`|No|
+|`n - CLng(1.5 * B(n))`|`-3`|Yes: `1.5` waits for `B`|
 
 > [!NOTE]
 > **Deliberate difference.** When a call changes a `String` that is the left operand, MS-VBA may read the memory the old

@@ -81,6 +81,105 @@ public sealed class OperandOrderTests
             ("x = CDbl(a) - B(a)", "0"),
             ("x = a & B(a)", "45"));
 
+    private const string Added = "Private Function Twice(ByVal x As Long) As Long\r\n    Twice = x * 2\r\nEnd Function\r\n"
+        + "Private Function Joined(ByVal a As Long, ByVal b As Long) As Long\r\n    Joined = a * 10 + b\r\nEnd Function";
+
+    // the functions of Traced return a Long, and D a Double. Add and Total write +; each element of r.A is its index, and so is the D of each of e.
+    private static readonly string Mixed = string.Join("\r\n",
+        "Private Type TMixed", "    A(1 To 9) As Long", "    D As Double", "End Type", "Private r As TMixed, e(1 To 9) As TMixed, o As Host",
+        "Private Sub Fill()", "    Dim i As Long", "    For i = 1 To 9", "        r.A(i) = i", "        e(i).D = i", "    Next", "    Set o = New Host", "End Sub",
+        "Private Function D() As Double", "    Trail = Trail & \"D\"", "    D = 6", "End Function",
+        "Private Function Vals() As Variant", "    Trail = Trail & \"V\"", "    Vals = Array(1, 2)", "End Function",
+        "Private Function Longs() As Long()", "    Dim a(0 To 2) As Long", "    Trail = Trail & \"L\"", "    Longs = a", "End Function",
+        "Private Function Tx() As String", "    Trail = Trail & \"T\"", "    Tx = \"ax\"", "End Function",
+        "Private Function Add(ByVal a As Long, ByVal b As Long) As Long", "    Trail = Trail & \"+\"", "    Add = a * 10 + b", "End Function",
+        "Private Function Total(ParamArray a() As Variant) As Long", "    Trail = Trail & \"+\"", "    Total = a(0) + a(1)", "End Function",
+        Traced("Long"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ACallAValueWaitsFor_IsMadeAheadOfTheWholeExpression(VBExecutionEngine engine)
+        => await AssertAsync(engine, Mixed, "Dim x As Double, t As String", "Fill : Trail = \"\"", "Trail",
+            ("x = D() * (G() - H())", "GHD"),
+            ("x = (G() - H()) * D()", "DGH"),
+            ("x = G() + CLng(1.5 * H())", "HG"),
+            ("x = G() + CLng(D() * H())", "HGD"),
+            ("x = G() + CLng(D() * (H() - K()))", "HKGD"),
+            ("x = G() + H() + CLng(1.5 * K())", "KGH"),
+            ("x = G() + CLng(1.5 * H()) + K()", "HGK"),
+            ("x = G() + CLng(Sqr(4 * H()) * K())", "KGH"),
+            ("x = (G() + 1) \\ CLng(1.5 * H())", "HG"),
+            ("x = G() And CLng(1.5 * H())", "HG"),
+            ("If G() < CLng(1.5 * H()) Then x = 1", "HG"),
+            ("t = G() & CLng(1.5 * H()) & K()", "HGK"),
+            ("t = t & G() & CLng(1.5 * H())", "HG"),
+            ("If CStr(G()) = CStr(1.5 * H()) Then x = 1", "HG"),
+            ("x = G() + P(CLng(1.5 * H()))", "HGP"),
+            ("x = D() * P(CLng(1.5 * H()))", "HPD"),
+            ("x = G() + Add(H(), K())", "HGK+"),
+            ("x = G() + Add(K(), CLng(1.5 * H()))", "KHG+"),
+            ("x = G() + Total(H(), K())", "GHK+"),
+            ("x = G() + o.Add(H(), K())", "HKG"),
+            ("x = Add(G(), CLng(1.5 * H()))", "GH+"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ACallInsideAnyKindOfOperand_IsMadeAheadOfADoubleBeforeIt(VBExecutionEngine engine)
+        => await AssertAsync(engine, Mixed, "Dim x As Double", "Fill : Trail = \"\"", "Trail",
+            ("x = D() * r.A(G())", "GD"),
+            ("x = G() + r.A(CLng(1.5 * H()))", "HG"),
+            ("x = D() * e(G()).D", "GD"),
+            ("x = D() * e(G()).A(H())", "GHD"),
+            ("With r : x = D() * .A(G()) : End With", "GD"),
+            ("x = D() * UBound(Vals())", "VD"),
+            ("x = D() * IIf(G() > 0, 2, 3)", "GD"),
+            ("x = D() * (o Is Nothing Or G() > 0)", "GD"),
+            ("x = D() * -G()", "GD"),
+            ("x = D() * Longs()(1)", "DL"),
+            ("x = D() * CDbl(Tx() = \"x\")", "TD"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnErrorInAnOperand_IsRaisedAfterTheCallsMadeAhead_AndBeforeTheRestOfTheRightOne(VBExecutionEngine engine)
+        => await AssertAsync(engine, Mixed, "Dim x As Double, z As Long", "Fill : Trail = \"\" : On Error Resume Next", "Trail & Err.Number",
+            ("x = (1 \\ z) + H()", "11"),
+            ("x = (1 \\ z) + CLng(1.5 * H())", "H11"),
+            ("x = (1 \\ z) + CLng(1E+20 * H())", "H11"),
+            ("x = G() + CLng(1E+20 * H())", "HG6"),
+            ("x = D() - CDbl(CLng(1E+20 * H()))", "HD6"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ALongBesideACallThatADoubleWaitsFor_IsReadAfterTheCall(VBExecutionEngine engine)
+        => await AssertAsync(engine, $"{Bump("Long")}\r\n{Added}", "Dim a As Long, d As Double, x As Double", "a = 4 : d = 4", "x",
+            ("x = 1.5 * (a - B(a))", "0"),
+            ("x = (a - B(a)) * 1.5", "-1.5"),
+            ("x = d + (a + B(a))", "14"),
+            ("x = 1.5 * Abs(a - B(a))", "0"),
+            ("x = 2 * CDbl(a & B(a))", "110"),
+            ("x = a - CLng(1.5 * B(a))", "-3"),
+            ("x = a + CLng(a / B(a))", "6"),
+            ("x = 1.5 * (a - CLng(1.5 * (a - B(a))))", "7.5"),
+            ("x = a & CLng(1.5 * B(a))", "58"),
+            ("x = a Mod CLng(1.5 * B(a))", "5"),
+            ("x = a + Twice(CLng(1.5 * B(a)))", "21"),
+            ("x = B(a) + CLng(2 * Sqr(a))", "9"),
+            ("x = a + Joined(B(a), 1)", "56"),
+            ("x = a + Joined(1, B(a))", "19"),
+            ("x = (a) + CLng(1.5 * B(a))", "13"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AVariantBesideACallThatADoubleWaitsFor_IsComputedAsWritten(VBExecutionEngine engine)
+        => await AssertAsync(engine, Bump("Variant"), "Dim a As Variant, x As Double", "a = 4", "x",
+            ("x = 1.5 * (a * 2 - B(a))", "4.5"),
+            ("x = 1.5 * (a - B(a))", "0"));
+
     private const string Record = "Private Type TRec\r\n    V As Variant\r\n    S As String\r\n    L As Long\r\n    D As Double\r\nEnd Type\r\n"
         + "Private m As TRec, e(1 To 2) As TRec";
 
@@ -145,7 +244,9 @@ public sealed class OperandOrderTests
             ("x = da(i) - ND(i)", "19"),
             ("x = la(i) - NL(i)", "9"),
             ("x = la(i) / NL(i)", "20"),
-            ("x = va(i) - NV(i)", "10"));
+            ("x = va(i) - NV(i)", "10"),
+            ("x = la(i) - CLng(1.5 * NL(i))", "18"),
+            ("x = va(i) - CLng(1.5 * NL(i))", "18"));
 
     // every statement in a procedure of its own, after the same lines, and what it printed beside what MS-VBA gives.
     private static async Task AssertAsync(VBExecutionEngine engine, string module, string locals, string before, string printed,
@@ -156,7 +257,8 @@ public sealed class OperandOrderTests
         var program = string.Join("\r\n",
             ["Attribute VB_Name = \"Program\"", "Option Explicit", "Private Trail As String", module, .. procedures,
                 "Public Sub Main()", .. rows.Select((_, index) => $"    T{index}"), "End Sub", ""]);
-        var host = ("Host", ModuleWorkspace.ClassModule("Host", "Public V As Variant", "Public S As String", "Public L As Long", "Public D As Double"));
+        var host = ("Host", ModuleWorkspace.ClassModule("Host", "Public V As Variant", "Public S As String", "Public L As Long", "Public D As Double",
+            "Public Function Add(ByVal a As Long, ByVal b As Long) As Long", "    Add = a * 10 + b", "End Function"));
 
         var output = await ModuleWorkspace.RunAsync([host], program, engine);
 
