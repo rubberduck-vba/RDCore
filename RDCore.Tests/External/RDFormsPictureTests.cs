@@ -139,7 +139,7 @@ public sealed class RDFormsPictureTests
 
     private static void OnForm(FormDesignerKind kind, Action<RDFormsFormHost, object> test)
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(Definition(kind));
         try
         {
@@ -207,7 +207,7 @@ public sealed class RDFormsPictureTests
             "  <Image Name=\"Image1\" Picture=\"assets/logo.gif\" />\n" +
             "  <Image Name=\"Image2\" Picture=\"assets/none.gif\" />\n" +
             "</Form>\n";
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.RDForms,

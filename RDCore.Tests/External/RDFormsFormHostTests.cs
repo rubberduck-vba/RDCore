@@ -279,7 +279,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHostsServer_SaysWhatAPictureOfAFormsFilePictures()
     {
         var file = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Gif(7, 5);
-        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         var form = forms.Create(PortedForm(
             "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
             $"  <Image Name=\"Image1\" Picture=\"{Convert.ToBase64String(file)}\" />\n" +

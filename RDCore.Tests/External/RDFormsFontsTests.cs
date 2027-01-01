@@ -152,7 +152,7 @@ public sealed class RDFormsFontsTests
     }
 
     private static object? Read(RDFormsFont font, string member)
-        => RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Get, [], CultureInfo.InvariantCulture);
+        => RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Get, [], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
 
     [TestMethod]
     [DataRow("Bold", true)]
@@ -169,7 +169,7 @@ public sealed class RDFormsFontsTests
 
         Assert.AreEqual(FormFontParts.All & ~FormFontParts.Weight, label.InheritedParts(Properties.Font));
         Assert.AreEqual(new FormFont("Arial", 12, FormFont.BoldWeight), label.Get(Properties.Font));
-        Assert.AreEqual(("Arial", 12m, true), (Read(kept, "Name"), (decimal)RDFormsValues.LetCoerced(Read(kept, "Size"), typeof(decimal), CultureInfo.InvariantCulture)!, Read(kept, "Bold")));
+        Assert.AreEqual(("Arial", 12m, true), (Read(kept, "Name"), (decimal)RDFormsValues.Unwrapped(Read(kept, "Size"))!, Read(kept, "Bold")));
         Assert.AreSame(kept, fonts.FontOf(label, Properties.Font));
     }
 
