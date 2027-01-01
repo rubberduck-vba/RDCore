@@ -3,8 +3,8 @@
 > [!NOTE]
 > This section is RD-VBAL's own. MS-VBAL has no section for the libraries of forms.
 
-`Screen` is the primary screen. The `VB` library has one, in the unit of the project ([below](#the-unit-of-the-project)), and RDForms has one, in pixels. RD-VBA implements both objects itself. Each is one object
-of the session, and its class is the `Screen` of its library.
+`Screen` is the primary screen. The `VB` library has one, in the unit of the project ([below](#the-unit-of-the-project)), and RDForms has one, in pixels. RD-VBA
+implements both objects itself. Each is one object of the session, and its class is the `Screen` of its library.
 
 |Object|Also written|`Width` and `Height`|
 |---|---|---|
@@ -34,9 +34,9 @@ session, a test session and a built program have the same unit as `rdc run`.
 The name of the class, as in `Dim s As Screen`, means the same library's. A declaration of the project named `Screen` comes before both, as for any other name
 ([**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md)).
 
-`(Screen.Width - Me.Width) / 2` centres an RDForms form from its own code, as both are in pixels. It centres a VB6 form, whose `Width` is in twips, in a
-project whose `VB.Screen` is in twips. A standard module that places an RDForms form writes `RDForms.Screen` in a project whose `VB.Screen` is in twips. `rdc port` writes the code of the form
-it ports for the project's unit: in twips, it writes `VB.Screen`.
+`(Screen.Width - Me.Width) / 2` centres an RDForms form from its own code, as both are in pixels. It centres a VB6 form, whose `Width` is in twips, in a project
+whose `VB.Screen` is in twips. A standard module that places an RDForms form writes `RDForms.Screen` in a project whose `VB.Screen` is in twips. `rdc port`
+writes the code of the form it ports for the project's unit: in twips, it writes `VB.Screen`.
 
 ## Members
 

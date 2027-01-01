@@ -36,8 +36,8 @@ internal enum FormCodeEffect
 internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reason, params string[] Arguments)
 {
     // what the code of a warning ends with where it holds only if an object, which the port of the form does not know, is the form's, and the port of the form
-    // the code is in finds the line again, or writes it again as it does one that reads the screen: not one of a control's name, which only the port of the control's own form knows, nor one of Show, which the port
-    // of a form whose ShowModal is False does not look for.
+    // the code is in finds the line again, or writes it again as it does one that reads the screen: not one of a control's name, which only the port of the
+    // control's own form knows, nor one of Show, which the port of a form whose ShowModal is False does not look for.
     public const string UnknownObject = ".unknownObject";
 
     // a line of lengths of the screen and of a form the code does not name: each port finds it again, until every form is ported.

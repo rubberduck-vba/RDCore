@@ -135,7 +135,7 @@ A VB6 project with forms ported to RDForms may have them in pixels too, as those
 
 Without it, or with `"Twips"`, the project stays in twips. A program of several projects has the unit of the project you run.
 
-`Screen` is in pixels for the whole project, and a VB6 form that is not ported stays in twips: `(Screen.Width - Me.Width) / 2` is then wrong in that form. The
+With that choice, `Screen` is in pixels for the whole project, and a VB6 form that is not ported stays in twips: `(Screen.Width - Me.Width) / 2` is then wrong in that form. The
 port has a warning for each such line.
 
 Changing `ScreenUnit` by hand in a project whose forms are ported changes no code. Going from twips to pixels, rewrite the lines that read `Screen`:
@@ -143,8 +143,8 @@ Changing `ScreenUnit` by hand in a project whose forms are ported changes no cod
 |Code|Rewritten|
 |---|---|
 |`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|`Me.Left = (Screen.Width - Me.Width) / 2`|
-|`VB.Screen.Width`, in any other line|`(VB.Screen.Width / VB.Screen.TwipsPerPixelX * 15)`, which is in twips in either unit|
-|`VB.Screen.TwipsPerPixelX`|`15`|
+|`VB.Screen.Width` or `VB.Screen.Height`, in any other line|`(VB.Screen.Width / VB.Screen.TwipsPerPixelX * 15)`, which is in twips in either unit|
+|`VB.Screen.TwipsPerPixelX` that the code reads before these changes|`15`|
 
 An RD-VBA project whose code reads `VB.Screen` in twips needs the same changes.
 

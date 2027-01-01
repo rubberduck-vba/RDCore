@@ -328,7 +328,7 @@ le dossier du projet. Dans un projet qui en garde quelques-uns :
 |---|---|
 |Une ligne d'un module qui lit `Screen`, comme `n = Screen.Width`|Il la réécrit : `n = CSng(Screen.Width * 15)`.|
 |Une ligne d'un formulaire qui n'est pas porté, comme `Me.Left = (Screen.Width - Me.Width) / 2`|Il la laisse, avec un avertissement : les longueurs du formulaire sont encore en twips.|
-|Une ligne qui compare `Screen` à un formulaire tenu par une variable, comme `f.Left = (Screen.Width - f.Width) / 2`|Il la laisse, avec un avertissement. Elle est juste une fois tous les formulaires VB6 portés, et n'a alors pas d'avertissement.|
+|Une ligne qui place avec `Screen` un formulaire tenu par une variable, comme `f.Left = (Screen.Width - f.Width) / 2`|Il la laisse, avec un avertissement. Elle est juste une fois tous les formulaires VB6 portés, et n'a alors pas d'avertissement.|
 
 Un module que liste aussi un autre projet de l'espace de travail n'a qu'un texte pour les deux. Quand le portage devrait réécrire ses lignes qui lisent
 `Screen`, et que l'unité de l'autre projet ne change pas, le portage est refusé et aucun fichier ne change.
