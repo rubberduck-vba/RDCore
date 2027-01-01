@@ -394,6 +394,8 @@ public sealed class EnvironmentSessionProvider(
         ModuleCount = moduleCount;
         // App says the program is the workspace project, run from its folder; a built program says otherwise once it is composed.
         SessionApplication.Of(_session).Runs(project.Name, SessionFolderOf(workspaceRoot) ?? string.Empty);
+        // VB.Screen is in the unit of this project, which is the one that runs, whatever the projects it references say.
+        SessionScreen.Measures(_session, project.ScreenUnitIn(_environment.Language));
         // its forms' windows are an application named as App.Title is, the project's name until the program assigns another.
         Outside.Forms.ApplicationName = SessionApplication.Of(_session).Title;
         // and its forms are light until the program says otherwise. The form host outlives a session, so it is told again, before it makes the first one.

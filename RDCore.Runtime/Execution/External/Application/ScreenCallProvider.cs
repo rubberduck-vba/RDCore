@@ -7,6 +7,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Workspace;
 using System.Runtime.CompilerServices;
 using static RDCore.Runtime.Execution.External.Application.GlobalObjects;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
@@ -19,9 +20,10 @@ namespace RDCore.Runtime.Execution.External.Application;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>Width</c> and <c>Height</c> are the primary screen's size, which the form host reads: a <c>Single</c>, in twips, of VB's object, and a <c>Double</c>, in
-/// pixels, of RDForms'. Error 429 when the host has no RDForms. <c>TwipsPerPixelX</c> and <c>TwipsPerPixelY</c> ask no host: 15 of VB's, and 1 of RDForms', so
-/// that <c>Width / TwipsPerPixelX</c> is a number of pixels of either. <c>MousePointer</c>
+/// <c>Width</c> and <c>Height</c> are the primary screen's size, which the form host reads: a <c>Single</c> of VB's object, in the unit of the project that is
+/// run (<see cref="RDCoreProject.ScreenUnitIn"/>), and a <c>Double</c>, in pixels, of RDForms'. Error 429 when the host has no RDForms.
+/// <c>TwipsPerPixelX</c> and <c>TwipsPerPixelY</c> ask no host: 15 where the size is in twips, and 1 where it is in pixels, so that
+/// <c>Width / TwipsPerPixelX</c> is a number of pixels of either. <c>MousePointer</c>
 /// keeps the pointer the program assigns to either object, 0 to 15 or 99, and changes none on the screen. Every other member raises error 438.
 /// </para>
 /// </remarks>
@@ -81,19 +83,22 @@ public sealed class ScreenCallProvider(IRuntimeSession session) : IExternalCallP
         {
             ("WIDTH", PropertyGet) => Side(request, size => size.Width, isVisualBasic),
             ("HEIGHT", PropertyGet) => Side(request, size => size.Height, isVisualBasic),
-            ("TWIPSPERPIXELX" or "TWIPSPERPIXELY", PropertyGet) => Success(new VBSingleValue(isVisualBasic ? (float)TwipsPerPixel : 1)),
+            ("TWIPSPERPIXELX" or "TWIPSPERPIXELY", PropertyGet) => Success(new VBSingleValue(isVisualBasic ? (float)UnitsPerPixel : 1)),
             ("MOUSEPOINTER", PropertyGet) => Success(new VBIntegerValue(pointer.Value)),
             ("MOUSEPOINTER", PropertyLet) => PointerAssigned(request, resolver, pointer),
             _ => Error(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request, $"Screen.{name} is not implemented"),
         };
     }
 
-    // a side of the screen, in the unit of the lengths of the object's library.
+    // how many of the unit of VB's object a pixel has, in the program of the session.
+    private double UnitsPerPixel => SessionScreen.UnitOf(session) == ProjectScreenUnit.Twips ? TwipsPerPixel : 1;
+
+    // a side of the screen, in the object's unit.
     private RuntimeSemanticsEvaluationResult Side(ExternalCallRequest request, Func<ScreenSize, double> side, bool isVisualBasic)
         => AskHost(session, request, unattended =>
         {
             var pixels = side(Forms.GetScreenSize(unattended));
-            return isVisualBasic ? new VBSingleValue((float)(pixels * TwipsPerPixel)) : new VBDoubleValue(pixels);
+            return isVisualBasic ? new VBSingleValue((float)(pixels * UnitsPerPixel)) : new VBDoubleValue(pixels);
         });
 
     // VB6 keeps vbDefault (0) to vbSizeAll (15), and vbCustom (99): any other value is 380, and changes nothing.

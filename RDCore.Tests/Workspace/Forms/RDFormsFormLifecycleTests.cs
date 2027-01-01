@@ -123,11 +123,11 @@ public sealed class RDFormsFormLifecycleTests
                 "Dim o As Object", "Set o = Form2.Check1", "o.Tag = Form2.Text1", "Debug.Print o.Tag", "Unload Form2"));
     }
 
-    // RDForms' library has a Screen of its own, in pixels, which the standard module of an RD-VBA project with an RDForms form finds. A VB6 project's finds
-    // VB's, in twips.
+    // RDForms' library has a Screen of its own, in pixels, which the standard module of an RD-VBA project with an RDForms form finds, and VB's is in pixels too
+    // there. A VB6 project's finds VB's, in twips.
     [TestMethod]
     [DataRow(true, "VB", "15", "1", DisplayName = "VB6")]
-    [DataRow(false, "RDForms", "1", "15", DisplayName = "RD-VBA")]
+    [DataRow(false, "RDForms", "1", "1", DisplayName = "RD-VBA")]
     [TestCategory(TestCategories.Slow)]
     public async Task ABareScreen_InAModuleOfAProjectWithAnRDFormsForm_IsTheFirstReferencedLibrarys(
         bool isVB6, string library, string twipsPerPixel, string twipsPerUnit)

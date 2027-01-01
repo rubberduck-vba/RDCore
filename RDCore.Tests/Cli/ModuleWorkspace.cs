@@ -247,6 +247,14 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: false, libraries: libraries, forms: forms, language: language);
 
     /// <summary>
+    /// Runs <c>Program.Main</c> in a project whose file says the unit of <c>VB.Screen</c>, or none when <paramref name="screenUnit"/> is <see langword="null"/>.
+    /// </summary>
+    public static Task<string[]> RunInAUnitAsync(
+        string program, WorkspaceLibraries libraries, SupportedLanguage language, ProjectScreenUnit? screenUnit,
+        IReadOnlyList<(string Name, string Source, FormDescriptor Designer)> forms, VBExecutionEngine? engine = null, bool debug = false)
+        => RunCoreAsync([], program, errorsOnly: false, libraries: libraries, forms: forms, language: language, screenUnit: screenUnit, engine: engine, debug: debug);
+
+    /// <summary>
     /// Runs <c>Program.Main</c> like <see cref="RunAsync"/>, in a workspace that has other standard modules besides <c>Program</c>, for a project that
     /// references libraries, or only the standard library when <paramref name="libraries"/> is <see langword="null"/>.
     /// </summary>
@@ -415,13 +423,17 @@ internal static class ModuleWorkspace
     /// <param name="environment">What else the environment says, given the profile the workspace has; that profile when omitted.</param>
     /// <param name="engine">What runs the program, whatever engine the suite runs with; the suite's when omitted.</param>
     /// <param name="clock">What the runs of the run sessions are timed with; the machine's clock when omitted.</param>
+    /// <param name="forms">The forms of the workspace; none when omitted.</param>
+    /// <param name="language">The language of the project; RD-VBA when omitted.</param>
+    /// <param name="screenUnit">The unit of <c>VB.Screen</c> the project file says; none when omitted.</param>
     public static Task WithRunSessionsAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
         WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null,
-        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, VBExecutionEngine? engine = null, TimeProvider? clock = null)
+        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, VBExecutionEngine? engine = null, TimeProvider? clock = null,
+        IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, SupportedLanguage? language = null, ProjectScreenUnit? screenUnit = null)
         => RunCoreAsync(
             classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment, engine: engine,
-            runsClock: clock);
+            runsClock: clock, forms: forms, language: language, screenUnit: screenUnit);
 
     /// <summary>
     /// The project file of the workspace every run loads, which a client names the project by.
@@ -647,7 +659,8 @@ internal static class ModuleWorkspace
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
         Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null,
-        IFileSystem? sessionFileSystem = null, ILogger<EnvironmentSessionProvider>? logger = null, TimeProvider? runsClock = null)
+        IFileSystem? sessionFileSystem = null, ILogger<EnvironmentSessionProvider>? logger = null, TimeProvider? runsClock = null,
+        ProjectScreenUnit? screenUnit = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -681,6 +694,7 @@ internal static class ModuleWorkspace
             References = [.. (libraries?.References ?? []).Select(name => new RDCoreReference { Name = name })],
             PrecompilerConstants = new((constants ?? new Dictionary<string, string>()).ToDictionary(), StringComparer.OrdinalIgnoreCase),
             Build = build,
+            ScreenUnit = screenUnit,
         });
         var files = new Dictionary<string, MockFileData> { [Path.Combine(Root, ProjectFile.FileName)] = new(JsonSerializer.Serialize(project)) };
         foreach (var module in allModules)
