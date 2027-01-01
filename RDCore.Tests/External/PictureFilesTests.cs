@@ -189,25 +189,4 @@ public sealed class PictureFilesTests
         Assert.IsNull(files.NewReading()("logo.png", out var problem));
         Assert.IsNotNull(problem);
     }
-
-    [TestMethod]
-    [DataRow(".rdproj", "", DisplayName = "the folder of the project file above the form")]
-    [DataRow("Old.vbp", "", DisplayName = "the folder of a Visual Basic 6.0 project")]
-    [DataRow(null, "src", DisplayName = "no project file: the form's own folder")]
-    public void TheProjectsFolder_OfAForm_IsTheNearestWithAProjectFile(string? projectFile, string expected)
-    {
-        var fileSystem = Files((Path.Combine("src", "Form1.xaml"), new MockFileData("")));
-        if (projectFile is not null)
-        {
-            fileSystem.AddFile(Path.Combine(Folder, projectFile), new MockFileData(""));
-        }
-
-        var folder = PictureFiles.ProjectFolderOf(fileSystem, new Uri(Path.Combine(Folder, "src", "Form1.xaml")));
-
-        Assert.IsTrue(RDCore.SDK.Workspace.WorkspacePaths.Same(Path.Combine(Folder, expected), folder!), folder);
-    }
-
-    [TestMethod]
-    public void ADocumentThatIsNoFile_HasNoProjectFolder()
-        => Assert.IsNull(PictureFiles.ProjectFolderOf(new MockFileSystem(), new Uri("untitled:Form1.xaml")));
 }

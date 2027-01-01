@@ -31,12 +31,16 @@ public sealed class FormDrawingTests
     {
         public List<string> Asked { get; } = [];
 
+        public List<string?> Folders { get; } = [];
+
         public bool IsDisposed { get; private set; }
 
         public Task<string?> AskAsync(string request)
         {
-            // the method, a space, and the parameters: each has the text.
-            var read = JsonSerializer.Deserialize<DesignerShowParams>(request[(request.IndexOf(' ') + 1)..], RDCorePlatformJson.Options)!;
+            // the method, the project's folder and the parameters: each has the text.
+            var parts = request.Split('\t');
+            var read = JsonSerializer.Deserialize<DesignerShowParams>(parts[2], RDCorePlatformJson.Options)!;
+            Folders.Add(JsonSerializer.Deserialize<string?>(parts[1]));
             Asked.Add(read.Text);
             return answer is null ? Task.FromResult<string?>(Picture(read)) : answer(read);
         }
@@ -47,7 +51,8 @@ public sealed class FormDrawingTests
         public void Dispose() => IsDisposed = true;
     }
 
-    private static FormDrawing Sut(Func<IFormDrawingChild> start, TimeSpan? limit = null) => new(start, NullLogger<FormDrawing>.Instance, limit);
+    private static FormDrawing Sut(Func<IFormDrawingChild> start, TimeSpan? limit = null, Func<Uri?, string?>? folderOf = null)
+        => new(start, folderOf ?? (_ => null), NullLogger<FormDrawing>.Instance, limit);
 
     private static DesignerShowParams Show(string text, Uri? uri = null) => new() { Uri = uri ?? Document, Text = text };
 
@@ -70,6 +75,51 @@ public sealed class FormDrawingTests
         Assert.AreEqual(3, (await last)!.Picture!.Width);
         Assert.AreEqual(4, (await other)!.Picture!.Width);
         CollectionAssert.AreEquivalent(new[] { "1", "333", "4444" }, child.Asked);
+    }
+
+    // a project's folder may have any character a file system takes.
+    [TestMethod]
+    public async Task EachRequest_HasTheFolderOfItsDocumentsProject()
+    {
+        const string Folder = "C:\\mes projets\\é \"1\"\tb";
+        var child = new Child(_ => Task.FromResult<string?>("{}"));
+        using var sut = Sut(() => child, folderOf: uri => uri == Document ? Folder : null);
+
+        _ = await sut.DrawAsync(Show("show"), CancellationToken.None);
+        _ = await sut.DropAsync(new DesignerDropParams { Uri = Document, Text = "drop" }, CancellationToken.None);
+        _ = await sut.EditAsync(new DesignerEditParams { Uri = Document, Text = "edit" }, CancellationToken.None);
+        _ = await sut.DrawAsync(Show("none", new Uri("untitled:Form2.xaml")), CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "show", "drop", "edit", "none" }, child.Asked);
+        CollectionAssert.AreEqual(new[] { Folder, Folder, Folder, null }, child.Folders);
+    }
+
+    // the same document, asked again once its project is another: no picture of the first folder is left.
+    [TestMethod]
+    [TestCategory("External host")]
+    public void AFormsPictures_AreTheFilesOfTheFolderItsRequestHas()
+    {
+        var root = Directory.CreateTempSubdirectory("rdcore-drawn").FullName;
+        try
+        {
+            var with = Directory.CreateDirectory(Path.Combine(root, "with")).FullName;
+            File.WriteAllBytes(Path.Combine(with, "logo.png"), Runtime.Pictures.TestPictureFiles.Png(4, 4));
+            var without = Directory.CreateDirectory(Path.Combine(root, "without")).FullName;
+            const string Text = "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\"><Image Name=\"imgLogo\" Picture=\"logo.png\" /></Form>";
+
+            var answers = FormDrawingInProcess.Answers([.. new[] { with, without, null, with }.Select(folder => string.Join('\t', RDCorePlatformProtocol.DesignerShow,
+                JsonSerializer.Serialize(folder), JsonSerializer.Serialize(Show(Text), RDCorePlatformJson.Options)))]);
+
+            var errors = answers.Select(answer => JsonSerializer.Deserialize<DesignerShowResult>(answer, RDCorePlatformJson.Options)!.Errors).ToList();
+            Assert.IsEmpty(errors[0], "the picture is there");
+            StringAssert.Contains(errors[1].Single().Message, "logo.png");
+            Assert.IsEmpty(errors[2], "no project: the path is kept as it is, and no file is looked for");
+            Assert.IsEmpty(errors[3]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [TestMethod]

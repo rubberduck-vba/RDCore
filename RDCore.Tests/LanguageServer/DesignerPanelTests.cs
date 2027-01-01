@@ -46,7 +46,7 @@ public sealed class DesignerPanelTests
 
     private static async Task<T> AskAsync<T>(Func<DesignerRequests, Task<T>> ask)
     {
-        using var drawing = new FormDrawing(() => new FormDrawingInProcess(), NullLogger<FormDrawing>.Instance);
+        using var drawing = new FormDrawing(() => new FormDrawingInProcess(), _ => null, NullLogger<FormDrawing>.Instance);
         return await ask(new DesignerRequests(drawing, new DesignerCode(null!, Substitute.For<IWorkspaceProjects>(), new MockFileSystem(), () => SupportedLanguages.VB6), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance));
     }
 
@@ -339,13 +339,13 @@ public sealed class DesignerPanelTests
         Assert.AreNotEqual(alone[0], alone[3], "the two texts have different pictures");
         CollectionAssert.AreEqual(alone, FormDrawingInProcess.Answers(asked).ToArray());
 
-        static string Asked(string method, object request) => $"{method} {JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)}";
+        static string Asked(string method, object request) => $"{method}\tnull\t{JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)}";
     }
 
     [TestMethod]
     public async Task RequestsMadeAtOnce_AreEachAnswered_AsIfTheyWereAlone()
     {
-        using var drawing = new FormDrawing(() => new FormDrawingInProcess(), NullLogger<FormDrawing>.Instance);
+        using var drawing = new FormDrawing(() => new FormDrawingInProcess(), _ => null, NullLogger<FormDrawing>.Instance);
         DesignerControlName?[] containers = [Stack, Named("grdFields"), Named("dckSides"), null];
 
         var drops = containers.Select(container => drawing.DropAsync(Drop(container), CancellationToken.None)).ToArray();

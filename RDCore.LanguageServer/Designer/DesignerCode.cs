@@ -254,6 +254,12 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         return relative != "." && (relative.Split('/', '\\').Any(segment => segment.StartsWith('.')) || ProjectFilePaths.LeavesTheMachine(fileSystem, root, relative));
     }
 
+    // the folder of the project a form's document is in, which is the one it runs and is built with: the project that lists the form, or, for a form that none
+    // has yet, the one whose folder holds it. Null for the document of no project.
+    public string? ProjectFolderOf(Uri? document)
+        => PathOf(document) is not { } path ? null
+            : (projects.Listing(fileSystem.Path.ChangeExtension(path, ProjectModuleKinds.RDFormsModuleExtension)).FirstOrDefault() ?? projects.ClosestTo(path))?.Root;
+
     // whether a project of the workspace could have the form, and none has it. Asked with the picture, it reads the projects as they are and composes nothing.
     public bool IsOutsideProject(Uri? document)
     {

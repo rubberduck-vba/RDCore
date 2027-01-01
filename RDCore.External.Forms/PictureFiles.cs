@@ -106,44 +106,4 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
         now[file] = new Kept(written, length, content);
         return content;
     }
-
-    /// <summary>
-    /// The folder of the project a form's document is in: the nearest one above it with a project file, or its own folder when none has one.
-    /// </summary>
-    /// <param name="fileSystem">The file system the document is on.</param>
-    /// <param name="document">The address of the document.</param>
-    /// <returns>The absolute path of the folder; <see langword="null"/> for a document that is no file.</returns>
-    public static string? ProjectFolderOf(IFileSystem fileSystem, Uri? document)
-    {
-        if (document is not { IsAbsoluteUri: true, IsFile: true }
-            || fileSystem.Path.GetDirectoryName(SDK.Model.Symbols.SymbolUri.FolderOf(document)) is not { Length: > 0 } own)
-        {
-            return null;
-        }
-
-        for (var folder = own; !string.IsNullOrEmpty(folder); folder = fileSystem.Path.GetDirectoryName(folder))
-        {
-            if (HasProjectFile(folder))
-            {
-                return folder;
-            }
-        }
-
-        return own;
-
-        // the names in the folder are read, and no file is opened or followed.
-        bool HasProjectFile(string folder)
-        {
-            try
-            {
-                return fileSystem.Directory.EnumerateFiles(folder).Any(file =>
-                    string.Equals(fileSystem.Path.GetFileName(file), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(fileSystem.Path.GetExtension(file), ".vbp", StringComparison.OrdinalIgnoreCase));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
-        }
-    }
 }

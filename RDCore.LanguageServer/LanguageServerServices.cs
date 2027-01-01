@@ -84,6 +84,7 @@ internal static class LanguageServerServices
             .AddSingleton(sp => new Designer.FormDrawing(
                 () => Designer.FormDrawingChild.Start(sp.GetRequiredService<IPlatformEnvironment>(), sp.GetRequiredService<IPlatformCompositionService>(),
                     sp.GetRequiredService<ILogger<Designer.FormDrawing>>()),
+                sp.GetRequiredService<Designer.DesignerCode>().ProjectFolderOf,
                 sp.GetRequiredService<ILogger<Designer.FormDrawing>>()))
             .AddSingleton<Designer.DesignerCode>()
             .AddSingleton<Designer.DesignerFiles>()

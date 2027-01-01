@@ -540,6 +540,49 @@ public sealed class DesignerCodeTests
         Assert.AreEqual(expected, _sut.IsOutsideProject(new Uri(Path.GetFullPath(Path.Combine(Root, document)))));
     }
 
+    // ---- the folder a form's pictures are in ----
+
+    private const string LogoForm = """<Form xmlns="https://rubberduckvba.ca/schemas/2026.1/rdforms" Name="Board" Width="100" Height="100"><Image Name="imgLogo" Picture="logo.png" /></Form>""";
+
+    // the client's folders, each with the modules its project file lists; null for a folder that has none. What a run reads is asked of a run.
+    [TestMethod]
+    [DataRow("src/Board.xaml", "", "src/Board.rdform", null, "", DisplayName = "a form in a sub-folder")]
+    [DataRow("inner/Board.xaml", "inner", "Other.rdform", "Board.rdform", "inner", DisplayName = "a project within a project")]
+    [DataRow("inner/Board.xaml", "inner", "inner/Board.rdform", "Other.rdform", "", DisplayName = "the form of the outer project, in the folder of the inner one")]
+    [DataRow("src/New.xaml", "", "Board.rdform", null, "", DisplayName = "a form that no project has yet")]
+    [DataRow("src/Board.xaml", "", null, null, "", DisplayName = "a bare folder, with no project file")]
+    [DataRow("../elsewhere/Board.xaml", "", "Board.rdform", null, null, DisplayName = "a document of no project")]
+    public void TheProjectsFolder_OfAForm_IsTheOneItRunsWith(string document, string second, string? listed, string? listedBySecond, string? expected)
+    {
+        static RDCoreProject Of(string? module) => new() { Name = "Game", Modules = module is null ? [] : [new RDCoreModule { RelativeUri = module }] };
+
+        var file = Path.GetFullPath(Path.Combine(Root, document));
+        _files.AddFile(file, new MockFileData(LogoForm));
+        _files.AddFile(Path.ChangeExtension(file, ".rdform"), new MockFileData(string.Empty));
+        var primary = Substitute.For<IProjectFileService>();
+        primary.Project.Returns(new ProjectFile(Root, listed is null ? Of(document.Replace(".xaml", ".rdform", StringComparison.Ordinal)) : Of(listed)) { IsSynthesized = listed is null });
+        var projects = new WorkspaceProjects(primary, _files);
+        projects.Initialize(Root, [Path.Combine(Root, second)], listed is null ? [] : [Root]);
+        if (listedBySecond is not null)
+        {
+            projects.Add(new WorkspaceProject(Path.Combine(Root, second), new ProjectFile(Path.Combine(Root, second), Of(listedBySecond))));
+        }
+
+        var folder = new DesignerCode(null!, projects, _files, () => SupportedLanguages.VB6).ProjectFolderOf(DocumentUri.From(file).ToUri());
+
+        Assert.AreEqual(expected is null ? null : WorkspacePaths.Normalized(Path.Combine(Root, expected)), folder is null ? null : WorkspacePaths.Normalized(folder));
+        if (folder is not null)
+        {
+            _files.AddFile(Path.Combine(folder, "logo.png"), new MockFileData(Runtime.Pictures.TestPictureFiles.Png(4, 4)));
+            var form = FormDesigner.Read("Board.rdform", BoardCode, Encoding.UTF8.GetBytes(LogoForm), out _)!;
+            Assert.HasCount(1, RDCore.Runtime.Support.Host.ProgramPictures.OfProject(_files, NullLogger.Instance, SDK.Model.Symbols.SymbolUri.Module(folder, "Board"), form), "what a run reads");
+        }
+    }
+
+    [TestMethod]
+    public void ADocumentThatIsNoFile_HasNoProjectFolder()
+        => Assert.IsNull(_sut.ProjectFolderOf(new Uri("untitled:Board.xaml")));
+
     // ---- a new form ----
 
     private Task<DesignerNewFormResult> NewFormAsync(string? name, string? folder = null)

@@ -9,8 +9,9 @@ using System.Text.Json;
 namespace RDCore.LanguageServer.Designer;
 
 // the forms as they are shown: the one process that draws them, started by the first request and again by the one that follows its end. It answers one request
-// at a time; of those that wait and ask the same of a document, only the last is answered.
-internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDrawing> logger, TimeSpan? limit = null) : IDisposable
+// at a time; of those that wait and ask the same of a document, only the last is answered. Each goes with the folder of the document's project, where the
+// pictures that a form names by their path are.
+internal sealed class FormDrawing(Func<IFormDrawingChild> start, Func<Uri?, string?> projectFolderOf, ILogger<FormDrawing> logger, TimeSpan? limit = null) : IDisposable
 {
     // a form is drawn in milliseconds, and the process starts in seconds: one that takes longer than this never answers.
     private readonly TimeSpan _limit = limit ?? TimeSpan.FromSeconds(30);
@@ -26,19 +27,19 @@ internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDra
 
     // the answers are null when the process could not give one. A request that a newer one replaced ends with ContentModified.
     public Task<DesignerShowResult?> DrawAsync(DesignerShowParams request, CancellationToken token)
-        => AnswerAsync<DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, request, new Question(RDCorePlatformProtocol.DesignerShow, DocumentOf(request)), token);
+        => AnswerAsync<DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, request.Uri, request, new Question(RDCorePlatformProtocol.DesignerShow, DocumentOf(request)), token);
 
     public Task<DesignerDropResult?> DropAsync(DesignerDropParams request, CancellationToken token)
-        => AnswerAsync<DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, request,
+        => AnswerAsync<DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, request.Uri, request,
             new Question(RDCorePlatformProtocol.DesignerDrop, DocumentOf(request), request.Container, request.Page), token);
 
     // an edit that needs the places of the picture. Each is the user's: none replaces another.
     public Task<DesignEdit?> EditAsync(DesignerEditParams request, CancellationToken token)
-        => AnswerAsync<DesignEdit>(RDCorePlatformProtocol.DesignerEdit, request, null, token);
+        => AnswerAsync<DesignEdit>(RDCorePlatformProtocol.DesignerEdit, request.Uri, request, null, token);
 
     private static string DocumentOf(DesignerShowParams request) => request.Uri?.ToString() ?? string.Empty;
 
-    private async Task<TResult?> AnswerAsync<TResult>(string method, object request, Question? question, CancellationToken token) where TResult : class
+    private async Task<TResult?> AnswerAsync<TResult>(string method, Uri? document, object request, Question? question, CancellationToken token) where TResult : class
     {
         var number = Interlocked.Increment(ref _requests);
         if (question is not null)
@@ -59,7 +60,9 @@ internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDra
                 // the requests are numbered as they arrive, on the thread that reads them, which goes on to the next one here.
                 await Task.Yield();
                 // an answer is always read, whoever still waits for it: the next one read is the next request's.
-                return await AskAsync<TResult>($"{method} {JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)}");
+                // JSON has no tab of its own on a line: FormDrawingServer splits the three there.
+                return await AskAsync<TResult>(string.Join('\t', method, JsonSerializer.Serialize(projectFolderOf(document)),
+                    JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)));
             }
             finally
             {

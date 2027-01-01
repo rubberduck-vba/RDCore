@@ -19,9 +19,10 @@ namespace RDCore.External.Forms.RDForms;
 /// <c>rdcore/designer/edit</c> that need the places of the picture, one request after the other, for the language server that started it.
 /// </summary>
 /// <remarks>
-/// A request is a line: its method, a space, and its parameters in JSON. Its answer is a line of JSON. Nothing of a project runs. A form that cannot be
-/// drawn ends the process, and the language server starts another for its next request; the end of the requests ends it too, so that it does not outlive
-/// the language server.
+/// A request is a line with a tab between its three parts: its method, the folder of the project its document is in and its parameters, both in JSON. The
+/// folder, whose files the form's pictures are, is <see langword="null"/> for a document of no project. Its answer is a line of JSON. Nothing of a project
+/// runs. A form that cannot be drawn ends the process, and the language server starts another for its next request; the end of the requests ends it too, so
+/// that it does not outlive the language server.
 /// </remarks>
 public static class FormDrawingServer
 {
@@ -43,9 +44,9 @@ public static class FormDrawingServer
         var drawn = new DrawnForm(CultureInfo.CurrentUICulture);
         while (reader.ReadLine() is { } line)
         {
-            var space = line.IndexOf(' ');
+            var parts = line.Split('\t', 3);
             // what fails there is thrown here, and ends the process.
-            var answer = RDFormsUI.Dispatcher.Invoke(() => drawn.Answer(line[..space], line.AsSpan(space + 1)), DispatcherPriority.Normal);
+            var answer = RDFormsUI.Dispatcher.Invoke(() => drawn.Answer(parts[0], JsonSerializer.Deserialize<string?>(parts[1]), parts[2]), DispatcherPriority.Normal);
             writer.WriteLine(JsonSerializer.Serialize(answer, answer.GetType(), RDCorePlatformJson.Options));
         }
 
@@ -58,18 +59,31 @@ public static class FormDrawingServer
         private readonly FileSystem _files = new();
         private DesignForm? _form;
         private PictureFiles? _pictures;
+        private string? _folder;
         private Uri? _uri;
         private HashSet<DesignerControlName> _pages = [];
 
-        public object Answer(string method, ReadOnlySpan<char> parameters) => method switch
+        public object Answer(string method, string? folder, string parameters)
         {
-            RDCorePlatformProtocol.DesignerShow => Show(Read<DesignerShowParams>(parameters)),
-            RDCorePlatformProtocol.DesignerDrop => Drop(Read<DesignerDropParams>(parameters)),
-            RDCorePlatformProtocol.DesignerEdit => Edit(Read<DesignerEditParams>(parameters)),
-            _ => throw new InvalidOperationException($"'{method}' is not a request of a form designer."),
-        };
+            // what was read of a folder's files is kept from one request to the next, and a form shown with those of another is made anew.
+            if (_folder != folder)
+            {
+                _form?.Dispose();
+                _form = null;
+                _folder = folder;
+                _pictures = folder is null ? null : new PictureFiles(_files, folder);
+            }
 
-        private static T Read<T>(ReadOnlySpan<char> parameters) => JsonSerializer.Deserialize<T>(parameters, RDCorePlatformJson.Options)!;
+            return method switch
+            {
+                RDCorePlatformProtocol.DesignerShow => Show(Read<DesignerShowParams>(parameters)),
+                RDCorePlatformProtocol.DesignerDrop => Drop(Read<DesignerDropParams>(parameters)),
+                RDCorePlatformProtocol.DesignerEdit => Edit(Read<DesignerEditParams>(parameters)),
+                _ => throw new InvalidOperationException($"'{method}' is not a request of a form designer."),
+            };
+        }
+
+        private static T Read<T>(string parameters) => JsonSerializer.Deserialize<T>(parameters, RDCorePlatformJson.Options)!;
 
         private DesignerShowResult Show(DesignerShowParams request)
         {
@@ -129,7 +143,6 @@ public static class FormDrawingServer
                 _form?.Dispose();
                 _form = new DesignForm();
                 _uri = uri;
-                _pictures = PictureFiles.ProjectFolderOf(_files, uri) is { } folder ? new PictureFiles(_files, folder) : null;
                 _pages = [];
             }
 
