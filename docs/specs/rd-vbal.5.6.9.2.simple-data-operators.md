@@ -128,9 +128,13 @@ In these, `n` is a variable of the type given, which holds `4`, and `C` adds 1 t
 ### The calls made ahead
 
 A call that a value waits for is made ahead of everything else in the expression, whatever the operations around it are. A value
-waits for a call in two places:
+waits for a call in three places:
 
 - The left operand of an operation of `Single` or `Double` operands waits for each call in the right operand.
+- The left operand of an operation that is a `Single`, a `Double` or a `Date` beside a `Variant` waits for the calls in the arguments of
+  a member of an object (`d * Items(Next1())` of a `Collection`), of `CDec`, and of a library function whose last argument is left
+  out (`d * Round(Next1())`). It doesn't wait for the member or the function itself, nor for a call in the argument of a
+  procedure that returns a `Variant`.
 - The last argument of a call waits for each call in the arguments before it
   ([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).
   In a call of a member of an object declared as its class, with more than one argument, the object waits for the calls in all of them.

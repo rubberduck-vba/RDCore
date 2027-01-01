@@ -80,7 +80,7 @@ internal static class OperandOrders
         }
 
         var ahead = ImmutableArray.CreateBuilder<EvaluatedAhead>();
-        CollectWaited(right, IsFloating(plan), [], ahead);
+        CollectWaited(right, WaitOf(plan), [], ahead);
         if (ahead.Count > 0 && (RunsCode(right) || RunsCode(left)))
         {
             return OfWaited(@operator, plan, left, right, ahead.ToImmutable(), withTarget);
@@ -90,6 +90,24 @@ internal static class OperandOrders
     }
 
     private static bool IsFloating(OperationPlan? plan) => plan is { OperandDestination: VBSingleType or VBDoubleType };
+
+    // what the left operand of the operation waits for in the right one.
+    private static Waited WaitOf(OperationPlan? plan) => plan switch
+    {
+        _ when IsFloating(plan) => Waited.Calls,
+        { IsDeferred: true, Operands: [VBSingleType or VBDoubleType or VBDateType, _] } => Waited.ArgumentsOfVariants,
+        _ => Waited.Nothing,
+    };
+
+    private enum Waited
+    {
+        Nothing,
+
+        // the calls in the arguments of a member of an object, of CDec, and of a library function whose last argument is left out.
+        ArgumentsOfVariants,
+
+        Calls,
+    }
 
     private static bool IsMadeTheOtherWayRound(OperationPlan? plan) => plan is
     {
@@ -113,8 +131,8 @@ internal static class OperandOrders
         }
 
         var ahead = ImmutableArray.CreateBuilder<EvaluatedAhead>();
-        CollectWaited(right, isWaited: false, [], ahead);
-        CollectWaited(left, isWaited: false, [], ahead);
+        CollectWaited(right, Waited.Nothing, [], ahead);
+        CollectWaited(left, Waited.Nothing, [], ahead);
         return (OperandOrder.RightTaken, ahead.ToImmutable());
     }
 
@@ -123,7 +141,7 @@ internal static class OperandOrders
         string @operator, OperationPlan? plan, BoundNode left, BoundNode right, ImmutableArray<EvaluatedAhead> ofRight, VBType? withTarget)
     {
         var ahead = ImmutableArray.CreateBuilder<EvaluatedAhead>();
-        CollectWaited(left, isWaited: false, [], ahead);
+        CollectWaited(left, Waited.Nothing, [], ahead);
         var ofLeft = ahead.Count;
         ahead.AddRange(ofRight);
         var rest = RunsCode(right, ofRight);
@@ -167,10 +185,10 @@ internal static class OperandOrders
 
     // the calls of an expression that a value of it waits for, in the order they are written: every node that can make one is walked. within: the calls the
     // node is written in.
-    private static void CollectWaited(BoundNode node, bool isWaited, ImmutableArray<BoundNode> within, ImmutableArray<EvaluatedAhead>.Builder calls)
+    private static void CollectWaited(BoundNode node, Waited waited, ImmutableArray<BoundNode> within, ImmutableArray<EvaluatedAhead>.Builder calls)
     {
         var isCall = ArgumentOrder.IsCall(node);
-        if (isWaited && (isCall && !IsOfAReturnedArray(node) || node is BoundNew))
+        if (waited is Waited.Calls && (isCall && !IsOfAReturnedArray(node) || node is BoundNew))
         {
             calls.Add(new EvaluatedAhead(node, within));
             return;
@@ -184,14 +202,23 @@ internal static class OperandOrders
             case var _ when IsOfAReturnedArray(node):
                 foreach (var operand in ArgumentOrder.OperandsOf(node))
                 {
-                    CollectWaited(operand, isWaited: false, within, calls);
+                    CollectWaited(operand, Waited.Nothing, within, calls);
                 }
 
                 break;
 
             case BoundBinary { Order: not OperandOrder.RightTaken } binary:
-                CollectWaited(binary.Left, isWaited, within, calls);
-                CollectWaited(binary.Right, isWaited || IsFloating(binary.Plan), within, calls);
+                CollectWaited(binary.Left, waited, within, calls);
+                CollectWaited(binary.Right, WaitOf(binary.Plan) is var ofRight && ofRight > waited ? ofRight : waited, within, calls);
+                break;
+
+            case BoundCall { Procedure: var function, BoundArguments: { } arguments }
+                when waited is Waited.ArgumentsOfVariants && (IsCDec(function) || isCall && IsOfTheLibrary(function) && arguments is [.., { Passing: ArgumentPassing.Omitted }]):
+                foreach (var argument in arguments)
+                {
+                    CollectArgument(argument, isWaited: true, within, calls);
+                }
+
                 break;
 
             case BoundCall { BoundArguments: { } arguments } when isCall:
@@ -207,24 +234,47 @@ internal static class OperandOrders
             case BoundMember { BoundArguments: { } arguments } member:
                 if (member.Owner is { } owner)
                 {
-                    CollectWaited(owner, isWaited: false, within, calls);
+                    CollectWaited(owner, Waited.Nothing, within, calls);
                 }
 
                 var isOne = arguments.Count(static argument => argument.Passing is not ArgumentPassing.Omitted) < 2;
                 foreach (var argument in arguments)
                 {
-                    CollectArgument(argument, !isOne && argument.Passing is not ArgumentPassing.ParamArray, within, calls);
+                    CollectArgument(argument, (!isOne || waited is Waited.ArgumentsOfVariants) && argument.Passing is not ArgumentPassing.ParamArray, within, calls);
                 }
 
+                break;
+
+            // the default member of an object, or a member with no declaration.
+            case BoundIndex { Callee: var callee, Arguments: var given } when isCall:
+                CollectCallOf(callee, given, waited, within, calls);
+                break;
+
+            case BoundMember { Owner: var target, Subscripts: var given, IsLateBound: false } when isCall:
+                CollectCallOf(target, given, waited, within, calls);
                 break;
 
             default:
                 foreach (var operand in ArgumentOrder.OperandsOf(node))
                 {
-                    CollectWaited(operand, isWaited, within, calls);
+                    CollectWaited(operand, waited, within, calls);
                 }
 
                 break;
+        }
+    }
+
+    private static void CollectCallOf(
+        BoundNode? target, ImmutableArray<BoundNode> given, Waited waited, ImmutableArray<BoundNode> within, ImmutableArray<EvaluatedAhead>.Builder calls)
+    {
+        if (target is not null)
+        {
+            CollectWaited(target, Waited.Nothing, within, calls);
+        }
+
+        foreach (var argument in given)
+        {
+            CollectWaited(argument, waited is Waited.ArgumentsOfVariants ? Waited.Calls : waited, within, calls);
         }
     }
 
@@ -236,12 +286,12 @@ internal static class OperandOrders
     {
         if (argument.Value is { } value)
         {
-            CollectWaited(value, isWaited, within, calls);
+            CollectWaited(value, isWaited ? Waited.Calls : Waited.Nothing, within, calls);
         }
 
         foreach (var element in argument.Elements)
         {
-            CollectWaited(element, isWaited, within, calls);
+            CollectWaited(element, isWaited ? Waited.Calls : Waited.Nothing, within, calls);
         }
     }
 
@@ -339,6 +389,11 @@ internal static class OperandOrders
         } || !IsComputed(function) || RunsCode(argument, made)));
 
     private static bool IsMade(BoundNode call, ImmutableArray<EvaluatedAhead> made) => !made.IsDefault && made.Any(each => ReferenceEquals(each.Node, call));
+
+    private static bool IsCDec(Symbol function) => function.GetProperty(SymbolProperties.ExternalTarget) is { } target && target == CDec;
+
+    private static readonly string CDec
+        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), nameof(IStdConversionModule.CDec), 1);
 
     private static bool IsOfTheLibrary(Symbol function) => function.GetProperty(SymbolProperties.ExternalTarget) is not null;
 

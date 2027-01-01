@@ -181,6 +181,45 @@ public sealed class OperandOrderTests
             ("x = 1.5 * (a * 2 - B(a))", "4.5"),
             ("x = 1.5 * (a - B(a))", "0"));
 
+    // One makes md, ms, mt and ml 5, which are 4; the collection holds the Longs 1 and 2.
+    private static readonly string Collected = string.Join("\r\n",
+        "Private cc As Collection, h As Host, md As Double, ms As Single, mt As Date, ml As Long, mc As Currency",
+        "Private Sub Fill(ByVal v As Long)", "    md = v : ms = v : mt = v : ml = v : mc = v", "End Sub",
+        "Private Function One() As Long", "    Fill 5", "    Trail = Trail & \"O\"", "    One = 1", "End Function",
+        "Private Function GD() As Double", "    Fill 5", "    Trail = Trail & \"G\"", "    GD = 2", "End Function",
+        "Private Function F() As Double", "    Trail = Trail & \"F\"", "    F = 6", "End Function",
+        "Private Function V(ByVal x As Long) As Variant", "    Trail = Trail & \"V\"", "    V = x", "End Function");
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ADoubleBesideAVariantOfAnObject_WaitsForTheCallsInItsArguments(VBExecutionEngine engine)
+        => await AssertAsync(engine, Collected, "Dim x As Variant",
+            "Trail = \"\" : Fill 4 : Set cc = New Collection : cc.Add 1& : cc.Add 2& : Set h = New Host", "x & \" \" & Trail",
+            ("x = md * cc(One())", "5 O"),
+            ("x = ms * cc(One())", "5 O"),
+            ("x = CDbl(mt * cc(One()))", "5 O"),
+            ("x = ml * cc(One())", "4 O"),
+            ("x = mc * cc(One())", "4 O"),
+            ("x = (md + 1) * cc(One())", "6 O"),
+            ("x = md + cc(One())", "6 O"),
+            ("x = md & cc(One())", "51 O"),
+            ("x = md \\ cc(One())", "5 O"),
+            ("x = md ^ cc(One())", "5 O"),
+            ("x = md * (cc(One()) + 1)", "10 O"),
+            ("x = md * -cc(One())", "-5 O"),
+            ("x = md * cc.Item(One())", "5 O"),
+            ("x = md * cc(1 + One())", "10 O"),
+            ("x = md * h.Same(One())", "5 O"),
+            ("x = ml * h.Same(One())", "4 O"),
+            ("x = md * (ml + cc(One()))", "30 O"),
+            ("x = F() * cc(One())", "6 OF"),
+            ("x = md * V(One())", "4 OV"),
+            ("x = md * CDec(GD())", "10 G"),
+            ("x = md * Round(GD())", "10 G"),
+            ("x = F() * Round(GD())", "12 GF"),
+            ("x = md * CVar(GD())", "8 G"));
+
     private const string Record = "Private Type TRec\r\n    V As Variant\r\n    S As String\r\n    L As Long\r\n    D As Double\r\nEnd Type\r\n"
         + "Private m As TRec, e(1 To 2) As TRec";
 
@@ -409,7 +448,8 @@ public sealed class OperandOrderTests
             ["Attribute VB_Name = \"Program\"", "Option Explicit", "Private Trail As String", module, .. procedures,
                 "Public Sub Main()", .. rows.Select((_, index) => $"    T{index}"), "End Sub", ""]);
         var host = ("Host", ModuleWorkspace.ClassModule("Host", "Public V As Variant", "Public S As String", "Public L As Long", "Public D As Double",
-            "Public Function Add(ByVal a As Long, ByVal b As Long) As Long", "    Add = a * 10 + b", "End Function"));
+            "Public Function Add(ByVal a As Long, ByVal b As Long) As Long", "    Add = a * 10 + b", "End Function",
+            "Public Function Same(ByVal k As Long) As Variant", "    Same = k", "End Function"));
 
         var output = await ModuleWorkspace.RunAsync([host], program, engine);
 
