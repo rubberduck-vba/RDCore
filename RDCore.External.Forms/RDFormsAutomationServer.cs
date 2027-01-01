@@ -689,10 +689,24 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
 
         var given = ArgumentsOf(handle, property, arguments, arguments.Length - 1, culture);
-        var value = RDFormsValues.ArgumentOf(AssignedValueOf(handle, invocation, property.Value, arguments[^1], culture), property.Value, LetCoercion);
+
+        // the items a list is given replace its own, as a Clear takes them out. A DataGrid has none: the session gives it the texts of its rows (FormCallProvider).
+        var replaced = ReferenceEquals(property, Methods.ItemsSource) ? ItemsOf(handle) : null;
+        var value = replaced is not null
+            ? RDFormsValues.RowsOf(arguments[^1])
+            : RDFormsValues.ArgumentOf(AssignedValueOf(handle, invocation, property.Value, arguments[^1], culture), property.Value, LetCoercion);
         try
         {
-            handle.Form.Window.Assign(handle.Component, property, given, value);
+            void Assign() => handle.Form.Window.Assign(handle.Component, property, given, value);
+            if (replaced is not null)
+            {
+                handle.Form.Items.TakeOut(replaced, RDFormsItemHandles.All(replaced), Assign);
+            }
+            else
+            {
+                Assign();
+            }
+
             if (RDFormsPictures.IsPicture(property.Value))
             {
                 handle.Form.Pictures.HoldItem(handle.Component, ItemOf(handle, arguments[0]), arguments[^1], value.AsObject() as byte[]);
