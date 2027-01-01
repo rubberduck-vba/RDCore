@@ -104,7 +104,7 @@ internal sealed partial class FormPortCode
         => _described[property.SemanticId].Any(each => (each.Class.GetProperty(SymbolProperties.Library), each.Class.Name) is ("Excel", "Range") or ("Scripting", "Dictionary"));
 
     private bool IsTheResultOfItsProcedure(ExpressionNode target)
-        => target is SimpleNameExpressionNode name && ProcedureOf(name) is { } procedure
+        => target is SimpleNameExpressionNode name && ProcedureOf(name) is { MemberKind: MemberKind.Function or MemberKind.PropertyGet } procedure
             && string.Equals(procedure.Name, name.IdentifierName, StringComparison.OrdinalIgnoreCase);
 
     private ObjectUse UseOfAnArgument(ExpressionNode argument)

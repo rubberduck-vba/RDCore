@@ -135,12 +135,11 @@ internal sealed partial class FormPortCode
         return null;
     }
 
-    // what names a form, and can be written again: Me, the form's own name, or a variable. since is the block that keeps the form it was given, in which a
-    // variable must still hold it.
+    // what names a form, and can be written again (IsTheSameAgain). since is the block that keeps the form it was given, in which a variable must still hold it.
     private string? FormNamed(ExpressionNode? form, WithStatementNode? since) => form switch
     {
         InstanceExpressionNode => Tokens.Me,
-        SimpleNameExpressionNode name when NameUse(name) is null && (since is null || SymbolOf(name) is VBPredeclaredInstanceSymbol
+        SimpleNameExpressionNode name when NameUse(name) is null && IsTheSameAgain(name) && (since is null || SymbolOf(name) is VBPredeclaredInstanceSymbol
             || OccurrencesOf(name.IdentifierName, since).All(use => _parents[use] is MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode))
             => name.IdentifierName,
         _ => null,
@@ -160,9 +159,6 @@ internal sealed partial class FormPortCode
                 => $"\"{name}(\" & {(IsWhole(variable) ? variable.IdentifierName : $"CInt({variable.IdentifierName})")} & \")\"",
             _ => null,
         };
-
-        static bool IsAVariable(Symbol? symbol)
-            => symbol is VBLocalVariableSymbol or VBParameterSymbol or VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol;
 
         bool IsWhole(ExpressionNode variable) => (SymbolOf(variable) as ITypedSymbol)?.ResolvedType is VBByteType or VBIntegerType or VBLongType;
     }

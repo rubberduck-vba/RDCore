@@ -675,16 +675,34 @@ internal sealed partial class FormPortCode
         var statement = call is IndexExpressionNode ? _parents[call] : call;
         var made = statement switch
         {
-            AssignmentStatementNode { Kind: AssignmentKind.Set, Target: var target } set when ReferenceEquals(set.Value, call)
-                && target is SimpleNameExpressionNode or MemberAccessExpressionNode { Owner: InstanceExpressionNode } => TextOfLine(target),
+            AssignmentStatementNode { Kind: AssignmentKind.Set, Target: var target } set when ReferenceEquals(set.Value, call) && IsTheSameAgain(target)
+                => TextOfLine(target),
             CallStatementNode { Callee: var callee } when (callee is IndexExpressionNode index ? index.Callee : callee) is MemberAccessExpressionNode added
-                && IndexExpressionNode.ArgumentFor(arguments, 1, "Name") is LiteralExpressionNode or SimpleNameExpressionNode
-                => added.Owner is { } controls && TextOfLine(controls) is { } collection
-                    && TextOfLine(IndexExpressionNode.ArgumentFor(arguments, 1, "Name")!) is { } name ? $"{collection}({name})" : null,
+                && IndexExpressionNode.ArgumentFor(arguments, 1, "Name") is { } given && IsTheSameAgain(given)
+                => added.Owner is { } controls && IsTheSameAgain(controls) && TextOfLine(controls) is { } collection
+                    && TextOfLine(given) is { } name ? $"{collection}({name})" : null,
             _ => null,
         };
         return made is null ? null : new(statement.SourceLocation.Uri, statement.SourceLocation.Range, "", $": {made}.{ScaleModeMember} = {VB6ScaleMode}");
     }
+
+    // an expression that the port may write a second time: it gives the same object or value, and runs no code. A function and a property, which the code names
+    // without parentheses too, may give another one each time.
+    private bool IsTheSameAgain(ExpressionNode expression) => expression switch
+    {
+        InstanceExpressionNode or LiteralExpressionNode => true,
+        SimpleNameExpressionNode name => SymbolOf(name) is var symbol && (symbol is null or VBClassModuleSymbol or VBPredeclaredInstanceSymbol
+            or VBLocalConstantSymbol or VBConstantMemberSymbol || IsAVariable(symbol) || IsTheResultOfItsProcedure(name) || IsTheFormsControls(name, symbol)),
+        MemberAccessExpressionNode access => (access.Owner is null || IsTheSameAgain(access.Owner))
+            && SymbolOf(access) is var symbol && (IsAVariable(symbol) || IsTheFormsControls(access, symbol)),
+        _ => false,
+    };
+
+    private static bool IsAVariable(Symbol? symbol)
+        => symbol is VBLocalVariableSymbol or VBParameterSymbol or VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol;
+
+    private bool IsTheFormsControls(ExpressionNode expression, Symbol? symbol)
+        => IsControls(expression) && (symbol is null || IsAFormsMember(symbol) || IsOfLibrary(symbol));
 
     // what is written on one line of the form's file.
     private string? TextOfLine(SyntaxNode node)
