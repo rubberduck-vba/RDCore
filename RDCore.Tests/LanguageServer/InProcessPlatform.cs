@@ -65,7 +65,7 @@ internal sealed class InProcessPlatform : IAsyncDisposable
             component.WaitForTerminalAsync().Returns(new TaskCompletionSource().Task);
         }
 
-        host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(DefineSymbols), nameof(ProjectAnalysis), nameof(SessionExecute)] });
+        host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(DefineSymbols), nameof(ProjectAnalysis), nameof(SessionExecute), nameof(SessionDiscard)] });
         parser.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(default!, default).ReturnsForAnyArgs(call =>
         {
             var request = call.Arg<ParseDocumentParams>();
@@ -85,6 +85,7 @@ internal sealed class InProcessPlatform : IAsyncDisposable
         Answer<HostProjectAnalyzeParams, HostProjectAnalyzeResult>(
             new HostProjectAnalyzeHandler(Session, Analyses, Projects, Options, NullLogger<HostProjectAnalyzeHandler>.Instance).Handle);
         Answer<HostExecuteParams, ExecuteResult>(new HostExecuteHandler(Session, details, NullLogger<HostExecuteHandler>.Instance).Handle);
+        Answer<HostDiscardParams, DiscardResult>(new HostDiscardHandler(Session, Analyses, NullLogger<HostDiscardHandler>.Instance, Runs).Handle);
 
         Orchestration = Substitute.For<IPlatformOrchestrationService>();
         Orchestration.ParsingService.Returns(parser);
