@@ -346,10 +346,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     // code. Every other member, a length among them, is the model's own.
     private static MemberPort? LegacyMemberOf(RDFormsObject handle, string member)
         => handle is { VisualBasicClass: { } ported, Component.Class: var modelled }
-            && FormsPortMap.VB6.MemberOf(ported.LegacyName, member) is { } port
-            && (port.Value is not null || port.IsRenamed && modelled.Method(member) is null && modelled.Property(member) is null)
-                ? port
-                : null;
+            ? FormsPortMap.VB6.UnportedMemberOf(modelled, ported.LegacyName, member)
+            : null;
 
     // the model's member the row names, its values converted both ways. The row's name is not looked up again: CheckBox.Value ports to Value. An error that
     // names the member names it as the program wrote it.
