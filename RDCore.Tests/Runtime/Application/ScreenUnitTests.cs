@@ -6,6 +6,7 @@ using RDCore.External.Forms;
 using RDCore.Runtime.Execution.External.Application;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;

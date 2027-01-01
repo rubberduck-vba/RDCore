@@ -172,6 +172,8 @@ public sealed class FormPortCodeInPixelsTests
     {
         var chosen = FormPortUnit.Choose(Project(isVB6, said, hasAnRDFormsForm), SupportedLanguages.RDVBA, asked);
 
-        Assert.AreEqual(isTaken ? asked : null, chosen is null ? null : FormPortUnit.Of(chosen, SupportedLanguages.RDVBA).Unit);
+        ProjectScreenUnit? unit = chosen is null ? null : FormPortUnit.Of(chosen, SupportedLanguages.RDVBA).Unit;
+        ProjectScreenUnit? expected = isTaken ? asked : null;
+        Assert.AreEqual(expected, unit);
     }
 }
