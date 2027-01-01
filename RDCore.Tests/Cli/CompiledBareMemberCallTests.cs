@@ -206,6 +206,31 @@ public sealed class CompiledBareMemberCallTests
                 "Private Sub Class_Terminate()", "    Trail = Trail & \"gone\" & x & \" \"", "End Sub")),
             "called gone1 after called gone2 after called gone3 after");
 
+    // a member called where the call stack has no room for it is error 28, as it is when it is called with an activation.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AMemberCalledAtTheTopOfTheCallStack_RaisesError28WhereTheInterpreterDoes()
+        => StringAssert.Contains(await AssertAlikeAsync(Program(
+            "Private a As New Sums",
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    On Error Resume Next",
+            "    Dim n As Long",
+            "    For n = 4994 To 5000",
+            "        a.Sum = 0",
+            "        Down n",
+            "        Go = Go & a.Sum & \"e\" & Err.Number & \" \"",
+            "        Err.Clear",
+            "    Next",
+            "End Function",
+            "Private Sub Down(ByVal n As Long)",
+            "    Dim held As String",
+            "    If n > 0 Then Down n - 1",
+            "    a.Add 1",
+            "End Sub"), bare: null, classes: Sums), "0e28");
+
     // a procedure the member calls, loaded again, the class as it was: the next call runs it as it now is.
     [TestMethod]
     public async Task AProcedureTheMemberCalls_LoadedAgain_IsCalledAsItNowIs()
