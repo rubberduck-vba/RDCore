@@ -11,9 +11,10 @@ namespace RDCore.LanguageServer.Workspace;
 /// The count moves after the change is made. Whoever keeps something reads the count <em>before</em> the entries: a change made meanwhile is then either in what was read,
 /// or moves the count after it, and what was kept is made again. Read in the other order, an old answer could be kept under the new count for good.
 /// </remarks>
-internal sealed class CountedMap<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>> where TKey : notnull
+/// <param name="comparer">How two keys are one; <see langword="null"/> for the keys' own equality.</param>
+internal sealed class CountedMap<TKey, TValue>(IEqualityComparer<TKey>? comparer = null) : IEnumerable<KeyValuePair<TKey, TValue>> where TKey : notnull
 {
-    private readonly ConcurrentDictionary<TKey, TValue> _entries = new();
+    private readonly ConcurrentDictionary<TKey, TValue> _entries = new(comparer);
     private long _changes;
 
     /// <summary>

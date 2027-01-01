@@ -4,7 +4,6 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.LanguageServer.Workspace.Services;
@@ -24,7 +23,10 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
         public ConditionalWeakTable<ModuleParseResult, ModuleParseResult> Parses { get; } = new();
     }
 
-    private readonly ConcurrentDictionary<string, OpenDocument> _documents = new(WorkspacePaths.Comparer);
+    private readonly CountedMap<string, OpenDocument> _documents = new(WorkspacePaths.Comparer);
+
+    // another number once a document was opened, changed or closed: what is made of the open texts is kept until then (CountedMap).
+    public long Changes => _documents.Changes;
 
     public static bool Is(DocumentUri uri)
         => FormDesigner.IsRDFormsDocument(uri.Path);
@@ -73,7 +75,7 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
     {
         if (PathOf(uri) is { } path)
         {
-            _documents.TryRemove(path, out _);
+            _documents.TryRemove(path);
         }
     }
 
