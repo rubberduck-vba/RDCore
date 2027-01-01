@@ -135,13 +135,78 @@ public sealed class FormPortCodeInPixelsTests
         Assert.AreEqual(written, await Rewritten("Board", "Helpers.bas", files, null, isNew ? NewlyPixels : Pixels));
     }
 
-    // another VB6 form is not ported yet: its own port converts its code, which would be converted twice.
+    // another VB6 form is not ported yet: its own port converts its code, which would be converted twice. Until then, each of its statements that reads the
+    // screen in twips has one warning, in the port that changes the unit.
     [TestMethod]
-    public async Task AVB6FormThatIsNotPorted_KeepsItsScreen()
+    [DataRow("n = Screen.Width", true)]
+    [DataRow("n = Screen.TwipsPerPixelX", true)]
+    [DataRow("Me.Left = (Screen.Width - Me.Width) / 2", true)]
+    [DataRow("Me.Move (Screen.Width - Me.Width) / 2, (Screen.Height - Me.Height) / 2", true)]
+    [DataRow("With Screen | Me.Left = .Width | End With", true)]
+    [DataRow("If Screen.Width < 12000 Then Beep", true)]
+    [DataRow("n = Screen.Width / 15", true)]
+    [DataRow("n = Me.Width / Screen.TwipsPerPixelX", true)]
+    [DataRow("n = Screen.Width / Screen.TwipsPerPixelX", false, DisplayName = "a number of pixels in either unit")]
+    [DataRow("n = Screen.Width / Screen.TwipsPerPixelX * 15", false, DisplayName = "what the warning says to write")]
+    [DataRow("If Screen.Width > Screen.Height Then Beep", false)]
+    [DataRow("Screen.MousePointer = 11", false)]
+    public async Task AVB6FormThatIsNotPorted_KeepsItsCode_WithAWarningWhereItReadsTheScreenInTwips(string statements, bool isWarned)
     {
-        var other = Board(Procedure("n = Screen.Width")).Replace("Board", "Other");
+        (string, string)[] files = [("Board.frm", Board()), ("Other.frm", Board(Procedure(statements)).Replace("Board", "Other"))];
 
-        Assert.AreEqual("n = Screen.Width", await Rewritten("Board", "Other.frm", [("Board.frm", Board()), ("Other.frm", other)], null, NewlyPixels));
+        Assert.AreEqual(statements, await Rewritten("Board", "Other.frm", files, null, NewlyPixels));
+        Assert.AreEqual(isWarned ? 1 : 0, CountOf("ScreenOfAFormNotPorted", await WarnedFor("Board", WithoutCompanions(files), null, NewlyPixels)));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), null, Pixels), "the unit is the one it had");
+    }
+
+    private static int CountOf(string reason, string warned) => warned.Split($"AnotherResult {reason}:").Length - 1;
+
+    // f may be any form: the line is right as it is written once each of them is ported, and no other text is right for the one that is and the one that is not.
+    [TestMethod]
+    [DataRow("f.Left = (Screen.Width - f.Width) / 2")]
+    [DataRow("f.Left = (VB.Screen.Width - f.Width) / 2")]
+    [DataRow("f.Move (Screen.Width - f.Width) / 2, (Screen.Height - f.Height) / 2")]
+    [DataRow("f.Move 0, Screen.Height - f.Height")]
+    [DataRow("f.Move Top:=Screen.Height - f.Height, Left:=0")]
+    [DataRow("With f | .Left = (Screen.Width - .Width) / 2 | End With")]
+    [DataRow("With Screen | f.Left = (.Width - f.Width) / 2 | End With")]
+    [DataRow("If f.Width > Screen.Width Then Beep")]
+    [DataRow("n = Screen.Width / f.Width")]
+    public async Task TheScreenBesideAFormTheCodeDoesNotName_StandsAsItIsWritten_WithOneWarningUntilEveryFormIsPorted(string statements)
+    {
+        statements = $"Dim f As Form | {statements}";
+        foreach (var unit in new[] { NewlyPixels, Pixels })
+        {
+            (string, string)[] all = [("Board.frm", Board()), Helpers(Procedure(statements))];
+            (string, string)[] some = [.. all, ("Other.frm", Board().Replace("Board", "Other"))];
+            Assert.AreEqual(statements, await Rewritten("Board", "Helpers.bas", all, null, unit));
+            Assert.AreEqual(statements, await Rewritten("Board", "Helpers.bas", some, null, unit));
+
+            var ofAll = await WarnedFor("Board", WithoutCompanions(all), null, unit);
+            var ofSome = await WarnedFor("Board", WithoutCompanions(some), null, unit);
+            Assert.AreEqual(0, CountOf("MixedWithTheScreen", ofAll), ofAll);
+            Assert.AreEqual(1, CountOf("MixedWithTheScreen", ofSome), ofSome);
+            Assert.DoesNotContain("Length", ofAll + ofSome, "the lengths of f have no warning of their own");
+        }
+    }
+
+    // what else is in the line holds twips: it is converted, and each length of f has its warning.
+    [TestMethod]
+    [DataRow(true, "f.Left = (Screen.Width - n) / 2", "f.Left = (CSng(Screen.Width * 15) - n) / 2", 1)]
+    [DataRow(true, "f.Left = Screen.Width - f.Width - 120", "f.Left = CSng(Screen.Width * 15) - f.Width - 120", 2)]
+    [DataRow(true, "f.Move (Screen.Width - f.Width) / 2, 300", "f.Move (CSng(Screen.Width * 15) - f.Width) / 2, 300", 2)]
+    [DataRow(false, "f.Left = (Screen.Width * 15 - f.Width) / 2", "f.Left = (Screen.Width * 15 - f.Width) / 2", 2, DisplayName = "converted by hand")]
+    [DataRow(true, "ctl.Left = (Screen.Width - ctl.Width) / 2", "ctl.Left = (CSng(Screen.Width * 15) - ctl.Width) / 2", 2, DisplayName = "of any object")]
+    public async Task TheScreenBesideTwips_IsConverted_WithAWarningForEachLengthOfAFormTheCodeDoesNotName(
+        bool isNew, string statements, string written, int warnings)
+    {
+        (string, string)[] files = [("Board.frm", Board()), Helpers(Procedure($"Dim f As Form | {statements}"))];
+        var unit = isNew ? NewlyPixels : Pixels;
+
+        Assert.AreEqual($"Dim f As Form | {written}", await Rewritten("Board", "Helpers.bas", files, null, unit));
+        var warned = await WarnedFor("Board", WithoutCompanions(files), null, unit);
+        Assert.AreEqual(warnings, CountOf("LengthGiven", warned) + CountOf("LengthRead", warned), warned);
+        Assert.AreEqual(0, CountOf("MixedWithTheScreen", warned), warned);
     }
 
     private static RDCoreProject Project(bool isVB6, ProjectScreenUnit? unit, bool hasAnRDFormsForm = false) => new()

@@ -67,6 +67,7 @@ public sealed class PortFormCommandTests
     private readonly List<WorkspaceEdit> _sent = [];
     private Func<ApplyWorkspaceEditResponse> _answer = () => new ApplyWorkspaceEditResponse { Applied = true };
     private int _codePage = ModuleFileText.DefaultAnsiCodePage;
+    private SupportedLanguage _language = SupportedLanguages.RDVBA;
     private readonly IWorkspaceProjects _projects = OneProject.Registry();
 
     public PortFormCommandTests()
@@ -121,9 +122,9 @@ public sealed class PortFormCommandTests
 
     // a document of the project, and its file: the bytes given, or the text as Office writes it.
     private void Hold(string name, string text, int version = 1, bool open = true, bool saved = true, byte[]? file = null,
-        Func<ModuleParseResult, ModuleParseResult>? parsed = null, byte[]? companion = null)
+        Func<ModuleParseResult, ModuleParseResult>? parsed = null, byte[]? companion = null, params string[] projects)
     {
-        var document = new WorkspaceDocument(name, Root, text, version) { IsDirty = !saved, Companion = companion };
+        var document = new WorkspaceDocument(name, Root, text, version) { IsDirty = !saved, Companion = companion, Projects = [Root, .. projects] };
         var uri = document.Id.Uri.ToUri();
         var parse = new ModuleParser().Parse(uri, text) with { Designer = FormDesigner.Read(name, text, companion, out _) };
         _held.Add(document);
@@ -137,7 +138,7 @@ public sealed class PortFormCommandTests
     {
         var options = Options.Create(new SdkAppOptions
         {
-            Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" }, Environment = new SdkEnvironmentOptions { AnsiCodePage = _codePage },
+            Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = _language.Id }, Environment = new SdkEnvironmentOptions { AnsiCodePage = _codePage },
         });
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => Libraries.GetOrAdd(call.Arg<Uri>().AbsoluteUri, _ => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
@@ -201,6 +202,42 @@ public sealed class PortFormCommandTests
         // the button's own 120 twips are 8 pixels in every project.
         CollectionAssert.Contains(written, "8");
         Assert.AreEqual(isConverted, written.Any(text => text.Contains("CSng(", StringComparison.Ordinal)), string.Join(" || ", written));
+    }
+
+    private static readonly string Two = Path.Combine(Path.GetTempPath(), "rdcore-port-form-ws-two");
+
+    private static WorkspaceProject ProjectAt(string root, string name, bool isVB6, ProjectScreenUnit? unit = null)
+        => new(root, new ProjectFile(root, new RDCoreProject { Name = name, SourceProject = isVB6 ? $"{name}.vbp" : null, ScreenUnit = unit }));
+
+    // a file that two projects list has one text, which cannot be right in two units.
+    [TestMethod]
+    [DataRow("Board.frm", "UnitOfAnotherProject", DisplayName = "the form")]
+    [DataRow("Shared.bas", "UnitOfASharedModule", DisplayName = "a module that reads the screen")]
+    public async Task AFileThatAProjectInAnotherUnitLists_IsNotWrittenAgain(string shared, string refusal)
+    {
+        string[] ofTwo(string file) => file == shared ? [Two] : [];
+        Hold("Board.frm", Board(), projects: ofTwo("Board.frm"));
+        Hold("Shared.bas", Lines("Attribute VB_Name = \"Shared\"", "Public Function Wide() As Long", "    Wide = Screen.Width", "End Function"),
+            projects: ofTwo("Shared.bas"));
+        _projects.Projects.Returns([ProjectAt(Root, "Boats", isVB6: true, ProjectScreenUnit.Pixels), ProjectAt(Two, "Two", isVB6: true)]);
+
+        Assert.AreEqual(FormPorter.Format(refusal, [.. refusal == "UnitOfASharedModule" ? ["Shared.bas"] : Array.Empty<string>(), "Two"]), await RefusalAsync());
+        Assert.IsEmpty(_sent);
+    }
+
+    // the workspace is in the language of its first project, which is not the second one's.
+    [TestMethod]
+    public async Task AFormOfAnRDVBAProjectBesideAVB6One_IsPortedInPixels()
+    {
+        _language = SupportedLanguages.VB6;
+        _documents.WorkspaceRoot.Returns(Two);
+        Hold("Board.frm", Board("Me.Left = (Screen.Width - Me.Width) / 2"));
+        _projects.Projects.Returns([ProjectAt(Two, "Two", isVB6: true), ProjectAt(Root, "Boats", isVB6: false)]);
+
+        _ = await PortAsync();
+
+        var written = _sent.Single().DocumentChanges!.Where(change => change.IsTextDocumentEdit).SelectMany(change => change.TextDocumentEdit!.Edits);
+        Assert.IsFalse(written.Any(edit => edit.NewText.Contains("CSng(", StringComparison.Ordinal)));
     }
 
     // the form's code is edited as the .rdform's, which has no version: only an edit of the .frm, before its rename, says which text the port is of.

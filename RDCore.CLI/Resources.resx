@@ -280,9 +280,6 @@
   <data name="Port_UnitIsTwips" xml:space="preserve">
     <value>Screen is in twips in the project '{0}', whose ported code expects twips. Leave out --unit, or write --unit twips.</value>
   </data>
-  <data name="Port_UnitOfAnotherProject" xml:space="preserve">
-    <value>The project '{0}' has this form too, and Screen is in another unit there. Give both projects the same ScreenUnit in their project files, or write --unit pixels.</value>
-  </data>
   <data name="Port_NotFound" xml:space="preserve">
     <value>'{0}' was not found.</value>
   </data>

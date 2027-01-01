@@ -73,6 +73,12 @@ internal sealed partial class FormPortCode
         var edits = placed == Placed.Unknown || !IsALength(node, name.IdentifierName, receiver) ? null : LengthEdits(node, name.IdentifierName, placed);
         if (edits is null)
         {
+            // what is made of it and of the screen alone has its one warning at the screen.
+            if (placed == Placed.Unknown && WithAnyFormIn(node) is not null)
+            {
+                return null;
+            }
+
             return Use(name, name.IdentifierName, [], WarningOf(node, name.IdentifierName, receiver, ReadOf(node, name.IdentifierName)));
         }
 

@@ -522,6 +522,9 @@ internal sealed class RenameWorkspace
     // several projects list is a module of each, and each project's copy of it resolves in that project.
     private readonly IReadOnlyList<ProjectPart> _parts;
 
+    // the project the server runs, where there is a workspace, then the others, then the documents of no project, each a project of its own.
+    internal IReadOnlyList<ProjectPart> Parts => _parts;
+
     internal RenameWorkspace(RenameContext context, IReadOnlyList<DocumentModule> modules) : this([new ProjectPart(context, modules)])
     {
     }

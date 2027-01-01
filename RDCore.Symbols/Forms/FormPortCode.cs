@@ -36,9 +36,12 @@ internal enum FormCodeEffect
 internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reason, params string[] Arguments)
 {
     // what the code of a warning ends with where it holds only if an object, which the port of the form does not know, is the form's, and the port of the form
-    // the code is in finds the line again: not one of a control's name, which only the port of the control's own form knows, nor one of Show, which the port
+    // the code is in finds the line again, or writes it again as it does one that reads the screen: not one of a control's name, which only the port of the control's own form knows, nor one of Show, which the port
     // of a form whose ShowModal is False does not look for.
     public const string UnknownObject = ".unknownObject";
+
+    // a line of lengths of the screen and of a form the code does not name: each port finds it again, until every form is ported.
+    public const string MixedWithTheScreen = "MixedWithTheScreen";
 
     public bool IsOfAnUnknownObject { get; init; }
 
@@ -131,10 +134,10 @@ internal sealed partial class FormPortCode
 
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
         RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses,
-        FormPortUnit unit)
+        FormPortUnit unit, Func<Uri, string?> mixedBy)
     {
         (_map, _described, _context, _module, _form, _designer, _scale, _suppresses) = (map, described, context, module, form, designer, scale, suppresses);
-        _unit = unit;
+        (_unit, _mixedBy) = (unit, mixedBy);
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
         _newLine = text.Contains('\n') && !text.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
@@ -151,17 +154,18 @@ internal sealed partial class FormPortCode
         _parameters = new(() => NameOccurrences.ParametersOf(context, module));
         _held = new(() => [.. HeldObjects()]);
         _own = !_isForm && module.Designer is { } its
-            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false, unit)
+            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false, unit, mixedBy)
             : null;
     }
 
     // the uses in the order of the modules, and of the text of each. text is the form's file; designed, the scale its designer gives its controls. Code that
     // sets a scale makes the factor of a control's lengths unknown: they are not rewritten then. designer is null when the form's controls could not be read:
     // their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none does where it is not given.
-    // unit is what the project's Screen is in once the form is ported: twips where it is not given.
+    // unit is what the project's Screen is in once the form is ported: twips where it is not given. mixedBy names what is not in that unit then, for the
+    // projects that list a document, and gives none where all of them are.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
         IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null,
-        FormPortUnit? unit = null)
+        FormPortUnit? unit = null, Func<Uri, string?>? mixedBy = null)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -177,7 +181,7 @@ internal sealed partial class FormPortCode
             : designed != FormScale.Other && readers.Any(reader => reader.ChangesTheScale()) ? FormScale.Other : designed);
         readers = [.. context.Modules.Select(module
             => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false),
-                unit ?? new(ProjectScreenUnit.Twips))
+                unit ?? new(ProjectScreenUnit.Twips), mixedBy ?? (_ => null))
             {
                 Trivia = modules.SelectMany(each => each.Parse.Trivia),
             })];

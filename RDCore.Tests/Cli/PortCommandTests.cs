@@ -497,7 +497,7 @@ public sealed class PortCommandTests
         if (unit is null)
         {
             Assert.AreEqual(1, exitCode);
-            Assert.AreEqual(string.Format(CLI.Resources.Port_UnitOfAnotherProject, "Two"), errors.Single());
+            Assert.AreEqual(FormPorter.Format("UnitOfAnotherProject", "Two"), errors.Single());
             CollectionAssert.AreEqual(before, FilesOf(fileSystem));
             return;
         }
@@ -505,6 +505,106 @@ public sealed class PortCommandTests
         Assert.AreEqual(0, exitCode, string.Join("; ", errors));
         Assert.AreEqual(ProjectScreenUnit.Pixels, await UnitAsync(fileSystem, "One"));
         Assert.AreEqual(ProjectScreenUnit.Pixels, await UnitAsync(fileSystem, "Two"));
+    }
+
+    // what is still in twips once the run is over has a warning; the form whose port follows in the run has none.
+    [TestMethod]
+    [DataRow("Board.frm", null, "Options.frm", DisplayName = "one form of two")]
+    [DataRow("", "Options", "Options.frm", DisplayName = "both, the second refused")]
+    [DataRow("", "Board", "Board.frm", DisplayName = "both, the first refused")]
+    [DataRow("", null, null, DisplayName = "both")]
+    public async Task AFormLeftInTwips_HasAWarning_WhereItReadsTheScreenOfAProjectNowInPixels(string path, string? refused, string? left)
+    {
+        var fileSystem = Boats();
+        if (refused is not null)
+        {
+            AddTo(fileSystem, ($"{refused}.rdform", "theirs"));
+        }
+
+        var (_, written) = await WrittenByPortAsync(fileSystem, path, unit: "pixels");
+
+        Assert.AreEqual(ProjectScreenUnit.Pixels, await UnitAsync(fileSystem));
+        var warnings = Of(written, MessageKind.Warning);
+        if (left is null)
+        {
+            Assert.IsEmpty(warnings, string.Join(" || ", warnings));
+            return;
+        }
+
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, left)), $"    {Centre}\r\n");
+        StringAssert.StartsWith(Assert.ContainsSingle(warnings), At(fileSystem, left, Centre));
+    }
+
+    private const string CentreAny = "f.Left = (Screen.Width - f.Width) / 2";
+
+    private static string VB6Project(string name, string modules, string more = "")
+        => $$"""{ "Version": "1.5", "ProjectInfo": { "Name": "{{name}}", "SourceProject": "{{name}}.vbp"{{more}}, "Modules": [ {{modules}} ] } }""";
+
+    private static MockFileSystem OneAndTwo(string one, string two, string module) => Files((".rdworkspace", """{ "Folders": [ "One", "Two" ] }"""),
+        ("One/.rdproj", one), ("Two/.rdproj", two), ("Shared.bas", $"Attribute VB_Name = \"Shared\"\r\n{module}\r\n"),
+        ("One/Board.frm", Form("Board", Centre)), ("One/Options.frm", Form("Options", Centre)), ("Two/Other.frm", Form("Other", Centre)),
+        ("Two/Own.bas", "Attribute VB_Name = \"Own\"\r\nPublic Function Wide() As Long\r\n    Wide = Screen.Width\r\nEnd Function\r\n"));
+
+    // a module that centres any form is right as it is written where every form of each project that lists it is in the unit of its Screen.
+    [TestMethod]
+    [DataRow("One", "\"Other.frm\"", "", null, DisplayName = "both forms of its one project ported")]
+    [DataRow("One/Board.frm", "\"Other.frm\"", "", "Options.frm", DisplayName = "one form of two")]
+    [DataRow("One", "\"../Shared.bas\", \"Other.frm\"", "", null, DisplayName = "another project lists it, all in twips")]
+    [DataRow("One", "\"../Shared.bas\", \"Other.frm\", \"Ported.rdform\"", "", "Two", DisplayName = "another project, in twips with a form in pixels")]
+    [DataRow("One", "\"../Shared.bas\", \"Other.frm\", \"Ported.rdform\"", ", \"ScreenUnit\": \"Pixels\"", "Two",
+        DisplayName = "another project, in pixels with a form in twips")]
+    public async Task AModuleThatCentresAnyForm_Stands_WithAWarningWhereTheUnitsMix(string path, string two, string more, string? by)
+    {
+        var centring = $"Public Sub CenterForm(f As Form)\r\n    {CentreAny}\r\nEnd Sub";
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\", \"Options.frm\""), VB6Project("Two", two, more), centring);
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, path, unit: "pixels");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "Shared.bas")), $"    {CentreAny}\r\n");
+        var at = At(fileSystem, "Shared.bas", CentreAny);
+        string[] expected = by is null ? []
+            : [at + new FormCodeWarning(FormCodeEffect.AnotherResult, FormCodeWarning.MixedWithTheScreen, "Screen.Width", "f.Left", by).Message];
+        CollectionAssert.AreEqual(expected, Of(written, MessageKind.Warning).Where(warning => warning.StartsWith(at, StringComparison.Ordinal)).ToArray());
+    }
+
+    // the module has one text, written again for the project whose unit changes.
+    [TestMethod]
+    [DataRow("\"../Shared.bas\"", "", false, DisplayName = "the other project stays in twips")]
+    [DataRow("\"../Shared.bas\", \"../One/Board.frm\", \"Ported.rdform\"", ", \"ScreenUnit\": \"Pixels\"", false, DisplayName = "it was in pixels already")]
+    [DataRow("\"../Shared.bas\", \"../One/Board.frm\"", "", true, DisplayName = "it goes to pixels too")]
+    [DataRow("\"Other.frm\"", "", true, DisplayName = "it does not list the module")]
+    public async Task AModuleThatAnotherProjectLists_IsRewritten_OnlyWhereTheUnitOfBothChanges(string two, string more, bool isPorted)
+    {
+        const string Wide = "Public Function Wide() As Long\r\n    Wide = Screen.Width\r\nEnd Function";
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\""), VB6Project("Two", two, more), Wide);
+        var before = fileSystem.AllFiles.ToDictionary(file => file, fileSystem.File.ReadAllText);
+
+        var (exitCode, errors) = await PortAsync(fileSystem, "One/Board.frm", unit: "pixels");
+
+        if (isPorted)
+        {
+            Assert.AreEqual(0, exitCode, string.Join("; ", errors));
+            StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "Shared.bas")), "    Wide = CSng(Screen.Width * 15)\r\n");
+            return;
+        }
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(FormPorter.Format("UnitOfASharedModule", "Shared.bas", "Two"), errors.Single());
+        CollectionAssert.AreEquivalent(before.ToArray(), fileSystem.AllFiles.ToDictionary(file => file, fileSystem.File.ReadAllText).ToArray());
+    }
+
+    // the other project goes to pixels with the form they share, and the port reads the code of its own modules for their Screen alone.
+    [TestMethod]
+    public async Task AProjectThatGoesToPixelsWithAFormOfAnother_HasAWarningThatNamesItsOwnModules()
+    {
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\""),
+            VB6Project("Two", "\"../Shared.bas\", \"../One/Board.frm\", \"Own.bas\""), "Public Lives As Long");
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "One/Board.frm", unit: "pixels");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        Assert.AreEqual(FormPorter.Format("ScreenOfAnotherProject", "Two", "Own.bas"), Of(written, MessageKind.Warning).Single());
     }
 
     [TestMethod]

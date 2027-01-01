@@ -32,7 +32,13 @@ namespace RDCore.Symbols;
 /// <param name="Unit">The unit of <c>VB.Screen</c> in the project once the form is ported (<see cref="FormPortUnit.Of"/>).</param>
 /// <param name="AnsiCodePage">The code page the texts in a VB6 form's <c>.frx</c> are in: the environment's (<c>Environment.AnsiCodePage</c>).</param>
 public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion,
-    Exception? CompanionProblem, FormPortUnit Unit, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage);
+    Exception? CompanionProblem, FormPortUnit Unit, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage)
+{
+    /// <summary>
+    /// The other projects of the workspace, which may list the form or a module that the port writes again.
+    /// </summary>
+    public IReadOnlyList<FormPortProject> Others { get; init; } = [];
+}
 
 /// <summary>
 /// What a port of a form to RDForms makes: the edit that does it, and what it reports. A port that is refused makes an empty edit and a
@@ -61,7 +67,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
     /// </summary>
     /// <param name="finding">A finding whose place is that of its code before the edit is made.</param>
     /// <returns>
-    /// The finding, on the line its code is at then; <see langword="null"/> when this port writes other code there, or is the one that tells what the object is.
+    /// The finding, on the line its code is at then; <see langword="null"/> when this port writes other code there, or finds the line again itself where
+    /// what was said of it still holds.
     /// </returns>
     public RefactorNotice? After(RefactorNotice finding)
     {
@@ -72,7 +79,7 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
         // what an object of this form's module is, this port knows better: it has its own finding where it does not.
         var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
-        return isJudgedAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
+        return isJudgedAgain || finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen) || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
             ? null
             : finding with { Location = LocationAfter(place) };
     }
@@ -119,7 +126,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
 /// <c>UserControl</c>, a <c>PropertyPage</c>), when the form holds a control RDForms cannot show, at any depth, which the refusal names with its class, and
-/// when a module of the project has a syntax error, which leaves code unchecked. No code of a project that parses refuses it: what <see cref="FormsPortMap"/>
+/// when a module of the project has a syntax error, which leaves code unchecked. It is refused too when another project lists the form, or a module whose
+/// lines about <c>Screen</c> the port writes again, and its <c>Screen</c> is not in the same unit: one text can't be right in both. No code of a project that parses refuses it: what <see cref="FormsPortMap"/>
 /// ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept,
 /// and so is one that another form may use, with a notice that says whose. The port runs no git.
 /// </para>
@@ -225,10 +233,30 @@ public static class FormPorter
             return Refused("NotChecked", name, unread.Name);
         }
 
+        if (request.Others.FirstOrDefault(other => other.Lists(request.Form) && other.Unit.Unit != request.Unit.Unit) is { } inAnotherUnit)
+        {
+            return Refused("UnitOfAnotherProject", inAnotherUnit.Name);
+        }
+
+        var files = modules.Select(each => each.Parse.SyntaxTree!.SourceLocation.Uri).ToList();
+        var notPorted = files.FirstOrDefault(file => FormPortProject.IsAnUnportedForm(file) && !FormPortProject.IsOneFile(file, request.Form));
+        string? MixedBy(Uri document) => notPorted is { } left ? Path.GetFileName(left.LocalPath)
+            : request.Others.FirstOrDefault(other => other.Lists(document) && other.IsMixedAfter(request.Form))?.Name;
+
         var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
         var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, ScaleOf(form), modules, composition,
-            SuppressionsOf(form), request.Unit);
+            SuppressionsOf(form), request.Unit, MixedBy);
         var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
+
+        // the lines that read the screen are written again for a project whose unit changes: they would be wrong in one whose unit does not.
+        foreach (var file in code.Keys.Where(file => request.Unit.IsNew && file != request.Form.AbsoluteUri).Select(file => new Uri(file)))
+        {
+            if (request.Others.FirstOrDefault(other => other.Lists(file) && other.Unit != request.Unit) is { } unchanged)
+            {
+                return Refused("UnitOfASharedModule", Path.GetFileName(file.LocalPath), unchanged.Name);
+            }
+        }
+
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
         var changes = new List<WorkspaceEditDocumentChange>
@@ -249,6 +277,14 @@ public static class FormPorter
         if (uses.Where(use => use.Edits.Count > 0).ToList() is { Count: > 0 } rewritten)
         {
             notes.Add(Note("CodePorted", Where(rewritten)));
+        }
+
+        foreach (var other in request.Others.Where(other => other.Unit.IsNew))
+        {
+            if (other.FilesWithScreen(files) is { Count: > 0 } reading)
+            {
+                notices.Add(Note("ScreenOfAnotherProject", other.Name, string.Join(", ", reading)));
+            }
         }
 
         if (companion is { } cited && request.Companion is { } data)

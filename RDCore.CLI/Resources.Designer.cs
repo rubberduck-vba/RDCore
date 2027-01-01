@@ -1316,15 +1316,6 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The project '{0}' has this form too, and Screen is in another unit there. Give both projects the same ScreenUnit in their project files, or write --unit pixels.
-        /// </summary>
-        public static string Port_UnitOfAnotherProject {
-            get {
-                return ResourceManager.GetString("Port_UnitOfAnotherProject", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The form (.frm) to port, or a folder: each form of the project in the folder is ported.
         /// </summary>
         public static string Port_PathHelp {

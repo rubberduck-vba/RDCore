@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.JsonRpc;
 using RDCore.External;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Application;
 using RDCore.Runtime.Execution.External.Extensions;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
@@ -138,6 +139,14 @@ public sealed class RunSessions(
 
             provider.Compose(project.Project, project.Root,
                 project.IsShells ? composed.ReferencedProjects : [.. referenced.Select(each => new ReferencedProject(each.Name, each.Project))]);
+            if (!project.IsShells)
+            {
+                // the session is composed in the language of the project the host runs. This one's screen is in its own unit, as when rdc run runs it: the
+                // language its file says, or the workspace's where the other project's file does not say one.
+                var language = SupportedLanguages.OfProject(project.Project)
+                    ?? (SupportedLanguages.OfProject(composed.Project) is null ? composed.Environment.Language : SupportedLanguages.RDVBA);
+                SessionScreen.Measures(provider.Session, project.Project.ScreenUnitIn(language));
+            }
 
             // the code is defined as the language server defined it in the session of its project, by the handler that defined it there.
             var define = new DefineSymbolsHandler(
