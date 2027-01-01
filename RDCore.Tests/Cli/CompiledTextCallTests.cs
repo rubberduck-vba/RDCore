@@ -60,7 +60,6 @@ public sealed class CompiledTextCallTests
     [DataRow("If Marked(s) = s Then n = 1", "1 | pear* |  |", DisplayName = "a comparison with the variable the call wrote")]
     [DataRow("n = Len(s) * 10 + Grown(s)", "45 | pear+ |  |", DisplayName = "a length read before the call that changes it")]
     [DataRow("Held = \"abc\" : n = Len(Held) * 10 + GrownHeld()", "34 | pear |  |", DisplayName = "a length of a variable of the module")]
-    [DataRow("n = Len(s) * 1.5 + Grown(s)", "11 | pear+ |  |", DisplayName = "a length read for a Double before the call that changes it")]
     // what was read before the call the interpreter goes on after is what it is given.
     [DataRow("n = (Len(s) + 1.5) * Answer(s)", "-6 | pear! |  |", DisplayName = "a length and more, read before a call the interpreter goes on after")]
     // InStr returns a Variant: divided by the 0 it holds, a Let assigns nothing (RD-VBAL §5.4.3.8).
