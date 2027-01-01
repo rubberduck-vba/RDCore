@@ -36,6 +36,8 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -600,6 +602,16 @@ public sealed class DesignerCodeTests
         Assert.AreEqual((At("logo.png"), At("assets/logo.png")), (new Uri(picture.PictureFiles!.ProjectFolder!, "logo.png"), new Uri(picture.PictureFiles.CopyFolder!, "logo.png")));
         CollectionAssert.Contains(picture.PictureFiles.Extensions.ToArray(), "png");
         CollectionAssert.AreEquivalent(new[] { "ico", "cur" }, pointer.PictureFiles!.Extensions.ToArray());
+    }
+
+    // a client parses the text it is sent, and reads a bare path of Windows as an address of the drive's scheme.
+    [TestMethod]
+    public void AProjectsFolder_IsSentToAClient_AsAFileAddress()
+    {
+        var sent = JsonSerializer.Serialize(_sut.PictureFilesOf(At("Board.xaml")), RDCorePlatformJson.Options);
+
+        StringAssert.Matches(sent, new Regex("\"projectFolder\":\"file:///[^\"]*/\""));
+        StringAssert.Matches(sent, new Regex("\"copyFolder\":\"file:///[^\"]*/assets/\""));
     }
 
     [TestMethod]
