@@ -215,12 +215,23 @@ public sealed class MainModuleKeptTests
         }, VBExecutionEngine.Interpreter);
 
     [TestMethod]
-    public async Task ARunAfterTheModuleWasUnloaded_LoadsItAgain()
+    [DataRow(true, DisplayName = "unloaded")]
+    [DataRow(false, DisplayName = "given other code")]
+    public async Task ARunAfterTheModulesCodeWasTakenAway_LoadsItAgain(bool unload)
         => await With(Program(), async (provider, first, runAgain) =>
         {
-            Assert.IsTrue(provider.Image.Unload(ProgramUri(provider)));
+            if (unload)
+            {
+                Assert.IsTrue(provider.Image.Unload(ProgramUri(provider)));
+            }
+            else
+            {
+                provider.Image.Load(ProgramUri(provider), []);
+            }
 
-            Assert.AreEqual("main 2 2 2 10 3 2 7 11", Printed(await runAgain()));
+            var result = await runAgain();
+
+            Assert.AreEqual("main 2 2 2 10 3 2 7 11", Printed(result), result.ErrorMessage);
         }, VBExecutionEngine.Interpreter);
 
     // what the project file says of references and constants is composed into a new session, with code of its own.
