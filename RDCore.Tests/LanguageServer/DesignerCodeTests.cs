@@ -602,6 +602,19 @@ public sealed class DesignerCodeTests
         CollectionAssert.AreEquivalent(new[] { "ico", "cur" }, pointer.PictureFiles!.Extensions.ToArray());
     }
 
+    // what a client makes of the address is the folder's path.
+    [TestMethod]
+    public void AProjectsFolder_WithAnEscapeInItsName_KeepsItsName()
+    {
+        var folder = Path.Combine(Root, "a%20b");
+        _projects.Projects.Returns([new WorkspaceProject(folder, new ProjectFile(folder, new RDCoreProject { Name = "Game" }))]);
+
+        var files = _sut.PictureFilesOf(new Uri(Path.Combine(folder, "Board.xaml")))!;
+
+        Assert.AreEqual(Path.Combine(folder, "logo.png"), new Uri(files.ProjectFolder!, "logo.png").LocalPath);
+        Assert.AreEqual(Path.Combine(folder, "assets", "logo.png"), new Uri(files.CopyFolder!, "logo.png").LocalPath);
+    }
+
     [TestMethod]
     public void APicture_IsTypedInAnOlderView_AndHasNoFilesToChooseWithoutAProject()
     {

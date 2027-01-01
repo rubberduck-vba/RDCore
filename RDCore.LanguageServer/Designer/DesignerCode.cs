@@ -289,7 +289,8 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
             }
         }
 
-        static Uri FolderOf(string path) => DocumentUri.FromFileSystemPath(path.TrimEnd('/', '\\') + "/").ToUri();
+        // a percent sign in the name of a folder is its own, and is escaped.
+        static Uri FolderOf(string path) => new(path.TrimEnd('/', '\\') + "/");
     }
 
     // why a form's picture cannot be the file of a path: it is asked as the picture is drawn, and the file is not opened. Null where it can, and for a form of no
