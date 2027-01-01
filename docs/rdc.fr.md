@@ -300,7 +300,6 @@ et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées. Dans
 |`Image1.Stretch = True`|`Image1.PictureSizeMode = 1`|
 |`Text1.Parent.Caption`|`Me.Caption`|
 |`startX = X`, dans `Text1_MouseDown`|`startX = X * 15`|
-|`(Screen.Width - Me.Width) / 2`|`(VB.Screen.Width - CSng(Me.Width * 15)) / 2`|
 |`Me.Scale`|`Me.ScaleMode = 1`|
 
 Un formulaire VB6 porté et ses PictureBox gardent leur `ScaleMode`, les twips là où le fichier n'en donne aucun. Le dessin, les extrémités d'une Line, et `X` et
@@ -308,10 +307,22 @@ Un formulaire VB6 porté et ses PictureBox gardent leur `ScaleMode`, les twips l
 gestionnaires de la souris de tout autre contrôle reçoivent `X` et `Y` en pixels de RDForms, et en twips de VB6. Un Frame n'a pas d'échelle : les extrémités
 d'une Line qu'il contient sont en pixels dans RDForms, et le portage les convertit.
 
-Dans le code d'un formulaire RDForms, `Screen` est celui de RDForms, dont `Width` et `Height` sont en pixels. Le portage écrit `VB.Screen`, où ils sont en
-twips. Dans les autres modules d'un projet VB6, `Screen` est toujours celui de VB. `TwipsPerPixelX` et `TwipsPerPixelY` valent `15` dans `VB.Screen` et `1`
-dans celui de RDForms. Dans un projet qui ne référence pas VB, il n'y a pas de `VB.Screen` : une ligne qui lit l'un de ces quatre membres de `Screen` a un
-avertissement.
+Le portage écrit les lignes qui lisent `Screen` pour l'unité du projet ([Projets VB6](vb6-projects.fr.md#lunité-de-screen)). Un projet RD-VBA est en pixels. Un
+projet VB6 est en twips, à moins que son fichier de projet dise pixels ou que vous le portiez avec `--unit pixels`, qui l'écrit dans le fichier de projet :
+
+|Code d'un formulaire VB6|En twips|En pixels|
+|---|---|---|
+|`Me.Left = (Screen.Width - Me.Width) / 2`|`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|Tel quel.|
+|`If Me.Width > Screen.Width Then`|`If CSng(Me.Width * 15) > VB.Screen.Width Then`|Tel quel.|
+|`cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 120`|Chaque longueur est convertie.|`cmdOK.Left = Me.ScaleWidth - cmdOK.Width - 8`|
+|`n = Screen.Width`|`n = VB.Screen.Width`|`n = CSng(Screen.Width * 15)`|
+
+En pixels, une ligne dont toutes les longueurs sont celles du formulaire, de ses contrôles ou de l'écran n'a pas à être convertie. Une variable garde les twips
+qu'elle contenait avant le portage : une ligne qui en lit ou en affecte une est donc convertie dans les deux unités. Le portage qui fait passer un projet VB6 en
+pixels réécrit aussi les lignes de ses modules qui lisent `Screen`, mais pas les formulaires VB6 que vous n'avez pas portés : portez-les tous à la fois, en
+donnant à `rdc port` le dossier du projet.
+
+`--unit` est refusé pour les twips dans un projet RD-VBA, et pour l'autre unité dans un projet qui a déjà un formulaire RDForms.
 
 Une valeur est réécrite là où le code donne à un membre un nombre, True, False ou une constante de la bibliothèque du formulaire. Une ligne d'un
 formulaire VB6 qui lit un tel membre reste telle quelle, avec un avertissement, tout comme une ligne qui lui donne la valeur d'une variable.
