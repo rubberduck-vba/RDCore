@@ -233,7 +233,7 @@ be of, with its access modifier, as a late-bound access reaches it ([**RD-VBAL ย
 `Set` statements give the variable, when nothing else can assign it: a local, or a `Private` variable of the module, that no `For Each` or call by reference
 assigns. An empty list means the access raises error 438. The candidates are not known for a parameter, a public variable, a variable that is never given an
 object, an object of a class that another class implements, an object `Set` from one declared as `IUnknown` or as a class of a library other than the
-standard one, or an extensible class that does not declare the member.
+standard one, or a class that does not declare the member and is extensible or of a library other than the standard one.
 
 A member that an extensible class does not declare is late-bound too, on a variable declared as the class
 ([**MS-VBAL ยง5.6.12** Member Access Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/af3a4059-3059-4e79-8aa5-685324fb266a)).

@@ -296,6 +296,27 @@ public sealed class ShippedLibrariesTests
         StringAssert.Contains(errors[0], "Application");
     }
 
+    // whether each compiles is what MS-VBA says (16.0, 64-bit). The type library flags the interface of each class that is refused as nonextensible.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Worksheet", false)]
+    [DataRow("Range", true)]
+    [DataRow("Collection", true)]
+    [DataRow("Scripting.FileSystemObject", false)]
+    [DataRow("Scripting.TextStream", false)]
+    [DataRow("Scripting.Dictionary", true)]
+    public async Task AMemberTheClassDoesNotDeclare_CompilesOnAVariableOfTheClass_OnlyWhenItIsExtensible(string declared, bool compiles)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync(
+            [], Program("Public Sub Use()", $"Dim o As {declared}", "Debug.Print o.Nope", "End Sub"), new ModuleWorkspace.WorkspaceLibraries(["Excel", "Scripting"], Source));
+
+        Assert.HasCount(compiles ? 0 : 1, errors, string.Join("; ", errors));
+        if (!compiles)
+        {
+            StringAssert.Contains(errors[0], "Nope");
+        }
+    }
+
     [TestMethod]
     public async Task ADictionaryIsNew_WhenTheProjectReferencesTheScriptingLibrary()
     {

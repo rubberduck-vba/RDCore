@@ -1,12 +1,12 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 12,
   "name": "DAO",
   "description": "Microsoft DAO 2.5/3.51 Compatibility Library",
   "origin": {
     "guid": "{00025E04-0000-0000-C000-000000000046}",
     "version": "3.5",
-    "file": "dao2535.tlb",
-    "exportedBy": "rdc export-library 0.1"
+    "file": "DAO2535.TLB",
+    "exportedBy": "rdc export-library 0.7"
   },
   "enums": [
     {
@@ -1055,6 +1055,7 @@
   "classes": [
     {
       "name": "_Collection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1076,6 +1077,7 @@
     },
     {
       "name": "_DynaCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1119,6 +1121,7 @@
     },
     {
       "name": "_DAO",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1134,6 +1137,7 @@
       "isCreatable": true,
       "isApplication": true,
       "defaultInterface": "_DBEngine",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1549,6 +1553,7 @@
       "isCreatable": true,
       "isHidden": true,
       "defaultInterface": "_DBEngine",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1961,6 +1966,7 @@
     {
       "name": "Error",
       "description": "Information about any errors that occurred with a DAO object.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Number",
@@ -1998,6 +2004,7 @@
     {
       "name": "Errors",
       "description": "Collection of Error objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2034,6 +2041,7 @@
     {
       "name": "Workspace",
       "description": "A session for a user.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2313,6 +2321,7 @@
     {
       "name": "Workspaces",
       "description": "Collection of Workspace objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2371,6 +2380,7 @@
     {
       "name": "TableDefs",
       "description": "Collection of TableDef objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2431,6 +2441,7 @@
       "description": "A saved table definition.",
       "isCreatable": true,
       "defaultInterface": "_TableDef",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2704,6 +2715,7 @@
     {
       "name": "Database",
       "description": "An open database.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3221,6 +3233,7 @@
     {
       "name": "Databases",
       "description": "Collection of Database objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3257,6 +3270,7 @@
     {
       "name": "QueryDefs",
       "description": "Collection of QueryDef objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3317,6 +3331,7 @@
       "description": "A saved query definition.",
       "isCreatable": true,
       "defaultInterface": "_QueryDef",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3644,6 +3659,7 @@
     {
       "name": "Recordset",
       "description": "A representation of the records in a base table or the records that result from",
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",
@@ -4404,6 +4420,7 @@
     {
       "name": "Recordsets",
       "description": "Collection of Recordset objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4442,6 +4459,7 @@
       "description": "A column that is part of a TableDef, QueryDef, Index, Relation, or Recordset.",
       "isCreatable": true,
       "defaultInterface": "_Field",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4797,6 +4815,7 @@
     {
       "name": "Fields",
       "description": "Collection of Field objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4857,6 +4876,7 @@
       "description": "The Index object orders values and provides efficient access to a Recordset.",
       "isCreatable": true,
       "defaultInterface": "_Index",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5063,6 +5083,7 @@
     {
       "name": "Indexes",
       "description": "Collection of Index objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5121,6 +5142,7 @@
     {
       "name": "IndexFields",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5179,6 +5201,7 @@
     {
       "name": "Parameter",
       "description": "A parameter for a parameter query.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5253,6 +5276,7 @@
     {
       "name": "Parameters",
       "description": "Collection of Parameter objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5291,6 +5315,7 @@
       "description": "A user account.",
       "isCreatable": true,
       "defaultInterface": "_User",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5387,6 +5412,7 @@
     {
       "name": "Users",
       "description": "Collection of User objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5447,6 +5473,7 @@
       "description": "A group of user accounts.",
       "isCreatable": true,
       "defaultInterface": "_Group",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5521,6 +5548,7 @@
     {
       "name": "Groups",
       "description": "Collection of Group objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5581,6 +5609,7 @@
       "description": "A relationship between fields in tables and queries.",
       "isCreatable": true,
       "defaultInterface": "_Relation",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5715,6 +5744,7 @@
     {
       "name": "Relations",
       "description": "Collection of Relation objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5773,6 +5803,7 @@
     {
       "name": "Property",
       "description": "A built-in or user-defined property.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5847,6 +5878,7 @@
     {
       "name": "Properties",
       "description": "Collection of Property objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5905,6 +5937,7 @@
     {
       "name": "Container",
       "description": "Storage for information about a predefined object type.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -6008,6 +6041,7 @@
     {
       "name": "Containers",
       "description": "Collection of Container objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -6044,6 +6078,7 @@
     {
       "name": "Document",
       "description": "Information about a saved, predefined object.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -6171,6 +6206,7 @@
     {
       "name": "Documents",
       "description": "Collection of Document objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -6207,6 +6243,7 @@
     {
       "name": "Connection",
       "description": "An open ODBCDirect connection.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -6366,6 +6403,7 @@
     {
       "name": "Connections",
       "description": "Collection of Connection objects",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -6403,6 +6441,7 @@
       "name": "Snapshot",
       "description": "(obsolete) Snapshot object - Use Recordset object instead",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",
@@ -7164,6 +7203,7 @@
       "name": "Table",
       "description": "(obsolete) Table Object - Use Recordset object instead",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",
@@ -7925,6 +7965,7 @@
       "name": "Dynaset",
       "description": "(obsolete) Dynaset object - Use Recordset object instead",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",

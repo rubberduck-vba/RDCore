@@ -28,6 +28,7 @@ public sealed class ServerObjectByNameTests
             new ClassDescription
             {
                 Name = "Shelf",
+                IsExtensible = false,
                 ProgId = $"{name}.Shelf",
                 IsCreatable = true,
                 Members =
@@ -278,6 +279,20 @@ public sealed class ServerObjectByNameTests
 
         Same(new[] { "0" }, output);
         Same(new[] { "Pair/Get(Missing,Number:4)", "Pair/Get(Missing,Number:4)" }, calls);
+    }
+
+    // the class is not extensible, so `t.Extra` does not compile on a variable of the class; an Object holds the object, which answers to the names it has, as a
+    // worksheet does to the name of a control on it.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AMemberTheClassDoesNotDeclare_ReachesTheServerThroughAnObject_ThoughTheClassIsNotExtensible(VBExecutionEngine engine)
+    {
+        var (output, calls) = await Ran(engine, "On Error Resume Next", Shelves, MakeShelf,
+            "o.Extra 1", "p = o.Extra", "o.Extra = 2", "CallByName o, \"Extra\", VbMethod, 3", "Debug.Print Err.Number");
+
+        Same(new[] { "0" }, output);
+        Same(new[] { "Extra/Get(Number:1)", "Extra/Get()", "Extra/Let(Number:2)", "Extra/Get(Number:3)" }, calls);
     }
 
     // a parameter of a class that resolves nowhere is no more a reason to refuse than one that does: a direct call and CallByName agree.
