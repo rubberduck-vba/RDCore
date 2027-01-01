@@ -12,7 +12,7 @@ namespace RDCore.External.Forms.RDForms;
 /// </summary>
 /// <remarks>
 /// A form may come from anyone: <see cref="ProjectFilePaths.FileOf"/> says which file a path names, if any, each time the path is read and before any file is
-/// opened. What was read of a file is kept for the next form read, and is read again once the file changes.
+/// opened. What was read of a file is kept for the next form read, and is read again once the file changes, which <see cref="HasChanged"/> tells.
 /// </remarks>
 /// <param name="fileSystem">The file system the project is on.</param>
 /// <param name="folder">The absolute path of the project's folder.</param>
@@ -20,22 +20,42 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
 {
     private sealed record class Kept(DateTime Written, long Length, byte[] Content);
 
-    // what the last form read named, by the path of each file: the next one is given the same bytes, which are not decoded again.
-    private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
+    // what a path of a form was found to name: a file, or why there is none. Nothing is kept of a file that is empty, or could not be read.
+    private sealed record class Named(string? File, ProjectFilePathProblem? Refused, Kept? Kept);
+
+    // one reading of a form: what it gave, what was read of each file, and what each path it asked for names.
+    private sealed class Reading
+    {
+        public FormXamlRead? Given { get; set; }
+
+        public Dictionary<string, Kept> Files { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, Named> Paths { get; } = new(StringComparer.Ordinal);
+    }
+
+    // the reading of the form that is shown: the next one is given the same bytes, which are not decoded again.
+    private Reading _last = new();
 
     /// <summary>
-    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is dropped from what was kept.
+    /// Reads a form, whose pictures are opened by what <paramref name="read"/> is given. A picture that the form does not name is no longer kept.
     /// </summary>
-    public FormPictureOpener NewReading()
+    /// <param name="read">Reads the form. One that gives what it gave the last time did not read it again, and what was read of its files stays.</param>
+    public FormXamlRead Read(Func<FormPictureOpener, FormXamlRead> read)
     {
-        var before = _kept;
-        var now = _kept = new Dictionary<string, Kept>(StringComparer.Ordinal);
-        return Open;
+        var (before, now) = (_last, new Reading());
+        var given = now.Given = read(Open);
+        if (!ReferenceEquals(given, before.Given))
+        {
+            _last = now;
+        }
+
+        return given;
 
         byte[]? Open(string path, out string? problem)
         {
             if (ProjectFilePaths.FileOf(fileSystem, folder, path, out var refused) is not { } file)
             {
+                now.Paths[path] = new Named(null, refused, null);
                 problem = refused is { } why ? ProjectFilePaths.MessageOf(why, folder, path) : null;
                 return null;
             }
@@ -43,7 +63,8 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
             byte[]? content;
             try
             {
-                content = now.TryGetValue(file, out var read) ? read.Content : HasContent(file) ? ContentOf(file, before.GetValueOrDefault(file), now) : null;
+                content = now.Files.TryGetValue(file, out var kept) ? kept.Content
+                    : HasContent(file) ? ContentOf(file, before.Files.GetValueOrDefault(file), now.Files) : null;
             }
             catch (Exception)
             {
@@ -51,8 +72,48 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
                 content = null;
             }
 
+            now.Paths[path] = new Named(file, null, now.Files.GetValueOrDefault(file));
             problem = content is null ? string.Format(CultureInfo.CurrentUICulture, ExternalMessages.PictureUnreadable, path) : null;
             return content;
+        }
+    }
+
+    /// <summary>
+    /// Whether a file that the last form read names as a picture changed since: it was written to, it is gone, or it is there and was not. No file is opened.
+    /// </summary>
+    /// <remarks>
+    /// A file is the same while its time and its length are. A link, and a file that could not be read, always count as changed.
+    /// </remarks>
+    public bool HasChanged() => _last.Paths.Any(each => HasChanged(each.Key, each.Value));
+
+    private bool HasChanged(string path, Named named)
+    {
+        // which file the path names is asked again before anything is asked of that file, as it is before one is opened.
+        var file = ProjectFilePaths.FileOf(fileSystem, folder, path, out var refused);
+        if (file != named.File || refused != named.Refused)
+        {
+            return true;
+        }
+
+        if (file is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (named.Kept is not { } kept)
+            {
+                return HasContent(file);
+            }
+
+            var info = fileSystem.FileInfo.New(file);
+            return info.Attributes.HasFlag(FileAttributes.ReparsePoint) || (info.LastWriteTimeUtc, info.Length) != (kept.Written, kept.Length);
+        }
+        catch (Exception)
+        {
+            // the next reading tells what is wrong with the file.
+            return true;
         }
     }
 
@@ -64,8 +125,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     public IReadOnlyList<FormPicture> PicturesOf(string document, out IReadOnlyList<string> problems)
     {
         var found = new List<FormPicture>();
-        var open = NewReading();
-        var read = FormXaml.Read(document, (string path, out string? problem) =>
+        var read = Read(open => FormXaml.Read(document, (string path, out string? problem) =>
         {
             var content = open(path, out problem);
             if (content is not null)
@@ -74,7 +134,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
             }
 
             return content;
-        });
+        }));
         problems = [.. read.Diagnostics.Where(each => each.Kind == FormXamlDiagnosticKind.PictureNotRead).Select(each => each.Message)];
         return found;
     }

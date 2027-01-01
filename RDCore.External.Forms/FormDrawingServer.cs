@@ -36,12 +36,14 @@ public static class FormDrawingServer
     /// </summary>
     /// <param name="requests">What the requests are read from.</param>
     /// <param name="answers">What the answers are written to.</param>
-    public static void Run(Stream requests, Stream answers)
+    public static void Run(Stream requests, Stream answers) => Run(requests, answers, new FileSystem());
+
+    internal static void Run(Stream requests, Stream answers, IFileSystem fileSystem)
     {
         RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
         using var reader = new StreamReader(requests, Encoding.UTF8);
         using var writer = new StreamWriter(answers, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true };
-        var drawn = new DrawnForm(CultureInfo.CurrentUICulture);
+        var drawn = new DrawnForm(fileSystem, CultureInfo.CurrentUICulture);
         while (reader.ReadLine() is { } line)
         {
             var parts = line.Split('\t', 3);
@@ -54,9 +56,8 @@ public static class FormDrawingServer
     }
 
     // the last form that was shown, kept for the next request of its document. Used on the UI thread only.
-    private sealed class DrawnForm(CultureInfo culture) : IDisposable
+    private sealed class DrawnForm(IFileSystem fileSystem, CultureInfo culture) : IDisposable
     {
-        private readonly FileSystem _files = new();
         private DesignForm? _form;
         private PictureFiles? _pictures;
         private string? _folder;
@@ -71,7 +72,7 @@ public static class FormDrawingServer
                 _form?.Dispose();
                 _form = null;
                 _folder = folder;
-                _pictures = folder is null ? null : new PictureFiles(_files, folder);
+                _pictures = folder is null ? null : new PictureFiles(fileSystem, folder);
             }
 
             return method switch
@@ -87,7 +88,7 @@ public static class FormDrawingServer
 
         private DesignerShowResult Show(DesignerShowParams request)
         {
-            var (form, read) = Open(request.Uri, request.Text, request.Pages);
+            var (form, read) = Open(request.Uri, request.Text, request.Pages, looksAtFiles: true);
             form.IsDark = request.IsDark;
             return read.Form is null
                 ? ResultOf(read, request.Text, [], null)
@@ -141,8 +142,9 @@ public static class FormDrawingServer
         // every edit of a text that holds no form is refused with the sentence that says why, before it looks at anything else.
         private DesignEdit WhyNoForm(string text) => FormDesign.Place(text, [], culture);
 
-        // the form of a document, which shows these pages; null for those it shows already. A text that is shown is not read again.
-        private (DesignForm Form, FormXamlRead Read) Open(Uri? uri, string text, IReadOnlyList<DesignerPage>? pages)
+        // the form of a document, which shows these pages; null for those it shows already. A text that is shown is not read again, unless a picture's file
+        // changed: only a request to show the form looks at the files, so that a drag asks nothing of the disk.
+        private (DesignForm Form, FormXamlRead Read) Open(Uri? uri, string text, IReadOnlyList<DesignerPage>? pages, bool looksAtFiles = false)
         {
             var chosen = pages?.Where(page => page.Control is not null).ToDictionary(page => page.Control!, page => page.Page);
             // a form keeps the pages it was asked to show: one that is to show the document's page again is made anew.
@@ -153,8 +155,13 @@ public static class FormDrawingServer
                 _uri = uri;
                 _pages = [];
             }
+            else if (looksAtFiles && _pictures?.HasChanged() == true)
+            {
+                _form.ForgetPictureFiles();
+            }
 
-            var read = _form.Read(text, _pictures?.NewReading());
+            var shown = _form;
+            var read = _pictures is null ? shown.Read(text) : _pictures.Read(open => shown.Read(text, open));
             if (chosen is not null && read.Form is not null)
             {
                 _pages = [.. chosen.Keys];
