@@ -277,7 +277,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
     private static string? PathOf(Uri? uri) => uri is { IsAbsoluteUri: true, IsFile: true } ? DocumentUri.From(uri).GetFileSystemPath() : null;
 
     private static IReadOnlyList<DesignEvent>? EventsIn(string text, DesignerControlName? control)
-        => FormDesign.EventsOf(text, control is null ? null : new DesignControl(control.Name, control.Index), CultureInfo.CurrentUICulture);
+        => FormDesign.EventsOf(text, control is null ? null : DesignerRequests.Named(control), CultureInfo.CurrentUICulture);
 
     // the members of the form's class as it compiles (MS-VBAL §3.4): one that is only in branches of #If blocks that are not live is none of them.
     private static IReadOnlyList<VBTypeMemberSymbol> MembersOf(RenameWorkspace.ProjectPart part, RenameWorkspace.DocumentModule module, VBClassModuleSymbol form)

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using RDCore.Forms.Design;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
@@ -7,47 +8,73 @@ using System.Text.Json;
 
 namespace RDCore.LanguageServer.Designer;
 
-// the pictures of the forms: the one process that draws them, started by the first request and again by the one that follows its end. It draws one form at a
-// time; of the requests that wait, only the last of each document is drawn.
+// the forms as they are shown: the one process that draws them, started by the first request and again by the one that follows its end. It answers one request
+// at a time; of those that wait and ask the same of a document, only the last is answered.
 internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDrawing> logger, TimeSpan? limit = null) : IDisposable
 {
     // a form is drawn in milliseconds, and the process starts in seconds: one that takes longer than this never answers.
     private readonly TimeSpan _limit = limit ?? TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _turn = new(1, 1);
-    private readonly ConcurrentDictionary<string, long> _last = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Question, long> _last = new();
     private long _requests;
     private IFormDrawingChild? _child;
     private volatile bool _disposed;
 
-    // the picture, or null when the form could not be drawn. A request that a newer one of its document replaced ends with ContentModified; one that is
-    // not replaced, which an edit needs, replaces none either.
-    public async Task<DesignerShowResult?> DrawAsync(DesignerShowParams request, CancellationToken token, bool isReplaced = true)
+    // what a newer request replaces an older one by: the picture of a document, or where controls can go in one container of it. A client keeps the answer
+    // about each container it drags over, so a question about another one replaces nothing.
+    private sealed record Question(string Method, string Document, DesignerControlName? Container = null, int? Page = null);
+
+    // the answers are null when the process could not give one. A request that a newer one replaced ends with ContentModified.
+    public Task<DesignerShowResult?> DrawAsync(DesignerShowParams request, CancellationToken token)
+        => AnswerAsync<DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, request, new Question(RDCorePlatformProtocol.DesignerShow, DocumentOf(request)), token);
+
+    public Task<DesignerDropResult?> DropAsync(DesignerDropParams request, CancellationToken token)
+        => AnswerAsync<DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, request,
+            new Question(RDCorePlatformProtocol.DesignerDrop, DocumentOf(request), request.Container, request.Page), token);
+
+    // an edit that needs the places of the picture. Each is the user's: none replaces another.
+    public Task<DesignEdit?> EditAsync(DesignerEditParams request, CancellationToken token)
+        => AnswerAsync<DesignEdit>(RDCorePlatformProtocol.DesignerEdit, request, null, token);
+
+    private static string DocumentOf(DesignerShowParams request) => request.Uri?.ToString() ?? string.Empty;
+
+    private async Task<TResult?> AnswerAsync<TResult>(string method, object request, Question? question, CancellationToken token) where TResult : class
     {
-        var document = request.Uri?.ToString() ?? string.Empty;
         var number = Interlocked.Increment(ref _requests);
-        if (isReplaced)
+        if (question is not null)
         {
-            _ = _last.AddOrUpdate(document, number, (_, last) => Math.Max(last, number));
+            _ = _last.AddOrUpdate(question, number, (_, last) => Math.Max(last, number));
         }
 
-        await _turn.WaitAsync(token);
         try
         {
-            if (isReplaced && _last[document] != number)
+            await _turn.WaitAsync(token);
+            try
             {
-                throw IncomingDocumentChanges.ContentModified();
-            }
+                if (question is not null && !(_last.TryGetValue(question, out var last) && last == number))
+                {
+                    throw IncomingDocumentChanges.ContentModified();
+                }
 
-            // an answer is always read, whoever still waits for it: the next one read is the next request's.
-            return await AskAsync(JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options));
+                // an answer is always read, whoever still waits for it: the next one read is the next request's.
+                return await AskAsync<TResult>($"{method} {JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)}");
+            }
+            finally
+            {
+                _ = _turn.Release();
+            }
         }
         finally
         {
-            _ = _turn.Release();
+            // the last one to ask it leaves nothing behind: an older one that still waits is replaced all the same.
+            if (question is not null)
+            {
+                _ = _last.TryRemove(new KeyValuePair<Question, long>(question, number));
+            }
         }
     }
 
-    private async Task<DesignerShowResult?> AskAsync(string request)
+    private async Task<TResult?> AskAsync<TResult>(string request) where TResult : class
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         try
@@ -55,7 +82,7 @@ internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDra
             _child ??= start();
             if (await _child.AskAsync(request).WaitAsync(_limit) is { } answer)
             {
-                return JsonSerializer.Deserialize<DesignerShowResult>(answer, RDCorePlatformJson.Options);
+                return JsonSerializer.Deserialize<TResult>(answer, RDCorePlatformJson.Options);
             }
 
             logger.LogError("The process that draws forms ended before it answered.");

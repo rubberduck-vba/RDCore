@@ -88,6 +88,15 @@ namespace RDCore.LanguageServer.Designer {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to A panel without a name is not in the code. Give it a name in its properties first..
+        /// </summary>
+        internal static string PanelHasNoName {
+            get {
+                return ResourceManager.GetString("PanelHasNoName", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to RDForms does not have the class of {0}: the designer cannot show its properties, or change it..
         /// </summary>
         internal static string UnknownClass {

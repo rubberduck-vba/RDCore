@@ -1,0 +1,204 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using RDCore.LanguageServer.Designer;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics.Refactoring;
+
+namespace RDCore.Tests.LanguageServer;
+
+/// <summary>
+/// The panels of a form in a designer: how a client is told of them, where controls can go in them, and the edits that take controls in and out.
+/// </summary>
+/// <remarks>
+/// The form is drawn by the server the platform draws with. How a panel places its controls, and what an edit writes, is RDForms'; that each message reaches
+/// the right one of its functions with the right arguments, and comes back whole, is what is tested here.
+/// </remarks>
+[TestClass]
+[TestCategory("External host")]
+public sealed class DesignerPanelTests
+{
+    private static readonly Uri Document = new("file:///c:/w/Form1.xaml");
+
+    private static readonly string Form = """
+        <Form xmlns="https://rubberduckvba.ca/schemas/2026.1/rdforms" Name="Form1" Width="480" Height="320">
+          <CommandButton Name="cmdFree" Left="16" Top="16" Width="96" Height="32" />
+          <StackPanel Left="160" Top="16" Width="136" Height="120" Padding="8" Spacing="8">
+            <CommandButton Name="cmdOK" Width="96" Height="32" />
+            <CommandButton Name="cmdCancel" Width="96" Height="32" />
+          </StackPanel>
+          <GridPanel Name="grdFields" Left="16" Top="160" Width="200" Height="100" RowHeights="*, *" ColumnWidths="*, *">
+            <Label Name="lblName" Left="8" Top="8" Width="40" Height="16" />
+          </GridPanel>
+          <DockPanel Name="dckSides" Left="240" Top="160" Width="200" Height="100">
+            <ListBox Name="lstPlaces" Dock="Left" Width="40" Height="40" />
+          </DockPanel>
+        </Form>
+        """.ReplaceLineEndings("\n");
+
+    private static readonly DesignerControlName Stack = new() { Panel = 0 };
+
+    private static DesignerControlName Named(string name) => new() { Name = name };
+
+    private static async Task<T> AskAsync<T>(Func<DesignerRequests, Task<T>> ask)
+    {
+        using var drawing = new FormDrawing(() => new FormDrawingInProcess(), NullLogger<FormDrawing>.Instance);
+        return await ask(new DesignerRequests(drawing, new DesignerCode(null!, null!, null!, null!), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance));
+    }
+
+    private static Task<DesignerDropResult> DropAsync(DesignerControlName? container, string? control, string? className = null)
+        => AskAsync(sut => sut.DropAsync(new DesignerDropParams
+        {
+            Uri = Document, Text = Form, Container = container, Controls = control is null ? [] : [Named(control)], ClassName = className,
+        }, CancellationToken.None));
+
+    private static async Task<DesignerEditResult> EditAsync(DesignerAction action)
+        => await AskAsync(sut => sut.EditAsync(new DesignerEditParams { Uri = Document, Text = Form, Action = action }, CancellationToken.None));
+
+    private static async Task<string[]> LinesAsync(DesignerAction action)
+    {
+        var edited = await EditAsync(action);
+        Assert.IsNull(edited.Problem);
+        return [.. RefactorTextEdit.Apply(Form, edited.Edits).Split('\n').Select(line => line.Trim())];
+    }
+
+    private static Task<DesignerShowResult> ShowAsync(int version)
+        => AskAsync(sut => sut.ShowAsync(new DesignerShowParams { Uri = Document, Text = Form, DesignerVersion = version }, CancellationToken.None));
+
+    private static DesignerDropSlot SlotAt(DesignerDropResult drop, double left, double top)
+        => drop.Slots.First(slot => left >= slot.Zone.Left && left < slot.Zone.Left + slot.Zone.Width && top >= slot.Zone.Top && top < slot.Zone.Top + slot.Zone.Height);
+
+    [TestMethod]
+    public async Task AControlDraggedIntoAStack_IsWhereTheSlotSaid()
+    {
+        var drop = await DropAsync(Stack, "cmdFree");
+        // over the top of the second button.
+        var slot = SlotAt(drop, 200, 66);
+
+        Assert.IsNull(drop.Problem);
+        Assert.IsFalse(slot.IsFree);
+        Assert.IsNull(slot.Origin);
+        Assert.AreEqual(new DesignerMove { Control = Named("cmdFree"), Left = 168, Top = 64, Width = 96, Height = 32 }, slot.Place.Single());
+        Assert.AreEqual(new DesignerMove { Control = Named("cmdCancel"), Left = 168, Top = 104, Width = 96, Height = 32 }, slot.Moves.Single(move => move.Control == Named("cmdCancel")));
+
+        var lines = await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Move, Controls = [Named("cmdFree")], Container = Stack, Slot = slot.Slot });
+        CollectionAssert.AreEqual(new[]
+        {
+            """<CommandButton Name="cmdOK" Width="96" Height="32" />""",
+            """<CommandButton Name="cmdFree" Width="96" Height="32" />""",
+            """<CommandButton Name="cmdCancel" Width="96" Height="32" />""",
+        }, lines.Where(line => line.Contains("CommandButton")).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AToolDroppedInACell_IsPlacedFromTheCorner_OfTheCell()
+    {
+        var slot = SlotAt(await DropAsync(Named("grdFields"), null, "TextBox"), 150, 230);
+
+        Assert.IsTrue(slot.IsFree);
+        Assert.AreEqual(new DesignerPoint { Left = 116, Top = 210 }, slot.Origin);
+        Assert.AreEqual(0, slot.Place.Count);
+
+        var lines = await LinesAsync(new DesignerAction
+        {
+            Kind = DesignerActionKind.Add, ClassName = "TextBox", Container = Named("grdFields"), Slot = slot.Slot, Left = 124, Top = 218, Width = 64, Height = 24,
+        });
+        var added = lines.Single(line => line.StartsWith("<TextBox"));
+        foreach (var written in new[] { "Row=\"1\"", "Column=\"1\"", "Left=\"8\"", "Top=\"8\"", "Width=\"64\"", "Height=\"24\"" })
+        {
+            StringAssert.Contains(added, written);
+        }
+    }
+
+    // the left and top are those of the picture.
+    [TestMethod]
+    public async Task AControlDraggedOutOfAStack_IsWhereItIsLetGo()
+    {
+        var slot = SlotAt(await DropAsync(null, "cmdOK"), 20, 80);
+        Assert.IsTrue(slot.IsFree);
+
+        var lines = await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Move, Controls = [Named("cmdOK")], Slot = slot.Slot, Left = 24, Top = 72 });
+
+        var moved = lines.Single(line => line.Contains("cmdOK"));
+        StringAssert.Contains(moved, "Left=\"24\"");
+        StringAssert.Contains(moved, "Top=\"72\"");
+        Assert.IsGreaterThan(Array.FindIndex(lines, line => line.StartsWith("</StackPanel")), Array.IndexOf(lines, moved));
+    }
+
+    [TestMethod]
+    [DataRow(DesignerSide.Top, "Top")]
+    [DataRow(DesignerSide.Right, "Right")]
+    [DataRow(DesignerSide.Bottom, "Bottom")]
+    public async Task AStep_IsToTheSideItNames(DesignerSide direction, string dock)
+    {
+        var lines = await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Step, Controls = [Named("lstPlaces")], Direction = direction });
+
+        StringAssert.Contains(lines.Single(line => line.Contains("lstPlaces")), $"Dock=\"{dock}\"");
+    }
+
+    [TestMethod]
+    public async Task WhatCannotGoInAPanel_IsRefused_WithASentence()
+    {
+        var intoItself = await AskAsync(sut => sut.DropAsync(new DesignerDropParams { Uri = Document, Text = Form, Container = Stack, Controls = [Stack] }, CancellationToken.None));
+        var noForm = await AskAsync(sut => sut.DropAsync(new DesignerDropParams { Uri = Document, Text = "<Form" }, CancellationToken.None));
+        var noSlot = await EditAsync(new DesignerAction { Kind = DesignerActionKind.Move, Controls = [Named("cmdFree")], Container = Stack });
+
+        Assert.IsFalse(string.IsNullOrEmpty(intoItself.Problem));
+        Assert.IsFalse(string.IsNullOrEmpty(noForm.Problem));
+        Assert.IsFalse(string.IsNullOrEmpty(noSlot.Problem));
+        Assert.AreEqual(0, intoItself.Slots.Count + noForm.Slots.Count + noSlot.Edits.Count);
+    }
+
+    [TestMethod]
+    public async Task APanelWithoutAName_IsShown_ToAClientThatKnowsThem()
+    {
+        var controls = (await ShowAsync(DesignerServerCapability.Layout)).Controls;
+
+        var panel = controls.Single(each => each.Control == Stack);
+        Assert.AreEqual(("StackPanel", true, true, true), (panel.ClassName, panel.IsPanel, panel.PlacesControls, panel.IsContainer));
+        StringAssert.Contains(panel.Label, "cmdOK");
+        Assert.AreEqual(Form.Split('\n').Index().Single(line => line.Item.Contains("<StackPanel")).Index, panel.Range!.Value.Start.Line);
+        var child = controls.Single(each => each.Control == Named("cmdOK"));
+        Assert.AreEqual((Stack, true, false), (child.Parent, child.IsPlaced, child.CanMove));
+        var grid = controls.Single(each => each.Control == Named("grdFields"));
+        Assert.AreEqual((4, 0), (grid.Cells.Count, controls.Single(each => each.Control == Named("lblName")).Cell));
+        CollectionAssert.AreEqual(new[] { DesignerSide.Right }, controls.Single(each => each.Control == Named("lstPlaces")).Handles.ToArray());
+        Assert.AreEqual(0, grid.Handles.Count);
+    }
+
+    [TestMethod]
+    public async Task APanelWithoutAName_IsNotShown_ToAnEarlierClient()
+    {
+        var controls = (await ShowAsync(DesignerServerCapability.Format)).Controls;
+
+        Assert.IsFalse(controls.Any(each => each.Control?.Panel is not null));
+        Assert.IsNull(controls.Single(each => each.Control == Named("cmdOK")).Parent);
+        Assert.AreEqual(Named("grdFields"), controls.Single(each => each.Control == Named("lblName")).Parent);
+    }
+
+    // a panel in a panel, on the second page of a control.
+    [TestMethod]
+    public void WhatIsInAPanelWithoutAName_IsOnThePage_OfTheControlAroundIt()
+    {
+        DesignerControl[] controls =
+        [
+            new(),
+            new() { Control = Named("Tabs") },
+            new() { Control = new DesignerControlName { Panel = 0 }, Parent = Named("Tabs"), Page = 1 },
+            new() { Control = new DesignerControlName { Panel = 1 }, Parent = new DesignerControlName { Panel = 0 } },
+            new() { Control = Named("Go"), Parent = new DesignerControlName { Panel = 1 } },
+        ];
+
+        var seen = DesignerRequests.WithoutUnnamedPanels(controls);
+
+        CollectionAssert.AreEqual(new[] { null, "Tabs", "Go" }, seen.Select(each => each.Control?.Name).ToArray());
+        Assert.AreEqual((Named("Tabs"), 1), (seen[2].Parent, seen[2].Page));
+    }
+
+    [TestMethod]
+    public async Task APanelWithoutAName_HasNoCode()
+    {
+        var events = await new DesignerCode(null!, null!, null!, null!).EventsAsync(
+            new DesignerEventsParams { Uri = Document, Text = Form, Control = Stack }, CancellationToken.None);
+
+        Assert.AreEqual(DesignerMessages.PanelHasNoName, events.Problem);
+    }
+}

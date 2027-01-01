@@ -2,6 +2,7 @@ using Avalonia;
 using RDCore.External.Forms.RDForms;
 using RDCore.Forms.Avalonia.Design;
 using RDCore.Forms.Design;
+using RDCore.Forms.Model;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
@@ -46,6 +47,26 @@ public sealed class FormDrawingServerTests
 
         Assert.AreEqual(new DesignerBounds { Left = 3, Top = 15, Width = 26, Height = 25 }, controls[0].Client);
         Assert.IsNull(controls[1].Client);
+    }
+
+    // RDForms and the protocol number the sides differently.
+    [TestMethod]
+    [DataRow(DockSide.None, null)]
+    [DataRow(DockSide.Left, DesignerSide.Right)]
+    [DataRow(DockSide.Top, DesignerSide.Bottom)]
+    [DataRow(DockSide.Right, DesignerSide.Left)]
+    [DataRow(DockSide.Bottom, DesignerSide.Top)]
+    public void ADockedControl_IsSizedByTheSideAcrossFromItsEdge(DockSide edge, DesignerSide? handle)
+    {
+        var place = new DesignPlace("Go", null, "CommandButton", new Rect(1, 2, 30, 40), true, null, null, null, new Point(1, 2), [], null)
+        {
+            Dock = edge, IsPlaced = edge != DockSide.None,
+        };
+
+        var control = FormDrawingServer.ResultOf(FormXaml.Read($"<Form {Namespace} />"), string.Empty, [place], null).Controls.Single();
+
+        CollectionAssert.AreEqual(handle is { } side ? new[] { side } : [], control.Handles.ToArray());
+        Assert.AreEqual((edge != DockSide.None, edge == DockSide.None), (control.IsPlaced, control.CanMove));
     }
 
     [TestMethod]

@@ -14,21 +14,17 @@ using System.Text.Json;
 
 namespace RDCore.LanguageServer.Designer;
 
-// rdcore/designer/*: what a form designer asks. Each request has the whole text of the form's document. What is kept: the process that
-// draws, and where the controls of the last form shown are.
+// rdcore/designer/*: what a form designer asks. Each request has the whole text of the form's document. What is kept is the process that draws, which keeps
+// the last form it was asked about: what needs the places of its controls is asked there.
 internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, DesignerFiles files, ILogger<DesignerRequests> logger)
 {
-    // the places an edit is measured from: a client edits the form it has just been shown.
-    private volatile Places? _shown;
-
-    private sealed record Places(Uri? Uri, string Text, IReadOnlyList<DesignerControl> Controls);
-
     // the messages are the Protocols package's, read and written as a client that has only that package does.
     public void Configure(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
         Answer<DesignerShowParams, DesignerShowResult>(RDCorePlatformProtocol.DesignerShow, ShowAsync);
         Answer<DesignerPropertiesParams, DesignerPropertiesResult>(RDCorePlatformProtocol.DesignerProperties, (request, _) => Task.FromResult(PropertiesOf(request)));
         Answer<object, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (_, _) => Task.FromResult(Toolbox()));
+        Answer<DesignerDropParams, DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, DropAsync);
         Answer<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
         Answer<DesignerHandlerParams, DesignerHandlerResult>(RDCorePlatformProtocol.DesignerHandler, code.HandlerAsync);
         Answer<DesignerEventsParams, DesignerEventsResult>(RDCorePlatformProtocol.DesignerEvents, code.EventsAsync);
@@ -41,12 +37,14 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                 await handler(parameters is { } sent ? sent.Deserialize<TParams>(RDCorePlatformJson.Options) ?? new() : new(), token), RDCorePlatformJson.Options));
     }
 
+    private const int Version = DesignerServerCapability.Layout;
+
     // says in the answer to initialize which of the requests are answered.
     public static void Declare(ServerCapabilities capabilities)
     {
         capabilities.Experimental ??= new Dictionary<string, JToken>();
         capabilities.Experimental[RDCorePlatformProtocol.DesignerCapability] = JToken.Parse(
-            JsonSerializer.Serialize(new DesignerServerCapability { Version = DesignerServerCapability.Code }, RDCorePlatformJson.Options));
+            JsonSerializer.Serialize(new DesignerServerCapability { Version = Version }, RDCorePlatformJson.Options));
     }
 
     public async Task<DesignerShowResult> ShowAsync(DesignerShowParams request, CancellationToken token)
@@ -67,12 +65,12 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             return shown with { Problem = DesignerMessages.NoForm };
         }
 
-        _shown = new Places(request.Uri, request.Text, shown.Controls);
         var lines = TextLines.Of(request.Text);
         var elements = FormDesign.Elements(request.Text).ToLookup(element => element.Control);
+        var controls = request.DesignerVersion < DesignerServerCapability.Layout ? WithoutUnnamedPanels(shown.Controls) : shown.Controls;
         return shown with
         {
-            Controls = [.. shown.Controls.Select(control => elements[control.Control is { } name ? Named(name) : null].FirstOrDefault() is { } element
+            Controls = [.. controls.Select(control => elements[control.Control is { } name ? Named(name) : null].FirstOrDefault() is { } element
                 ? control with
                 {
                     Range = new SourceRange(lines.PositionOf(element.Offset), lines.PositionOf(element.Offset + element.Length)),
@@ -82,6 +80,28 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                 : control with { Range = null })],
         };
     }
+
+    // as a client that does not know a panel without a name sees the form: what is in one is in the nearest control around it that has a name.
+    internal static IReadOnlyList<DesignerControl> WithoutUnnamedPanels(IReadOnlyList<DesignerControl> controls)
+    {
+        var panels = controls.Where(control => control.Control?.Panel is not null).ToDictionary(panel => panel.Control!);
+        return panels.Count == 0 ? controls : [.. controls.Where(control => control.Control?.Panel is null).Select(control =>
+        {
+            var (parent, page) = (control.Parent, control.Page);
+            while (parent is not null && panels.TryGetValue(parent, out var panel))
+            {
+                (parent, page) = (panel.Parent, panel.Page);
+            }
+
+            return control with { Parent = parent, Page = page };
+        })];
+    }
+
+    // where controls can go in a container.
+    public async Task<DesignerDropResult> DropAsync(DesignerDropParams request, CancellationToken token)
+        => await drawing.DropAsync(request, token) is not { } drop ? new DesignerDropResult { Problem = DesignerMessages.CannotDraw }
+            : drop.Problem is null ? drop
+            : drop with { Problem = UnknownClassOf(request.Text, request.Controls) ?? drop.Problem };
 
     // in the order a list shows them: the groups by the name they are shown under, in the user's language, and the properties of each by theirs.
     public static DesignerPropertiesResult PropertiesOf(DesignerPropertiesParams request)
@@ -153,6 +173,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
 
     public static DesignerToolboxResult Toolbox() => new()
     {
+        DesignerVersion = Version,
         Classes = [.. FormDesign.Classes(CultureInfo.CurrentUICulture).Select(each => new DesignerClass
         {
             ClassName = each.ClassName,
@@ -180,13 +201,13 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             case DesignerActionKind.Set:
                 edit = FormDesign.Set(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture);
                 break;
-            case DesignerActionKind.Add or DesignerActionKind.Place:
-                if (await PlacesOfAsync(request, token) is not { } places)
+            case DesignerActionKind.Add or DesignerActionKind.Place or DesignerActionKind.Move or DesignerActionKind.Step:
+                if (await drawing.EditAsync(request, token) is not { } drawn)
                 {
                     return new DesignerEditResult { Problem = DesignerMessages.CannotDraw };
                 }
 
-                edit = action.Kind == DesignerActionKind.Add ? Add(text, action, places, culture) : FormDesign.Place(text, MovesOf(action.Moves, places), culture);
+                edit = drawn;
                 break;
             default:
                 return new DesignerEditResult { Problem = DesignerMessages.UnknownAction };
@@ -200,7 +221,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                 Range = new SourceRange(lines.PositionOf(each.Offset), lines.PositionOf(each.Offset + each.Length)),
                 NewText = each.Text,
             })],
-            Select = [.. edit.Select.Select(each => new DesignerControlName { Name = each.Name, Index = each.Index })],
+            Select = [.. edit.Select.Select(each => new DesignerControlName { Name = each.Name, Index = each.Index, Panel = each.Panel })],
             Problem = edit.Problem is null ? null
                 : UnknownClassOf(text, action.Controls.Concat(action.Moves.Select(move => move.Control).OfType<DesignerControlName>())) ?? edit.Problem,
         };
@@ -212,47 +233,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
 
     // why a form that is read, or a control of it, has no answer.
     public static string ProblemOf(string text, DesignerControlName? control)
-        => (control is null ? null : UnknownClassOf(text, [control])) ?? (control is null ? DesignerMessages.NoForm : DesignerMessages.NoProperties);
-
-    private async Task<IReadOnlyList<DesignerControl>?> PlacesOfAsync(DesignerEditParams request, CancellationToken token)
-        => _shown is { } shown && shown.Uri == request.Uri && shown.Text == request.Text
-            ? shown.Controls
-            : (await drawing.DrawAsync(new DesignerShowParams { Uri = request.Uri, Text = request.Text }, token, isReplaced: false))?.Controls;
-
-    private static DesignEdit Add(string text, DesignerAction action, IReadOnlyList<DesignerControl> places, CultureInfo culture)
-    {
-        var inside = InsideOf(action.Container, places);
-        return FormDesign.Add(text, action.ClassName ?? string.Empty, action.Container is { } container ? Named(container) : null, action.Page,
-            action.Left - inside.Left, action.Top - inside.Top, action.Width, action.Height, culture);
-    }
-
-    // a client says where the controls are in the picture, and a document where they are in their container, which the same action can move.
-    private static IReadOnlyList<DesignMove> MovesOf(IReadOnlyList<DesignerMove> moves, IReadOnlyList<DesignerControl> places)
-    {
-        return [.. moves.Select(move =>
-        {
-            if (move.Control is not { } control)
-            {
-                return new DesignMove(null, 0, 0, move.Width, move.Height);
-            }
-
-            var container = PlaceOf(control, places)?.Parent;
-            var (inside, moved) = (InsideOf(container, places), MovedBy(container));
-            return new DesignMove(Named(control), move.Left - inside.Left - moved.Left, move.Top - inside.Top - moved.Top, move.Width, move.Height);
-        })];
-
-        (double Left, double Top) MovedBy(DesignerControlName? control)
-            => control is null || PlaceOf(control, places) is not { } place ? (0, 0)
-                : moves.FirstOrDefault(move => move.Control == control) is { } move ? (move.Left - place.Bounds.Left, move.Top - place.Bounds.Top)
-                : MovedBy(place.Parent);
-    }
-
-    private static DesignerControl? PlaceOf(DesignerControlName? control, IReadOnlyList<DesignerControl> places)
-        => places.FirstOrDefault(place => place.Control == control);
-
-    // a control the form does not have is FormDesign's to refuse.
-    private static DesignerPoint InsideOf(DesignerControlName? container, IReadOnlyList<DesignerControl> places)
-        => PlaceOf(container, places)?.Inside ?? new DesignerPoint();
+        => control?.Panel is not null ? DesignerMessages.PanelHasNoName : (control is null ? null : UnknownClassOf(text, [control])) ?? (control is null ? DesignerMessages.NoForm : DesignerMessages.NoProperties);
 
     // a control of a class RDForms does not have is in the picture, as a box, but FormDesign does not find it: the first of them, in a sentence.
     private static string? UnknownClassOf(string text, IEnumerable<DesignerControlName> controls)
@@ -264,5 +245,5 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             : null;
     }
 
-    private static DesignControl Named(DesignerControlName control) => new(control.Name, control.Index);
+    public static DesignControl Named(DesignerControlName control) => new(control.Name, control.Index) { Panel = control.Panel };
 }
