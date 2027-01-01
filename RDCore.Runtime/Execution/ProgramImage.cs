@@ -46,8 +46,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     public SemanticModelStore Semantics { get; } = new();
 
     /// <summary>
-    /// What compiles the procedures of the image to IL, when the session runs compiled code: into one collectible assembly, which goes with
-    /// the image.
+    /// What compiles the procedures of the image to IL, when the session runs compiled code.
     /// </summary>
     internal Compiled.ProcedureCompiler Compiler { get; } = new();
 
