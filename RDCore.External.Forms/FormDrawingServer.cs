@@ -97,13 +97,21 @@ public static class FormDrawingServer
         private DesignerDropResult Drop(DesignerDropParams request)
         {
             var (form, read) = Open(request.Uri, request.Text, request.Pages);
+            form.IsDark = request.IsDark;
             if (read.Form is null)
             {
                 return new DesignerDropResult { Problem = WhyNoForm(request.Text).Problem };
             }
 
-            var drop = form.Drop(request.Text, Named(request.Container), request.Page, [.. request.Controls.Select(control => Named(control)!)], request.ClassName, culture);
-            return new DesignerDropResult { Slots = [.. drop.Slots.Select(SlotOf)], Problem = drop.Problem };
+            var container = Named(request.Container);
+            var drop = form.Drop(request.Text, container, request.Page, [.. request.Controls.Select(control => Named(control)!)], request.ClassName, culture);
+            return new DesignerDropResult
+            {
+                Slots = [.. drop.Slots.Select(SlotOf)],
+                // where the controls go where the user lets them go, no other one makes room.
+                Backdrop = drop.Slots.Any(slot => !slot.IsFree) ? PictureOf(form.DrawContainer(container, request.Page, request.Scale)) : null,
+                Problem = drop.Problem,
+            };
         }
 
         // the edits as RDForms gives them: the language server has the same record, and makes the client's answer of them as of its own.
@@ -216,10 +224,13 @@ public static class FormDrawingServer
 
     internal static DesignerShowResult ResultOf(FormXamlRead read, string text, IReadOnlyList<DesignPlace> places, DesignPicture? picture) => new()
     {
-        Picture = picture is null ? null : new DesignerPicture { Width = picture.Width, Height = picture.Height, Scale = picture.Scale, Png = picture.ToPng() },
+        Picture = PictureOf(picture),
         Controls = [.. places.Select(ControlOf)],
         Errors = ErrorsOf(read, text),
     };
+
+    private static DesignerPicture? PictureOf(DesignPicture? picture)
+        => picture is null ? null : new DesignerPicture { Width = picture.Width, Height = picture.Height, Scale = picture.Scale, Png = picture.ToPng() };
 
     // what a user can do with a control of a class; the labels are not read.
     private static readonly IReadOnlyList<DesignClass> Classes = FormDesign.Classes(CultureInfo.InvariantCulture);
