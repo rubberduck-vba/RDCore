@@ -193,6 +193,56 @@ public sealed class RunAgainTests
         Assert.AreEqual("main 1 1 1 1 4 1 1 9 1", await shell.PrintedAsync(Program(), discards: false));
     }
 
+    // whatever changed a symbol, and not only what came as a definition: the module that declares Shots goes without one.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ASymbolThatWentOtherwise_IsNotThereForTheNextRun(bool discards)
+    {
+        await using var shell = await Shell.LoadedAsync();
+        Assert.AreEqual(First, await shell.PrintedAsync(Program(), discards: true));
+        var session = shell.Platform.Session;
+        if (discards)
+        {
+            await shell.DiscardAsync("Program");
+        }
+
+        _ = new RDCore.Runtime.Execution.ModuleUnloader(session.Session, session.Image)
+            .Unload(SymbolUri.Module(Path.Combine(InProcessPlatform.Workspace, Project), "Rules"));
+
+        Assert.AreEqual("SyntaxError 0", await shell.PrintedAsync(Program(), discards: false));
+    }
+
+    // the module's own constant, which is defined after the array it sizes; an edit of what it reads sizes the array again, discarded since or not.
+    [TestMethod]
+    public async Task AnArraySizedByAConstant_HasItsBoundsEachTime()
+    {
+        await using var shell = await Shell.LoadedAsync();
+        var program = Module("Program", "Private Fixed(1 To Size) As Long | Private Const Size As Long = Limit | "
+            + "Public Sub Main() | Fixed(1) = Fixed(1) + 1 | Debug.Print UBound(Fixed); Fixed(1) | End Sub");
+        Assert.AreEqual("3 1", await shell.PrintedAsync(program, discards: true));
+        Assert.AreEqual("3 1", await shell.PrintedAsync(program, discards: true));
+        Assert.AreEqual("3 2", await shell.PrintedAsync(program, discards: false));
+
+        await shell.EditRulesAsync(Rules(limit: "4"));
+
+        Assert.AreEqual("4 1", await shell.PrintedAsync(program, discards: false));
+    }
+
+    // a program defined over another has the other's names until it is discarded, and not after.
+    [TestMethod]
+    public async Task ANameOfAProgramThatWasDefinedOver_GoesWithTheDiscard()
+    {
+        await using var shell = await Shell.LoadedAsync();
+        Assert.AreEqual(First, await shell.PrintedAsync(Program(), discards: true));
+        var names = Module("Program", "Public Sub Main() | Debug.Print Counter | End Sub");
+        _ = await shell.RunAsync(names, discards: false);
+
+        Assert.AreEqual("SyntaxError 0", await shell.PrintedAsync(names, discards: true));
+        Assert.IsFalse(shell.Platform.Session.Session.Symbols.MembersOf(SymbolUri.Module(Path.Combine(InProcessPlatform.Workspace, Project), "Program"))
+            .Any(member => member.Name == "Counter"));
+    }
+
     // a module that is added hides nothing here but makes Shots ambiguous, and the program means the one that is left once it is gone.
     [TestMethod]
     public async Task AModuleAdded_AndTakenOut_ChangesWhatANameMeans()
