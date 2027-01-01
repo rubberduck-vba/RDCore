@@ -2,6 +2,7 @@ using NSubstitute;
 using RDCore.External.Automation;
 using RDCore.External.Forms.RDForms;
 using RDCore.Forms.Model;
+using RDCore.Forms.Xaml;
 using RDCore.SDK.Workspace.Forms;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -23,7 +24,7 @@ public sealed class RDFormsFontsTests
     private static ComponentInstance Label(string name) => new(ComponentClasses.Label, name);
 
     private static void Assign(RDFormsFont font, string member, object value)
-        => _ = RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Let, [value], CultureInfo.InvariantCulture);
+        => _ = RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Let, [value], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
 
     private static SessionObjectReference ProgramFont(ISessionObjectHost host) => new(Program, host) { Font = Arial };
 
@@ -114,7 +115,7 @@ public sealed class RDFormsFontsTests
         var font = fonts.FontOf(label, Properties.Font);
 
         Assign(font, "Italic", true);
-        var name = RDFormsFontMembers.Invoke(font, "[DISPID=0]", AutomationInvocation.Get, [], CultureInfo.InvariantCulture);
+        var name = RDFormsFontMembers.Invoke(font, "[DISPID=0]", AutomationInvocation.Get, [], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
 
         host.Received(1).Invoke(Arg.Is<SessionObjectCall>(call => call.SessionObject == Program && call.Name == "Italic"
             && call.Invocation == AutomationInvocation.Let && call.Arguments.SequenceEqual(new object?[] { true }) && call.IsSynchronous));
@@ -138,9 +139,87 @@ public sealed class RDFormsFontsTests
         Assert.AreEqual(12m, Assert.IsInstanceOfType<CurrencyWrapper>(SizeOf(fonts.FontOf(own, Properties.Font))).WrappedObject);
         Assert.AreEqual(9.75m, Assert.IsInstanceOfType<CurrencyWrapper>(SizeOf(fonts.FontOf(shared, Properties.Font))).WrappedObject);
 
-        static object? SizeOf(RDFormsFont font) => RDFormsFontMembers.Invoke(font, "Size", AutomationInvocation.Get, [], CultureInfo.InvariantCulture);
+        static object? SizeOf(RDFormsFont font) => RDFormsFontMembers.Invoke(font, "Size", AutomationInvocation.Get, [], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
     }
 #pragma warning restore CS0618
+
+    // a form in the format 2026.1, in Tahoma, with Label1 and Label2, which set no font.
+    private static (ComponentInstance Root, ComponentInstance First, ComponentInstance Second) FormOf2026()
+    {
+        var root = FormXaml.Read($"<Form xmlns=\"{FormXaml.Namespace2026_1}\" Name=\"Form1\"><Label Name=\"Label1\" /><Label Name=\"Label2\" /></Form>").Form!.Root;
+        _ = root.Set(Properties.Font, new FormFont("Tahoma", 9.75));
+        return (root, root.Contents[0], root.Contents[1]);
+    }
+
+    private static object? Read(RDFormsFont font, string member)
+        => RDFormsFontMembers.Invoke(font, member, AutomationInvocation.Get, [], ProgramCoercion.Of(RDCore.SDK.Runtime.RegionalSettings.Default));
+
+    [TestMethod]
+    [DataRow("Bold", true)]
+    [DataRow("Weight", 700)]
+    public void AMemberOfAFontAssigned_IsTheControlsOwn_AndTheRestFollowsTheForm_InAFontKeptFromBeforeToo(string member, object value)
+    {
+        var (root, label, _) = FormOf2026();
+        var fonts = new RDFormsFonts();
+        var kept = fonts.FontOf(label, Properties.Font);
+
+        Assign(kept, member, value);
+        Assign(fonts.FontOf(root, Properties.Font), "Size", 12m);
+        Assign(fonts.FontOf(root, Properties.Font), "Name", "Arial");
+
+        Assert.AreEqual(FormFontParts.All & ~FormFontParts.Weight, label.InheritedParts(Properties.Font));
+        Assert.AreEqual(new FormFont("Arial", 12, FormFont.BoldWeight), label.Get(Properties.Font));
+        Assert.AreEqual(("Arial", 12m, true), (Read(kept, "Name"), (decimal)RDFormsValues.Unwrapped(Read(kept, "Size"))!, Read(kept, "Bold")));
+        Assert.AreSame(kept, fonts.FontOf(label, Properties.Font));
+    }
+
+    [TestMethod]
+    public void AMemberAssignedTheValueItHas_IsTheControlsOwnAllTheSame()
+    {
+        var (root, label, _) = FormOf2026();
+        var fonts = new RDFormsFonts();
+
+        Assign(fonts.FontOf(label, Properties.Font), "Italic", false);
+        Assign(fonts.FontOf(root, Properties.Font), "Italic", true);
+
+        Assert.IsFalse(label.Get(Properties.Font).Italic);
+        Assert.AreEqual(FormFontParts.All & ~FormFontParts.Italic, label.InheritedParts(Properties.Font));
+    }
+
+    // the form's size, 9.75, and then one of the label's own, which a new name draws again.
+    [TestMethod]
+    public void ANameAssigned_LeavesASizeToTheForm_AndDrawsOneOfItsOwnAgain()
+    {
+        var (root, label, other) = FormOf2026();
+        var fonts = new RDFormsFonts();
+
+        Assign(fonts.FontOf(label, Properties.Font), "Name", "Arial");
+        Assign(fonts.FontOf(other, Properties.Font), "Size", 9m);
+        Assign(fonts.FontOf(other, Properties.Font), "Name", "MS Sans Serif");
+        _ = root.Set(Properties.Font, new FormFont("Courier New", 18));
+
+        Assert.AreEqual(new FormFont("Arial", 18), label.Get(Properties.Font));
+        Assert.AreEqual(new FormFont("MS Sans Serif", 8.25), other.Get(Properties.Font));
+    }
+
+    // Set Label2.Font = Label1.Font: one font, which Label1 has from the form and Label2 has as its own. Set Label1.Font = Label1.Font makes it Label1's own.
+    [TestMethod]
+    public void AFontSet_IsTheControlsOwnInEveryPart_AndIsStillOneFont()
+    {
+        var (root, first, second) = FormOf2026();
+        var fonts = new RDFormsFonts();
+        var font = fonts.FontOf(first, Properties.Font);
+
+        fonts.Share(second, Properties.Font, font);
+        Assert.AreEqual(FormFontParts.None, second.InheritedParts(Properties.Font));
+        _ = root.Set(Properties.Font, new FormFont("Arial", 12));
+        Assert.AreEqual((new FormFont("Arial", 12), new FormFont("Arial", 12)), (first.Get(Properties.Font), second.Get(Properties.Font)));
+
+        fonts.Share(first, Properties.Font, font);
+        _ = root.Set(Properties.Font, new FormFont("Tahoma", 9));
+        Assert.AreEqual((new FormFont("Arial", 12), FormFontParts.None), (first.Get(Properties.Font), first.InheritedParts(Properties.Font)));
+        Assert.AreEqual("Arial", Read(font, "Name"));
+    }
 
     // Form1, with Text1, a TextBox in the form's font.
     private const string Designer =
@@ -164,7 +243,7 @@ public sealed class RDFormsFontsTests
     public void AChangeToldToTheServer_IsDrawnByTheFormsControl_WhichReadsBackTheProgramsFont_UntilTheFormIsGone()
     {
         var host = Substitute.For<ISessionObjectHost>();
-        var forms = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var forms = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = forms.Create(new RDCore.External.Forms.FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.VisualBasic6,

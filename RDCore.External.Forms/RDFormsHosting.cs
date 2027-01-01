@@ -1,6 +1,7 @@
 using RDCore.External.Automation;
 using RDCore.External.Interaction;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace.Forms;
 using System.Globalization;
@@ -53,16 +54,21 @@ public static class RDFormsHosting
     /// </summary>
     /// <param name="platform">The platform's own automation server.</param>
     /// <param name="microsoftForms">The form host of VBA UserForms.</param>
+    /// <param name="letCoercionOf">
+    /// Makes the let-coercion of a program of the regional settings given, which converts what the program gives its forms and their controls: RDForms has none of
+    /// its own.
+    /// </param>
     /// <param name="options">How the forms are hosted.</param>
     /// <returns>The automation server and the form host to serve.</returns>
-    public static (IAutomationServer Automation, IFormHost Forms) Compose(IAutomationServer platform, IFormHost microsoftForms, FormsOptions options)
+    public static (IAutomationServer Automation, IFormHost Forms) Compose(
+        IAutomationServer platform, IFormHost microsoftForms, Func<RegionalSettings, ILetCoercion> letCoercionOf, FormsOptions options)
     {
         if (options.VB == VisualBasicFormsHost.Off)
         {
             return (platform, new RoutingFormHost(null, microsoftForms));
         }
 
-        var server = new RDFormsAutomationServer(options.Headless ? RDFormsPlatform.Headless : RDFormsPlatform.Desktop, platform);
+        var server = new RDFormsAutomationServer(options.Headless ? RDFormsPlatform.Headless : RDFormsPlatform.Desktop, letCoercionOf, platform);
         return (new RoutingAutomationServer(server, platform), new RoutingFormHost(new RDFormsFormHost(server), microsoftForms));
     }
 
@@ -186,6 +192,19 @@ public static class RDFormsHosting
                 if (visualBasic is not null)
                 {
                     visualBasic.ApplicationName = value;
+                }
+            }
+        }
+
+        // a UserForm reads the settings of the system, as Microsoft Forms does.
+        public RegionalSettings RegionalSettings
+        {
+            get => visualBasic?.RegionalSettings ?? RegionalSettings.Default;
+            set
+            {
+                if (visualBasic is not null)
+                {
+                    visualBasic.RegionalSettings = value;
                 }
             }
         }

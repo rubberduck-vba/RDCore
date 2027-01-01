@@ -424,6 +424,50 @@ public sealed class BuildCommandTests
         Assert.Contains(NativeLicense, notices);
     }
 
+    // the picture is the program's: it is in its assembly. One that is not there is no program.
+    [TestMethod]
+    [DataRow(true, DisplayName = "its picture is there")]
+    [DataRow(false, DisplayName = "its picture is not there")]
+    public async Task AProgramWithAFormThatNamesAPicture_CarriesIt_OrIsNotBuilt(bool isThere)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        // rdc registers the reader of RDForms documents as it starts.
+        RDCore.SDK.Workspace.Forms.FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
+        var picture = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Icon(1, 16);
+        var fileSystem = WithTheFormsHost(Files(("Program.bas", Program), ("Form1.rdform", Module("Form1")), ("Form1.xaml",
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\" Icon=\"assets/app.ico\" />")), published: false);
+        fileSystem.File.WriteAllText(Path.Combine(Root, ProjectFile.FileName),
+            """{ "Version": "1.1", "ProjectInfo": { "Name": "Hello", "Modules": [ "Program.bas", "Form1.rdform" ] } }""");
+        if (isThere)
+        {
+            fileSystem.AddFile(Path.Combine(Root, "assets", "app.ico"), new MockFileData(picture));
+        }
+
+        var (command, messages) = Command(fileSystem);
+
+        var exit = await command.ExecuteAsync([Root, "--name", "Hello", "--output", Output, "--runtime", "win-x64"], CancellationToken.None);
+
+        var said = string.Join("; ", messages.Select(message => message.Text));
+        Assert.AreEqual(isThere ? 0 : 1, exit, said);
+        if (!isThere)
+        {
+            Assert.Contains("assets/app.ico", said);
+            Assert.IsFalse(fileSystem.File.Exists(Path.Combine(Output, "Hello.dll")));
+            return;
+        }
+
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var image = BuiltProgram.ImageOf(context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Hello.dll")))));
+            CollectionAssert.AreEqual(picture, image.Pictures.Single().Content);
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
     [TestMethod]
     public async Task ABuiltProgramForARuntimeRdcIsNotPublishedFor_CarriesNoNativeLibraryOfAnother()
     {

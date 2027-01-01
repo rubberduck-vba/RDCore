@@ -106,7 +106,7 @@ public sealed class RDFormsObjectValueTests
 
     private static void OnForm(Action<RDFormsFormHost, object> test, FormDesignerKind kind = FormDesignerKind.VisualBasic6)
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(Definition(kind));
         try
         {
@@ -322,7 +322,7 @@ public sealed class RDFormsObjectValueTests
     // a form of an external host, whose platform has servers of its own.
     private static void OnComposedForm(IAutomationServer platform, Action<IAutomationServer, object> test, FormDesignerKind kind = FormDesignerKind.VisualBasic6)
     {
-        var (automation, forms) = RDFormsHosting.Compose(platform, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (automation, forms) = RDFormsHosting.Compose(platform, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         var form = forms.Create(Definition(kind));
         try
         {
@@ -409,7 +409,7 @@ public sealed class RDFormsObjectValueTests
         var field = new object();
         var platform = Platform(called => ReferenceEquals(called, field) ? "Ada" : null);
         platform.CreateObject(Arg.Any<string>()).Returns(field);
-        var (automation, forms) = RDFormsHosting.Compose(platform, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (automation, forms) = RDFormsHosting.Compose(platform, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         using var external = ExternalHosts.InThisProcess(automation, forms);
         var servers = new RemoteAutomationServer(external);
         var form = servers.Create(Definition(FormDesignerKind.VisualBasic6));

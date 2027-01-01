@@ -82,6 +82,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<FormCloseDialogParams, ExternalDoneResult>(ExternalProtocol.FormCloseDialog, CloseDialog);
         channel.Handle<FormKeepSystemThemeParams, ExternalDoneResult>(ExternalProtocol.FormKeepSystemTheme, KeepSystemTheme);
         channel.Handle<FormApplicationNameParams, ExternalDoneResult>(ExternalProtocol.FormApplicationName, ApplicationName);
+        channel.Handle<FormRegionalSettingsParams, ExternalDoneResult>(ExternalProtocol.FormRegionalSettings, RegionalSettings);
         channel.Handle<FormUnattendedParams, FormScreenResult>(ExternalProtocol.FormScreen, ScreenSize);
         channel.Handle<FormUnattendedParams, FormClipboardHasTextResult>(ExternalProtocol.FormClipboardHasText, ClipboardHasText);
         channel.Handle<FormUnattendedParams, FormClipboardTextResult>(ExternalProtocol.FormClipboardText, ClipboardText);
@@ -309,6 +310,16 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
     public ExternalDoneResult ApplicationName(FormApplicationNameParams request) => Answer(request.HandlingEvent, () =>
     {
         _forms.ApplicationName = request.Name;
+        return new ExternalDoneResult();
+    }, Failed<ExternalDoneResult>);
+
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.FormRegionalSettings"/>.
+    /// </summary>
+    /// <param name="request">The request, which has the regional settings of the program whose forms the windows show.</param>
+    public ExternalDoneResult RegionalSettings(FormRegionalSettingsParams request) => Answer(request.HandlingEvent, () =>
+    {
+        _forms.RegionalSettings = request.Regional;
         return new ExternalDoneResult();
     }, Failed<ExternalDoneResult>);
 

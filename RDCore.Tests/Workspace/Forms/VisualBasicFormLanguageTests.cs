@@ -573,7 +573,7 @@ public sealed class VisualBasicFormLanguageTests
     {
         var (automation, forms) = RDCore.External.Forms.RDForms.RDFormsHosting.Compose(
             RDCore.External.Automation.UnavailableAutomationServer.Instance,
-            RDCore.External.Forms.UnavailableFormHost.Instance,
+            RDCore.External.Forms.UnavailableFormHost.Instance, ProgramCoercion.Of,
             new RDCore.External.Forms.RDForms.FormsOptions { VB = host, Headless = true });
         return new RDCore.External.ExternalWorld(automation, RDCore.External.Native.UnavailableNativeLibraryHost.Instance) { Forms = forms };
     }
@@ -752,6 +752,15 @@ public sealed class VisualBasicFormLanguageTests
     [DataRow("Left", "111", "#1/1/2000#", "0|36526", DisplayName = "a Date to a Single is its serial number")]
     [DataRow("Visible", "False", "\"7\"", "0|True", DisplayName = "a String that is a number, to a Boolean, is True")]
     [DataRow("Text", "\"kept\"", "CCur(1.5)", "0|1.5", DisplayName = "a Currency to a String is its digits")]
+    [DataRow("Text", "\"kept\"", "#1/1/2000#", "0|1/1/2000", DisplayName = "a Date with no time to a String is its date alone")]
+    [DataRow("Text", "\"kept\"", "#2:30:00 PM#", "0|2:30:00 PM", DisplayName = "a Date with no day to a String is its time alone")]
+    [DataRow("Text", "\"kept\"", "0.1 + 0.2", "0|0.3", DisplayName = "a Double to a String has 15 digits")]
+    [DataRow("Text", "\"kept\"", "CSng(0.1)", "0|0.1", DisplayName = "a Single to a String has 7 digits")]
+    [DataRow("Left", "111", "\"&H10\"", "0|16", DisplayName = "a hexadecimal String to a Single is its number")]
+    [DataRow("Left", "111", "1.1", "0|1.1", DisplayName = "a Single is read back as one")]
+    [DataRow("Left", "111", "1E+39", "6|111", DisplayName = "a number no Single holds is an overflow, and the Single stays")]
+    [DataRow("TabIndex", "2", "\"1.5\"", "0|2", DisplayName = "a String to an Integer is rounded")]
+    [DataRow("Visible", "True", "\" True \"", "13|True", DisplayName = "a String with spaces about True is no Boolean")]
     public async Task AValueAssignedToAControlsProperty_IsLetCoercedAlike_EarlyBoundAndLateBound(string property, string sentinel, string value, string expected)
     {
         static string Assigned(string target, string property, string sentinel)

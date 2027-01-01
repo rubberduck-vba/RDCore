@@ -41,6 +41,8 @@ internal sealed class NewWorkspaceCommand(
     public override IReadOnlyList<string> Aliases => [CommandNames.NewWorkspaceCommand.Alias];
     public override string Summary => Resources.NewWorkspace_Summary;
 
+    private const string AssetsFolder = "assets";
+
     private static string Title => Resources.NewWorkspace_Title;
 
     protected override async Task<int> ExecuteAsync(NewWorkspaceOptions args, CancellationToken token)
@@ -67,6 +69,9 @@ internal sealed class NewWorkspaceCommand(
 
         var project = args.Empty ? new RDCoreProject { Name = projectName } : Scan(root, projectName);
         await projectWriter.SaveAsync(new ProjectFile(root, project), token);
+
+        // where the files the project's forms name are recommended to be (Icon="assets/app.ico"), next to its sources.
+        fileSystem.Directory.CreateDirectory(fileSystem.Path.Combine(root, AssetsFolder));
 
         writer.Message(MessageKind.Success, Title,
             string.Format(Resources.NewWorkspace_Created, projectName, rdproj),

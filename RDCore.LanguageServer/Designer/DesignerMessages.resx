@@ -168,6 +168,9 @@
   <data name="UnknownAction" xml:space="preserve">
     <value>The installed version of RDCore cannot make this change to a form.</value>
   </data>
+  <data name="PanelHasNoName" xml:space="preserve">
+    <value>A panel without a name is not in the code. Give it a name in its properties first.</value>
+  </data>
   <data name="UsesLeft" xml:space="preserve">
     <value>'{0}' may still be used by its name alone, in a string or on an object whose class is not declared. Those uses are not renamed: check them.</value>
   </data>

@@ -37,7 +37,7 @@ public sealed class RegisteredNamesTests
     {
         using var host = new HeldExternalHost();
 
-        AssertTells(RDFormsHosting.Compose(host.World.Automation, UnavailableFormHost.Instance, new FormsOptions { Headless = true }).Automation);
+        AssertTells(RDFormsHosting.Compose(host.World.Automation, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true }).Automation);
     }
 
     // reads this machine's registry, and makes no object. Windows Script Host is a part of Windows, and registers its shell under two class identifiers.

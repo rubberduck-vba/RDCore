@@ -217,7 +217,7 @@ public sealed class VisualBasicFormFontTests
     public async Task AChangeOfASharedStdFont_IsToldToTheFormsServers_WithItsValues_WhileAControlHoldsIt()
     {
         var platform = new ToldPlatform();
-        var (automation, forms) = RDCore.External.Forms.RDForms.RDFormsHosting.Compose(platform, RDCore.External.Forms.UnavailableFormHost.Instance,
+        var (automation, forms) = RDCore.External.Forms.RDForms.RDFormsHosting.Compose(platform, RDCore.External.Forms.UnavailableFormHost.Instance, ProgramCoercion.Of,
             new RDCore.External.Forms.RDForms.FormsOptions { VB = RDCore.External.Forms.RDForms.VisualBasicFormsHost.RDForms, Headless = true });
         var libraries = Libraries with
         {

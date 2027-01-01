@@ -1,5 +1,8 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Model;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -9,7 +12,7 @@ namespace RDCore.External.Forms.RDForms;
 internal static class RDFormsValues
 {
     private const int NotImplemented = unchecked((int)0x80004001);
-    private const int TypeMismatch = unchecked((int)0x80020005);
+    public const int TypeMismatch = unchecked((int)0x80020005);
     public const int Overflow = unchecked((int)0x8002000A);
 
     // VB error 380, which a control raises for a value its property cannot take.
@@ -19,33 +22,26 @@ internal static class RDFormsValues
     private const int InvalidUseOfNull = unchecked((int)0x800A005E);
 
     // an argument a program gives a method: a Single, Double, String or Boolean parameter takes it let-coerced to its type (MS-VBAL §5.5.1.2); a String
-    // or Boolean one takes Null as it is, which the form's window refuses with 94. An Integer or Long parameter, a Variant one, or an argument past the parameters, takes it as
-    // it is, for the method to round and check as VB6 does.
-    public static FormValue ArgumentOf(object? value, MethodParameter? parameter, CultureInfo culture) => parameter?.TypeName switch
+    // or Boolean one takes Null as it is, which the form's window refuses with 94. An Integer or Long parameter, a Variant one, or an argument past the
+    // parameters, takes it as it is, for the window to let-coerce once it has checked what comes first.
+    public static FormValue ArgumentOf(object? value, MethodParameter? parameter, ILetCoercion coercion) => parameter?.TypeName switch
     {
-        "Single" => FormValue.FromSingle(SingleOf(value, culture)),
-        "Double" => FormValue.FromDouble(DoubleOf(value, culture)),
+        "Single" => FormValue.FromSingle(SingleOf(value, coercion)),
+        "Double" => FormValue.FromDouble((double)LetCoerced(value, VBDoubleType.TypeInfo, coercion)),
         "String" or "Boolean" when value is DBNull => FormValue.Null,
-        "String" => FormValue.FromString((string)FromNeutral(value, typeof(string), culture)!),
-        "Boolean" => FormValue.FromBoolean((bool)FromNeutral(value, typeof(bool), culture)!),
+        "String" => FormValue.FromString(TextOf(value, coercion)),
+        "Boolean" => FormValue.FromBoolean((bool)LetCoerced(value, VBBooleanType.TypeInfo, coercion)),
         "Picture" => FormValue.FromObject(RDFormsPictures.BytesOf(value)),
         _ => VariantOf(value),
     };
 
-    public static float SingleOf(object? value, CultureInfo culture)
-    {
-        var number = DoubleOf(value, culture);
-        return Math.Abs(number) <= float.MaxValue ? (float)number : throw new AutomationException(Overflow, "Overflow");
-    }
+    public static string TextOf(object? value, ILetCoercion coercion) => (string)LetCoerced(value, VBStringType.TypeInfo, coercion);
 
-    private static double DoubleOf(object? value, CultureInfo culture) => Unwrapped(value) switch
-    {
-        null => 0d,
-        DBNull => throw new AutomationException(InvalidUseOfNull, "Invalid use of Null"),
-        bool truth => truth ? -1d : 0d,
-        DateTime date => date.ToOADate(),
-        var other => (double)FromNeutral(other, typeof(double), culture)!,
-    };
+    public static float SingleOf(object? value, ILetCoercion coercion) => (float)LetCoerced(value, VBSingleType.TypeInfo, coercion);
+
+    public static int LongOf(object? value, ILetCoercion coercion) => (int)LetCoerced(value, VBLongType.TypeInfo, coercion);
+
+    public static short IntegerOf(object? value, ILetCoercion coercion) => (short)LetCoerced(value, VBIntegerType.TypeInfo, coercion);
 
     private static FormValue VariantOf(object? value) => value switch
     {
@@ -92,86 +88,55 @@ internal static class RDFormsValues
         }
     }
 
-    // what a program assigns to a property, as the property's type holds it: let-coerced to that type (MS-VBAL §5.5.1.2), as an early-bound assignment is.
-    // A late-bound one reaches the server with the value as the program holds it, and the server is the one that knows the type. A Nullable property takes
-    // a Variant's Null and Empty as its own.
-    public static object? LetCoerced(object? value, Type type, CultureInfo culture)
+    // what a program gives, as the program's own assignment to a variable of the type makes it; what it does not make is the error the assignment raises. An
+    // object is read for its default member before this (RDFormsAutomationServer.ValueOf).
+    public static object LetCoerced(object? value, VBType type, ILetCoercion coercion) => coercion.LetCoerce(value, type, out var result) switch
     {
-        var source = Unwrapped(value);
-        if (Nullable.GetUnderlyingType(type) is not null)
+        0 => result!,
+        6 => throw new AutomationException(Overflow, "Overflow"),
+        94 => throw new AutomationException(InvalidUseOfNull, "Invalid use of Null"),
+        _ => throw new AutomationException(TypeMismatch, "Type mismatch"),
+    };
+
+    // what a program assigns to a property, as the model's property holds it: let-coerced to the type the library declares the property, as an early-bound
+    // assignment is, then held as the model does, such as a Left, a Single, in a double. A late-bound one reaches the server with the value as the program
+    // holds it, and the server is the one that knows the type. A Nullable property takes a Variant's Null and Empty as its own.
+    public static object? ModelValueOf(object? value, Type type, VBNumericType? declared, ILetCoercion coercion)
+    {
+        if (Nullable.GetUnderlyingType(type) is { } underlying)
         {
-            return FromNeutral(source, type, culture);
+            return value is null or DBNull ? null : ModelValueOf(value, underlying, declared, coercion);
         }
 
-        // MS-VBAL §5.5.1.2.10: Null is let-coerced to no type but a Variant: invalid use of Null.
-        if (source is DBNull)
+        if (type.IsEnum)
         {
-            throw new AutomationException(InvalidUseOfNull, "Invalid use of Null");
+            var constant = Enum.ToObject(type, LetCoerced(value, TypeOf(Enum.GetUnderlyingType(type)), coercion));
+            return Enum.IsDefined(type, constant) ? constant : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
         }
 
-        // MS-VBAL §5.5.1.2.11: Empty is the zero-length string, False, or the number 0.
-        source ??= type == typeof(string) ? string.Empty : type == typeof(bool) ? false : type == typeof(DateTime) ? DateTime.FromOADate(0) : (object)0;
-
-        // MS-VBAL §5.5.1.2.2 and §5.5.1.2.3: a Boolean is -1 or 0 as a number, and a Date is its serial number.
-        source = source switch
+        if (type == typeof(FormColor))
         {
-            bool truth when type != typeof(bool) && type != typeof(string) => (short)(truth ? -1 : 0),
-            DateTime date when type != typeof(DateTime) && type != typeof(string) => date.ToOADate(),
-            _ => source,
-        };
+            return FormColor.TryFromOle(LongOf(value, coercion), out var color)
+                ? color
+                : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
+        }
 
-        // MS-VBAL §5.5.1.2.4: a String is True or False by its text, or by being a number that is not 0; any other text is a type mismatch.
-        return type == typeof(bool) && source is string text
-            ? bool.TryParse(text, out var named)
-                ? named
-                : double.TryParse(text, NumberStyles.Float, culture, out var number) ? number != 0 : throw new AutomationException(TypeMismatch, "Type mismatch")
-            : FromNeutral(source, type, culture);
+        var held = TypeOf(type);
+        return LetCoerced(declared is not null && held is VBNumericType ? LetCoerced(value, declared, coercion) : value, held, coercion);
     }
 
-    // what a program gives a member that takes a Variant (an index, a name), as the type the member needs it. A property's assignment is LetCoerced.
-    public static object? FromNeutral(object? value, Type type, CultureInfo culture)
+    // the type of the language a type of the model's holds. A property of any other type takes no value.
+    private static VBType TypeOf(Type type) => Type.GetTypeCode(type) switch
     {
-        try
-        {
-            if (type == typeof(string))
-            {
-                // an object has no text of its own: a type mismatch, and never the name of its .NET class.
-                return Unwrapped(value) is var text and (null or IConvertible)
-                    ? Convert.ToString(text, culture) ?? string.Empty
-                    : throw new AutomationException(TypeMismatch, "Type mismatch");
-            }
-
-            // a Nullable property, such as a CheckBox's Value (True, False or Null): Null is null, and any other value is the underlying type's.
-            if (Nullable.GetUnderlyingType(type) is { } underlying)
-            {
-                return Unwrapped(value) is null or DBNull ? null : FromNeutral(value, underlying, culture);
-            }
-
-            if (type.IsEnum)
-            {
-                var number = Convert.ChangeType(Unwrapped(value), Enum.GetUnderlyingType(type), culture);
-                var constant = Enum.ToObject(type, number!);
-                return Enum.IsDefined(type, constant) ? constant : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
-            }
-
-            if (type == typeof(FormColor))
-            {
-                return FormColor.TryFromOle(Convert.ToInt32(Unwrapped(value), culture), out var color)
-                    ? color
-                    : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
-            }
-
-            return Convert.ChangeType(Unwrapped(value), type, culture);
-        }
-        catch (OverflowException)
-        {
-            throw new AutomationException(Overflow, "Overflow");
-        }
-        catch (Exception exception) when (exception is FormatException or InvalidCastException)
-        {
-            throw new AutomationException(TypeMismatch, "Type mismatch");
-        }
-    }
+        TypeCode.Boolean => VBBooleanType.TypeInfo,
+        TypeCode.Byte => VBByteType.TypeInfo,
+        TypeCode.Int16 => VBIntegerType.TypeInfo,
+        TypeCode.Int32 => VBLongType.TypeInfo,
+        TypeCode.Single => VBSingleType.TypeInfo,
+        TypeCode.Double => VBDoubleType.TypeInfo,
+        TypeCode.String => VBStringType.TypeInfo,
+        _ => throw new AutomationException(TypeMismatch, "Type mismatch"),
+    };
 
     // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
 #pragma warning disable CS0618
@@ -226,32 +191,22 @@ internal static class RDFormsValues
     };
 
     // what a handler left in an argument, as the kind the event raised it with: an argument it cannot hold is left as it was raised.
-    public static FormValue FromNeutral(object? value, FormValue raised)
+    public static FormValue FromNeutral(object? value, FormValue raised, ILetCoercion coercion)
+        => TypeOf(raised.Kind) is { } type && coercion.LetCoerce(value, type, out var result) == 0 ? VariantOf(result) : raised;
+
+    private static VBType? TypeOf(FormValueKind kind) => kind switch
     {
-        try
-        {
-            var invariant = CultureInfo.InvariantCulture;
-            // a Boolean is -1 or 0 as a number, as VBA's own coercion makes it.
-            var unwrapped = Unwrapped(value) is bool truth && raised.Kind is not FormValueKind.Boolean and not FormValueKind.String ? (truth ? -1 : 0) : Unwrapped(value);
-            return raised.Kind switch
-            {
-                FormValueKind.Boolean => FormValue.FromBoolean(Convert.ToBoolean(unwrapped, invariant)),
-                FormValueKind.Byte => FormValue.FromByte(Convert.ToByte(unwrapped, invariant)),
-                FormValueKind.Integer => FormValue.FromInteger(Convert.ToInt16(unwrapped, invariant)),
-                FormValueKind.Long => FormValue.FromLong(Convert.ToInt32(unwrapped, invariant)),
-                FormValueKind.LongLong => FormValue.FromLongLong(Convert.ToInt64(unwrapped, invariant)),
-                FormValueKind.Single => FormValue.FromSingle(Convert.ToSingle(unwrapped, invariant)),
-                FormValueKind.Double => FormValue.FromDouble(Convert.ToDouble(unwrapped, invariant)),
-                FormValueKind.Currency => FormValue.FromCurrency(Convert.ToDecimal(unwrapped, invariant)),
-                FormValueKind.Decimal => FormValue.FromDecimal(Convert.ToDecimal(unwrapped, invariant)),
-                FormValueKind.Date => FormValue.FromDate(Convert.ToDateTime(unwrapped, invariant)),
-                FormValueKind.String => FormValue.FromString(Convert.ToString(unwrapped, invariant) ?? string.Empty),
-                _ => raised,
-            };
-        }
-        catch (Exception exception) when (exception is OverflowException or FormatException or InvalidCastException)
-        {
-            return raised;
-        }
-    }
+        FormValueKind.Boolean => VBBooleanType.TypeInfo,
+        FormValueKind.Byte => VBByteType.TypeInfo,
+        FormValueKind.Integer => VBIntegerType.TypeInfo,
+        FormValueKind.Long => VBLongType.TypeInfo,
+        FormValueKind.LongLong => VBLongLongType.TypeInfo,
+        FormValueKind.Single => VBSingleType.TypeInfo,
+        FormValueKind.Double => VBDoubleType.TypeInfo,
+        FormValueKind.Currency => VBCurrencyType.TypeInfo,
+        FormValueKind.Decimal => VBDecimalType.TypeInfo,
+        FormValueKind.Date => VBDateType.TypeInfo,
+        FormValueKind.String => VBStringType.TypeInfo,
+        _ => null,
+    };
 }

@@ -66,4 +66,7 @@
   <data name="RDFormsWindowsAreOnTheDesktop" xml:space="preserve">
     <value>The forms of this session are shown on the desktop, and a form cannot be loaded with no screen to show it as well. Run the program in a new session.</value>
   </data>
+  <data name="PictureUnreadable" xml:space="preserve">
+    <value>'{0}' cannot be read.</value>
+  </data>
 </root>

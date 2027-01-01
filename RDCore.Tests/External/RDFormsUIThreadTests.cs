@@ -159,7 +159,7 @@ public sealed class RDFormsUIThreadTests
         const string document = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
             "  <ProgressBar Name=\"Bar1\" Left=\"8\" Top=\"8\" Width=\"200\" Height=\"20\" />\n" +
             "</Form>\n";
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.RDForms,

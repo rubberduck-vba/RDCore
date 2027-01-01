@@ -1,6 +1,8 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Drawing;
 using RDCore.Forms.Model;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 
 namespace RDCore.External.Forms.RDForms;
@@ -20,7 +22,7 @@ internal static class RDFormsGraphics
     public static bool TryInvoke(RDFormsAutomationServer server, RDFormsObject handle, string member, AutomationInvocation invocation, object?[] arguments,
         CultureInfo culture, out object? result)
     {
-        var component = handle.Component;
+        var (component, coercion) = (handle.Component, server.LetCoercion);
         result = null;
         if (component.Class != ComponentClasses.Form && component.Class != ComponentClasses.PictureBox)
         {
@@ -38,7 +40,7 @@ internal static class RDFormsGraphics
 
             case "CURRENTX" or "CURRENTY" when invocation is AutomationInvocation.Let:
                 Expect(arguments, 1, member);
-                var current = RDFormsValues.SingleOf(server.ValueOf(handle, arguments[0], culture), culture);
+                var current = RDFormsValues.SingleOf(server.ValueOf(handle, arguments[0], culture), coercion);
                 if (surface is not null && member.Equals("CurrentX", StringComparison.OrdinalIgnoreCase))
                 {
                     surface.CurrentX = current;
@@ -57,45 +59,45 @@ internal static class RDFormsGraphics
 
             case "POINT" when reads:
                 Expect(arguments, 2, member);
-                var (x, y) = (Coordinate(arguments[0], culture), Coordinate(arguments[1], culture));
+                var (x, y) = (Coordinate(arguments[0], coercion), Coordinate(arguments[1], coercion));
                 result = surface?.Point(x, y) ?? -1;
                 return true;
 
             case "LINE" when reads:
                 Expect(arguments, 6, member);
-                Draw(surface, arguments, culture, (drawing, flags) => drawing.Line(
-                    flags.HasFlag(GraphicsFlags.HasFirstPoint) ? Point(arguments, 1, flags.HasFlag(GraphicsFlags.FirstStep), culture) : null,
-                    Point(arguments, 3, flags.HasFlag(GraphicsFlags.SecondStep), culture),
-                    Color(arguments[5], flags.HasFlag(GraphicsFlags.HasColor), culture),
+                Draw(surface, arguments, coercion, (drawing, flags) => drawing.Line(
+                    flags.HasFlag(GraphicsFlags.HasFirstPoint) ? Point(arguments, 1, flags.HasFlag(GraphicsFlags.FirstStep), coercion) : null,
+                    Point(arguments, 3, flags.HasFlag(GraphicsFlags.SecondStep), coercion),
+                    Color(arguments[5], flags.HasFlag(GraphicsFlags.HasColor), coercion),
                     flags.HasFlag(GraphicsFlags.FilledBox) ? LineBox.FilledBox : flags.HasFlag(GraphicsFlags.Box) ? LineBox.Box : LineBox.None));
                 return true;
 
             case "CIRCLE" when reads:
                 Expect(arguments, 8, member);
-                Draw(surface, arguments, culture, (drawing, flags) => drawing.Circle(
-                    Point(arguments, 1, flags.HasFlag(GraphicsFlags.FirstStep), culture),
-                    Coordinate(arguments[3], culture),
-                    Color(arguments[4], flags.HasFlag(GraphicsFlags.HasColor), culture),
-                    flags.HasFlag(GraphicsFlags.HasStart) ? Coordinate(arguments[5], culture) : null,
-                    flags.HasFlag(GraphicsFlags.HasEnd) ? Coordinate(arguments[6], culture) : null,
-                    flags.HasFlag(GraphicsFlags.HasAspect) ? Coordinate(arguments[7], culture) : null));
+                Draw(surface, arguments, coercion, (drawing, flags) => drawing.Circle(
+                    Point(arguments, 1, flags.HasFlag(GraphicsFlags.FirstStep), coercion),
+                    Coordinate(arguments[3], coercion),
+                    Color(arguments[4], flags.HasFlag(GraphicsFlags.HasColor), coercion),
+                    flags.HasFlag(GraphicsFlags.HasStart) ? Coordinate(arguments[5], coercion) : null,
+                    flags.HasFlag(GraphicsFlags.HasEnd) ? Coordinate(arguments[6], coercion) : null,
+                    flags.HasFlag(GraphicsFlags.HasAspect) ? Coordinate(arguments[7], coercion) : null));
                 return true;
 
             case "PSET" when reads:
                 Expect(arguments, 4, member);
-                Draw(surface, arguments, culture, (drawing, flags) => drawing.PSet(
-                    Point(arguments, 1, flags.HasFlag(GraphicsFlags.FirstStep), culture),
-                    Color(arguments[3], flags.HasFlag(GraphicsFlags.HasColor), culture)));
+                Draw(surface, arguments, coercion, (drawing, flags) => drawing.PSet(
+                    Point(arguments, 1, flags.HasFlag(GraphicsFlags.FirstStep), coercion),
+                    Color(arguments[3], flags.HasFlag(GraphicsFlags.HasColor), coercion)));
                 return true;
 
             case "SCALE" when reads:
-                Draw(surface, arguments, culture, (drawing, flags) =>
+                Draw(surface, arguments, coercion, (drawing, flags) =>
                 {
                     if (flags.HasFlag(GraphicsFlags.HasFirstPoint))
                     {
                         Expect(arguments, 5, member);
-                        drawing.Scale(Coordinate(arguments[1], culture), Coordinate(arguments[2], culture), Coordinate(arguments[3], culture),
-                            Coordinate(arguments[4], culture));
+                        drawing.Scale(Coordinate(arguments[1], coercion), Coordinate(arguments[2], coercion), Coordinate(arguments[3], coercion),
+                            Coordinate(arguments[4], coercion));
                     }
                     else
                     {
@@ -105,11 +107,11 @@ internal static class RDFormsGraphics
                 return true;
 
             case "PAINTPICTURE" when reads:
-                PaintPicture(surface, arguments, culture);
+                PaintPicture(surface, arguments, coercion);
                 return true;
 
             case "[PRINT]" when reads && member == FormPrintMembers.Print:
-                var (items, endsLine) = PrintItems(arguments, culture);
+                var (items, endsLine) = PrintItems(arguments, coercion);
                 if (surface is null)
                 {
                     return true;
@@ -136,7 +138,7 @@ internal static class RDFormsGraphics
 
     // PaintPicture's picture, x1 and y1, then width1, height1, x2, y2, width2, height2 and the opcode, any of which can be left out. As VB6 does, the
     // numbers are read before the picture: a size of "x" is error 13 even where the picture is Nothing.
-    private static void PaintPicture(IDrawingSurface? surface, object?[] arguments, CultureInfo culture)
+    private static void PaintPicture(IDrawingSurface? surface, object?[] arguments, ILetCoercion coercion)
     {
         if (arguments.Length is < 3 or > 10 || arguments.Take(3).Any(argument => argument is System.Reflection.Missing))
         {
@@ -144,10 +146,10 @@ internal static class RDFormsGraphics
         }
 
         bool Given(int index) => index < arguments.Length && arguments[index] is not System.Reflection.Missing;
-        double? Optional(int index) => Given(index) ? Coordinate(arguments[index], culture) : null;
-        var (x1, y1) = (Coordinate(arguments[1], culture), Coordinate(arguments[2], culture));
+        double? Optional(int index) => Given(index) ? Coordinate(arguments[index], coercion) : null;
+        var (x1, y1) = (Coordinate(arguments[1], coercion), Coordinate(arguments[2], coercion));
         var (width1, height1, x2, y2, width2, height2) = (Optional(3), Optional(4), Optional(5), Optional(6), Optional(7), Optional(8));
-        var opcode = Given(9) ? (int)RDFormsValues.FromNeutral(arguments[9], typeof(int), culture)! : SourceCopy;
+        var opcode = Given(9) ? RDFormsValues.LongOf(arguments[9], coercion) : SourceCopy;
         var picture = PictureOf(arguments[0]);
         if (surface is null)
         {
@@ -182,23 +184,23 @@ internal static class RDFormsGraphics
 #pragma warning restore CA1416
 
     // whether the output ends the line, then a kind and a value for each part (FormPrintMembers).
-    private static (IReadOnlyList<PrintItem> Items, bool EndsLine) PrintItems(object?[] arguments, CultureInfo culture)
+    private static (IReadOnlyList<PrintItem> Items, bool EndsLine) PrintItems(object?[] arguments, ILetCoercion coercion)
     {
         if (arguments.Length % 2 != 1)
         {
             throw new AutomationException(BadParameterCount, "Print takes whether the output ends the line, then a kind and a value for each part.");
         }
 
-        var endsLine = (bool)RDFormsValues.FromNeutral(arguments[0], typeof(bool), culture)!;
+        var endsLine = (bool)RDFormsValues.LetCoerced(arguments[0], VBBooleanType.TypeInfo, coercion);
         var items = new List<PrintItem>(arguments.Length / 2);
         for (var index = 1; index < arguments.Length; index += 2)
         {
             var value = arguments[index + 1];
-            items.Add((FormPrintPartKind)(short)RDFormsValues.FromNeutral(arguments[index], typeof(short), culture)! switch
+            items.Add((FormPrintPartKind)RDFormsValues.IntegerOf(arguments[index], coercion) switch
             {
-                FormPrintPartKind.Text => new PrintItem.Text(value as string ?? Convert.ToString(value, culture) ?? string.Empty),
-                FormPrintPartKind.Spc => new PrintItem.Spc((int)RDFormsValues.FromNeutral(value, typeof(int), culture)!),
-                _ => new PrintItem.Tab(value is null ? null : (int)RDFormsValues.FromNeutral(value, typeof(int), culture)!),
+                FormPrintPartKind.Text => new PrintItem.Text(RDFormsValues.TextOf(value, coercion)),
+                FormPrintPartKind.Spc => new PrintItem.Spc(RDFormsValues.LongOf(value, coercion)),
+                _ => new PrintItem.Tab(value is null ? null : RDFormsValues.LongOf(value, coercion)),
             });
         }
 
@@ -206,14 +208,14 @@ internal static class RDFormsGraphics
     }
 
     // a drawing with its flags, the first argument, read before anything is drawn; what the surface raises is the program's error.
-    private static void Draw(IDrawingSurface? surface, object?[] arguments, CultureInfo culture, Action<IDrawingSurface, GraphicsFlags> draw)
+    private static void Draw(IDrawingSurface? surface, object?[] arguments, ILetCoercion coercion, Action<IDrawingSurface, GraphicsFlags> draw)
     {
         if (arguments.Length == 0)
         {
             throw new AutomationException(BadParameterCount, "A drawing method takes its flags first.");
         }
 
-        var flags = (GraphicsFlags)(short)RDFormsValues.FromNeutral(arguments[0], typeof(short), culture)!;
+        var flags = (GraphicsFlags)RDFormsValues.IntegerOf(arguments[0], coercion);
         if (surface is null)
         {
             return;
@@ -237,20 +239,20 @@ internal static class RDFormsGraphics
         }
     }
 
-    private static double Coordinate(object? value, CultureInfo culture) => RDFormsValues.SingleOf(value, culture);
+    private static double Coordinate(object? value, ILetCoercion coercion) => RDFormsValues.SingleOf(value, coercion);
 
-    private static GraphicsPoint Point(object?[] arguments, int index, bool relative, CultureInfo culture)
-        => new(Coordinate(arguments[index], culture), Coordinate(arguments[index + 1], culture), relative);
+    private static GraphicsPoint Point(object?[] arguments, int index, bool relative, ILetCoercion coercion)
+        => new(Coordinate(arguments[index], coercion), Coordinate(arguments[index + 1], coercion), relative);
 
     // a color given is an OLE_COLOR, which the program's code gives as a Long; one left out is the component's ForeColor.
-    private static FormColor? Color(object? value, bool given, CultureInfo culture)
+    private static FormColor? Color(object? value, bool given, ILetCoercion coercion)
     {
         if (!given)
         {
             return null;
         }
 
-        var ole = (int)RDFormsValues.FromNeutral(value, typeof(int), culture)!;
+        var ole = RDFormsValues.LongOf(value, coercion);
         return FormColor.TryFromOle(ole, out var color) ? color : throw new AutomationException(InvalidArgument, "Invalid procedure call or argument");
     }
 }

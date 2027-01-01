@@ -5,12 +5,15 @@ using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.External.Client;
 using RDCore.Forms.Design;
 using RDCore.LanguageServer.Designer;
+using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
+using RDCore.SDK.Workspace;
 using System.Globalization;
+using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 
 namespace RDCore.Tests.LanguageServer;
@@ -28,11 +31,16 @@ public sealed class FormDrawingTests
     {
         public List<string> Asked { get; } = [];
 
+        public List<string?> Folders { get; } = [];
+
         public bool IsDisposed { get; private set; }
 
         public Task<string?> AskAsync(string request)
         {
-            var read = JsonSerializer.Deserialize<DesignerShowParams>(request, RDCorePlatformJson.Options)!;
+            // the method, the project's folder and the parameters: each has the text.
+            var parts = request.Split('\t');
+            var read = JsonSerializer.Deserialize<DesignerShowParams>(parts[2], RDCorePlatformJson.Options)!;
+            Folders.Add(JsonSerializer.Deserialize<string?>(parts[1]));
             Asked.Add(read.Text);
             return answer is null ? Task.FromResult<string?>(Picture(read)) : answer(read);
         }
@@ -43,7 +51,8 @@ public sealed class FormDrawingTests
         public void Dispose() => IsDisposed = true;
     }
 
-    private static FormDrawing Sut(Func<IFormDrawingChild> start, TimeSpan? limit = null) => new(start, NullLogger<FormDrawing>.Instance, limit);
+    private static FormDrawing Sut(Func<IFormDrawingChild> start, TimeSpan? limit = null, Func<Uri?, string?>? folderOf = null)
+        => new(start, folderOf ?? (_ => null), NullLogger<FormDrawing>.Instance, limit);
 
     private static DesignerShowParams Show(string text, Uri? uri = null) => new() { Uri = uri ?? Document, Text = text };
 
@@ -66,6 +75,51 @@ public sealed class FormDrawingTests
         Assert.AreEqual(3, (await last)!.Picture!.Width);
         Assert.AreEqual(4, (await other)!.Picture!.Width);
         CollectionAssert.AreEquivalent(new[] { "1", "333", "4444" }, child.Asked);
+    }
+
+    // a project's folder may have any character a file system takes.
+    [TestMethod]
+    public async Task EachRequest_HasTheFolderOfItsDocumentsProject()
+    {
+        const string Folder = "C:\\mes projets\\é \"1\"\tb";
+        var child = new Child(_ => Task.FromResult<string?>("{}"));
+        using var sut = Sut(() => child, folderOf: uri => uri == Document ? Folder : null);
+
+        _ = await sut.DrawAsync(Show("show"), CancellationToken.None);
+        _ = await sut.DropAsync(new DesignerDropParams { Uri = Document, Text = "drop" }, CancellationToken.None);
+        _ = await sut.EditAsync(new DesignerEditParams { Uri = Document, Text = "edit" }, CancellationToken.None);
+        _ = await sut.DrawAsync(Show("none", new Uri("untitled:Form2.xaml")), CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "show", "drop", "edit", "none" }, child.Asked);
+        CollectionAssert.AreEqual(new[] { Folder, Folder, Folder, null }, child.Folders);
+    }
+
+    // the same document, asked again once its project is another: no picture of the first folder is left.
+    [TestMethod]
+    [TestCategory("External host")]
+    public void AFormsPictures_AreTheFilesOfTheFolderItsRequestHas()
+    {
+        var root = Directory.CreateTempSubdirectory("rdcore-drawn").FullName;
+        try
+        {
+            var with = Directory.CreateDirectory(Path.Combine(root, "with")).FullName;
+            File.WriteAllBytes(Path.Combine(with, "logo.png"), Runtime.Pictures.TestPictureFiles.Png(4, 4));
+            var without = Directory.CreateDirectory(Path.Combine(root, "without")).FullName;
+            const string Text = "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\"><Image Name=\"imgLogo\" Picture=\"logo.png\" /></Form>";
+
+            var answers = FormDrawingInProcess.Answers([.. new[] { with, without, null, with }.Select(folder => string.Join('\t', RDCorePlatformProtocol.DesignerShow,
+                JsonSerializer.Serialize(folder), JsonSerializer.Serialize(Show(Text), RDCorePlatformJson.Options)))]);
+
+            var errors = answers.Select(answer => JsonSerializer.Deserialize<DesignerShowResult>(answer, RDCorePlatformJson.Options)!.Errors).ToList();
+            Assert.IsEmpty(errors[0], "the picture is there");
+            StringAssert.Contains(errors[1].Single().Message, "logo.png");
+            Assert.IsEmpty(errors[2], "no project: the path is kept as it is, and no file is looked for");
+            Assert.IsEmpty(errors[3]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [TestMethod]
@@ -180,6 +234,87 @@ public sealed class FormDrawingTests
         Assert.AreEqual(DesignerMessages.NoProperties, refused.GetProperty("problem").GetString());
     }
 
+    private static readonly string Listed = Form.Replace("</Form>",
+        "  <ListBox Name=\"L\" Sorted=\"True\"><ListBox.Items><ListItem Text=\"a\" Value=\"\" Extra=\"x\" /><ListItem Text=\"b\" Name=\"two\" /></ListBox.Items></ListBox>\n</Form>");
+
+    private static readonly DesignerControlName[] TheList = [new() { Name = "L" }];
+
+    private static async Task<DesignerProperty> ItemsAsync(FormDrawing drawing, string text, int version)
+    {
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerProperties,
+            new DesignerPropertiesParams { Uri = Document, Text = text, Controls = TheList, DesignerVersion = version });
+        return answer.GetProperty("properties").Deserialize<DesignerProperty[]>(RDCorePlatformJson.Options)!.Single(each => each.Name == "Items");
+    }
+
+    [TestMethod]
+    public async Task TheItemsOfAList_AreATable_ThatComesBackAsAnEdit()
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var property = await ItemsAsync(drawing, Listed, DesignerServerCapability.Format);
+        Assert.AreEqual((DesignerEditor.Items, false, ""), (property.Editor, property.IsReadOnly, property.Value));
+        var items = property.Items!;
+        Assert.AreEqual((0, true), (items.MaxLevel, items.Note is not null));
+        CollectionAssert.AreEqual(new[] { ("Text", DesignerEditor.Text), ("Value", DesignerEditor.Text), ("Name", DesignerEditor.Text), ("Tag", DesignerEditor.Text) },
+            items.Columns.Select(column => (column.Name, column.Editor)).ToArray());
+        Assert.AreEqual("0: Text=a, Value=, Name=null, Tag=null; 1: Text=b, Value=null, Name=two, Tag=null", string.Join("; ", items.Rows.Select(row
+            => $"{row.From}: {string.Join(", ", row.Values.Select(value => $"{value.Key}={value.Value ?? "null"}"))}")));
+
+        // the last goes first, the other loses its empty value, and one is added.
+        DesignerItem[] rows = [items.Rows[1], items.Rows[0] with { Values = new Dictionary<string, string?> { ["Value"] = null } }, new() { Values = new Dictionary<string, string?> { ["Text"] = "c", ["Tag"] = null } }];
+        var text = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = rows }, drawing, Listed);
+        Assert.AreEqual(Listed.Replace("<ListItem Text=\"a\" Value=\"\" Extra=\"x\" /><ListItem Text=\"b\" Name=\"two\" />",
+            "<ListItem Text=\"b\" Name=\"two\" /><ListItem Text=\"a\" Extra=\"x\" /><ListItem Text=\"c\" />"), text);
+
+        // removing them all leaves a comment that belongs to no item, and a reset does not.
+        var noted = Listed.Replace("<ListBox.Items>", "<ListBox.Items><!-- ours -->");
+        var none = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = [] }, drawing, noted);
+        var reset = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items" }, drawing, noted);
+        var before = Listed[..Listed.IndexOf("<ListBox.Items>", StringComparison.Ordinal)];
+        Assert.AreEqual(before + "<ListBox.Items><!-- ours --></ListBox.Items></ListBox>\n</Form>", none);
+        Assert.AreEqual(before + "</ListBox>\n</Form>", reset);
+    }
+
+    [TestMethod]
+    [DataRow(0, DisplayName = "a view that does not say its version")]
+    [DataRow(DesignerServerCapability.Code, DisplayName = "the version before the items")]
+    public async Task AnOlderView_ShowsHowManyItemsThereAre(int version)
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var older = await ItemsAsync(drawing, Listed, version);
+        var newer = await ItemsAsync(drawing, Listed, DesignerServerCapability.Format);
+
+        Assert.AreEqual((DesignerEditor.None, true, newer.Display), (older.Editor, older.IsReadOnly, older.Display));
+        Assert.IsNull(older.Items);
+        StringAssert.StartsWith(older.Display, "2 ");
+    }
+
+    [TestMethod]
+    [DataRow(DesignerServerCapability.Format, DesignerEditor.Picture, DesignerEditor.Picture)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Picture, DesignerEditor.Text)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Sides, DesignerEditor.Text)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Items, DesignerEditor.None)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Font, DesignerEditor.Font)]
+    public void AView_IsGivenAnEditorThatItHas(int version, DesignerEditor editor, DesignerEditor expected)
+        => Assert.AreEqual(expected, DesignerRequests.KnownTo(version, editor));
+
+    [TestMethod]
+    [DataRow(0, 0, DisplayName = "an item twice")]
+    [DataRow(0, 2, DisplayName = "an item the list has not")]
+    public async Task ItemsThatAreNotTheLists_AreRefusedWithASentence(int first, int second)
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
+
+        var answer = await AskAsync(drawing, RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams
+        {
+            Uri = Document, Text = Listed, Action = new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = [new() { From = first }, new() { From = second }] },
+        });
+
+        Assert.IsFalse(string.IsNullOrEmpty(answer.GetProperty("problem").GetString()));
+        Assert.AreEqual(0, answer.GetProperty("edits").GetArrayLength());
+    }
+
     [TestMethod]
     [DataRow("uc1", true)]
     [DataRow("A", false)]
@@ -238,26 +373,37 @@ public sealed class FormDrawingTests
         Control = name is null ? null : new DesignerControlName { Name = name }, Left = left, Top = top, Width = width, Height = height,
     };
 
-    private static IEnumerable<object[]> Moves =>
-    [
-        ["on the form", new[] { Move("B", 210, 50, 50, 24) }, """Name="B" Left="200" Top="20" """, """Name="B" Left="210" Top="30" """],
-        ["in a frame", new[] { Move("A", 27, 59, 50, 24) }, """Left="5" Top="6" """, """Left="15" Top="7" """],
-        ["with its frame", new[] { Move("Box", 40, 45, 120, 60), Move("A", 47, 63, 50, 24) }, """Left="10" Top="20" """, """Left="40" Top="25" """],
-        ["the form", new[] { Move(null, 0, 20, 320, 200) }, "Width=\"300\"", "Width=\"320\""],
-    ];
+    // where the picture has the form and its controls.
+    private static async Task<IReadOnlyList<DesignerControl>> PlacesAsync(string text)
+    {
+        using var drawing = Sut(() => new FormDrawingInProcess());
+        return (await drawing.DrawAsync(Show(text), CancellationToken.None))!.Controls;
+    }
 
-    // the replaced text is the one difference.
+    // the replaced text is the one difference. The names of what moves together by 30 and 5, or the form, which is made wider.
     [TestMethod]
-    [DynamicData(nameof(Moves))]
-    public async Task AControlIsPlaced_InItsContainer(string what, DesignerMove[] moves, string before, string after)
-        => Assert.AreEqual(Nested.Replace(before, after), await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Place, Moves = moves }), what);
+    [DataRow("B", """Name="B" Left="200" Top="20" """, """Name="B" Left="230" Top="25" """, DisplayName = "on the form")]
+    [DataRow("A", """Left="5" Top="6" """, """Left="35" Top="11" """, DisplayName = "in a frame")]
+    [DataRow("Box,A", """Left="10" Top="20" """, """Left="40" Top="25" """, DisplayName = "with its frame")]
+    [DataRow("", "Width=\"300\"", "Width=\"320\"", DisplayName = "the form")]
+    public async Task AControlIsPlaced_InItsContainer(string names, string before, string after)
+    {
+        var places = await PlacesAsync(Nested);
+        var moves = names.Split(',').Select(name => name.Length == 0
+            ? Move(null, 0, 0, 320, 200)
+            : places.Single(each => each.Control?.Name == name).Bounds is var at ? Move(name, at.Left + 30, at.Top + 5, at.Width, at.Height) : null!);
+
+        Assert.AreEqual(Nested.Replace(before, after), await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Place, Moves = [.. moves] }));
+    }
 
     [TestMethod]
     public async Task AControlIsAdded_WhereItIsInThePicture()
     {
+        var inside = (await PlacesAsync(Nested)).Single(each => each.Control?.Name == "Box").Inside!;
         var text = await EditedAsync(new DesignerAction
         {
-            Kind = DesignerActionKind.Add, ClassName = "TextBox", Container = new DesignerControlName { Name = "Box" }, Left = 20, Top = 62, Width = 40, Height = 20,
+            Kind = DesignerActionKind.Add, ClassName = "TextBox", Container = new DesignerControlName { Name = "Box" },
+            Left = inside.Left + 8, Top = inside.Top + 10, Width = 40, Height = 20,
         });
 
         var added = FormDesign.PropertiesOf(text, [new DesignControl("TextBox1", null)], CultureInfo.InvariantCulture)!.ToDictionary(each => each.Name, each => each.Value);
@@ -294,8 +440,7 @@ public sealed class FormDrawingTests
 
     // a view newer than the platform asks for what this server does not do.
     [TestMethod]
-    [DataRow("order", DisplayName = "an action the protocol has")]
-    [DataRow("upgrade", DisplayName = "another")]
+    [DataRow("upgrade", DisplayName = "an action the protocol has")]
     [DataRow("spin", DisplayName = "one it does not have")]
     [DataRow(99, DisplayName = "a number it does not have")]
     public async Task AnActionTheServerDoesNotDo_IsRefused(object kind)
@@ -308,63 +453,61 @@ public sealed class FormDrawingTests
         Assert.AreEqual(0, answer.GetProperty("edits").GetArrayLength());
     }
 
+    // a client keeps what it is told of each container: only a newer question about the same one makes an older one useless.
     [TestMethod]
-    public async Task AnEditOfTheFormShown_UsesItsPlaces_AndOneOfAnotherTextIsDrawn()
-    {
-        var child = new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options)));
-        using var drawing = Sut(() => child);
-        var sut = Requests(drawing);
-        var edit = new DesignerEditParams { Uri = Document, Text = Nested, Action = new DesignerAction { Moves = [Move("B", 210, 50, 50, 24)] } };
-
-        _ = await sut.ShowAsync(Show(Nested), CancellationToken.None);
-        _ = await sut.EditAsync(edit, CancellationToken.None);
-        Assert.AreEqual(1, child.Asked.Count);
-
-        _ = await sut.EditAsync(edit with { Text = Nested + "\n" }, CancellationToken.None);
-        Assert.AreEqual(2, child.Asked.Count);
-    }
-
-    [TestMethod]
-    public async Task TheDrawingOfAnEdit_ReplacesNoPicture()
+    public async Task AQuestionOfADrag_ReplacesTheOneAboutTheSameContainer_AndNothingElse()
     {
         var first = new TaskCompletionSource<string?>();
-        using var sut = Sut(() => new Child(request => request.Text == "1" ? first.Task : Task.FromResult<string?>(Child.Picture(request))));
+        var child = new Child(request => request.Text == "1" ? first.Task : Task.FromResult<string?>("{}"));
+        using var sut = Sut(() => child);
 
         var drawing = sut.DrawAsync(Show("1"), CancellationToken.None);
-        var shown = sut.DrawAsync(Show("22"), CancellationToken.None);
-        var edited = sut.DrawAsync(Show("333"), CancellationToken.None, isReplaced: false);
-        first.SetResult(Child.Picture(Show("1")));
+        var shown = sut.DrawAsync(Show("show"), CancellationToken.None);
+        var replaced = sut.DropAsync(Drop("old", "Stack"), CancellationToken.None);
+        var onTheForm = sut.DropAsync(Drop("form", null), CancellationToken.None);
+        var onAPage = sut.DropAsync(Drop("page", "Stack") with { Page = 1 }, CancellationToken.None);
+        var edited = sut.EditAsync(new DesignerEditParams { Uri = Document, Text = "edit" }, CancellationToken.None);
+        var last = sut.DropAsync(Drop("new", "Stack"), CancellationToken.None);
+        first.SetResult("{}");
 
-        _ = await drawing;
-        Assert.AreEqual(2, (await shown)!.Picture!.Width);
-        Assert.AreEqual(3, (await edited)!.Picture!.Width);
+        await Task.WhenAll(drawing, shown, onTheForm, onAPage, edited, last);
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => replaced);
+        Assert.AreEqual(IncomingDocumentChanges.ContentModified().Code, refused.Code);
+        CollectionAssert.AreEquivalent(new[] { "1", "show", "form", "page", "edit", "new" }, child.Asked);
+
+        static DesignerDropParams Drop(string text, string? container)
+            => new() { Uri = Document, Text = text, Container = container is null ? null : new DesignerControlName { Name = container } };
     }
 
     [TestMethod]
-    public async Task TheToolbox_HasEachClassOfAForm()
+    [DataRow(DesignerServerCapability.Layout, true)]
+    [DataRow(0, false)]
+    public async Task TheToolbox_HasEachClassOfAForm_ThePanelsForAClientThatShowsThem(int version, bool hasPanels)
     {
         using var drawing = Sut(() => throw new InvalidOperationException("No picture is needed."));
 
-        var classes = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerToolbox, new { })).GetProperty("classes").EnumerateArray().ToList();
+        var classes = (await AskAsync(drawing, RDCorePlatformProtocol.DesignerToolbox, new { designerVersion = version })).GetProperty("classes").EnumerateArray().ToList();
 
-        CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Select(each => each.ClassName).ToList(),
+        CollectionAssert.AreEqual(FormDesign.Classes(CultureInfo.InvariantCulture).Where(each => hasPanels || !each.IsPanel).Select(each => each.ClassName).ToList(),
             classes.Select(each => each.GetProperty("className").GetString()).ToList());
+        Assert.AreEqual(hasPanels, classes.Any(each => each.GetProperty("className").GetString() == "StackPanel"));
         Assert.IsTrue(classes.Single(each => each.GetProperty("className").GetString() == "CommandButton").GetProperty("width").GetDouble() > 0);
         Assert.IsTrue(classes.All(each => each.GetProperty("icon").GetString() is { Length: > 0 }), "each class has an icon");
     }
 
     // the text once the answer's edits are applied to it.
-    private static async Task<string> EditedAsync(DesignerAction action, FormDrawing? drawing = null)
+    private static async Task<string> EditedAsync(DesignerAction action, FormDrawing? drawing = null, string? text = null)
     {
-        using var own = Sut(() => new Child(_ => Task.FromResult<string?>(JsonSerializer.Serialize(Drawn, RDCorePlatformJson.Options))));
-        var answer = await AskAsync(drawing ?? own, RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams { Uri = Document, Text = Nested, Action = action });
+        text ??= Nested;
+        using var own = Sut(() => new FormDrawingInProcess());
+        var answer = await AskAsync(drawing ?? own, RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams { Uri = Document, Text = text, Action = action });
         var result = answer.Deserialize<DesignerEditResult>(RDCorePlatformJson.Options)!;
         Assert.IsNull(result.Problem);
-        return RefactorTextEdit.Apply(Nested, result.Edits);
+        return RefactorTextEdit.Apply(text, result.Edits);
     }
 
     // nothing here asks of the code: DesignerCodeTests does.
-    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, null!, null!, null!), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance);
+    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, Substitute.For<IWorkspaceProjects>(), new MockFileSystem(), () => SupportedLanguages.VB6), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance);
 
     [TestMethod]
     public async Task ShowSaysTheTabOrder_AndAFontIsReadAndSetByItsWeight()
@@ -388,15 +531,40 @@ public sealed class FormDrawingTests
 
     private static async Task<JsonElement> AskAsync(FormDrawing drawing, string method, object parameters)
     {
-        var handlers = new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>();
+        var (alone, inOrder) = Handlers(drawing);
+        var handler = alone.GetValueOrDefault(method) ?? inOrder[method];
+        return (await handler(JsonSerializer.SerializeToElement(parameters, RDCorePlatformJson.Options), CancellationToken.None))!.Value;
+    }
+
+    private static (Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>> Alone, Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>> InOrder)
+        Handlers(FormDrawing drawing)
+    {
+        var (alone, inOrder) = (new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>(), new Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>>());
         var builder = Substitute.For<IRDCoreLSPHandlerConfigurationBuilder>();
-        builder.WithJsonRequest(Arg.Any<string>(), Arg.Any<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>()).Returns(call =>
+        builder.WithSelfContainedJsonRequest(Arg.Any<string>(), Arg.Any<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>()).Returns(call => Kept(call, alone));
+        builder.WithJsonRequest(Arg.Any<string>(), Arg.Any<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>()).Returns(call => Kept(call, inOrder));
+        Requests(drawing).Configure(builder);
+        return (alone, inOrder);
+
+        IRDCoreLSPHandlerConfigurationBuilder Kept(NSubstitute.Core.CallInfo call, Dictionary<string, Func<JsonElement?, CancellationToken, Task<JsonElement?>>> handlers)
         {
             handlers.Add(call.ArgAt<string>(0), call.ArgAt<Func<JsonElement?, CancellationToken, Task<JsonElement?>>>(1));
             return builder;
-        });
-        Requests(drawing).Configure(builder);
-        return (await handlers[method](JsonSerializer.SerializeToElement(parameters, RDCorePlatformJson.Options), CancellationToken.None))!.Value;
+        }
+    }
+
+    // a drag is not to wait for the diagnostics of another module, which a change of any document before it does.
+    [TestMethod]
+    public void WhatIsAnsweredFromTheFormsTextAlone_WaitsForNoOtherRequest_AndWhatReadsTheProjectDoes()
+    {
+        using var drawing = Sut(() => throw new InvalidOperationException("Nothing is asked."));
+
+        var (alone, inOrder) = Handlers(drawing);
+
+        string[] ofTheForm = [RDCorePlatformProtocol.DesignerShow, RDCorePlatformProtocol.DesignerDrop, RDCorePlatformProtocol.DesignerEdit, RDCorePlatformProtocol.DesignerProperties];
+        string[] ofTheProject = [RDCorePlatformProtocol.DesignerHandler, RDCorePlatformProtocol.DesignerEvents, RDCorePlatformProtocol.DesignerRename, RDCorePlatformProtocol.DesignerNewForm, RDCorePlatformProtocol.DesignerFiles];
+        CollectionAssert.IsSubsetOf(ofTheForm, alone.Keys);
+        CollectionAssert.IsSubsetOf(ofTheProject, inOrder.Keys);
     }
 
     // the real process: rdc, from the tests' folder.

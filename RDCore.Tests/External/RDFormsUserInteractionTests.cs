@@ -28,7 +28,7 @@ public sealed class RDFormsUserInteractionTests
         public void Open(string file, int? context) => Opened.Add((file, context));
     }
 
-    private static RDFormsFormHost Host() => new(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+    private static RDFormsFormHost Host() => new(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
 
     // the program the test's own calls on the UI thread are made for: no form's program, so they answer none of the forms' events.
     private static readonly RDFormsProgram TheTest = new();

@@ -133,7 +133,7 @@ public sealed class CommonDialogProgramTests
     private static (ExternalHost Host, IFormHost Forms) InTheFormsHost(Func<RDFormsForm, string, Task<bool>> answer, TimeProvider? clock = null)
     {
         var (automation, forms) = RDFormsHosting.Compose(
-            UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { VB = VisualBasicFormsHost.RDForms, Headless = true });
+            UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { VB = VisualBasicFormsHost.RDForms, Headless = true });
         return (ExternalHosts.InThisProcess(automation, new Answered(forms, answer), clock: clock), forms);
     }
 

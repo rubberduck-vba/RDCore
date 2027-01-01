@@ -217,7 +217,9 @@ public sealed class DesignerCodeTests
     // a module with the handlers of all of a class's events, as each is written: each is then the one its event calls.
     private async Task AssertEachIsCalledAsync(string? className, int? index)
     {
-        var xaml = className is null ? Xaml() : Xaml($"{className} Name=\"It\"{(index is null ? string.Empty : $" Index=\"{index}\"")}");
+        // the format 2026.1: a form of an earlier one has no panel.
+        var xaml = (className is null ? Xaml() : Xaml($"{className} Name=\"It\"{(index is null ? string.Empty : $" Index=\"{index}\"")}"))
+            .Replace($"{FormXaml.Namespace}\" FormatVersion=\"2\"", $"{FormXaml.Namespace2026_1}\"", StringComparison.Ordinal);
         var control = className is null ? null : Control("It", index);
         Module("Board.rdform", Header, xaml);
         // as an editor has it: the workspace is composed once for each text of the module.
@@ -511,6 +513,75 @@ public sealed class DesignerCodeTests
         Assert.AreEqual(DesignerMessages.ClientCannotRename, (await RenameAsync(null, "Panel")).Problem);
         Assert.IsNull((await RenameAsync(Control("Text1"), "Title")).Problem);
     }
+
+    // ---- a form that no project has ----
+
+    [TestMethod]
+    [DataRow("Board.rdform", "Board.xaml", true, DisplayName = "no project has it")]
+    [DataRow("Board.rdform", "board.XAML", true, DisplayName = "in another case")]
+    [DataRow("Listed.rdform", "Listed.xaml", false, DisplayName = "the project has it")]
+    [DataRow("Shared.rdform", "Shared.xaml", false, DisplayName = "another project has it")]
+    [DataRow("Other.txt", "Other.xaml", false, DisplayName = "no form is beside it")]
+    [DataRow(".git/Board.rdform", ".git/Board.xaml", false, DisplayName = "a folder that is left out")]
+    [DataRow("../elsewhere/Board.rdform", "../elsewhere/Board.xaml", false, DisplayName = "no project is around it")]
+    public void AForm_IsOutsideTheProjects_WhereOneCouldHaveIt(string module, string document, bool expected)
+    {
+        _files.AddFile(Path.GetFullPath(Path.Combine(Root, module)), new MockFileData(string.Empty));
+        _files.AddFile(Path.GetFullPath(Path.Combine(Root, document)), new MockFileData(string.Empty));
+        if (document == "board.XAML")
+        {
+            _files.AddFile(Path.Combine(Root, "board.rdform"), new MockFileData(string.Empty));
+        }
+
+        _projects.Projects.Returns([
+            new WorkspaceProject(Root, new ProjectFile(Root, new RDCoreProject { Name = "Game", Modules = [new RDCoreModule { RelativeUri = "listed.rdform" }] })),
+            new WorkspaceProject(OtherRoot, new ProjectFile(OtherRoot, new RDCoreProject { Name = "Shared", Modules = [new RDCoreModule { RelativeUri = "../rdcore-designer-ws/Shared.rdform" }] }))]);
+
+        Assert.AreEqual(expected, _sut.IsOutsideProject(new Uri(Path.GetFullPath(Path.Combine(Root, document)))));
+    }
+
+    // ---- the folder a form's pictures are in ----
+
+    private const string LogoForm = """<Form xmlns="https://rubberduckvba.ca/schemas/2026.1/rdforms" Name="Board" Width="100" Height="100"><Image Name="imgLogo" Picture="logo.png" /></Form>""";
+
+    // the client's folders, each with the modules its project file lists; null for a folder that has none. What a run reads is asked of a run.
+    [TestMethod]
+    [DataRow("src/Board.xaml", "", "src/Board.rdform", null, "", DisplayName = "a form in a sub-folder")]
+    [DataRow("inner/Board.xaml", "inner", "Other.rdform", "Board.rdform", "inner", DisplayName = "a project within a project")]
+    [DataRow("inner/Board.xaml", "inner", "inner/Board.rdform", "Other.rdform", "", DisplayName = "the form of the outer project, in the folder of the inner one")]
+    [DataRow("src/New.xaml", "", "Board.rdform", null, "", DisplayName = "a form that no project has yet")]
+    [DataRow("src/Board.xaml", "", null, null, "", DisplayName = "a bare folder, with no project file")]
+    [DataRow("../elsewhere/Board.xaml", "", "Board.rdform", null, null, DisplayName = "a document of no project")]
+    public void TheProjectsFolder_OfAForm_IsTheOneItRunsWith(string document, string second, string? listed, string? listedBySecond, string? expected)
+    {
+        static RDCoreProject Of(string? module) => new() { Name = "Game", Modules = module is null ? [] : [new RDCoreModule { RelativeUri = module }] };
+
+        var file = Path.GetFullPath(Path.Combine(Root, document));
+        _files.AddFile(file, new MockFileData(LogoForm));
+        _files.AddFile(Path.ChangeExtension(file, ".rdform"), new MockFileData(string.Empty));
+        var primary = Substitute.For<IProjectFileService>();
+        primary.Project.Returns(new ProjectFile(Root, listed is null ? Of(document.Replace(".xaml", ".rdform", StringComparison.Ordinal)) : Of(listed)) { IsSynthesized = listed is null });
+        var projects = new WorkspaceProjects(primary, _files);
+        projects.Initialize(Root, [Path.Combine(Root, second)], listed is null ? [] : [Root]);
+        if (listedBySecond is not null)
+        {
+            projects.Add(new WorkspaceProject(Path.Combine(Root, second), new ProjectFile(Path.Combine(Root, second), Of(listedBySecond))));
+        }
+
+        var folder = new DesignerCode(null!, projects, _files, () => SupportedLanguages.VB6).ProjectFolderOf(DocumentUri.From(file).ToUri());
+
+        Assert.AreEqual(expected is null ? null : WorkspacePaths.Normalized(Path.Combine(Root, expected)), folder is null ? null : WorkspacePaths.Normalized(folder));
+        if (folder is not null)
+        {
+            _files.AddFile(Path.Combine(folder, "logo.png"), new MockFileData(Runtime.Pictures.TestPictureFiles.Png(4, 4)));
+            var form = FormDesigner.Read("Board.rdform", BoardCode, Encoding.UTF8.GetBytes(LogoForm), out _)!;
+            Assert.HasCount(1, RDCore.Runtime.Support.Host.ProgramPictures.OfProject(_files, NullLogger.Instance, SDK.Model.Symbols.SymbolUri.Module(folder, "Board"), form), "what a run reads");
+        }
+    }
+
+    [TestMethod]
+    public void ADocumentThatIsNoFile_HasNoProjectFolder()
+        => Assert.IsNull(_sut.ProjectFolderOf(new Uri("untitled:Board.xaml")));
 
     // ---- a new form ----
 

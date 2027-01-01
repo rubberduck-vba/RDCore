@@ -45,6 +45,16 @@ public sealed class NewWorkspaceCommandTests
     }
 
     [TestMethod]
+    public async Task ANewWorkspace_HasAFolderForTheFilesItsFormsName()
+    {
+        var (sut, fs) = NewSut();
+
+        await sut.ExecuteAsync([Root], CancellationToken.None);
+
+        Assert.IsTrue(fs.Directory.Exists(Path.Combine(Root, "assets")));
+    }
+
+    [TestMethod]
     public async Task Name_OverridesTheDirectoryName()
     {
         var (sut, fs) = NewSut();

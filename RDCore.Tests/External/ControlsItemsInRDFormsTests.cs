@@ -91,7 +91,7 @@ public sealed class ControlsItemsInRDFormsTests
     [TestMethod]
     public void AValueGivenToAnElementOfAControlArray_IsItsDefaultMembers()
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition(FormName, ReadOnlyMemory<byte>.Empty) { Kind = FormDesignerKind.VisualBasic6, DesignerText = VisualBasicDesigner });
         try
         {
@@ -121,7 +121,7 @@ public sealed class ControlsItemsInRDFormsTests
             Picture = property == "Picture" ? new SessionPicture(TestPictureFiles.Gif(7, 5), 7, 5, IsNew: false) : null,
             Font = property == "Font" ? SessionFont.Of(new StdFontObject()) : null,
         };
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition(FormName, ReadOnlyMemory<byte>.Empty) { Kind = kind, DesignerText = RDFormsDesigner });
         try
         {
@@ -147,7 +147,7 @@ public sealed class ControlsItemsInRDFormsTests
     public async Task AFormsControls_AreHeldAsLongAsTheForm_AndLetGoOfWithIt(FormDesignerKind kind)
     {
         var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance,
-            new FormsOptions { Headless = true });
+            ProgramCoercion.Of, new FormsOptions { Headless = true });
         var released = new ConcurrentQueue<object>();
         using var external = ExternalHosts.InThisProcess(Releases.Of(automation, released), forms);
         var servers = new RemoteAutomationServer(external);

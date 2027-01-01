@@ -381,7 +381,7 @@ public sealed class StopEndsAHandlersCallTests
             var world = ExternalHosts.WorldOf(host);
             if (inProcess)
             {
-                var (automation, forms) = RDFormsHosting.Compose(world.Automation, world.Forms, new FormsOptions { Headless = true });
+                var (automation, forms) = RDFormsHosting.Compose(world.Automation, world.Forms, ProgramCoercion.Of, new FormsOptions { Headless = true });
                 world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance) { Forms = forms, Host = host };
             }
 

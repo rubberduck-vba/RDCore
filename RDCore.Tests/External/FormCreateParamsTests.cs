@@ -19,6 +19,16 @@ public sealed class FormCreateParamsTests
     }
 
     [TestMethod]
+    public void ThePicturesOfAForm_AreKept()
+    {
+        var picture = new FormPicture("assets/logo.png", [1, 2, 3]);
+
+        var form = new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty) { Pictures = [picture] };
+
+        Assert.AreSame(picture, FormCreateParams.Of(form, handlingEvent: 0).ToDefinition().Pictures.Single());
+    }
+
+    [TestMethod]
     public void ARequestThatSaysNoCodePage_IsForAFormInWindows1252()
         => Assert.AreEqual(1252, new FormCreateParams().ToDefinition().AnsiCodePage);
 }

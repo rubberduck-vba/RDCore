@@ -97,7 +97,9 @@ public static class ProgramComposer
     /// <returns>The program; its owner disposes it, after its machines.</returns>
     /// <exception cref="FileNotFoundException">There is no such file or folder.</exception>
     /// <exception cref="InvalidOperationException">A reference of the project to a project names no project of the workspace, or more than one.</exception>
-    /// <exception cref="ProgramCompositionException">A module of the program has a syntax error, or does not load.</exception>
+    /// <exception cref="ProgramCompositionException">
+    /// A module of the program has a syntax error or does not load, or a picture that a form names by its path cannot be read.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public static async Task<IComposedProgram> ComposeAsync(
         string path, ProgramCompositionOptions? options = null, CancellationToken cancellationToken = default)
@@ -140,6 +142,13 @@ public static class ProgramComposer
         var loaded = await loader.LoadAsync(workspace, profile, services.Outside, cancellationToken, definitions);
         var problems = loaded.Problems.ToList();
         IReadOnlyList<RDCoreDocument> documents = problems.Count == 0 ? loader.DocumentsOfLiveLines(workspace, loaded, problems) : [];
+        IReadOnlyList<ProgramPicture> pictures = [];
+        if (problems.Count == 0)
+        {
+            pictures = ProgramPictures.Of(fileSystem, loaded.Provider.Image, out var missing);
+            problems.AddRange(missing);
+        }
+
         if (problems.Count > 0)
         {
             await loaded.Provider.DisposeAsync();
@@ -151,6 +160,7 @@ public static class ProgramComposer
         {
             ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),
+            Pictures = pictures,
         };
         return (image, services, loaded.Provider, loaded.Libraries, workspace.ProgramName);
     }

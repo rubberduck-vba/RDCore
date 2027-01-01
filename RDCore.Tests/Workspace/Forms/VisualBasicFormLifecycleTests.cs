@@ -95,7 +95,7 @@ public sealed class VisualBasicFormLifecycleTests
     {
         var (automation, forms) = RDCore.External.Forms.RDForms.RDFormsHosting.Compose(
             RDCore.External.Automation.UnavailableAutomationServer.Instance,
-            RDCore.External.Forms.UnavailableFormHost.Instance,
+            RDCore.External.Forms.UnavailableFormHost.Instance, ProgramCoercion.Of,
             new RDCore.External.Forms.RDForms.FormsOptions { VB = RDCore.External.Forms.RDForms.VisualBasicFormsHost.RDForms, Headless = true });
         return new RDCore.External.ExternalWorld(automation, RDCore.External.Native.UnavailableNativeLibraryHost.Instance) { Forms = seen?.Invoke(forms) ?? forms };
     }

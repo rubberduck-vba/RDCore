@@ -263,4 +263,15 @@ public sealed class AppObjectTests
     [Ignore("open question: what App.LogMode and App.LogPath are before StartLogging, and what a logged event's line holds (Visual Basic 6.0 rows)")]
     public async Task App_StartLogging_WritesTheFileItNames()
         => Printed(["0"], await RunAsync("App.StartLogging \"app.log\", 2", "App.LogEvent \"x\"", "Debug.Print Err.Number"));
+
+    // the forms of a program read and write numbers and dates as its own code does.
+    [TestMethod]
+    public async Task TheFormHost_IsToldTheProgramsRegionalSettings()
+    {
+        var forms = Substitute.For<IFormHost>();
+
+        await RunAsync(unattended: false, forms, "Debug.Print 1");
+
+        forms.Received().RegionalSettings = RDCore.SDK.Runtime.RegionalSettings.Default;
+    }
 }

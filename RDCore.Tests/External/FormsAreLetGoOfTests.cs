@@ -105,7 +105,7 @@ public sealed class FormsAreLetGoOfTests
     [TestMethod]
     public void AControlThatIsRemoved_IsNoLongerInItsFormsTables()
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = (RDFormsObject)host.Create(RDForm());
         try
         {
@@ -130,7 +130,7 @@ public sealed class FormsAreLetGoOfTests
     [TestMethod]
     public void ADestroyedForm_KeepsNoWindow()
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = (RDFormsObject)host.Create(RDForm());
 
         host.Destroy(form);
@@ -167,7 +167,7 @@ public sealed class FormsAreLetGoOfTests
             }
         }));
         var userForms = new UserForms();
-        var (automation, forms) = RDFormsHosting.Compose(servers ?? userForms, microsoftForms ?? userForms, new FormsOptions { Headless = true });
+        var (automation, forms) = RDFormsHosting.Compose(servers ?? userForms, microsoftForms ?? userForms, ProgramCoercion.Of, new FormsOptions { Headless = true });
         forms = Watched.Of(forms, seen);
         // a form goes when the server that answers for it is told to release it.
         automation = ControlsItemsInRDFormsTests.Releases.Of(automation, seen.Released);
