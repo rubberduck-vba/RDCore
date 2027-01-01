@@ -993,7 +993,7 @@ public sealed class CompiledNestedCallTests
     // right; bound late, each argument is evaluated whole, left to right (ArgumentOrder). ATexts is the first class that has Take, Values the one called.
     [TestMethod]
     [DataRow("r = Sum2(C.Count + 1, AddTo(C))", "| 3005 |", DisplayName = "a count and more, given to a call")]
-    [DataRow("r = (C.Count + 1) * 1000 + AddTo(C)", "| 3005 |", DisplayName = "a count and more, as an operand")]
+    [DataRow("x = (C.Count + 1) * 1000 + AddTo(C) : r = x", "| 3005 |", DisplayName = "a count and more, as an operand")]
     [DataRow("T.TakeText C.Count + 1, AddTo(C) : r = T.Got", "| 3 5 |", DisplayName = "a count and more, given late bound to a String")]
     [DataRow("T.TakeText Len(s), AddTo(C) : r = T.Got", "| 2 5 |", DisplayName = "a length, given late bound to a String")]
     [DataRow("T.Take Len(s), AddTo(C) : r = T.Got", "| Long 2 5 |", DisplayName = "a length, given late bound to a Variant of another class")]
@@ -1004,7 +1004,7 @@ public sealed class CompiledNestedCallTests
             "    Debug.Print Outer()",
             "End Sub",
             "Private Function Outer() As String",
-            "    Dim C As Collection, T As Object, r As String",
+            "    Dim C As Collection, T As Object, r As String, x As Long",
             "    Set C = New Collection",
             "    C.Add 10",
             "    C.Add 20",
