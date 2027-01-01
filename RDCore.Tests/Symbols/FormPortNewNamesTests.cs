@@ -193,6 +193,7 @@ public sealed class FormPortNewNamesTests
     // ZOrder reaches a control of another layer: the library never let it over, or under, that one.
     [TestMethod]
     [DataRow("lbl.ZOrder", "AnotherResult OrderOfVisualBasic: lbl.ZOrder")]
+    [DataRow("lbl.ZOrder i", "AnotherResult OrderOfVisualBasic: lbl.ZOrder i")]
     [DataRow("lbl.ZOrder vbSendToBack", "", DisplayName = "a Label to the back: it is under all but its like")]
     [DataRow("cmdOK.ZOrder 0", "", DisplayName = "a button to the front")]
     [DataRow("cmdOK.ZOrder 1", "AnotherResult OrderOfVisualBasic: cmdOK.ZOrder 1")]
@@ -256,6 +257,16 @@ public sealed class FormPortNewNamesTests
         var controls = string.Join(" | ", Control("PictureBox", "picTop", "Align = 1"), Control("PictureBox", "picSide", "Align = 3"), Control("PictureBox", "picLater", "Top = 2400 | Left = 3000"));
 
         Assert.AreEqual(expected, string.Join(" ", (await DocumentOf("Docked", Docked(statement, controls))).Root.Contents.Select(control => control.Name)));
+    }
+
+    // no Align docks what a Frame holds: the code that sets one there changes nothing in the document.
+    [TestMethod]
+    public async Task ABoxInAFrameThatTheCodeAligns_IsWrittenWhereItWas()
+    {
+        var held = string.Join(" | ", Control("PictureBox", "picSide", "Align = 3"), Control("TextBox", "text"), Control("PictureBox", "picIn"));
+        Task<string> Written(string statement) => TextAfterPort("Docked", "Docked.xaml", [Docked(statement, Control("Frame", "fra", held: held))]);
+
+        Assert.AreEqual(await Written("Beep"), await Written("picIn.Align = 1"));
     }
 
     // the box at the top docks first and is under the one at the side: what is over the one and under the other cannot be.
