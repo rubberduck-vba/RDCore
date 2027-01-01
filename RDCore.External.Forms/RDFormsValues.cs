@@ -36,7 +36,8 @@ internal static class RDFormsValues
     };
 
     // what a program gives the ItemsSource of a ListBox or a ComboBox: an array of one dimension, a row for each element, or of two, the rows, then the cells of
-    // each, whatever its bounds and the type of its elements. The window refuses any other value.
+    // each, whatever its bounds and the type of its elements. The window refuses any other value, Empty and an array never
+    // sized apart, which clear the list.
     public static FormValue RowsOf(object? value)
     {
         if (value is not Array { Rank: 1 or 2 } array)

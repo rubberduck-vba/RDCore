@@ -463,7 +463,8 @@ Le `List` d'une liste vide vaut `Null` dans MSForms, et son `ItemsSource` vaut `
 avertissement. Ces lignes restent telles quelles, avec un avertissement :
 
 - Un `List` sans index là où le portage ne peut pas déterminer la classe de l'objet, comme une variable `Object` ou un contrôle dont le code calcule le nom.
-- Un `Column` sans index, comme dans `ListBox1.Column = values`. Son tableau a les colonnes en premier, et RDForms n'a pas de `Column`.
+- Un `Column` sans index d'un `ListBox` ou d'un `ComboBox`, comme dans `ListBox1.Column = values`. Son tableau a les colonnes en premier,
+  et RDForms n'a pas de `Column`.
 
 #### Les classes dans les autres modules
 

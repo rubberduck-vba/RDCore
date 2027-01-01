@@ -435,7 +435,7 @@ The `List` of an empty list is `Null` in MSForms, and its `ItemsSource` is `Empt
 These lines stay as they are, with a warning:
 
 - A `List` with no index where the port cannot tell the class of the object, such as an `Object` variable or a control whose name the code computes.
-- A `Column` with no index, as in `ListBox1.Column = values`. Its array has the columns first, and RDForms has no `Column`.
+- A `Column` with no index of a `ListBox` or a `ComboBox`, as in `ListBox1.Column = values`. Its array has the columns first, and RDForms has no `Column`.
 
 #### Classes in the other modules
 
