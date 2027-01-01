@@ -137,11 +137,12 @@ public sealed partial class CompiledActivation
 
     // the member a call was last made of with no activation, and the object it was made on: both are found again when the object is another, when anything a
     // call made directly depends on changed - a class defined again among it (DirectEntryEpoch) - or when the program has other bodies. The object is known by
-    // its identity, which no other is ever given; one destroyed since holds no cell (ObjectInstance.ReleaseAll).
+    // its identity, which no other is ever given, and is not kept: of it, the call has its slots, which it empties when it is destroyed (ObjectInstance.Slots),
+    // and the cells of a few scalars.
     private sealed class BareMember
     {
         public VBRuntimeObjectId Object;
-        public ObjectInstance? Instance;
+        public object?[] Slots = [];
         public long At = -1;
         public object? Image;
         public BareForm? Form;
@@ -151,16 +152,32 @@ public sealed partial class CompiledActivation
         // whether the object still holds each field in the cell found: one given an address since, by VarPtr, is held otherwise.
         public bool HoldsItsCells()
         {
-            var (instance, indices, cells) = (Instance!, Indices, Cells);
+            var (slots, indices, cells) = (Slots, Indices, Cells);
             for (var i = 0; i < indices.Length; i++)
             {
-                if (!instance.StillHolds(indices[i], cells[i]!))
+                if ((uint)indices[i] >= (uint)slots.Length || !ReferenceEquals(slots[indices[i]], cells[i]))
                 {
                     return false;
                 }
             }
 
             return true;
+        }
+
+        public void LetGo()
+        {
+            (Object, Slots, At, Image, Form, Indices) = (default, [], -1, null, null, []);
+            Array.Clear(Cells);
+        }
+    }
+
+    // what the calls found is let go of with the call the activation returned from (LetGoAfterCall): the invoker keeps the activation after the program ends, and
+    // the members may be of classes edited before the next one starts.
+    private void LetGoOfBareMembers()
+    {
+        foreach (var member in _bareMembers ?? [])
+        {
+            member?.LetGo();
         }
     }
 
@@ -246,7 +263,7 @@ public sealed partial class CompiledActivation
             member.Cells[i] = cell;
         }
 
-        (member.Object, member.Instance, member.At, member.Image, member.Form) = (target, instance, _directAt, image, form);
+        (member.Object, member.Slots, member.At, member.Image, member.Form) = (target, instance.Slots, _directAt, image, form);
         return member;
     }
 

@@ -1,4 +1,5 @@
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledBareCallTests;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
@@ -218,7 +219,8 @@ public sealed class CompiledBareMemberCallTests
             "End Function"), bare: 3, classes: Class("T", $"Private x As {type}", $"Public Function Swapped(ByVal n As {type}) As {type}",
                 "    Swapped = x", "    x = n", "End Function"));
 
-    // a field given an address while the program runs is the same variable, whichever way it is read and written.
+    // a field given an address while the program runs is the same variable, whichever way it is read and written. The object holds it otherwise from then on, so
+    // the calls after that are made with an activation.
     [TestMethod]
     public async Task AFieldGivenAnAddressBetweenTwoCalls_IsStillTheObjects()
         => StringAssert.Contains(await AssertAlikeAsync(Printing(
@@ -230,7 +232,7 @@ public sealed class CompiledBareMemberCallTests
             "        If i = 3 Then t.Locate",
             "    Next",
             "    Go = t.x",
-            "End Function"), bare: null, classes: Class("T", "Public x As Long, at As Variant", "Public Sub Add(ByVal n As Long)", "    x = x + n", "End Sub",
+            "End Function"), bare: 2, classes: Class("T", "Public x As Long, at As Variant", "Public Sub Add(ByVal n As Long)", "    x = x + n", "End Sub",
                 "Public Sub Locate()", "    at = VarPtr(x)", "End Sub")), "| 21 |");
 
     // the object is let go of by the statement after the call: its Class_Terminate runs there, and reads what the member wrote.
@@ -314,6 +316,42 @@ public sealed class CompiledBareMemberCallTests
                     Assert.IsGreaterThan(0L, BodyOf(provider, "Outer").BareCalls);
                 }
             }, engine: engine, modules: [("Callers", outer)]);
+        }
+    }
+
+    // an object a variable of a module keeps from one run to the next, its class edited between them: the calls of the next run are of the class as it is then.
+    [TestMethod]
+    public async Task AnObjectKeptWhileItsClassIsEdited_IsCalledAsItsClassNowIs()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        static string Adding(string added) => ModuleWorkspace.ClassModule("T", "Public x As Long", "Public Sub Add(ByVal n As Long)", $"    x = x + {added}", "End Sub");
+        var callers = ModuleWorkspace.StandardModule("Callers",
+            "Private t As T",
+            "Public Function Outer(ByVal n As Long) As Long",
+            "    Dim i As Long",
+            "    If t Is Nothing Then Set t = New T",
+            "    For i = 1 To n",
+            "        t.Add i",
+            "    Next",
+            "    Outer = t.x",
+            "End Function");
+        var program = Program("Public Sub Main()", "    Debug.Print Outer(3)", "End Sub");
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            using var running = CompiledExecution.Running(engine);
+            await ModuleWorkspace.InspectAsync([("T", Adding("n"))], program, async (provider, first, _) =>
+            {
+                StringAssert.Contains(Observed(first), "| 6 |", engine.ToString());
+                var before = engine is VBExecutionEngine.Compiled ? BodyOf(provider, "Outer") : null;
+                Assert.IsEmpty(await ModuleWorkspace.ReloadOnlyAsync(provider, ["T"], ("T", ModuleType.ClassModule, Adding("n * 100")),
+                    ("Callers", ModuleType.StdModule, callers), ("Program", ModuleType.StdModule, program)));
+                StringAssert.Contains(Observed(await RunWithAsync(provider, program)), "| 606 |", engine.ToString());
+                if (engine is VBExecutionEngine.Compiled && !CompiledExecution.HandsOverAtRandom)
+                {
+                    Assert.AreEqual(2L, before!.BareCalls);
+                    Assert.AreEqual(2L, BodyOf(provider, "Outer").BareCalls);
+                }
+            }, engine: engine, modules: [("Callers", callers)]);
         }
     }
 

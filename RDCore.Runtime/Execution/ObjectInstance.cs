@@ -158,8 +158,9 @@ public sealed class ObjectInstance : IObjectInstance
             throw new InvalidOperationException($"'{field.Uri}' is already declared on this instance.");
         }
 
-        var slot = _slots.Length;
+        var (before, slot) = (_slots, _slots.Length);
         Array.Resize(ref _slots, slot + 1);
+        Array.Clear(before);
         _slots[slot] = value;
         var added = _added ??= new();
         added.Slots[field.SemanticId] = (slot, value.Size);
@@ -296,6 +297,12 @@ public sealed class ObjectInstance : IObjectInstance
     /// <returns><see langword="true"/> when the slot holds that same object.</returns>
     internal bool StillHolds(int field, object held) => (uint)field < (uint)_slots.Length && ReferenceEquals(_slots[field], held);
 
+    /// <summary>
+    /// The slots <see cref="StillHolds"/> looks in, for what looks in them without keeping the object: they are emptied when it is destroyed
+    /// (<see cref="ReleaseAll"/>), and when it has others (<see cref="Push"/>), so they then hold no field's cell.
+    /// </summary>
+    internal object?[] Slots => _slots;
+
     // the binding of the field in slot: the cell it holds, made the first time it is asked for, or what is bound at the address it was given.
     private bool TryResolveSlot(int slot, [NotNullWhen(true)] out IBindingHandle? value)
     {
@@ -398,6 +405,7 @@ public sealed class ObjectInstance : IObjectInstance
             Free(held);
         }
 
+        Array.Clear(_slots);
         _slots = [];
         _added?.Slots.Clear();
     }
