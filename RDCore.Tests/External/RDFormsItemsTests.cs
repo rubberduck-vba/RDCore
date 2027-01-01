@@ -130,8 +130,8 @@ public sealed class RDFormsItemsTests
     [TestMethod]
     [DataRow("Item")]
     [DataRow("Remove")]
-    public void AnItemsIndexOfNull_IsATypeMismatch(string member) => OnItems("StatusBar", "Panels", (host, _, panels) =>
-        Assert.AreEqual(unchecked((int)0x80020005), ErrorOf(() => Call(host, panels, member, DBNull.Value))));
+    public void AnItemsIndexOfNull_IsATypeMismatch(string member) => OnItems("StatusBar", "Items", (host, _, items) =>
+        Assert.AreEqual(TypeMismatch, ErrorOf(() => Call(host, items, member, DBNull.Value))));
 
     [TestMethod]
     [Ignore("not implemented: a Frame's Controls and a MultiPage's Pages have no object for a program yet")]
