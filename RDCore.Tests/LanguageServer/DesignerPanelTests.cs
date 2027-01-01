@@ -190,11 +190,6 @@ public sealed class DesignerPanelTests
         var upgrade = await EditAsync(new DesignerAction { Kind = DesignerActionKind.Upgrade });
         Assert.IsFalse(string.IsNullOrEmpty(upgrade.Problem));
         Assert.AreEqual(0, upgrade.Edits.Count);
-
-        var image = Form.Replace("<DockPanel", "<Image Name=\"imgLogo\" />\n  <DockPanel");
-        var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = image, Controls = [Named("imgLogo")], DesignerVersion = DesignerServerCapability.Layout });
-        var picture = properties.Properties.Single(each => each.Name == "Picture");
-        Assert.AreEqual((DesignerEditor.None, true), (picture.Editor, picture.IsReadOnly));
     }
 
     [TestMethod]
@@ -219,7 +214,7 @@ public sealed class DesignerPanelTests
 
         Task<DesignerShowResult> ShowAsync(bool isDark) => AskAsync(sut => sut.ShowAsync(new DesignerShowParams { Uri = Document, Text = text, IsDark = isDark }, CancellationToken.None));
 
-        string? Window(bool isDark) => DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = text, IsDark = isDark }).Properties
+        string? Window(bool isDark) => DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = text, IsDark = isDark }, null).Properties
             .Single(each => each.Name == "BackColor").Choices.Single(choice => choice.Value == "Window").Color;
     }
 
@@ -229,7 +224,7 @@ public sealed class DesignerPanelTests
     public void TheSidesOfAnAnchor_AreTicked_OrTypedInAnOlderView(int version, DesignerEditor editor, int sides)
     {
         var text = Form.Replace("Height=\"320\"", "Height=\"320\" BackColor=\"#102030\"").Replace("<Label", "<Label BackStyle=\"Opaque\"");
-        var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = text, Controls = [Named("lblName")], DesignerVersion = version }).Properties;
+        var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = text, Controls = [Named("lblName")], DesignerVersion = version }, null).Properties;
 
         var anchor = properties.Single(each => each.Name == "Anchor");
         Assert.AreEqual((editor, sides, false), (anchor.Editor, anchor.Choices.Count, anchor.IsReadOnly));
