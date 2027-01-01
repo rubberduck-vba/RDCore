@@ -116,15 +116,22 @@ public sealed partial class RuntimeExpressionEvaluator
         {
             case BoundBinary binary when PlanOf(binary) is { } plan:
             {
-                var (left, right) = EvaluateWideOperands(session, binary, plan, context);
-                if (left.Failed is not null)
+                if (EvaluateAhead(session, binary, context, out var ahead) is { } failed)
                 {
-                    return left;
+                    return new WideResult(default, failed);
                 }
 
-                return right.Failed is not null
-                    ? right
-                    : new WideResult(ExtendedIntermediates.Operate(plan.Operator, left.Value, right.Value, plan.EffectiveType!), null);
+                try
+                {
+                    var (left, right) = EvaluateWideOperands(session, binary, plan, context);
+                    return left.Failed is not null ? left
+                        : right.Failed is not null ? right
+                        : new WideResult(ExtendedIntermediates.Operate(plan.Operator, left.Value, right.Value, plan.EffectiveType!), null);
+                }
+                finally
+                {
+                    ahead?.End();
+                }
             }
             case BoundUnary { Plan: not null } unary when PlanOf(unary) is { } plan:
             {
@@ -356,25 +363,17 @@ public sealed partial class RuntimeExpressionEvaluator
             return ResultOf(compared is { } isTrue ? ScalarPayload.OfBoolean(isTrue) : null, error, binary);
         }
 
-        var last = ReadsLeftLast(binary);
-        var firstResult = EvaluateOperandOf(session, last ? binary.Right : binary.Left, plan.OperandDestination, context);
-        if (!firstResult.IsSuccess)
-        {
-            return firstResult;
-        }
-
-        var secondResult = EvaluateOperandOf(session, last ? binary.Left : binary.Right, plan.OperandDestination, context);
-        var (leftResult, rightResult) = last ? (secondResult, firstResult) : (firstResult, secondResult);
-        return secondResult.IsSuccess
-            ? OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, leftResult.Result!, rightResult.Result!)
-            : secondResult;
+        var (leftResult, rightResult) = EvaluateOperands(session, binary, anyWide: true, plan.OperandDestination, context);
+        return !leftResult.IsSuccess ? leftResult
+            : !rightResult.IsSuccess ? rightResult
+            : OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, leftResult.Result!, rightResult.Result!);
     }
 
-    // the operands of an extended operation or comparison, each evaluated as an extended value: the left one last when ReadsLeftLast says so. When the one
+    // the operands of an extended operation or comparison, each evaluated as an extended value: in the operation's order (OperandOrder). When the one
     // evaluated first raises an error, the other is not evaluated, and both are that error.
     private (WideResult Left, WideResult Right) EvaluateWideOperands(IRuntimeSession session, BoundBinary binary, OperationPlan plan, RuntimeEvaluationContext context)
     {
-        var last = ReadsLeftLast(binary);
+        var last = binary.Order is OperandOrder.RightFirst;
         var first = EvaluateWideOperand(session, last ? binary.Right : binary.Left, plan, context);
         if (first.Failed is not null)
         {

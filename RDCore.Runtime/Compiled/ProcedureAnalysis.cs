@@ -1723,7 +1723,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return new CompareNode(comparison, Converted(selector, destination), Converted(Converted(evaluated, valueKind), destination));
+        return new CompareNode(comparison, Converted(selector, destination), Converted(Converted(evaluated, valueKind), destination), []);
     }
 
     // a String selector operator value, the value let-coerced to String (RD-VBAL §5.4.2.10), as TryCompareText compares two Strings: a String as it is, and
@@ -2197,8 +2197,8 @@ internal sealed partial class ProcedureAnalysis
     {
         if (ExtendedIntermediates.IsComparison(plan.Operator) && ExtendedIntermediates.IsFloating(plan.EffectiveType))
         {
-            return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right
-                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
+            return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right && CallsAheadOf(binary, left, right) is { } ahead
+                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value, ahead)
                 : null;
         }
 
@@ -2228,7 +2228,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
-            return new CompareNode(comparison, l, r);
+            return CallsAheadOf(binary, l, r) is { } ahead ? new CompareNode(comparison, l, r, ahead) : null;
         }
 
         if (VariantOperators.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
@@ -2239,7 +2239,7 @@ internal sealed partial class ProcedureAnalysis
         // MS-VBAL §5.6.9.3.7: ^ is of Doubles, its operands let-coerced to Double.
         if (plan.Operator is Tokens.PowerOp && destination is ScalarKind.Double && effective is ScalarKind.Double)
         {
-            return new PowerNode(l, r);
+            return CallsAheadOf(binary, l, r) is { } ahead ? new PowerNode(l, r, ahead) : null;
         }
 
         return Unsupported(binary);
@@ -2266,7 +2266,9 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             case BoundBinary { Plan: { } plan } binary:
-                return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right ? new ExtendedOperationNode(plan.Operator, left, right) : null;
+                return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right && CallsAheadOf(binary, left, right) is { } ahead
+                    ? new ExtendedOperationNode(plan.Operator, left, right, ahead)
+                    : null;
             case BoundUnary { Plan: not null } unary:
                 return ExtendedOperand(unary.Operand) is { } operand ? new ExtendedNegateNode(operand) : null;
             case BoundUnary { Plan: null } unary:

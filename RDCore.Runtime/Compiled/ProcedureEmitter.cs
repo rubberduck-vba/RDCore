@@ -1018,17 +1018,13 @@ internal sealed partial class ProcedureEmitter
 
             // a call already kept was made ahead for the call this one is an argument of (the default member of an element, `a(i)(F() + 1, 2)`, which
             // ArgumentOrder counts as no call): it is not made again.
-            foreach (var made in _analysis.Callees[call.Callee].CallsAhead[step.Index]!)
+            if (EmitAhead(_analysis.Callees[call.Callee].CallsAhead[step.Index]!, failing) is { } made)
             {
-                if (!_ahead.ContainsKey(made.Node))
-                {
-                    EmitCallAhead(made, failing);
-                    (kept ??= []).Add(made.Node);
-                }
+                (kept ??= []).AddRange(made);
             }
         }
 
-        kept?.ForEach(node => _ahead.Remove(node));
+        ForgetAhead(kept);
         EmitElementChecks(call, failure);
 
         // a member of what a call returns: that call made after the arguments, as the interpreter evaluates the target of a member call.
@@ -2437,8 +2433,10 @@ internal sealed partial class ProcedureEmitter
 
             case PowerNode power:
             {
+                var ahead = EmitAhead(power.Ahead, failure);
                 var left = EmitPayload(power.Left, failure);
                 var right = EmitPayload(power.Right, failure);
+                ForgetAhead(ahead);
                 var result = _il.DeclareLocal(typeof(double));
                 Load(left, power.Left.Kind);
                 Load(right, power.Right.Kind);
@@ -2482,7 +2480,10 @@ internal sealed partial class ProcedureEmitter
                 when IsExactlyDouble(left.Operand.Kind) && IsExactlyDouble(right.Operand.Kind) && store.Kind is ScalarKind.Double or ScalarKind.Date:
             {
                 var assign = TakeAssignsOnError();
-                return EmitExactOperation(operation.Token, left.Operand, right.Operand, store.Kind, failure, RaisedAt(store, assign), assign);
+                var ahead = EmitAhead(operation.Ahead, failure);
+                var value = EmitExactOperation(operation.Token, left.Operand, right.Operand, store.Kind, failure, RaisedAt(store, assign), assign);
+                ForgetAhead(ahead);
+                return value;
             }
 
             case StoreNode store:
@@ -2501,8 +2502,10 @@ internal sealed partial class ProcedureEmitter
 
             case ExtendedCompareNode compare:
             {
+                var ahead = EmitAhead(compare.Ahead, failure);
                 var left = EmitExtended(compare.Left, failure);
                 var right = EmitExtended(compare.Right, failure);
+                ForgetAhead(ahead);
                 var isTrue = _il.DeclareLocal(typeof(bool));
                 _il.Emit(OpCodes.Ldc_I4, (int)compare.Operator);
                 _il.Emit(OpCodes.Ldloc, left);
@@ -2963,7 +2966,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Br, done);
 
         _il.MarkLabel(extended);
-        var value = EmitExtended(new ExtendedOperationNode(token, new WidenNode(new OperandNode(l, left.Kind)), new WidenNode(new OperandNode(r, right.Kind))), failure);
+        var value = EmitExtended(new ExtendedOperationNode(token, new WidenNode(new OperandNode(l, left.Kind)), new WidenNode(new OperandNode(r, right.Kind)), []), failure);
         _il.Emit(OpCodes.Ldloc, value);
         _il.Emit(OpCodes.Ldc_I4, (int)kind);
         _il.Emit(OpCodes.Ldloca, result);
@@ -2999,8 +3002,10 @@ internal sealed partial class ProcedureEmitter
     // a comparison of two payloads of one kind, its bool left on the stack.
     private void EmitCompare(CompareNode compare, Label failure)
     {
+        var ahead = EmitAhead(compare.Ahead, failure);
         var left = EmitPayload(compare.Left, failure);
         var right = EmitPayload(compare.Right, failure);
+        ForgetAhead(ahead);
         var type = ClrTypeOf(compare.Left.Kind);
         _il.Emit(OpCodes.Ldc_I4, (int)compare.Operator);
         Load(left, compare.Left.Kind);
@@ -3034,8 +3039,10 @@ internal sealed partial class ProcedureEmitter
 
             case ExtendedOperationNode operation:
             {
+                var ahead = EmitAhead(operation.Ahead, failure);
                 var left = EmitExtended(operation.Left, failure);
                 var right = EmitExtended(operation.Right, failure);
+                ForgetAhead(ahead);
                 _il.Emit(OpCodes.Ldloc, left);
                 _il.Emit(OpCodes.Ldloc, right);
                 _il.Emit(OpCodes.Call, typeof(Extended).GetMethod(operation.Token switch

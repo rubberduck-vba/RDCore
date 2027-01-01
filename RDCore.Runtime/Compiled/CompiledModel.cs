@@ -208,11 +208,12 @@ internal sealed record class IntegralNode(string Token, PayloadNode Left, Payloa
 // PayloadOperations.Logical.
 internal sealed record class LogicalNode(LogicalOperator Operator, PayloadNode Left, PayloadNode Right, ScalarKind Kind) : PayloadNode(Kind);
 
+// the operations of floating-point operands are given the calls made ahead of both (OperandOrder), which the operands take the results of.
 // PayloadOperations.Power, of two Doubles: a Double (MS-VBAL §5.6.9.3.7). A power it declines is the interpreter's, which raises the error.
-internal sealed record class PowerNode(PayloadNode Left, PayloadNode Right) : PayloadNode(ScalarKind.Double);
+internal sealed record class PowerNode(PayloadNode Left, PayloadNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Double);
 
 // PayloadOperations.Compare, of two payloads of one kind: a Boolean.
-internal sealed record class CompareNode(ComparisonOperator Operator, PayloadNode Left, PayloadNode Right) : PayloadNode(ScalarKind.Boolean);
+internal sealed record class CompareNode(ComparisonOperator Operator, PayloadNode Left, PayloadNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Boolean);
 
 // PayloadOperations.Not.
 internal sealed record class NotNode(PayloadNode Operand, ScalarKind Kind) : PayloadNode(Kind);
@@ -225,7 +226,8 @@ internal sealed record class NegateNode(PayloadNode Operand, ScalarKind Kind, bo
 internal sealed record class StoreNode(ExtendedNode Value, ScalarKind Kind, int Site) : PayloadNode(Kind);
 
 // Extended.Compare, of a floating-point effective type: a Boolean.
-internal sealed record class ExtendedCompareNode(ComparisonOperator Operator, ExtendedNode Left, ExtendedNode Right, ScalarKind Effective) : PayloadNode(ScalarKind.Boolean);
+internal sealed record class ExtendedCompareNode(
+    ComparisonOperator Operator, ExtendedNode Left, ExtendedNode Right, ScalarKind Effective, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Boolean);
 
 // Extended.Sign: Sgn of an extended intermediate, an Integer.
 internal sealed record class ExtendedSignNode(ExtendedNode Value) : PayloadNode(ScalarKind.Integer);
@@ -237,7 +239,7 @@ internal abstract record class ExtendedNode;
 internal sealed record class WidenNode(PayloadNode Operand) : ExtendedNode;
 
 // Extended.Add, Subtract, Multiply, Divide.
-internal sealed record class ExtendedOperationNode(string Token, ExtendedNode Left, ExtendedNode Right) : ExtendedNode;
+internal sealed record class ExtendedOperationNode(string Token, ExtendedNode Left, ExtendedNode Right, IReadOnlyList<CallAhead> Ahead) : ExtendedNode;
 
 // Extended.Negate.
 internal sealed record class ExtendedNegateNode(ExtendedNode Operand) : ExtendedNode;
@@ -1066,8 +1068,9 @@ internal sealed record class CompiledField(int Slot, SDK.Model.Symbols.Abstract.
 {
 }
 
-// a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead): the node it was translated to, and, of a CallValueNode given to a
-// function or a member of the standard library, the number of that call among the body's and which of its arguments it is; -1 otherwise.
+// a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead), or inside an operand, made ahead of both (OperandOrder): the node
+// it was translated to, and, of a CallValueNode given to a function or a member of the standard library, the number of that call among the body's and which
+// of its arguments it is; -1 otherwise.
 internal sealed record class CallAhead(object Node, int Library, int At);
 
 /// <summary>

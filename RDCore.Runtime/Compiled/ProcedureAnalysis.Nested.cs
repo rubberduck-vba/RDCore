@@ -469,15 +469,15 @@ internal sealed partial class ProcedureAnalysis
             : null;
     }
 
-    // what the calls of the body (ArgumentOrder.IsCall) were translated to.
-    private readonly HashSet<object> _called = new(ReferenceEqualityComparer.Instance);
+    // what the calls of the body (ArgumentOrder.IsCall) were translated to, each with the call.
+    private readonly Dictionary<object, BoundNode> _called = new(ReferenceEqualityComparer.Instance);
 
     // what node was translated to, kept when node is a call; a Variant of a payload is kept as the payload.
     private T? Called<T>(BoundNode node, T? made) where T : class
     {
         if (made is not (null or VariantOfNode) && ArgumentOrder.IsCall(node))
         {
-            _ = _called.Add(made);
+            _called[made] = node;
         }
 
         return made;
@@ -487,16 +487,51 @@ internal sealed partial class ProcedureAnalysis
     // when one of them is not found in it, and the call given the argument is the interpreter's.
     private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
     {
-        List<CallAhead> found = [];
-        Collect(value, library: -1, at: -1);
-        return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
+        var calls = ArgumentOrder.CallsIn(argument).ToList();
+        return CallsAmong(calls, value);
+    }
+
+    // the calls a floating-point operation makes ahead of both its operands (BoundBinary.Ahead), in what they were translated to; refused, for the
+    // interpreter to evaluate, when one of them is not found.
+    private IReadOnlyList<CallAhead>? CallsAheadOf(BoundBinary operation, object left, object right)
+    {
+        if (operation.Order is not (OperandOrder.RightFirst or OperandOrder.CallsFirst))
+        {
+            return [];
+        }
+
+        if (CallsAmong(operation.Ahead, left, right) is { } found)
+        {
+            return found;
+        }
+
+        Refuse(IneligibilityKind.Operator, operation.Operation.Token, operation.Expression.SourceLocation);
+        return null;
+    }
+
+    // what each of the calls was translated to, in their order, in the nodes given; null when one of them is not found there.
+    private List<CallAhead>? CallsAmong(IReadOnlyList<BoundNode> calls, params ReadOnlySpan<object> translated)
+    {
+        var found = new CallAhead?[calls.Count];
+        foreach (var node in translated)
+        {
+            Collect(node, library: -1, at: -1);
+        }
+
+        return found.OfType<CallAhead>().ToList() is var all && all.Count == calls.Count ? all : null;
 
         void Collect(object node, int library, int at)
         {
-            if (_called.Contains(node))
+            if (_called.TryGetValue(node, out var made))
             {
-                found.Add(new CallAhead(node, library, at));
-                return;
+                for (var i = 0; i < calls.Count; i++)
+                {
+                    if (ReferenceEquals(calls[i], made))
+                    {
+                        found[i] = new CallAhead(node, library, at);
+                        return;
+                    }
+                }
             }
 
             // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
@@ -918,8 +953,8 @@ internal sealed partial class ProcedureAnalysis
         _ => null,
     };
 
-    // the types of an operand MS-VBA reads where it is written, before a call right of it changes it (RD-VBAL §5.6.9.2): what compiled code reads, and the
-    // interpreter. An operand of another type is read when its operation is computed, which compiled code leaves to the interpreter.
+    // the types of which every operation has its operands evaluated as they are written (OperandOrder): in an instruction of these alone, an operand is read
+    // before a call right of it changes it. An operand of any other instruction that a call may change is the interpreter's to read.
     private static bool IsReadWhereWritten(ScalarKind kind)
         => kind is ScalarKind.Byte or ScalarKind.Boolean or ScalarKind.Integer or ScalarKind.Long or ScalarKind.LongLong or ScalarKind.Currency;
 }

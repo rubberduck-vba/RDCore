@@ -851,42 +851,29 @@ public sealed partial class RuntimeExpressionEvaluator
             return EvaluateStored(session, binary, context);
         }
 
-        if (PlanOf(binary) is { IsDeferred: false } plan && (IsWide(binary.Left) || IsWide(binary.Right)))
+        if (EvaluateAhead(session, binary, context, out var ahead) is { } failed)
         {
-            return EvaluateWithWideOperand(session, binary, plan, context);
+            return failed;
         }
 
-        if (ReadsLeftLast(binary))
+        try
         {
-            var right = EvaluateBoundNode(session, binary.Right, context);
-            if (!right.IsSuccess)
+            if (PlanOf(binary) is { IsDeferred: false } plan && (IsWide(binary.Left) || IsWide(binary.Right)))
             {
-                return Unvalued(right);
+                return EvaluateWithWideOperand(session, binary, plan, context);
             }
 
-            var left = EvaluateBoundNode(session, binary.Left, context);
-            return left.IsSuccess ? OperateBinary(session, binary, left.Result!, right.Result!, context) : Unvalued(left);
+            // an operand that raised an error raises it with no value: a Variant operation of it assigns nothing (MS-VBA: e = s * 10 + v leaves e -
+            // observed in Excel).
+            var (left, right) = EvaluateOperands(session, binary, anyWide: false, destination: null, context);
+            return !left.IsSuccess ? Unvalued(left)
+                : !right.IsSuccess ? Unvalued(right)
+                : OperateBinary(session, binary, left.Result!, right.Result!, context);
         }
-
-        // an operand that raised an error raises it with no value: a Variant operation of it assigns nothing (MS-VBA: e = s * 10 + v leaves e - observed in Excel).
-        var leftResult = EvaluateBoundNode(session, binary.Left, context);
-        if (!leftResult.IsSuccess)
+        finally
         {
-            return Unvalued(leftResult);
+            ahead?.End();
         }
-
-        if (binary is { Left: BoundVariable or BoundMember or BoundIndex or BoundUnary, Right: not (BoundVariable or BoundLiteral) })
-        {
-            leftResult = ReadWhereWritten(leftResult, binary.Left);
-        }
-
-        var rightResult = EvaluateBoundNode(session, binary.Right, context);
-        if (!rightResult.IsSuccess)
-        {
-            return Unvalued(rightResult);
-        }
-
-        return OperateBinary(session, binary, leftResult.Result!, rightResult.Result!, context);
     }
 
     // Is compares its operands as the references they are: every other operator reads the value of an object.
@@ -915,23 +902,59 @@ public sealed partial class RuntimeExpressionEvaluator
             ? new VBVariantValue(value) { ReferencedType = declared as VBObjectType }
             : value;
 
-    // a variable, a field of a record or an element of an array is read through a view of where it is held, which an operation takes the value of when it
-    // is computed - after its right operand, which may call a procedure that changes it. MS-VBA reads an operand of an integral type or Currency where it is
-    // written, before such a call; one of another type, when the operation is computed (RD-VBAL §5.6.9.2).
-    // MS-VBA reads an operand of a floating-point type, a Date, a String or a Variant when its operation is computed, after its right operand, which may
-    // call a procedure that changes it (RD-VBAL §5.6.9.2): a variable of one, or an element of an array of one indexed by variables and literals, in
-    // parentheses or not, which reading changes nothing of, is read after its right operand - its index too.
-    private static bool ReadsLeftLast(BoundBinary binary) => binary.Right is not (BoundVariable or BoundLiteral) && IsReadLate(binary.Left);
-
-    private static bool IsReadLate(BoundNode node) => node switch
+    // what an operation evaluates ahead of its operands (BoundBinary.Ahead), known until they are evaluated: null when it is nothing, and the error one of
+    // them raised. The right operand evaluated first, whole, makes its call ahead already.
+    private RuntimeSemanticsEvaluationResult? EvaluateAhead(
+        IRuntimeSession session, BoundBinary binary, RuntimeEvaluationContext context, out ArgumentCalls? ahead)
     {
-        BoundVariable { Variable: ITypedSymbol { ResolvedType: var type } } => IsOfLateType(type),
-        BoundIndex { Callee: BoundVariable { Variable: ITypedSymbol { ResolvedType: VBArrayType { ItemType: var item } } }, Arguments: var indexes }
-            => IsOfLateType(item) && indexes.All(index => index is BoundVariable or BoundLiteral),
-        BoundUnary { Plan: null, Operation.Token: SDK.Model.Symbols.Operators.OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: var enclosed }
-            => IsReadLate(enclosed),
-        _ => false,
-    };
+        ahead = null;
+        if (binary.Order is not (OperandOrder.CallsFirst or OperandOrder.LeftPlaceFirst) || binary.Ahead.IsEmpty)
+        {
+            return null;
+        }
+
+        ahead = ArgumentCalls.Begin(session);
+        foreach (var node in binary.Ahead)
+        {
+            if (ahead.Know(this, session, node, context) is { } failed)
+            {
+                ahead.End();
+                ahead = null;
+                return failed;
+            }
+        }
+
+        return null;
+    }
+
+    // both operands, evaluated in the operation's order (RD-VBAL §5.6.9.2). When the one evaluated first raises an error, the other is not evaluated, and
+    // both are that error.
+    private (RuntimeSemanticsEvaluationResult Left, RuntimeSemanticsEvaluationResult Right) EvaluateOperands(
+        IRuntimeSession session, BoundBinary binary, bool anyWide, VBType? destination, RuntimeEvaluationContext context)
+    {
+        if (binary.Order is OperandOrder.RightFirst or OperandOrder.LeftPlaceFirst)
+        {
+            var right = Evaluated(binary.Right);
+            return right.IsSuccess ? (Evaluated(binary.Left), right) : (right, right);
+        }
+
+        var left = Evaluated(binary.Left);
+        if (!left.IsSuccess)
+        {
+            return (left, left);
+        }
+
+        return (binary.Order is OperandOrder.LeftFirst ? Taken(left) : left, Evaluated(binary.Right));
+
+        RuntimeSemanticsEvaluationResult Evaluated(BoundNode operand)
+            => anyWide ? EvaluateOperandOf(session, operand, destination, context) : EvaluateBoundNode(session, operand, context);
+    }
+
+    // the value of an operand read through a view of where it is held, as it is now. An object is the reference it is.
+    private static RuntimeSemanticsEvaluationResult Taken(RuntimeSemanticsEvaluationResult read)
+        => read.Result is { } value && value.Unwrapped is not (VBObjectValue or VBArrayValue or VBUserDefinedTypeValue)
+            ? RuntimeSemanticsEvaluationResult.Success(DataValues.Copy(value))
+            : read;
 
     // the declared type of a variable, of an element of an array variable, or of a field of a record variable, also in parentheses; null for anything else.
     private static VBType? DeclaredTypeOf(BoundNode node) => node switch
@@ -950,28 +973,6 @@ public sealed partial class RuntimeExpressionEvaluator
             => DeclaredTypeOf(enclosed),
         _ => null,
     };
-
-    private static bool IsOfLateType(VBType type) => type is VBSingleType or VBDoubleType or VBDateType or VBVariantType or (VBStringType and not VBFixedStringType);
-
-    // a fixed-length String is read where it is written too: s & Pre(s) is the characters s held before the call (MS-VBA, observed in Excel). Its value
-    // reads the characters from the variable itself, which the call then changes, so the operand is given a String copy of them.
-    private static RuntimeSemanticsEvaluationResult ReadWhereWritten(RuntimeSemanticsEvaluationResult read, BoundNode operand)
-    {
-        if (read.Result is VBStringValue { Value: var text } held && DeclaredTypeOf(operand) is VBFixedStringType)
-        {
-            VBTypedValue characters = new VBStringValue(text);
-            return RuntimeSemanticsEvaluationResult.Success(held.IsIndeterminate ? characters.AsIndeterminate() : characters);
-        }
-
-        if (read.Result is not { TypeInfo: VBByteType or VBBooleanType or VBIntegerType or VBLongType or VBLongLongType or VBCurrencyType } value
-            || !ScalarPayload.TryOf(value.TypeInfo, value.RuntimeValue, out var payload))
-        {
-            return read;
-        }
-
-        var copy = value.TypeInfo.CreateValue(new ValueBindingHandle(payload.Box()));
-        return RuntimeSemanticsEvaluationResult.Success(value.IsIndeterminate ? copy.AsIndeterminate() : copy);
-    }
 
     // what EvaluateIndex does with a callee that resolves to a procedure, its callee resolved once: a function that declares no parameter is not given what
     // follows it in parentheses, which indexes what it returns - and that is evaluated late-bound.

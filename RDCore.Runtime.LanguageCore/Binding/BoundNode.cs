@@ -27,7 +27,15 @@ public sealed record class BoundVariable(SimpleNameExpressionNode Name, Symbol V
 public sealed record class BoundInstance(InstanceExpressionNode Instance, Symbol Me, FrameSlot? Slot) : BoundNode(Instance);
 
 // MS-VBAL §5.6.9
-public sealed record class BoundBinary(VBBinaryOperatorExpressionNode Operation, OperationPlan? Plan, BoundNode Left, BoundNode Right) : BoundNode(Operation);
+public sealed record class BoundBinary(VBBinaryOperatorExpressionNode Operation, OperationPlan? Plan, BoundNode Left, BoundNode Right) : BoundNode(Operation)
+{
+    // RD-VBAL §5.6.9.2
+    public OperandOrder Order { get; init; }
+
+    // RD-VBAL §5.6.9.2
+    // what is evaluated ahead of both operands, in order: the calls of RightFirst and CallsFirst, the subscripts of LeftPlaceFirst.
+    public ImmutableArray<BoundNode> Ahead { get; init; } = [];
+}
 
 // MS-VBAL §5.6.9, §5.6.6, §5.6.9.3.1, §5.6.16.1
 // MS-VBA evaluates a negated constant expression as it compiles: the least Long is negated as the Long it is, where any other negation of it overflows.

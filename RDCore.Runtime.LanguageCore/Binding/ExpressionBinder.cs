@@ -63,6 +63,13 @@ public sealed class ExpressionBindings
     private static VBType? ResultTypeOf(Symbol procedure, StaticSemanticsEvaluationResult result)
         => result.Result is VBNumericType typed && ArgumentTypedFunctions.IsTypedByItsArgument(procedure) ? typed : null;
 
+    private static BoundBinary OperationOf(
+        StaticEvaluationContext context, VBBinaryOperatorExpressionNode operation, OperationPlan? plan, BoundNode left, BoundNode right)
+    {
+        var (order, ahead) = OperandOrders.Of(operation.Token, plan, left, right, context.EnclosingWithTargetType);
+        return new BoundBinary(operation, plan, left, right) { Order = order, Ahead = ahead };
+    }
+
     private BoundCall CallOf(StaticEvaluationContext context, VBTypeMemberSymbol procedure, IndexExpressionNode call, StaticSemanticsEvaluationResult result)
     {
         return new BoundCall(call, procedure, BoundArgumentsOf(procedure, call))
@@ -115,7 +122,7 @@ public sealed class ExpressionBindings
                 => new BoundInstance(instance, me, Frame is { } frame && frame.TryGetSlot(me, out var slot) ? slot : null),
 
             // an operation of operands bound late has no plan: their declared types are not known.
-            VBBinaryOperatorExpressionNode binary => new BoundBinary(binary, plan, ChildNode(binary.Left), ChildNode(binary.Right)),
+            VBBinaryOperatorExpressionNode binary => OperationOf(context, binary, plan, ChildNode(binary.Left), ChildNode(binary.Right)),
 
             VBUnaryOperatorExpressionNode unary => new BoundUnary(unary, plan, ChildNode(unary.Operand),
                 unary.Token is Tokens.NegationOp && ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, unary.Operand, _constant)),
