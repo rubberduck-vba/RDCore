@@ -264,7 +264,8 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
 
         var module = fileSystem.Path.ChangeExtension(path, ProjectModuleKinds.RDFormsModuleExtension);
         var folder = fileSystem.Path.GetDirectoryName(module) ?? string.Empty;
-        return projects.ClosestTo(folder) is { } closest && !IsLeftOut(closest.Root, folder) && language().IsModuleFile(module) && fileSystem.File.Exists(module)
+        return projects.ClosestTo(folder) is { } closest && !IsLeftOut(closest.Root, folder) && language().IsModuleFile(module)
+            && ProjectFilePaths.FileOf(fileSystem, closest.Root, fileSystem.Path.GetRelativePath(closest.Root, module), out _) is not null
             && !projects.Projects.Any(project => project.Project.ProjectInfo.Modules.Any(each => string.Equals(
                 fileSystem.Path.GetFullPath(fileSystem.Path.Combine(project.Root, each.RelativeUri)), fileSystem.Path.GetFullPath(module), StringComparison.OrdinalIgnoreCase)));
     }
