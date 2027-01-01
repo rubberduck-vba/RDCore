@@ -64,11 +64,11 @@ public sealed class RunAgainTests
         public static async Task<Shell> LoadedAsync(string? rules = null)
         {
             var files = new MockFileSystem();
-            ReferencedProjectRunTests.WriteWorkspace(files, Workspace, [Project], (Project, Project, [], [("Rules.bas", rules ?? Rules()), ("Ship.cls", Ship)]));
+            ReferencedProjectRunTests.WriteWorkspace(files, InProcessPlatform.Workspace, [Project], (Project, Project, [], [("Rules.bas", rules ?? Rules()), ("Ship.cls", Ship)]));
             var shell = new Shell(new InProcessPlatform(files, Project, runsOneProgram: false));
             await shell.Platform.ComposeHostAsync();
             shell.Platform.State.OnInitialize();
-            var root = Path.Combine(Workspace, Project);
+            var root = Path.Combine(InProcessPlatform.Workspace, Project);
             await shell.Service<IWorkspaceService>().LoadAsync(root, [root], null, CancellationToken.None, null);
             await shell.DefineWorkspaceAsync();
             return shell;
@@ -106,7 +106,7 @@ public sealed class RunAgainTests
 
         public void Listen() => platform.Session.Image.Compiler.Compiled += (procedure, _) => _compiled.Add(procedure.Name);
 
-        public IReadOnlyList<InstructionList> Bodies => platform.Session.Image.BodiesOf(SymbolUri.Module(Path.Combine(Workspace, Project), "Program"));
+        public IReadOnlyList<InstructionList> Bodies => platform.Session.Image.BodiesOf(SymbolUri.Module(Path.Combine(InProcessPlatform.Workspace, Project), "Program"));
 
         public async Task EditRulesAsync(string text, int version = 2)
         {
