@@ -123,7 +123,7 @@ public sealed class KeptProjectsTests
             => services.GetRequiredService<IWorkspaceService>().LoadAsync(FolderOf("Game"), [FolderOf("Game"), FolderOf("Tests")])],
     ];
 
-    private static IWorkspaceDocumentService Documents(IServiceProvider services) => platform.Services.GetRequiredService<IWorkspaceDocumentService>();
+    private static IWorkspaceDocumentService Documents(IServiceProvider services) => services.GetRequiredService<IWorkspaceDocumentService>();
 
     [TestMethod]
     [DynamicData(nameof(Changes))]
