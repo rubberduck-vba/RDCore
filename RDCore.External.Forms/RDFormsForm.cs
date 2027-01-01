@@ -24,6 +24,11 @@ internal sealed class RDFormsObject(RDFormsForm form, ComponentInstance componen
 
     public bool IsForm => ReferenceEquals(Component, Form.Model.Root);
 
+    // the object a MultiPage's Pages hands out, made as the program first asks for it. Read on the UI thread only.
+    private RDFormsPages? _pages;
+
+    public RDFormsPages PagesAs(Pages pages) => _pages ??= new RDFormsPages(this, pages);
+
     public override string ToString() => Component.ToString();
 }
 

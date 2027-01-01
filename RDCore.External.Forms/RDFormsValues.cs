@@ -182,6 +182,7 @@ internal static class RDFormsValues
             ComponentInstance component => form.HandleOf(component),
             ItemCollection items => form.Items.HandleOf(items),
             ComponentItem item => form.Items.HandleOf(source, item),
+            Pages pages => form.HandleOf(pages.MultiPage).PagesAs(pages),
             // a DataGrid's ItemsSource: a copy of the program's rows.
             Array rows => rows,
             null => Nothing,

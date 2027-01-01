@@ -152,7 +152,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     /// </summary>
     /// <param name="handle">The handle of the object.</param>
     public bool Owns(object handle) => handle is RDFormsObject or RDFormsControls or RDFormsControlsEnumerator or RDFormsArray or RDFormsFont
-        or RDFormsPicture or RDFormsItemObject;
+        or RDFormsPicture or RDFormsItemObject or RDFormsPages;
 
     /// <inheritdoc/>
     public bool IsAvailable => true;
@@ -188,6 +188,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         if (target is RDFormsItemObject items)
         {
             return RDFormsUI.Run(Program, () => RDFormsItemsMembers.Invoke(this, items, member, invocation, arguments, culture));
+        }
+
+        if (target is RDFormsPages pages)
+        {
+            return RDFormsUI.Run(Program, () => RDFormsPagesMembers.Invoke(pages, member, invocation, arguments, LetCoercion));
         }
 
         // a picture is read after its form is gone too, and touches no window: it is answered on this thread.
@@ -586,10 +591,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     // and returns its value.
     private object? Call(RDFormsObject handle, MethodDefinition method, object?[] arguments, CultureInfo culture)
     {
-        // a control's items, given arguments, give them to their default member: o.Items(0), late bound in one call.
-        if (method is { IsProperty: true, Parameters.Count: 0 } && arguments.Length > 0 && Call(handle, method, [], culture) is RDFormsItems read)
+        // a control's items, or its pages, given arguments, give them to their default member: o.Items(0), late bound in one call.
+        if (method is { IsProperty: true, Parameters.Count: 0 } && arguments.Length > 0 && Call(handle, method, [], culture) is (RDFormsItems or RDFormsPages) and var read)
         {
-            return RDFormsItemsMembers.Invoke(this, read, RDFormsArrayMembers.DefaultMember, AutomationInvocation.Get, arguments, culture);
+            return Invoke(read, RDFormsArrayMembers.DefaultMember, AutomationInvocation.Get, arguments, new bool[arguments.Length], culture);
         }
 
         var given = ArgumentsOf(handle, method, arguments, arguments.Length, culture);
@@ -894,6 +899,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         => target is RDFormsFont ? StdFontClass
             : target is RDFormsPicture ? StdPictureClass
             : target is RDFormsItemObject items ? $"{RDFormsLibrary}.{items.ClassName}"
+            : target is RDFormsPages ? $"{RDFormsLibrary}.{RDFormsPages.ClassName}"
             : target is RDFormsControls or RDFormsArray ? null
             : HandleOf(target) is { Form.IsVisualBasic: true, VisualBasicClass: { } ported }
                 ? $"{ported.LegacyLibrary}.{ported.LegacyName}"
@@ -930,6 +936,13 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         {
             return string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
                 ? string.Equals(className, items.ClassName, StringComparison.OrdinalIgnoreCase)
+                : null;
+        }
+
+        if (target is RDFormsPages)
+        {
+            return string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(className, RDFormsPages.ClassName, StringComparison.OrdinalIgnoreCase)
                 : null;
         }
 
@@ -987,8 +1000,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        var handle = source is RDFormsControls or RDFormsItemObject or RDFormsPicture
-            ? throw new AutomationException(NotImplemented, "A form's Controls collection, the items of a control, and a picture raise no events.")
+        var handle = source is RDFormsControls or RDFormsItemObject or RDFormsPages or RDFormsPicture
+            ? throw new AutomationException(NotImplemented, "A form's Controls collection, the items or the pages of a control, and a picture raise no events.")
             : HandleOf(source);
         RDFormsUI.Run(Program, () => handle.Form.Advise(handle.Component, sink));
     }
@@ -1002,7 +1015,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        if (source is RDFormsControls or RDFormsItemObject or RDFormsPicture)
+        if (source is RDFormsControls or RDFormsItemObject or RDFormsPages or RDFormsPicture)
         {
             return;
         }
