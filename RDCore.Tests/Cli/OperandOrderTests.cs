@@ -248,6 +248,156 @@ public sealed class OperandOrderTests
             ("x = la(i) - CLng(1.5 * NL(i))", "18"),
             ("x = va(i) - CLng(1.5 * NL(i))", "18"));
 
+    // Nx, NxD and NxL change each variable but mk from 4 to 5, and Nl, Nd and Np change mk from 5 to 6: each returns 5.
+    private static readonly string Money = string.Join("\r\n",
+        "Private mb As Byte, mi As Integer, ml As Long, mll As LongLong, ms As Single, md As Double, mt As Date, mc As Currency, mk As Currency",
+        "Private Sub Fill(ByVal v As Long)", "    mb = v : mi = v : ml = v : mll = v : ms = v : md = v : mt = v : mc = v", "End Sub",
+        "Private Function Nx() As Currency", "    Fill 5", "    Nx = 5", "End Function",
+        "Private Function NxD() As Double", "    Fill 5", "    NxD = 5", "End Function",
+        "Private Function NxL() As Long", "    Fill 5", "    NxL = 5", "End Function",
+        "Private Function P(ByVal x As Currency) As Currency", "    P = x", "End Function",
+        "Private Function Nl() As Long", "    mk = 6", "    Nl = 5", "End Function",
+        "Private Function Np() As LongPtr", "    mk = 6", "    Np = 5", "End Function",
+        "Private Function Nd() As Double", "    mk = 6", "    Nd = 5", "End Function");
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ANumberBesideACallOfACurrency_IsReadWhereItIsWritten_ButForAProductOrADateOrAComparison(VBExecutionEngine engine)
+        => await AssertAsync(engine, Money, "Dim x As Double, z As Long", "Fill 4", "x",
+            ("x = md + Nx()", "9"),
+            ("x = md - Nx()", "-1"),
+            ("x = ms + Nx()", "9"),
+            ("x = ml + Nx()", "9"),
+            ("x = mll + Nx()", "9"),
+            ("x = mc + NxD()", "9"),
+            ("x = md + P(Nx())", "9"),
+            ("x = md * 2 + Nx()", "13"),
+            ("x = md * Nx()", "25"),
+            ("x = mc * NxD()", "25"),
+            ("x = ml * Nx()", "20"),
+            ("x = mll * Nx()", "20"),
+            ("x = md / Nx()", "1"),
+            ("x = mt + Nx()", "10"),
+            ("md = md + Nx() : x = md", "9"),
+            ("x = md + NxL()", "10"),
+            ("x = ml + NxD()", "10"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AComparisonWithACurrencyOnTheRight_IsMadeTheOtherWayRound_ButForALongLongOrACurrency(VBExecutionEngine engine)
+        => await AssertAsync(engine, Money, "Dim x As Variant, z As Long", "Fill 4 : mk = 5", "x",
+            ("x = mb < Nx()", "False"),
+            ("x = mi < Nx()", "False"),
+            ("x = ml < Nx()", "False"),
+            ("x = ms < Nx()", "False"),
+            ("x = md < Nx()", "False"),
+            ("x = mt < Nx()", "False"),
+            ("x = mll < Nx()", "True"),
+            ("x = mc < Nx()", "True"),
+            ("x = md <= Nx()", "True"),
+            ("x = md > Nx()", "False"),
+            ("x = md >= Nx()", "True"),
+            ("x = md = Nx()", "True"),
+            ("x = md <> Nx()", "False"),
+            ("x = -0.5 < (mc - Nx())", "False"),
+            ("x = ml + CLng(md < Nx())", "4"),
+            ("x = ml + CLng(mll < Nx())", "3"),
+            ("x = 1.5 * (md < Nx())", "0"),
+            ("If md < Nx() Then x = 1 Else x = 2", "2"),
+            ("x = Nl() < mk", "False"),
+            ("x = Nl() = mk", "True"),
+            ("x = Nd() < mk", "False"),
+            ("x = Nd() < (mk + 0)", "False"),
+            ("x = Nd() < Abs(mk)", "False"),
+            ("x = Np() < mk", "True"),
+            ("x = Np() = mk", "False"),
+            ("On Error Resume Next : x = (1 \\ z) < CCur(1E+20 * Nx()) : x = Err.Number", "6"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Byte", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Byte", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Integer", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Integer", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Long", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Long", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Single", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Single", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Double", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Double", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "LongLong", false)]
+    [DataRow(VBExecutionEngine.Compiled, "LongLong", false)]
+    [DataRow(VBExecutionEngine.Interpreter, "Currency", false)]
+    [DataRow(VBExecutionEngine.Compiled, "Currency", false)]
+    public async Task TheCallsOfAComparisonWithACurrencyOnTheRight_AreMadeTheOtherWayRound(VBExecutionEngine engine, string left, bool other)
+        => await AssertAsync(engine, Compared(left), "Dim x As Double", "Trail = \"\"", "Trail",
+            ("x = F() < G()", other ? "GF" : "FG"),
+            ("x = F() < (G() - J())", other ? "GJF" : "FGJ"),
+            ("x = F() < (G() + CLng(1.5 * H()))", other ? "HGF" : "HFG"),
+            ("x = (F() + CLng(1.5 * K())) < G()", other ? "KGF" : "KFG"),
+            ("x = H() + CLng(F() < G())", other ? "HGF" : "HFG"),
+            ("x = CLng(F() < G()) + H()", other ? "GFH" : "FGH"),
+            ("x = 1.5 * (F() < G())", other ? "GF" : "FG"),
+            ("x = (F() < G()) < (H() < K())", other ? "GFHK" : "FGHK"),
+            ("x = Abs(F() < G())", other ? "GF" : "FG"),
+            ("x = (F() < G()) And (H() < K())", other ? "GFHK" : "FGHK"));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Integer", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Integer", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Long", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Long", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Sizes", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Sizes", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Double", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Double", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "LongPtr", false)]
+    [DataRow(VBExecutionEngine.Compiled, "LongPtr", false)]
+    [DataRow(VBExecutionEngine.Interpreter, "Currency", false)]
+    [DataRow(VBExecutionEngine.Compiled, "Currency", false)]
+    public async Task AComparisonWithACurrencyOnTheRight_IsMadeTheOtherWayRound_AsAnArgumentToo(VBExecutionEngine engine, string left, bool other)
+        => await AssertAsync(engine, Compared(left), "Dim x As Double", "Trail = \"\"", "Trail",
+            ("x = F() < G()", other ? "GF" : "FG"),
+            ("x = Add(F() < G(), H())", other ? "GFH+" : "FGH+"),
+            ("x = Add(H(), F() < G())", other ? "HGF+" : "HFG+"),
+            ("x = Add(F() < G(), 1)", other ? "GF+" : "FG+"),
+            ("x = 1.5 * (F() < (G() + J()))", other ? "GJF" : "FGJ"),
+            ("x = 1.5 * ((F() < G()) + H())", other ? "GFH" : "FGH"));
+
+    // F is of the type on the left, G and J are Currency, H and K Long; Add writes +.
+    private static string Compared(string left) => string.Join("\r\n",
+        new[] { ("F", left, 6), ("G", "Currency", 2), ("J", "Currency", 1), ("H", "Long", 3), ("K", "Long", 5) }.Select(each =>
+            $"Private Function {each.Item1}() As {each.Item2}\r\n    Trail = Trail & \"{each.Item1}\"\r\n    {each.Item1} = {each.Item3}\r\nEnd Function")
+        .Prepend("Private Enum Sizes\r\n    None = 0\r\n    Six = 6\r\nEnd Enum")
+        .Append("Private Function Add(ByVal a As Long, ByVal b As Long) As Long\r\n    Trail = Trail & \"+\"\r\n    Add = a * 10 + b\r\nEnd Function"));
+
+    // H adds 1 to ml and to md, which are 4, and returns 2; K returns 3; each writes its name, and Add a +.
+    private static readonly string Nested = string.Join("\r\n",
+        "Private ml As Long, md As Double, o As Host",
+        "Private Function H() As Long", "    Trail = Trail & \"H\"", "    ml = ml + 1", "    md = md + 1", "    H = 2", "End Function",
+        "Private Function K() As Long", "    Trail = Trail & \"K\"", "    K = 3", "End Function",
+        "Private Function Add(ByVal a As Long, ByVal b As Long) As Long", "    Trail = Trail & \"+\"", "    Add = a * 10 + b", "End Function");
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ACallInsideACallThatIsMadeAhead_IsMadeOnce(VBExecutionEngine engine)
+        => await AssertAsync(engine, Nested, "Dim x As Variant", "Trail = \"\" : Set o = New Host : ml = 4 : md = 4", "x & \" \" & Trail",
+            ("x = 1.5 * (ml + Add(H(), 1))", "39 H+"),
+            ("x = 1.5 * (ml + Add(H(), K()))", "42 HK+"),
+            ("x = 1.5 * (ml + Add(Add(H(), 1), 1))", "324 H++"),
+            ("x = 1.5 * (ml + o.Add(H(), 1))", "39 H"),
+            ("x = md * (ml - Add(H(), 1))", "-80 H+"),
+            ("x = Left$(ml & Add(H(), 1), 3)", "521 H+"),
+            ("x = Add(ml + Add(H(), 1), 5)", "265 H++"),
+            ("x = Add(5, ml + Add(H(), 1))", "76 H++"),
+            ("x = o.Add(ml + Add(H(), 1), 5)", "265 H+"),
+            ("x = ml + Add(ml + Add(H(), 1), 5)", "270 H++"),
+            ("x = ml + CLng(md * (ml + Add(H(), 1)))", "135 H+"),
+            ("x = K() + Add(ml + Add(H(), 1), K())", "266 H+KK+"),
+            ("If 1.5 < (ml + Add(H(), 1)) Then x = 1", "1 H+"));
+
     // every statement in a procedure of its own, after the same lines, and what it printed beside what MS-VBA gives.
     private static async Task AssertAsync(VBExecutionEngine engine, string module, string locals, string before, string printed,
         params (string Statement, string Expected)[] rows)

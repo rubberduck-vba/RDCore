@@ -2231,6 +2231,12 @@ internal sealed partial class ProcedureAnalysis
 
         if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
+            // F() < G() whose right operand comes first is G() > F(): a node's operands are evaluated left to right.
+            if (binary.Order is OperandOrder.RightFirst or OperandOrder.RightTaken)
+            {
+                (comparison, l, r) = (TheOtherWayRound(comparison), r, l);
+            }
+
             return CallsAheadOf(binary, l, r) is { } ahead ? new CompareNode(comparison, l, r, ahead) : null;
         }
 
@@ -2247,6 +2253,15 @@ internal sealed partial class ProcedureAnalysis
 
         return Unsupported(binary);
     }
+
+    private static ComparisonOperator TheOtherWayRound(ComparisonOperator comparison) => comparison switch
+    {
+        ComparisonOperator.Less => ComparisonOperator.Greater,
+        ComparisonOperator.LessOrEqual => ComparisonOperator.GreaterOrEqual,
+        ComparisonOperator.Greater => ComparisonOperator.Less,
+        ComparisonOperator.GreaterOrEqual => ComparisonOperator.LessOrEqual,
+        _ => comparison,
+    };
 
     // TryOperateUnary: the operand converted to the effective type, then negated or inverted.
     private PayloadNode? OperateUnary(OperationPlan plan, PayloadNode operand, BoundUnary unary)

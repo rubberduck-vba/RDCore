@@ -269,7 +269,7 @@ public readonly struct ArgumentOrder
         }
     }
 
-    // the operands of a node that is not a call, which it evaluates, left to right; walked with no allocation, as the interpreter walks them for each call.
+    // the operands of a node that is not a call, which it evaluates, left to right but for a comparison made the other way round (OperandOrder); walked with no allocation, as the interpreter walks them for each call.
     internal static Operands OperandsOf(BoundNode node) => new(node);
 
     internal readonly struct Operands(BoundNode node)
@@ -288,6 +288,7 @@ public readonly struct ArgumentOrder
 
         public bool MoveNext() => node switch
         {
+            BoundBinary { Order: OperandOrder.RightTaken } binary => Next(++_at switch { 0 => binary.Right, 1 => binary.Left, _ => null }),
             BoundBinary binary => Next(++_at switch { 0 => binary.Left, 1 => binary.Right, _ => null }),
             BoundUnary unary => Next(++_at == 0 ? unary.Operand : null),
             BoundTypeOf typeOf => Next(++_at == 0 ? typeOf.Operand : null),

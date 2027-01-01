@@ -36,8 +36,13 @@ public enum OperandOrder
     /// place holds.</summary>
     LeftPlaceFirst,
 
-    /// <summary>The right operand, whose call in <see cref="BoundBinary.Ahead"/> is the first thing it evaluates; then the whole of the left one.</summary>
+    /// <summary>The right operand, whole; then the whole of the left one, which changes nothing of it. A call in <see cref="BoundBinary.Ahead"/> is the first
+    /// thing the right operand evaluates, and is not made ahead of it again.</summary>
     RightFirst,
+
+    /// <summary>The right operand, whose value is taken; then the left one, which makes a call: of a comparison MS-VBA makes the other way round, as
+    /// <c>G() &gt; F()</c> where <c>F() &lt; G()</c> is written.</summary>
+    RightTaken,
 }
 
 /// <summary>
@@ -53,6 +58,8 @@ public enum OperandOrder
 /// <c>n - CLng(1.5 * B(n))</c> reads <c>n</c> after <c>B</c> changes it. Only the calls are: <c>1.5 * (n - B(n))</c> does too.</item>
 /// <item>A variable-length <c>String</c> read from a place, in an operation of <c>String</c>, or of a <c>Variant</c> but for the logical ones, and a
 /// <c>Variant</c> read from a place: the place is found, and read after the right operand.</item>
+/// <item>A comparison of a <c>Byte</c>, <c>Integer</c>, <c>Long</c>, <c>Single</c> or <c>Double</c> on the left with a <c>Currency</c> on the right is made
+/// the other way round, whatever it is inside: all that is said here of its left operand is true of its right one.</item>
 /// <item>Any other left operand is evaluated, and its value taken, after those calls and before the rest of the right one.</item>
 /// </list>
 /// A place is a variable, a field of a record or an element of an array, in parentheses or not. A member of an object is none, nor is an element of the
@@ -62,6 +69,11 @@ internal static class OperandOrders
 {
     public static (OperandOrder Order, ImmutableArray<EvaluatedAhead> Ahead) Of(string @operator, OperationPlan? plan, BoundNode left, BoundNode right, VBType? withTarget)
     {
+        if (IsMadeTheOtherWayRound(plan))
+        {
+            return OfTheOtherWayRound(left, right);
+        }
+
         if (!ArgumentOrder.ContainsCall(right) && !ArgumentOrder.ContainsNew(right))
         {
             return (OperandOrder.AsWritten, []);
@@ -78,6 +90,33 @@ internal static class OperandOrders
     }
 
     private static bool IsFloating(OperationPlan? plan) => plan is { OperandDestination: VBSingleType or VBDoubleType };
+
+    private static bool IsMadeTheOtherWayRound(OperationPlan? plan) => plan is
+    {
+        OperandDestination: VBCurrencyType,
+        Operator: Tokens.CompareEqualOp or Tokens.CompareNotEqualOp or Tokens.CompareLessThanOp or Tokens.CompareLessThanOrEqualOp
+            or Tokens.CompareGreaterThanOp or Tokens.CompareGreaterThanOrEqualOp,
+        Operands: [VBByteType or VBIntegerType or VBLongType or VBSingleType or VBDoubleType, VBCurrencyType],
+    };
+
+    // its operands are converted to Currency: neither waits for the calls of the other, and neither is read late.
+    private static (OperandOrder, ImmutableArray<EvaluatedAhead>) OfTheOtherWayRound(BoundNode left, BoundNode right)
+    {
+        if (!RunsCode(left) && !RunsCode(right))
+        {
+            return (OperandOrder.AsWritten, []);
+        }
+
+        if (!ArgumentOrder.ContainsCall(left) && !ArgumentOrder.ContainsNew(left))
+        {
+            return (OperandOrder.RightFirst, []);
+        }
+
+        var ahead = ImmutableArray.CreateBuilder<EvaluatedAhead>();
+        CollectWaited(right, isWaited: false, [], ahead);
+        CollectWaited(left, isWaited: false, [], ahead);
+        return (OperandOrder.RightTaken, ahead.ToImmutable());
+    }
 
     // the order beside the calls of the right operand that are made ahead.
     private static (OperandOrder, ImmutableArray<EvaluatedAhead>) OfWaited(
@@ -150,7 +189,7 @@ internal static class OperandOrders
 
                 break;
 
-            case BoundBinary binary:
+            case BoundBinary { Order: not OperandOrder.RightTaken } binary:
                 CollectWaited(binary.Left, isWaited, within, calls);
                 CollectWaited(binary.Right, isWaited || IsFloating(binary.Plan), within, calls);
                 break;
