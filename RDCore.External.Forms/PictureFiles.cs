@@ -24,7 +24,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is no longer kept.
+    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is dropped from what was kept.
     /// </summary>
     public FormPictureOpener NewReading()
     {
@@ -54,7 +54,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     }
 
     /// <summary>
-    /// The pictures a form's document names, and what it names that is no picture.
+    /// The pictures a form's document names, and what it names that is not a picture.
     /// </summary>
     /// <param name="document">The form's document.</param>
     /// <param name="problems">What is wrong with each picture that is not there, or cannot be shown, as the user is told it.</param>
@@ -102,7 +102,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     /// </summary>
     /// <param name="fileSystem">The file system the document is on.</param>
     /// <param name="document">The address of the document.</param>
-    /// <returns>The absolute path of the folder; <see langword="null"/> for a document that is no file.</returns>
+    /// <returns>The absolute path of the folder; <see langword="null"/> for a document that is not a file.</returns>
     public static string? ProjectFolderOf(IFileSystem fileSystem, Uri? document)
     {
         if (document is not { IsAbsoluteUri: true, IsFile: true }
