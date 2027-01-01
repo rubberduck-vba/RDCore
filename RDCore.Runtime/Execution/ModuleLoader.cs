@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Precompiler;
@@ -79,14 +81,40 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     /// and its lowering recurse once or more for each level of an expression.
     /// </remarks>
     public ImmutableArray<string> Load(Symbol module, ModuleParseResult parseResult)
-        => LargeStackThread.Run(() => LoadCore(module, parseResult));
+        => LargeStackThread.Run(() => LoadCore(module, parseResult, from: null));
 
-    private ImmutableArray<string> LoadCore(Symbol module, ModuleParseResult parseResult)
+    /// <summary>
+    /// Loads <paramref name="module"/> as <see cref="Load"/> does, unless the code the image has for it was loaded by this method from the same
+    /// <paramref name="source"/>, and no symbol of the session has changed since.
+    /// </summary>
+    /// <param name="module">The module's symbol, as the session has it.</param>
+    /// <param name="parseResult">The parsed module.</param>
+    /// <param name="source">The text <paramref name="parseResult"/> was read from: the same text is the same parse.</param>
+    /// <returns>As <see cref="Load"/>; none when nothing was loaded.</returns>
+    /// <remarks>
+    /// The code that stays is the same <see cref="InstructionList"/> of each procedure, so what was compiled for it stays too. Any other load of the module,
+    /// and an unload of it, ends that. Symbols that do not say when they change are loaded against at each call.
+    /// </remarks>
+    public ImmutableArray<string> LoadUnlessLoaded(Symbol module, ModuleParseResult parseResult, string source)
+    {
+        if (session.Symbols is not SessionSymbols symbols)
+        {
+            return Load(module, parseResult);
+        }
+
+        // the version is the one before the load: a symbol changed while it runs makes the next call load again.
+        var from = (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))), symbols.Version);
+        return image.IsLoadedFrom(module.Uri, from) ? [] : LargeStackThread.Run(() => LoadCore(module, parseResult, from));
+    }
+
+    private ImmutableArray<string> LoadCore(Symbol module, ModuleParseResult parseResult, (string Request, int Version)? from)
     {
         if (parseResult.SyntaxTree is not { } syntaxTree)
         {
             return [];
         }
+
+        image.ForgetLoadedFrom(module.Uri);
 
         // a form is created from what its designer declares when the program first uses it, whether or not its code loads: Form1.Show shows a form with no code. A
         // UserForm, a Visual Basic 6.0 form and an RDForms form each have a form host; another ActiveX designer's form has none, and neither has a UserForm whose
@@ -233,7 +261,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         if (!Checks)
         {
-            return Loaded(module, procedures, [.. precompiled.Errors, .. headerErrors, .. constantErrors, .. sizeErrors], parseResult, deadRanges);
+            return Loaded(module, procedures, [.. precompiled.Errors, .. headerErrors, .. constantErrors, .. sizeErrors], parseResult, deadRanges, from);
         }
 
         // what a Private variable of the module may hold is what every procedure of it gives it.
@@ -330,7 +358,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments,
             AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members), implementedInExcludedBranches);
 
-        return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
+        return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges, from);
     }
 
     // the places of a procedure the environment's execution policy halts, known from its bound code before the run (RD-VBAL §2.6.2): a compile error each,
@@ -379,7 +407,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     // the module's procedures loaded, when nothing is wrong with its code, and what is wrong with it.
     private ImmutableArray<string> Loaded(
         Symbol module, List<KeyValuePair<SemanticId, InstructionList>> procedures, IEnumerable<VBCompileErrorInfo> compileErrors, ModuleParseResult parseResult,
-        ImmutableArray<SDK.Model.Source.SourceLocation> deadRanges)
+        ImmutableArray<SDK.Model.Source.SourceLocation> deadRanges, (string Request, int Version)? from)
     {
         // what the error is, and the detail that says which of the module's statements it is about. A module with a syntax error is not loaded either, so that a
         // run of it is refused before any of it runs (RD-VBAL 2.6.1): what the parser could not read is no code - a statement it read up to the error, an
@@ -400,7 +428,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         if (errors.IsEmpty)
         {
-            image.Load(module.Uri, procedures);
+            image.Load(module.Uri, procedures, from);
         }
 
         return errors;

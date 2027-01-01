@@ -32,6 +32,9 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     private volatile ImmutableDictionary<SemanticId, InstructionList> _procedures = ImmutableDictionary<SemanticId, InstructionList>.Empty;
     private ImmutableDictionary<string, ImmutableArray<SemanticId>> _modules = ImmutableDictionary<string, ImmutableArray<SemanticId>>.Empty;
 
+    // what the code of a module that a run loaded was loaded from, by the module's: a hash of the request and the version of the symbols before the load.
+    private ImmutableDictionary<string, (string Request, int Version)> _loadedFrom = ImmutableDictionary<string, (string, int)>.Empty;
+
     private volatile ImmutableDictionary<string, FormDescriptor> _forms = ImmutableDictionary.Create<string, FormDescriptor>(StringComparer.Ordinal);
 
     // the identities of what each module declared when it was last defined, by the module's.
@@ -110,7 +113,10 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     /// </summary>
     /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol the procedures are declared by.</param>
     /// <param name="procedures">Each procedure's body, keyed by the procedure's symbol.</param>
-    public void Load(Uri moduleUri, IEnumerable<KeyValuePair<SemanticId, InstructionList>> procedures)
+    public void Load(Uri moduleUri, IEnumerable<KeyValuePair<SemanticId, InstructionList>> procedures) => Load(moduleUri, procedures, from: null);
+
+    // from is what the procedures were made from, when the next run may ask for the same again (ModuleLoader.LoadUnlessLoaded).
+    internal void Load(Uri moduleUri, IEnumerable<KeyValuePair<SemanticId, InstructionList>> procedures, (string Request, int Version)? from)
     {
         var loaded = procedures.ToList();
         lock (_loading)
@@ -123,6 +129,24 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
 
             _procedures = image.SetItems(loaded);
             _modules = _modules.SetItem(moduleUri.AbsoluteUri, [.. loaded.Select(procedure => procedure.Key)]);
+            _loadedFrom = from is { } source ? _loadedFrom.SetItem(moduleUri.AbsoluteUri, source) : _loadedFrom.Remove(moduleUri.AbsoluteUri);
+        }
+    }
+
+    internal bool IsLoadedFrom(Uri moduleUri, (string Request, int Version) source)
+    {
+        lock (_loading)
+        {
+            return _loadedFrom.TryGetValue(moduleUri.AbsoluteUri, out var loaded) && loaded == source;
+        }
+    }
+
+    // a load starts: one that fails keeps the code the module had, but not the rest of what was made with it (its form, its model).
+    internal void ForgetLoadedFrom(Uri moduleUri)
+    {
+        lock (_loading)
+        {
+            _loadedFrom = _loadedFrom.Remove(moduleUri.AbsoluteUri);
         }
     }
 
@@ -136,6 +160,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
         {
             _declared = _declared.Remove(moduleUri.AbsoluteUri);
             _defined = _defined.Remove(moduleUri.AbsoluteUri);
+            _loadedFrom = _loadedFrom.Remove(moduleUri.AbsoluteUri);
             if (!_modules.TryGetValue(moduleUri.AbsoluteUri, out var previous))
             {
                 return false;

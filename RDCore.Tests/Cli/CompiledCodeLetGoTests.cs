@@ -77,11 +77,10 @@ public sealed class CompiledCodeLetGoTests
         }, engine: VBExecutionEngine.Compiled, modules: [(Helper.Item1, Helper.Item3), ("Edited", Edited("1").Item3)]);
     }
 
-    // each run loads the module it starts in again, and compiles its procedures again: the others stay as they were compiled, and are called directly from
-    // the assembly the new ones are in.
+    // a run with no edit loads nothing again, the module it starts in included: every procedure stays as it was compiled.
     [TestMethod]
     [DoNotParallelize]
-    public async Task ARunWithNoEdit_KeepsTheOtherModulesCode_AndNotTheLastRunsOfItsOwn()
+    public async Task ARunWithNoEdit_KeepsTheCodeItHas()
     {
         CompiledExecutionTests.RequirePayloads();
         if (CompiledExecution.HandsOverAtRandom)
@@ -104,8 +103,7 @@ public sealed class CompiledCodeLetGoTests
                 modules.Add(ModuleOf(kept["Main"]));
             }
 
-            // the second run is the first that compiles a procedure again: what it leaves is let go of from the third on.
-            Assert.HasCount(4, modules.Distinct().ToList());
+            Assert.HasCount(1, modules.Distinct().ToList());
         }, engine: VBExecutionEngine.Compiled, modules: [(Helper.Item1, Helper.Item3), ("Edited", Edited("1").Item3)]);
     }
 }
