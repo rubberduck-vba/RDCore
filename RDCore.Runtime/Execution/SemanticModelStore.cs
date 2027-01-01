@@ -219,6 +219,24 @@ public sealed class SemanticModelStore
         }
     }
 
+    // what is stored of a module, once its code is evaluated; null before that, or when nothing is stored.
+    internal Stored? EvaluatedOf(Uri module)
+    {
+        lock (_storing)
+        {
+            return _evaluations.ContainsKey(module.AbsoluteUri) ? null : _state.Models.GetValueOrDefault(module.AbsoluteUri);
+        }
+    }
+
+    // stores again what was stored of a module that was removed since.
+    internal void Restore(Stored stored)
+    {
+        lock (_storing)
+        {
+            _state = new State(_state.Models.SetItem(stored.Model.Module.AbsoluteUri, stored), _state.Stores + 1);
+        }
+    }
+
     /// <summary>
     /// A module's model with the platforms of each call it makes of a procedure a <c>Declare</c> statement declares (<see cref="ExpressionFact.NativeCall"/>):
     /// where the call is compiled, and where the procedure is declared, as the model of the module that declares it says now.

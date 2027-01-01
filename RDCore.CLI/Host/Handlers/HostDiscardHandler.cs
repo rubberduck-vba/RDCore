@@ -70,7 +70,7 @@ internal sealed class HostDiscardHandler(
 
         // the activations of a program that was stopped belong to code that is going: they would be looking at symbols that are no longer there.
         SessionWipe.Abandon(session);
-        var discarded = new ModuleUnloader(session, sessionProvider.Image).Unload(request.ModuleUri);
+        var discarded = RepeatedDefinitions.Unload(session, sessionProvider.Image, request.ModuleUri);
         HeldDefinitions.Discarded(session, request.ModuleName);
         runs.Discarded(session, request.ModuleName);
 

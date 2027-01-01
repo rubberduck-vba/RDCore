@@ -336,6 +336,16 @@ internal sealed class SymbolTable
         ForgetTypeScopeTreeOf(symbol);
     }
 
+    /// <summary>
+    /// Gives the table back the scope tree it had before symbols were removed from it, now that it holds the same ones again.
+    /// </summary>
+    /// <remarks>
+    /// What is kept against a tree, as compiled code is, is then of the table as it is now. The number of changes goes on (<see cref="Version"/>): each change
+    /// was one.
+    /// </remarks>
+    /// <param name="scopes">The tree made of the very symbols the table holds.</param>
+    public void Restore(ScopeTree scopes) => _scopeTree = scopes;
+
     // one bucket per RD-VBAL §2.3.1.2 heap tier; every scope maps onto exactly one.
     private Dictionary<SymbolIdentity, Symbol> TableFor(ScopeKind scope) => scope switch
     {

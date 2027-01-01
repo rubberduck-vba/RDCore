@@ -37,6 +37,48 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
     }
 
     /// <summary>
+    /// Unloads the module as <see cref="Unload(Uri)"/> does, and says what puts it back as it was (<see cref="TryRestore"/>).
+    /// </summary>
+    /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the symbol of a standard module.</param>
+    /// <param name="symbols">The symbols of the session.</param>
+    internal (int Undefined, UnloadedModule Unloaded) UnloadToRestore(Uri moduleUri, SessionSymbols symbols)
+    {
+        var (declared, scopes) = (symbols.DeclaredIn(moduleUri), symbols.Scopes);
+        // the code is put back with the model of it: code still being evaluated is loaded, and evaluated, again.
+        var model = image.Semantics.EvaluatedOf(moduleUri);
+        var code = image.CodeOf(moduleUri, symbols.Version);
+        var undefined = Unload(moduleUri);
+        return (undefined, new UnloadedModule(moduleUri, declared, scopes, model is null ? code with { Request = null } : code, model, symbols.Version));
+    }
+
+    /// <summary>
+    /// Defines again the very symbols a module had when it was unloaded, with the scopes, the code and the model it had, when no symbol of the session has changed
+    /// since. Its variables start as newly defined ones do.
+    /// </summary>
+    /// <returns><see langword="false"/> when a symbol changed: nothing was done.</returns>
+    internal bool TryRestore(UnloadedModule module, SessionSymbols symbols)
+    {
+        if (symbols.Version != module.Version)
+        {
+            return false;
+        }
+
+        foreach (var symbol in module.Symbols)
+        {
+            _ = symbols.TryDefine(symbol, symbol.ScopeKind);
+        }
+
+        symbols.Table.Restore(module.Scopes);
+        image.Restore(module.Module, module.Code, symbols.Version);
+        if (module.Code.Request is not null)
+        {
+            image.Semantics.Restore(module.Model!);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Undefines what the earlier definitions of the module declared and its newest one does not, and keeps what is defined for the next.
     /// </summary>
     /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol.</param>

@@ -172,6 +172,40 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
         }
     }
 
+    // what the image has of a module: what its definitions declared and defined, and its procedures with the request they were loaded from, when a run loaded
+    // them against the symbols of this version: null otherwise.
+    internal sealed record class ModuleCode(
+        ImmutableHashSet<string>? Declared, ImmutableArray<Symbol> Defined, string? Request, ImmutableArray<KeyValuePair<SemanticId, InstructionList>> Procedures);
+
+    internal ModuleCode CodeOf(Uri moduleUri, int version)
+    {
+        lock (_loading)
+        {
+            var key = moduleUri.AbsoluteUri;
+            var request = _loadedFrom.TryGetValue(key, out var from) && from.Version == version ? from.Request : null;
+            return new ModuleCode(_declared.GetValueOrDefault(key), DefinedIn(moduleUri), request,
+                request is null ? [] : [.. _modules[key].Select(procedure => KeyValuePair.Create(procedure, _procedures[procedure]))]);
+        }
+    }
+
+    // gives a module back what the image had of it (CodeOf), now that the symbols are those of this version.
+    internal void Restore(Uri moduleUri, ModuleCode code, int version)
+    {
+        lock (_loading)
+        {
+            if (code.Declared is { } declared)
+            {
+                _declared = _declared.SetItem(moduleUri.AbsoluteUri, declared);
+            }
+
+            Define(moduleUri, code.Defined);
+            if (code.Request is { } request)
+            {
+                Load(moduleUri, code.Procedures, (request, version));
+            }
+        }
+    }
+
     /// <summary>
     /// Records what a module declares as its code now reads: the declarations its definition defined.
     /// </summary>

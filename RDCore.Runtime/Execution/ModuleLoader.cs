@@ -104,7 +104,14 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         // the version is the one before the load: a symbol changed while it runs makes the next call load again.
         var from = (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))), symbols.Version);
-        return image.IsLoadedFrom(module.Uri, from) ? [] : LargeStackThread.Run(() => LoadCore(module, parseResult, from));
+        if (!image.IsLoadedFrom(module.Uri, from))
+        {
+            return LargeStackThread.Run(() => LoadCore(module, parseResult, from));
+        }
+
+        // the code stays, and the module's variables may have been defined since it was loaded (ModuleUnloader.TryRestore).
+        SizeFixedSizeArrays(image.MembersOf(session, module.Uri));
+        return [];
     }
 
     private ImmutableArray<string> LoadCore(Symbol module, ModuleParseResult parseResult, (string Request, int Version)? from)
