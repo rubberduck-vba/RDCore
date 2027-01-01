@@ -20,7 +20,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
 {
     private sealed record class Kept(DateTime Written, long Length, byte[] Content);
 
-    // what a path of a form was found to name: a file, or why there is none. Nothing is kept of a file that is no picture, or could not be read.
+    // what a path of a form was found to name: a file, or why there is none. Nothing is kept of a file that is empty, or could not be read.
     private sealed record class Named(string? File, ProjectFilePathProblem? Refused, Kept? Kept);
 
     // one reading of a form: what it gave, what was read of each file, and what each path it asked for names.
