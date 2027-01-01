@@ -286,7 +286,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return new TextCompareNode(comparison, left, right);
+        return Read(new TextCompareNode(comparison, left, right), compared);
     }
 
     // whether a comparison of a Variant's value is one of two Strings: each side an expression of Strings Text translates, one of them at least joined by an &
@@ -309,13 +309,11 @@ internal sealed partial class ProcedureAnalysis
     // reaches, given by reference is given its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value
     // are given their text, of which the callee makes a cell of its own, and so is an optional String the call leaves out, given the text of its default
     // (vbNullString when it declares none). Anything else (a Variant, a number, a field of a record, an element) is let-coerced or passed by the
-    // interpreter, which makes the call, and so is a default that raises an error, or that holds an odd number of bytes. A String field given by reference in
-    // a statement that calls inside an expression is the interpreter's too: compiled code gives no String by reference there (Admits), and refusing the call
-    // here leaves the rest of the procedure compiled. The text of a number is not what the number is known as: the interpreter may give it to a parameter of
-    // another type, of a member bound late.
+    // interpreter, which makes the call, and so is a default that raises an error, or that holds an odd number of bytes. The text of a number is not what the
+    // number is known as: the interpreter may give it to a parameter of another type, of a member bound late.
     private PayloadNode? TextArgumentOf(BoundArgument argument) => argument switch
     {
-        { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when (_nesting is null ? TextValueSlotOf(variable) : TextSlotOf(variable)) is { } slot
+        { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when TextValueSlotOf(variable) is { } slot
             => new TextReferenceNode(slot),
         { Passing: ArgumentPassing.Value, Value: { } given } => Text(given) is { } text ? new TextArgumentNode(text, IsStringItem(given) ? KnownAt(given) : -1) : null,
         { Passing: ArgumentPassing.Omitted, Parameter: var parameter }

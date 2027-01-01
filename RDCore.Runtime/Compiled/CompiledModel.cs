@@ -605,7 +605,11 @@ internal sealed record class CallNode(int Callee, IReadOnlyList<PayloadNode> Arg
 // a variable of the activation, or the function result variable, read in an instruction that calls a function inside an expression (CallNode): what was
 // read is what the interpreter is given of it, by where it is in its statement (Syntax), when the instruction is handed to it after a call that may have
 // changed the variable since.
-internal sealed record class KnownNode(PayloadNode Value, int Syntax) : PayloadNode(Value.Kind);
+internal sealed record class KnownNode(PayloadNode Value, int Syntax) : PayloadNode(Value.Kind)
+{
+    // whether the value is a Variant's, the payload being of its subtype: what a function of the library that returns a Variant returned.
+    public bool IsVariant { get; init; }
+}
 
 // a call of a function of the standard library inside an expression (Library, of CompiledBody.Libraries), made as the interpreter makes it: each argument
 // held in a Variant of its own subtype, as a Variant parameter passed by value is given it (MS-VBAL §5.3.1.11), and what it returns read as a payload of
