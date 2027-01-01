@@ -414,12 +414,15 @@ These lines are the ones to look for in a VB6 form:
 - A ProgressBar raises no `Click`, and has no `Scrolling`.
 - The position and the size of a control stay as they are written when the form or its code sets a `ScaleMode` other than twips. They are right when every
   scale is in pixels and no code changes it, and have a warning otherwise.
-- `Default` and `Cancel`, where the port cannot tell which button of which form the line means, such as an element of an array that a variable holds. Give the
-  form's `DefaultButtonName` or `CancelButtonName` the button's name instead.
+- `Default` and `Cancel`, where the port cannot tell which button of which form the line means, such as an element of an array that a variable holds. The same
+  goes for a form that a function gives, where the port would have to call the function again. Give the form's `DefaultButtonName` or `CancelButtonName` the
+  button's name instead.
 - `Align`, set on a variable, when the form has a PictureBox in a Frame or in another PictureBox. `Align` moves nothing there in VB6, and `Dock` docks the control. Where
   the code names such a control, the port leaves the line, which goes on moving nothing.
 - `ZOrder`, in a container that has Labels, Images, Shapes or Lines and other controls too. VB6 always shows the first kind under the others. RDForms puts a control
   over or under any other.
+- `Load` of an element of a control array, and `Controls.Add`. The new control is over the others in RDForms, and under those of its kind in VB6. The form has one
+  warning for these and for `ZOrder`, which names each control.
 - A control that overlaps two docked ones, over the first and under the second. An RDForms form stacks its docked controls in the order they dock in, so it may not
   show both as VB6 did. The warning names the two controls.
 - A PictureBox that the code makes with `Controls.Add` is in pixels in RDForms, and in twips in VB6. The port sets its `ScaleMode` to 1 on the same line,
@@ -527,7 +530,7 @@ port rewrites the ProgID, and the warning says what is left to do: `Me.Controls.
 RDForms form's `Controls` holds the controls in its frames and pages too. The lengths and the ProgIDs reached through the `Controls` of a `Frame` or a `Page`
 keep their warnings.
 
-It also warns about a `ZOrder` that reaches another kind of control, as Microsoft Forms always shows a ListBox over every other control, and a Frame or a MultiPage
+It also warns, once for the form, about a `ZOrder` or a `Controls.Add` that reaches another kind of control, as Microsoft Forms always shows a ListBox over every other control, and a Frame or a MultiPage
 over all but a ListBox. It warns about the `InsideWidth` and `InsideHeight` of a Frame or a Page, which has neither in RDForms, about the `Scroll` handler of the form or of a
 Frame, and about any other member that RDForms does differently.
 

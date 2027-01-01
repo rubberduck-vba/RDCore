@@ -220,8 +220,16 @@ internal sealed partial class FormPortCode
         // a constant of the library that is written as RDForms' value has no name to write again; and the calls that connect events are said once.
         var replaced = found.SelectMany(use => use.Edits).Where(edit => edit.Instead is not null).ToList();
         var connected = found.Find(use => use.Warning?.Reason == ConnectedEvents);
+        // which control is on top is said once too, with each call that changes it: at a control that is the form's, or else where the port of another form does
+        // not say what the object is.
+        var stacked = found.Where(IsOfTheOrder).ToList();
+        var told = stacked.OrderBy(use => use.Warning!.IsOfAnUnknownObject)
+            .ThenBy(use => context.Modules.Any(module => module.Document == use.Document && module.Module.AbsoluteUri != form.AbsoluteUri && module.Designer is not null))
+            .FirstOrDefault();
         IReadOnlyList<FormCodeUse> uses = [.. found.Where(use => !(use.Edits is [{ Instead: not null } own] && replaced.Any(edit => IsWithin(own, edit)))
-            && (use.Warning?.Reason != ConnectedEvents || ReferenceEquals(use, connected)))];
+            && (use.Warning?.Reason != ConnectedEvents || ReferenceEquals(use, connected)) && (!IsOfTheOrder(use) || ReferenceEquals(use, told)))
+            .Select(use => !ReferenceEquals(use, told) ? use
+                : use with { Warning = use.Warning! with { Arguments = [string.Join(", ", stacked.SelectMany(each => each.Warning!.Arguments).Distinct())] } })];
         var edits = uses.SelectMany(use => use.Edits).ToList();
         isUnnamed = project.IsWhole && map.Library != FormsPortMap.VB6.Library && !readers.Any(reader => reader.NamesTheLibrary(edits));
         changes = [.. readers.SelectMany(reader => reader.ChangesToTheForm()).Distinct()];
@@ -296,7 +304,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case MemberAccessExpressionNode access:
-                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access) ?? ButtonUse(access) ?? OrderUse(access) ?? AlignUse(access)
+                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access) ?? ButtonUse(access) ?? OrderUse(access) ?? AddUse(access) ?? AlignUse(access)
                         ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? RowsUse(access) ?? LibraryUse(access)) is { } used)
                     {
                         yield return used;
@@ -365,7 +373,7 @@ internal sealed partial class FormPortCode
                     yield return named;
                     break;
 
-                case CallStatementNode call when (NamedUse(call, call.Callee, call.Arguments) ?? ShowUse(call)) is { } called:
+                case CallStatementNode call when (NamedUse(call, call.Callee, call.Arguments) ?? ShowUse(call) ?? LoadUse(call)) is { } called:
                     yield return called;
                     break;
             }

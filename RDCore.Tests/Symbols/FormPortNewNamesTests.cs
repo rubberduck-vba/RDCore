@@ -84,8 +84,9 @@ public sealed class FormPortNewNamesTests
     [DataRow("Dim b As VB.CommandButton | Set b = cmdOK | b.Default = True", "Dim b As RDForms.CommandButton | Set b = cmdOK | Me.DefaultButtonName = b.Name")]
     [DataRow("Dim b As Object | Set b = Me.cmdOK | With b | .Default = True | End With", "Dim b As Object | Set b = Me.cmdOK | With b | Me.DefaultButtonName = .Name | End With")]
     [DataRow("Dim b As Object | Set b = Controls.Add(\"VB.CommandButton\", \"made\") | b.Cancel = True",
-        "Dim b As Object | Set b = Controls.Add(\"RDForms.CommandButton\", \"made\") | Me.CancelButtonName = b.Name", DisplayName = "a button the code adds")]
-    public Task AVariableOfTheFormsButtons_GivesItsName(string statements, string written) => AssertInTheForm(statements, written);
+        "Dim b As Object | Set b = Controls.Add(\"RDForms.CommandButton\", \"made\") | Me.CancelButtonName = b.Name",
+        "AnotherResult OrderOfVisualBasic: Set b = Controls.Add(\"RDForms.CommandButton\", \"made\")", DisplayName = "a button the code adds")]
+    public Task AVariableOfTheFormsButtons_GivesItsName(string statements, string written, string warned = "") => AssertInTheForm(statements, written, warned);
 
     [TestMethod]
     public async Task AParameterThatEachCallGivesAButton_GivesItsName()
@@ -132,12 +133,38 @@ public sealed class FormPortNewNamesTests
     [DataRow("Made().cmdOK.Default = True", "Made().DefaultButtonName = \"cmdOK\"", "", DisplayName = "a form that a function gives, asked for once")]
     [DataRow("Made().cmdOK.Default = False", "Made().cmdOK.Default = False", "AnotherResult ButtonOfTheForm: Made().cmdOK.Default = False",
         DisplayName = "a form that a function gives, and that would be asked for twice")]
+    [DataRow("Made.cmdOK.Default = True", "Made.DefaultButtonName = \"cmdOK\"", "", DisplayName = "a function with no parentheses, asked once")]
+    [DataRow("Made.cmdOK.Default = False", "Made.cmdOK.Default = False", "AnotherResult ButtonOfTheForm: Made.cmdOK.Default = False",
+        DisplayName = "a function with no parentheses, which would be asked three times")]
+    [DataRow("With Made.cmdCancel | .Default = True | End With", "With Made.cmdCancel | .Default = True | End With", "AnotherResult ButtonOfTheForm: .Default = True",
+        DisplayName = "a button of a form that a function gives a block")]
+    [DataRow("With Made | With .cmdCancel | .Default = True | End With | End With", "With Made | With .cmdCancel | .Default = True | End With | End With",
+        "AnotherResult ButtonOfTheForm: .Default = True", DisplayName = "a form that a function gives a block, from a block in it")]
+    [DataRow("With Made | .cmdOK.Default = False | End With",
+        "With Made | .DefaultButtonName = IIf(.DefaultButtonName = \"cmdOK\", \"\", .DefaultButtonName) | End With", "", DisplayName = "the form the block keeps")]
+    [DataRow("Order.cmdOK.Default = False", "Order.DefaultButtonName = IIf(Order.DefaultButtonName = \"cmdOK\", \"\", Order.DefaultButtonName)", "",
+        DisplayName = "the default instance")]
+    [DataRow("held.cmdOK.Default = False", "held.DefaultButtonName = IIf(held.DefaultButtonName = \"cmdOK\", \"\", held.DefaultButtonName)", "",
+        DisplayName = "a variable of the module")]
     public async Task AButtonOfTheFormInAnotherModule_IsTheFormsButton(string statements, string written, string warned)
     {
-        string Helper(string line) => $"Public Function Made() As Order | Set Made = New Order | End Function | Public Sub Show1(ByVal f As Order) | {line} | End Sub";
+        string Helper(string line) => $"Private held As Order | Public Function Made() As Order | Set Made = New Order | End Function | Public Sub Show1(ByVal f As Order) | {line} | End Sub";
         Companioned[] files = [Order("Beep"), Helpers(Helper(statements))];
 
         Assert.AreEqual(Helper(written), await CodeAfterPort("Order", "Helpers.bas", files));
+        Assert.AreEqual(warned, await WarnedFor("Order", files));
+    }
+
+    // in its own code, the name of a function is the variable of its result; in that of a Property Set, it calls the Property Get.
+    [TestMethod]
+    [DataRow("Public Function Made() As Order | {0} | End Function", "Made.DefaultButtonName = IIf(Made.DefaultButtonName = \"cmdOK\", \"\", Made.DefaultButtonName)", "")]
+    [DataRow("Public Property Get Made() As Order | End Property | Public Property Set Made(ByVal f As Order) | {0} | End Property", "Made.cmdOK.Default = False",
+        "AnotherResult ButtonOfTheForm: Made.cmdOK.Default = False")]
+    public async Task TheNameOfAProcedureInItsOwnCode_IsWrittenAgain_WhereItIsItsResult(string code, string written, string warned)
+    {
+        Companioned[] files = [Order("Beep"), Helpers(string.Format(code, "Made.cmdOK.Default = False"))];
+
+        Assert.AreEqual(string.Format(code, written), await CodeAfterPort("Order", "Helpers.bas", files));
         Assert.AreEqual(warned, await WarnedFor("Order", files));
     }
 
@@ -165,7 +192,8 @@ public sealed class FormPortNewNamesTests
     }
 
     private static readonly string Boxes = string.Join(" | ", Control("PictureBox", "picTop"), Control("PictureBox", "pics", "Index = 0"),
-        Control("Frame", "fra", held: Control("PictureBox", "picIn")), Control("Label", "lbl"), Control("CommandButton", "cmdOK"));
+        Control("Frame", "fra", held: Control("PictureBox", "picIn")), Control("Label", "lbl"), Control("CommandButton", "cmdOK"),
+        Control("Label", "lblCell", "Index = 0"), "Begin VB.Timer tmr | Index = 0 | End");
 
     private static Companioned Docked(string statements, string controls) => Form("Docked", controls, $"{Header} | {statements} | End Sub");
 
@@ -202,6 +230,45 @@ public sealed class FormPortNewNamesTests
     public async Task AZOrderOfAVisualBasicForm_HasAWarning_WhereItReachesAnotherLayer(string statement, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Docked", [Docked(statement, Boxes)]));
 
+    // a control that code adds is over the others: in Visual Basic it is under those of its kind.
+    [TestMethod]
+    [DataRow("Load lblCell(1)", "AnotherResult OrderOfVisualBasic: Load lblCell(1)")]
+    [DataRow("Load Me.lblCell(i)", "AnotherResult OrderOfVisualBasic: Load Me.lblCell(i)")]
+    [DataRow("Load tmr(1)", "", DisplayName = "a Timer, which nobody sees")]
+    [DataRow("Load Docked", "", DisplayName = "a form")]
+    [DataRow("Set o = Controls.Add(\"VB.Label\", \"made\")", "AnotherResult OrderOfVisualBasic: Set o = Controls.Add(\"RDForms.Label\", \"made\")")]
+    [DataRow("Controls.Add v, \"made\"", "AnotherResult OrderOfVisualBasic: Controls.Add v, \"made\"", DisplayName = "a ProgID that the code computes")]
+    [DataRow("o.Controls.Add v, \"made\"", "AnotherResult OrderOfVisualBasic: o.Controls.Add v, \"made\"", DisplayName = "an object that may be the form")]
+    [DataRow("Controls.Add \"VB.Timer\", \"made\"", "")]
+    [DataRow("Dim all As New Collection | all.Add lbl", "", DisplayName = "a collection")]
+    public async Task AControlThatCodeAdds_HasAWarning(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Docked", [Docked(statements, Boxes)]));
+
+    // one warning for the form, at the first control that is shown to be the form's, names each of them once, in the order of the code.
+    [TestMethod]
+    public async Task WhatChangesTheOrder_HasOneWarning_ThatNamesEachControl()
+    {
+        Companioned[] files = [Docked("o.ZOrder | lbl.ZOrder | Load lblCell(1) | lblCell(1).ZOrder | Load lblCell(2) | Controls.Add v, \"made\"", Boxes),
+            Helpers("Public Sub Show1() | Docked.cmdOK.ZOrder 1 | End Sub")];
+
+        var warning = (await FindingsOf("Docked", files)).Single(finding => finding.Code.StartsWith("portForm.orderOfVisualBasic", StringComparison.Ordinal));
+
+        Assert.AreEqual("portForm.orderOfVisualBasic", warning.Code);
+        StringAssert.EndsWith(warning.Message, ": o.ZOrder, lbl.ZOrder, Load lblCell, lblCell.ZOrder, Controls.Add, cmdOK.ZOrder.");
+        Assert.AreEqual("AnotherResult OrderOfVisualBasic: lbl.ZOrder", await WarnedFor("Docked", files));
+    }
+
+    // where nothing shows whose the objects are, the warning is where the port of no other form judges them again.
+    [TestMethod]
+    public async Task TheOrderOfUnknownObjects_IsWarnedOf_OutsideOfAnotherForm()
+    {
+        const string code = "Public Sub Run(ByVal o As Object) | o.ZOrder | End Sub";
+
+        var findings = await FindingsOf("Docked", Docked("Beep", Boxes), Form("Other", Buttons, code), Helpers(code));
+
+        Assert.AreEqual("Helpers.bas", Path.GetFileName(findings.Single(finding => finding.Code == "portForm.orderOfVisualBasic.unknownObject").Location!.Value.Uri.LocalPath));
+    }
+
     // a ListBox is over a Frame, and a Frame over any other control of its container.
     [TestMethod]
     [DataRow("Label1.ZOrder", true)]
@@ -211,6 +278,8 @@ public sealed class FormPortNewNamesTests
     [DataRow("List1.ZOrder 0", false, DisplayName = "a ListBox to the front")]
     [DataRow("List1.ZOrder 1", true)]
     [DataRow("Label2.ZOrder", false, DisplayName = "in the Frame, with no control of another layer")]
+    [DataRow("Me.Controls.Add \"Forms.Label.1\", \"made\"", true, DisplayName = "a Label that the code adds, which the ListBox stays over")]
+    [DataRow("Me.Controls.Add \"Forms.ListBox.1\", \"made\"", false, DisplayName = "a ListBox that the code adds")]
     public void AZOrderOfAUserForm_HasAWarning_WhereItReachesAnotherLayer(string statement, bool isWarned)
     {
         static FormControlDescriptor Of(string type, string name, params FormControlDescriptor[] held) => new(name, new FormControlClass("MSForms", type), null, null, held);
@@ -222,7 +291,7 @@ public sealed class FormPortNewNamesTests
 
         var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, ModuleOf("Stacked"), designer, source, FormScale.Twips, modules, composition);
 
-        Assert.AreEqual(isWarned ? "OrderOfMSForms" : string.Empty, string.Join(", ", uses.Select(use => use.Warning?.Reason)));
+        Assert.AreEqual(isWarned ? "OrderOfMSForms" : string.Empty, string.Join(", ", uses.Select(use => use.Warning?.Reason).Where(reason => reason?.StartsWith("Order", StringComparison.Ordinal) == true)));
     }
 
     private static async Task<FormDefinition> DocumentOf(string form, params Companioned[] files)

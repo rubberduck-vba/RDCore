@@ -259,10 +259,10 @@
     <value>Align is Dock in RDForms. Where the control is in a Frame or a PictureBox, Align moves nothing in Visual Basic 6.0, and Dock docks it there. Write Dock for the controls that are on the form itself only.</value>
   </data>
   <data name="OrderOfVisualBasic" xml:space="preserve">
-    <value>In Visual Basic 6.0, a Label, an Image, a Shape and a Line are always under the other controls. In RDForms, ZOrder puts a control over or under any other. Check which one shows where they overlap.</value>
+    <value>In RDForms, ZOrder puts a control over or under any other, and a control that code adds goes over the others. In Visual Basic 6.0, a control that code adds goes under the others of its kind, and a Label, an Image, a Shape and a Line are always under the other controls. Check which one shows where they overlap: {0}.</value>
   </data>
   <data name="OrderOfMSForms" xml:space="preserve">
-    <value>In Microsoft Forms, a ListBox is always over the other controls, and a Frame and a MultiPage are over all but a ListBox. In RDForms, ZOrder puts a control over or under any other. Check which one shows where they overlap.</value>
+    <value>In RDForms, ZOrder puts a control over or under any other, and a control that code adds goes over the others. In Microsoft Forms, a ListBox is always over the other controls, and a Frame and a MultiPage are over all but a ListBox. Check which one shows where they overlap: {0}.</value>
   </data>
   <data name="OverADockedControl" xml:space="preserve">
     <value>{0} is over {1} in RDForms, and under it in Visual Basic 6.0. Docked controls are stacked in the order they dock in. Move {0} so that it does not overlap {1}.</value>

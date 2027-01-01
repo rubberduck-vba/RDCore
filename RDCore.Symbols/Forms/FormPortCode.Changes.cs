@@ -19,6 +19,11 @@ internal readonly record struct FormCodeChange(string Property, string? Control 
 internal sealed partial class FormPortCode
 {
     private const string OrderMethod = "ZOrder";
+    private const string LoadStatement = "Load";
+
+    // the reasons of the one warning about which control is on top, by the form's library.
+    private const string OrderOfVisualBasic = "OrderOfVisualBasic";
+    private const string OrderOfMSForms = "OrderOfMSForms";
 
     // Visual Basic's own parts of a font, which the objects it declares have beside Font.
     private static readonly HashSet<string> FontParts = new(StringComparer.OrdinalIgnoreCase)
@@ -27,7 +32,9 @@ internal sealed partial class FormPortCode
     private static readonly string[] Inherited = [Properties.BackColor.Name, Properties.ForeColor.Name, Properties.RightToLeft.Name];
 
     // the controls that no other kind of the library's goes under, by what a container shows over what: 0 is under all the others.
-    private int LayerOf(FormControlDescriptor control) => (_map.Library == FormsPortMap.VB6.Library, control.Class.Name) switch
+    private int LayerOf(FormControlDescriptor control) => LayerOf(control.Class.Name);
+
+    private int LayerOf(string? name) => (_map.Library == FormsPortMap.VB6.Library, name) switch
     {
         (true, "Label" or "Image" or "Shape" or "Line") => 0,
         (true, _) => 1,
@@ -55,11 +62,48 @@ internal sealed partial class FormPortCode
             return null;
         }
 
-        var isKnown = PlacedOf(control) != Placed.Unknown;
-        var warning = new FormCodeWarning(FormCodeEffect.AnotherResult, _map.Library == FormsPortMap.VB6.Library ? "OrderOfVisualBasic" : "OrderOfMSForms")
-            { IsOfAnUnknownObject = !isKnown };
-        return Use(access.Member, OrderMethod, [], isKnown ? warning : OfAnObject(warning, control, isKnown: false));
+        var said = (named is { } shown ? shown.Found[0].Name : (CalleeOf(control) as SimpleNameExpressionNode)?.IdentifierName) is { } name
+            ? $"{name}.{OrderMethod}" : OrderMethod;
+        return OrderUse(access.Member, OrderMethod, said, control, isKnown: PlacedOf(control) != Placed.Unknown);
     }
+
+    // a control that Controls.Add makes: over all the others in RDForms, and under those of its layer in Visual Basic. In Microsoft Forms, one of a higher layer
+    // stays over it.
+    private FormCodeUse? AddUse(MemberAccessExpressionNode access)
+    {
+        if (!string.Equals(access.Member.IdentifierName, AddMethod, StringComparison.OrdinalIgnoreCase) || ReceiverOf(access) is not { } collection
+            || !IsControls(collection) || !MayBeControlsOfTheForm(collection))
+        {
+            return null;
+        }
+
+        var progId = ArgumentsOf(access) is [var first, ..] ? TextOf(first) : null;
+        var made = progId is null ? null : _map.ProgIdOf(progId);
+        var others = OwnerOf(collection) is { } owner && NamedControl(owner) is { } box ? box.Found.SelectMany(held => held.Children) : _designer?.Controls ?? [];
+        var isStacked = _map.Library == FormsPortMap.VB6.Library
+            ? made is null || ComponentClasses.ByTypeName(made) is not { HasExtent: false }
+            : made is not null && LayerOf(made.Split('.')[^1]) is var layer && others.Any(other => LayerOf(other) > layer);
+        return isStacked
+            ? OrderUse(access.Member, AddMethod, $"{ControlsCollection}.{AddMethod}", OwnerOf(collection),
+                isKnown: IsOfControlsOfTheForm(collection) || PlacedOf(OwnerOf(collection)) != Placed.Unknown)
+            : null;
+    }
+
+    // an element of an array of controls that the code loads: Visual Basic's alone.
+    private FormCodeUse? LoadUse(CallStatementNode call)
+        => call is { Callee: SimpleNameExpressionNode load, Arguments: [IndexExpressionNode element] }
+            && string.Equals(load.IdentifierName, LoadStatement, StringComparison.OrdinalIgnoreCase) && MayBeOfTheForm(element)
+            && NamedControl(element) is { Found: [var loaded, ..] } && loaded.Class.Name is { } of && ModelOf(of) is { HasExtent: true }
+                ? OrderUse(load, LoadStatement, $"{LoadStatement} {loaded.Name}", element, isKnown: true) : null;
+
+    private FormCodeUse OrderUse(SyntaxNode at, string written, string said, ExpressionNode? of, bool isKnown)
+    {
+        var warning = new FormCodeWarning(FormCodeEffect.AnotherResult, _map.Library == FormsPortMap.VB6.Library ? OrderOfVisualBasic : OrderOfMSForms, said)
+            { IsOfAnUnknownObject = !isKnown };
+        return Use(at, written, [], isKnown ? warning : OfAnObject(warning, of, isKnown: false));
+    }
+
+    private static bool IsOfTheOrder(FormCodeUse use) => use.Warning?.Reason is OrderOfVisualBasic or OrderOfMSForms;
 
     // the controls the designer puts in each container: the pages of a MultiPage are not stacked, and a control nobody sees covers nothing.
     private IEnumerable<IReadOnlyList<FormControlDescriptor>> Containers()

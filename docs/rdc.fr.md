@@ -441,11 +441,13 @@ Voici les lignes à chercher dans un formulaire VB6 :
 - La position et la taille d'un contrôle restent telles qu'elles sont écrites quand le formulaire ou son code choisit un `ScaleMode` autre que les twips.
   Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
 - `Default` et `Cancel`, là où le portage ne peut pas savoir de quel bouton de quel formulaire parle la ligne, comme un élément d'un tableau que contient une
-  variable. Donnez plutôt le nom du bouton au `DefaultButtonName` ou au `CancelButtonName` du formulaire.
+  variable. Il en va de même d'un formulaire que donne une fonction, quand le portage devrait appeler la fonction de nouveau. Donnez plutôt le nom du bouton au `DefaultButtonName` ou au `CancelButtonName` du formulaire.
 - `Align`, donné à une variable, quand le formulaire a une PictureBox dans un Frame ou dans une autre PictureBox. `Align` n'y déplace rien dans VB6, et `Dock` y ancre
   le contrôle. Si le code nomme un tel contrôle, le portage laisse la ligne, qui continue de ne rien déplacer.
 - `ZOrder`, dans un conteneur qui a des Label, des Image, des Shape ou des Line, et d'autres contrôles aussi. VB6 montre toujours les premiers sous les autres.
   RDForms met un contrôle par-dessus ou par-dessous n'importe quel autre.
+- `Load` d'un élément d'un tableau de contrôles, et `Controls.Add`. Le nouveau contrôle est par-dessus les autres dans RDForms, et sous ceux de sa sorte dans VB6.
+  Le formulaire a un seul avertissement pour ceux-ci et pour `ZOrder`, qui nomme chaque contrôle.
 - Un contrôle qui chevauche deux contrôles ancrés, par-dessus le premier et par-dessous le second. Un formulaire RDForms empile ses contrôles ancrés dans l'ordre
   où ils s'ancrent : il ne peut pas toujours montrer les deux comme VB6. L'avertissement nomme les deux contrôles.
 - Une PictureBox que le code crée avec `Controls.Add` est en pixels dans RDForms, et en twips dans VB6. Le portage donne la valeur 1 à son `ScaleMode` sur la
@@ -556,7 +558,7 @@ RDForms ajoute un contrôle masqué et ne lui donne pas de nom, et son `Controls
 `Visible = True` sur le contrôle. Le `Controls` d'un formulaire RDForms contient aussi les contrôles de ses cadres et de ses pages. Les longueurs et les ProgID
 qui passent par le `Controls` d'un `Frame` ou d'une `Page` gardent leurs avertissements.
 
-Il avertit aussi pour un `ZOrder` qui atteint une autre sorte de contrôle, car Microsoft Forms montre toujours un ListBox par-dessus tous les autres contrôles, et un
+Il avertit aussi, une seule fois pour le formulaire, pour un `ZOrder` ou un `Controls.Add` qui atteint une autre sorte de contrôle, car Microsoft Forms montre toujours un ListBox par-dessus tous les autres contrôles, et un
 Frame ou un MultiPage par-dessus tous sauf un ListBox. Il avertit pour l'`InsideWidth` et l'`InsideHeight` d'un Frame ou d'une Page, qui n'a ni l'un ni l'autre dans RDForms, pour le gestionnaire `Scroll` du
 formulaire ou d'un Frame, et pour tout autre membre que RDForms traite autrement.
 

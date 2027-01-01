@@ -543,9 +543,24 @@ public sealed class FormPortCodeTests
     public async Task APictureBoxTheCodeMakes_IsInTwips(string statements, string written, string warned)
     {
         (string, string) form = ("Board.frm", Board(Procedure(statements)));
+        var order = $"AnotherResult OrderOfVisualBasic: {written.Split(" | ").First(line => line.Contains("Controls.Add", StringComparison.Ordinal))}";
 
         Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", form));
-        Assert.AreEqual(warned, await WarnedFor("Board", form));
+        Assert.AreEqual(warned.Length == 0 ? order : $"{order}, {warned}", await WarnedFor("Board", form));
+    }
+
+    // the scale is set on the line of the call, with what it names written again: not where that runs code, which may give another form or another name.
+    [TestMethod]
+    [DataRow("Again.Controls.Add \"VB.PictureBox\", \"pic\"", "Again.Controls.Add \"RDForms.PictureBox\", \"pic\"")]
+    [DataRow("Controls.Add \"VB.PictureBox\", NextName", "Controls.Add \"RDForms.PictureBox\", NextName")]
+    [DataRow("Set Kept = Controls.Add(\"VB.PictureBox\", \"pic\")", "Set Kept = Controls.Add(\"RDForms.PictureBox\", \"pic\")")]
+    public async Task APictureBoxTheCodeMakes_HasAWarning_WhereNamingItAgainRunsCode(string statement, string written)
+    {
+        (string, string) form = ("Board.frm", Board([.. Procedure(statement), "Private Function Again() As Board", "End Function", "Private Function NextName() As String", "End Function",
+            "Private Property Get Kept() As Object", "End Property", "Private Property Set Kept(ByVal o As Object)", "End Property"]));
+
+        Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", form));
+        StringAssert.Contains(await WarnedFor("Board", form), $"AnotherResult AddedScale: {written}");
     }
 
     // a member RDForms has under another name takes it wherever the code reaches it by the form or one of its controls, and what is around it stays as written.
@@ -1112,7 +1127,7 @@ public sealed class FormPortCodeTests
     [DataRow("Dim f As MSForms.UserForm | Set f = Me | f.Width = 120", "Dim f As RDForms.Form | Set f = Me | f.Width = 160")]
     [DataRow("Dim l As MSForms.Label | Set l = Me.Controls.Add(\"Forms.Label.1\", \"box\") | l.Left = 6",
         "Dim l As RDForms.Label | Set l = Me.Controls.Add(\"RDForms.Label\", \"box\") | l.Left = 8",
-        "AnotherResult AddedHidden: Set l = Me.Controls.Add(\"RDForms.Label\", \"box\")")]
+        "AnotherResult OrderOfMSForms: Set l = Me.Controls.Add(\"RDForms.Label\", \"box\"), AnotherResult AddedHidden: Set l = Me.Controls.Add(\"RDForms.Label\", \"box\")")]
     [DataRow("Dim c As MSForms.Control | For Each c In Me.Controls | If TypeOf c Is MSForms.TextBox Then c.Top = n | Next",
         "Dim c As RDForms.Control | For Each c In Me.Controls | If TypeOf c Is RDForms.TextBox Then c.Top = n / 0.75 | Next")]
     [DataRow("Place TextBox1 | End Sub | Private Sub Place(ByVal t As MSForms.TextBox) | t.Left = 6",
@@ -1507,7 +1522,7 @@ public sealed class FormPortCodeTests
     [DataRow("If TypeOf ctl Is VB.VScrollBar Then n = 1", null, "AnotherResult ScrollBarClass: If TypeOf ctl Is VB.VScrollBar Then n = 1")]
     [DataRow("If TypeName(ctl) = \"VScrollBar\" Then n = 1", null, "AnotherResult ScrollBarName: If TypeName(ctl) = \"VScrollBar\" Then n = 1")]
     [DataRow("s = \"TextBox\"", null, "")]
-    [DataRow("Me.Controls.Add \"VB.HScrollBar\", \"x\"", null, "", DisplayName = "the ProgID says which way the bar goes")]
+    [DataRow("Me.Controls.Add \"VB.HScrollBar\", \"x\"", null, "AnotherResult OrderOfVisualBasic: Me.Controls.Add \"VB.HScrollBar\", \"x\"", DisplayName = "the ProgID says which way the bar goes")]
     public async Task CodeThatTellsTheTwoScrollBarsApart_HasAWarning(string statement, string? written, string warned)
     {
         (string, string) form = ("Meters.frm", Meters("MSComctlLib", Procedure(statement)));

@@ -334,7 +334,7 @@ public sealed class FormPortObjectUseTests
     [DataRow("If Check1 Is Nothing Then Beep", "")]
     [DataRow("all.Add Me.Controls(\"Check1\")", "")]
     [DataRow("all.Add Many(0)", "")]
-    [DataRow("Load Many(1)", "")]
+    [DataRow("Load Many(1)", "AnotherResult OrderOfVisualBasic: Load Many(1)")]
     [DataRow("o.Attach Check1", "AnotherResult Values: o.Attach Check1")]
     [DataRow("o.Attach Me.Controls(\"Check1\")", "AnotherResult Values: o.Attach Me.Controls(\"Check1\")")]
     [DataRow("List1.AddItem Check1", "AnotherResult Values: List1.AddItem Check1")]
