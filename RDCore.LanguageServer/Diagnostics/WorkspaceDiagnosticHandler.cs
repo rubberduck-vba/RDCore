@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -33,9 +34,11 @@ namespace RDCore.LanguageServer.Diagnostics;
 /// answered every report at once. The work is reported module by module to the <c>workDoneToken</c>.
 /// </para>
 /// <para>
-/// A change to any document that arrives while the modules are being analyzed ends the pull, answered <c>ServerCancelled</c> (-32802) to retrigger: the
-/// change, and the client's next request, do not wait for the whole workspace, and the client pulls again
-/// (<see cref="IncomingDocumentChanges.WhileWorkspaceDiagnosticsCurrentAsync{T}"/>).
+/// A change to any document, a save or any other message the server handles in order, that arrives while the modules are being analyzed, ends the pull,
+/// answered <c>ServerCancelled</c> (-32802) to retrigger: the message, and the client's next request, do not wait for the whole workspace
+/// (<see cref="IncomingDocumentChanges.WhileWorkspaceDiagnosticsCurrentAsync{T}"/>). The client is also asked to pull again
+/// (<see cref="IWorkspaceRefresh.PullsDeclined"/>), since not every client does so on the error alone, and a save changes nothing that would have it asked.
+/// A pull the client cancels asks for nothing.
 /// </para>
 /// <para>
 /// What is found of a module is of the text the environment host has: the pull waits for the host to have every document as it is, each refresh that waits
@@ -44,8 +47,8 @@ namespace RDCore.LanguageServer.Diagnostics;
 /// </para>
 /// <para>
 /// While the workspace is being defined in the host, the pull is declined too, or ends before its next module (<see cref="ISymbolSyncService.DeclinesPull"/>),
-/// answered <c>ServerCancelled</c>, not to retrigger: the reports sent as partial results stand, and the client is asked to pull again after the sync. It
-/// doesn't wait for the sync: a save, and what the client sends after it, is not read until the pull is answered. A document's own pull is answered as always.
+/// answered <c>ServerCancelled</c>, not to retrigger: the reports sent as partial results stand, and the client is asked to pull again after the sync, which
+/// the pull doesn't wait for. A document's own pull is answered as always.
 /// </para>
 /// </remarks>
 internal sealed class WorkspaceDiagnosticHandler(
@@ -59,6 +62,7 @@ internal sealed class WorkspaceDiagnosticHandler(
     ILanguageServerFacade server,
     ISerializer serializer,
     OpenDialogs dialogs,
+    IWorkspaceRefresh refresh,
     ProjectFileDiagnostics? projectFiles = null,
     OpenFormDocuments? openForms = null) : WorkspaceDiagnosticHandlerBase
 {
@@ -73,7 +77,7 @@ internal sealed class WorkspaceDiagnosticHandler(
         var partial = request.PartialResultToken;
 
         // a dialog of the program that is open, or opens, ends the pull, answered ServerCancelled: the program waits for the client (OpenDialogs).
-        var reports = await incoming.WhileWorkspaceDiagnosticsCurrentAsync(cancellationToken,
+        var pull = incoming.WhileWorkspaceDiagnosticsCurrentAsync(cancellationToken,
             current => dialogs.UnlessADialogIsOpenAsync(current, async token =>
         {
             DeclineDuringASync();
@@ -134,7 +138,16 @@ internal sealed class WorkspaceDiagnosticHandler(
             }
         }));
 
-        return WorkspaceDiagnosticReports.Of(reports);
+        try
+        {
+            return WorkspaceDiagnosticReports.Of(await pull);
+        }
+        // a pull declined during a sync or while a dialog is open is not to be retriggered: whoever declined it asks the client once that is over.
+        catch (RpcErrorException ended) when (ended.Error is DiagnosticServerCancellationData { RetriggerRequest: true })
+        {
+            refresh.PullsDeclined();
+            throw;
+        }
     }
 
     private void DeclineDuringASync()

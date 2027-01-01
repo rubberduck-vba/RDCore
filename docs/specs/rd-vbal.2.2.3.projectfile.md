@@ -26,7 +26,7 @@ The synthesized project is written to `.rdproj` on its first change, a file the 
 
 ```javascript
 {
-  "Version": "1.4",
+  "Version": "1.5",
   "Configuration": [],
   "ProjectInfo": RDCoreProject
 }
@@ -43,21 +43,22 @@ The synthesized project is written to `.rdproj` on its first change, a file the 
 
 ## 2.2.3.0 The format's version
 
-A `.rdproj` says which version of its own format it is written in, and that version changes only when the format does. The format is at version `1.4`. Each version adds to the one before it:
+A `.rdproj` says which version of its own format it is written in, and that version changes only when the format does. The format is at version `1.5`. Each version adds to the one before it:
 
 |Version|Adds|
 |---|---|
 |`1.1`|The project's `build` section ([§2.2.3.1](#2231-rdcoreproject)).|
-|`1.2`|The project's `KeepSystemTheme`, its `Make` section and the `ConsoleApplication` output type ([§2.2.3.1](#2231-rdcoreproject)).|
+|`1.2`|The project's `Make` section and the `ConsoleApplication` output type ([§2.2.3.1](#2231-rdcoreproject)).|
 |`1.3`|References to other projects of the workspace: a reference's `IsProject` ([§2.2.3.2](#2232-rdcorereference)).|
 |`1.4`|A reference that may be written as its name alone, `"MSForms"`, in a file written by hand ([§2.2.3.2](#2232-rdcorereference)). RDCore reads it, and writes every reference as an object.|
+|`1.5`|The project's `ScreenUnit`, `Pixels` or `Twips`: the unit of `VB.Screen`, a choice for a Visual Basic 6 project that has RDForms forms. RDCore keeps it when it saves the file, and does not apply it.|
 
-A change that an older RDCore can read, such as a new member, raises the second number: `1.5`. A change it cannot read raises the first: `2.0`. So a project written by a later RDCore opens in an earlier one, unless the format changed in a way the earlier one cannot read.
+A change that an older RDCore can read, such as a new member, raises the second number: `1.6`. A change it cannot read raises the first: `2.0`. So a project written by a later RDCore opens in an earlier one, unless the format changed in a way the earlier one cannot read.
 
 RDCore opens a project file whatever version it says:
 
 - **The same format, or an older one.** The project opens. An older file is written in the current format the next time RDCore saves it.
-- **A newer second number** (`1.5` when RDCore writes `1.4`). The project opens, and RDCore notes it in its log and shows the user a warning. The members it does not know are kept as they are, and written back when it saves the file, along with the file's version: the RDCore that wrote them finds them there.
+- **A newer second number** (`1.6` when RDCore writes `1.5`). The project opens, and RDCore notes it in its log and shows the user a warning. The members it does not know are kept as they are, and written back when it saves the file, along with the file's version: the RDCore that wrote them finds them there.
 - **A newer first number, or a version that is not one** (`2.0`, or `v1`). RDCore notes it in its log, shows the user a warning, and reads the file as best it can. If it can read it, the project opens. When it saves the file, it keeps the file's version and the members it does not know, but it writes the members it knows the way its own format has them. If the newer format changed what one of those means, saving in the older RDCore loses that change.
 
 Only the first two numbers count: `1.0.0` is the format `1.0`. Before the format had a version of its own, RDCore stamped a project file with its own version, `1.0.0` or a `0.1.x` version: those files are in the format `1.0`, and open. RDCore reads a `build` section in a file of the format `1.0` as the format `1.1` has it.
@@ -88,7 +89,6 @@ Who is asked:
   "Folders": [],
   "SourceProject": "MyProj.vbp",
   "build": { "entryPoint": "Module1.Main" },
-  "KeepSystemTheme": true,
   "Make": { "Title": "Inventory", "Major": 1, "Minor": 2, "Revision": 0, "CompanyName": "Contoso" }
 }
 ```
@@ -102,8 +102,8 @@ Who is asked:
 |`Folders`|array of `string`|The names of all the folders in the project, whether they contain source code files or not.|
 |`SourceProject`|`string`, optional|The Visual Basic 6 project (`.vbp`) the project was imported from, by its path relative to the folder of the `.rdproj`. The import writes it, a second import of the project keeps it, and nothing else changes it. It is what makes a project an _imported_ one: a `.vbp` next to a `.rdproj` that does not record it is not an import. Absent for a project that was not imported.|
 |`build`|object, optional|What the project builds into, and where its program starts ([`ProjectBuild`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectBuild.html)). Its `outputType`, read in any case, is `Application`, a program, `ConsoleApplication`, a console program, or `Library`, which is not run. Any other value, or none, is `Application`. A console program starts as any program does, and its run gets the console's user interface: `InputBox` prompts and `MsgBox` shows its message in the console, as the `rdc` shell does. Its `entryPoint` is the procedure `rdc run` and `rdc build` start the program at, as `Module.Procedure` or `Procedure`. With none, the program starts at the `Sub Main` of the one standard module that declares one. A `build` that is not an object is no section. Absent for a program that starts at its `Sub Main`. Added in the format `1.1`. `ConsoleApplication` is in the format `1.2`: an RDCore of the format `1.1` reads it, and writes it, as `Application`.|
-|`KeepSystemTheme`|`boolean`, optional|Whether the program's forms follow the system's theme (`true`) or stay light, as Visual Basic 6.0 shows them (`false`). It is the program's `App.KeepSystemTheme` when the program starts ([**RD-VBAL §6.3**](rd-vbal.6.3.vb-app-object.md)), and the program can change it as it runs. Any value other than the JSON `true`, such as `"true"` or `1`, is `false`, and a project file is never refused for it. Written only when it is `true`. Added in the format `1.2`.|
 |`Make`|object, optional|What Visual Basic 6.0's Make tab has ([`ProjectMake`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectMake.html)): the program's `Title`, its version as `Major`, `Minor` and `Revision`, and its six version strings `Comments`, `CompanyName`, `FileDescription`, `LegalCopyright`, `LegalTrademarks` and `ProductName`, each named as the `App` property that gives it. Each member is optional, and written only when it is set. A version number is read only as a whole number from 0 to 9999, the range Visual Basic 6.0 takes, and a title or a version string only as a string; any other value is ignored, and a project file is never refused for it. A `Make` that is not an object is ignored. A member the platform does not know is kept. Absent for a project that has none. Added in the format `1.2`.|
+|`ScreenUnit`|`string`, optional|The unit of `VB.Screen`, `Pixels` or `Twips`, read in any case: a choice for a Visual Basic 6 project that has RDForms forms. Any other value is ignored and is not written back, and a project file is never refused for it. RDCore does not apply it. Added in the format `1.5`.|
 
 > [!IMPORTANT]
 > The `Name` of a project **must** be a valid _identifier name_. It **should not** be `VBA`, or any other _reserved identifier_ name. A project whose `Name` cannot be the name of a file (`..\App`, `NUL`) opens and runs, and `rdc build` and `rdc compose` refuse to write under that name.

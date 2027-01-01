@@ -247,6 +247,7 @@ A request that is made of what a document was would make a keystroke wait for it
 - **A request about that document stops.** It is answered `ContentModified` (-32801), which **LSP 3.17** §Response Message has a server answer "if it detects a content change in its unprocessed messages". The client asks again for the document as it is now.
   - This holds for a request that is running when the change arrives, and for one that starts before the change is applied.
   - A change to another document changes nothing for it.
+- **A diagnostics pull is answered `ServerCancelled` (-32802) instead,** with `retriggerRequest: true` (**LSP 3.17** §Document Diagnostics). A save of its document (`textDocument/didSave`) ends it too.
 - **A request the client cancels ends at once,** answered `RequestCancelled` (-32800), whatever the work under it is still doing.
 
 In HexIDE, a completion sent right after a keystroke, while the diagnostics and the semantic tokens of a 2,100-line module are being found, waits for neither.
@@ -266,7 +267,7 @@ A pull analyzes every module, so:
 
 - **A client that gives a `partialResultToken` is sent each module's report as it is made,** as a partial result (`$/progress`), and an empty answer. A client that does not is answered every report at once.
 - **The work is reported to the `workDoneToken`,** module by module.
-- **A change to any document gives the pull up,** answered `ContentModified` (-32801) as the change arrives: the keystroke, and the client's next request, don't wait for the whole workspace ([`IncomingDocumentChanges.WhileWorkspaceCurrentAsync`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.IncomingDocumentChanges.html)). The client pulls again, sending the result ids it has, and is answered `unchanged` for every module that did not change.
+- **A change to any document gives the pull up, as does a save or any other message the server handles in order.** It is answered `ServerCancelled` (-32802) with `retriggerRequest: true` as the message arrives, so that the message, and the client's next request, don't wait for the whole workspace ([`IncomingDocumentChanges.WhileWorkspaceDiagnosticsCurrentAsync`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.IncomingDocumentChanges.html)). The server also asks the client to pull again ([below](#refreshing-what-the-client-shows)). The client sends the result ids it has, and is answered `unchanged` for every module that did not change. A pull the client cancels asks for nothing.
 - **A dialog of a program that is open declines the pull,** as it does `textDocument/diagnostic`'s ([below](#rdcoresessioninteraction)).
 - **The workspace being defined in the environment host declines the pull,** or ends it before its next module: it is answered `ServerCancelled` (-32802) with `retriggerRequest: false`. The workspace is defined when a project is loaded, and after a change that the other modules can tell. The partial results already sent stand. Once the workspace is defined, or could not be, the server asks the client to pull again ([below](#refreshing-what-the-client-shows)); a client that takes no refresh has to pull again itself. `textDocument/diagnostic` is not declined.
 
@@ -289,6 +290,7 @@ Each is a request, which the client answers; a client that sent none of a capabi
 - **A change of the live settings** ([`workspace/configuration`](#workspaceconfiguration-and-workspacedidchangeconfiguration)).
 - **A pull declined while a dialog of a program was open,** once the last dialog is closed: `workspace/diagnostic/refresh` alone, and the result ids are what they were ([`rdcore/session/interaction`](#rdcoresessioninteraction)).
 - **A pull of the workspace declined while the workspace was being defined,** once that is over, whether it succeeded or not.
+- **A pull of the workspace ended by a change, a save or another message** ([`workspace/diagnostic`](#workspacediagnostic)): `workspace/diagnostic/refresh` alone, and the result ids are what they were.
 
 The client is asked once for a burst of changes (each keystroke of a name is one), when the burst is over (300 ms). A pull that comes before the request is not answered `unchanged` for a document whose findings may have changed: a diagnostic report's result id is of the workspace too ([**RD-VBAL §2.6.5**](rd-vbal.2.6.5.diagnostics-pipeline.md#result-identity-and-staleness)).
 

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -668,6 +669,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .WithHandler<HostDiscardHandler>()
             .WithHandler<HostRunSessionOpenHandler>()
             .WithHandler<HostRunSessionExecuteHandler>()
+            .WithHandler<HostRunSessionConstantValuesHandler>()
             .WithHandler<HostRunSessionCloseHandler>()
             .WithHandler<HostProjectReloadHandler>()
             .WithHandler<HostProjectAnalyzeHandler>()
@@ -720,25 +722,28 @@ internal class RDCoreConsoleEnvironmentHostApp(
             sessionProvider.InProcessLibraries = MachineExternal.NativeLibraries;
         }
 
-        await ComposeSessionAsync(request);
+        await ComposeSessionAsync(request.RootUri, ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>().Value,
+            ExternalServices.GetRequiredService<IFileSystem>(), projectFileLoader, sessionProvider,
+            ExternalServices.GetRequiredService<ILogger<RDCoreConsoleEnvironmentHostApp>>());
         await base.OnLanguageServerInitializeAsync(server, request, cancellationToken);
     }
 
-    private async Task ComposeSessionAsync(InitializeParams request)
+    // internal for tests: what the host does with the root it is given, with no connection.
+    internal static async Task ComposeSessionAsync(DocumentUri? rootUri, SdkAppOptions settings, IFileSystem fileSystem, IProjectFileLoader projectFileLoader,
+        IEnvironmentSessionProvider sessionProvider, ILogger logger)
     {
-        if (request.RootUri is null)
+        if (rootUri is null)
         {
-            LogIfEnabled(LogLevel.Warning, "No RootUri in the initialize request; the runtime session will not be composed.");
+            logger.LogWarning("No RootUri in the initialize request; the runtime session will not be composed.");
             return;
         }
 
         try
         {
             // a folder with no project file is the project it holds, as the language server makes it up.
-            var settings = ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>().Value;
             var workspace = settings.Workspace;
             var language = workspace.SupportedLanguage;
-            var root = request.RootUri.GetFileSystemPath();
+            var root = rootUri.GetFileSystemPath();
             ProjectFile project;
             try
             {
@@ -748,23 +753,22 @@ internal class RDCoreConsoleEnvironmentHostApp(
             {
                 // a project file that can't be read loads no project, as the language server loads none: what the client runs is still run, in a project
                 // with no modules at the workspace root.
-                LogIfEnabled(LogLevel.Warning, $"⚠️ The project file could not be read; the runtime session has no project modules:\n{exception}");
+                logger.LogWarning(exception, "⚠️ The project file could not be read; the runtime session has no project modules.");
                 project = new ProjectFile(root, new RDCoreProject { Name = RDCoreProject.DefaultName });
             }
 
             // the constants of the command line are the project's, over those of its file. The code of each project it references binds against that
             // project's own references, which the session holds too.
-            var referenced = await ProjectReferenceTree.OfHostAsync(ExternalServices.GetRequiredService<IFileSystem>(), projectFileLoader, root,
-                project.ProjectInfo, ExternalServices.GetRequiredService<ILogger<RDCoreConsoleEnvironmentHostApp>>());
+            var referenced = await ProjectReferenceTree.OfHostAsync(fileSystem, projectFileLoader, root, project.ProjectInfo, logger);
             // the environment is the one the host's settings say once initialize settled them - the folder it names, the language it names - and not the
             // one it was started with: the host is started before the language server is initialized.
             sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), RuntimeEnvironmentProfile.Of(settings, language),
                 [.. referenced.Select(each => new ReferencedProject(each.Name, each.Project))]);
-            LogIfEnabled(LogLevel.Information, "✅ Runtime session composed from the workspace project");
+            logger.LogInformation("✅ Runtime session composed from the workspace project");
         }
         catch (Exception exception)
         {
-            LogIfEnabled(LogLevel.Error, $"❌ Runtime session could not be composed:\n{exception}");
+            logger.LogError(exception, "❌ Runtime session could not be composed.");
         }
     }
 }

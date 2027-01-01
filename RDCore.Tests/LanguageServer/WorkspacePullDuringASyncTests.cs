@@ -40,14 +40,17 @@ public sealed class WorkspacePullDuringASyncTests
         });
         var symbols = Substitute.For<ISymbolSyncService>();
         symbols.DeclinesPull().Returns(_ => asked >= before);
+        var refresh = Substitute.For<IWorkspaceRefresh>();
         var handler = new WorkspaceDiagnosticHandler(documents, new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance), diagnostics,
             Substitute.For<IDocumentLifecycleService>(), symbols, new WorkProgressReporter(), new IncomingDocumentChanges(), Substitute.For<ILanguageServerFacade>(),
-            Substitute.For<ISerializer>(), new OpenDialogs());
+            Substitute.For<ISerializer>(), new OpenDialogs(), refresh);
 
         var declined = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => handler.Handle(new WorkspaceDiagnosticParams(), CancellationToken.None));
 
         Assert.AreEqual(before, asked, "modules asked about");
         Assert.AreEqual(ErrorCodes.ServerCancelled, declined.Code);
         Assert.IsFalse(((DiagnosticServerCancellationData)declined.Error!).RetriggerRequest, "the client is asked to pull again after the sync");
+        // asked now, the client would pull, be declined, and be asked again for as long as the sync lasts.
+        refresh.DidNotReceive().PullsDeclined();
     }
 }

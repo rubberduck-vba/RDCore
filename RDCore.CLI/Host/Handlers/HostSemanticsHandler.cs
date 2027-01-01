@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.Diagnostics;
@@ -27,7 +29,8 @@ namespace RDCore.CLI.Host.Handlers;
 /// </para>
 /// </remarks>
 internal sealed class HostSemanticsHandler(
-    IEnvironmentSessionProvider sessionProvider, IProjectAnalysisSessions analyses, AnnotationCatalogue? extensionAnnotations = null)
+    IEnvironmentSessionProvider sessionProvider, IProjectAnalysisSessions analyses, AnnotationCatalogue? extensionAnnotations = null,
+    ILogger<HostSemanticsHandler>? logger = null)
     : RDCoreRequestHandler<HostSemanticsParams, HostSemanticsResult>
 {
     protected override async Task<HostSemanticsResult> HandleAsync(HostSemanticsParams request, CancellationToken token)
@@ -35,7 +38,8 @@ internal sealed class HostSemanticsHandler(
         if (SessionOf(request) is not ({ } image, { } session))
         {
             // not an error: the session is composed on the LSP initialize handshake, so a request can arrive first; and a project the host was not asked to
-            // analyze has no model.
+            // analyze has no model. It is said all the same: a client is shown no compile error of what is answered so.
+            SayWithoutSession(request);
             return new HostSemanticsResult { Json = PlatformJson.Serialize(new SemanticsPayload([])) };
         }
 
@@ -63,6 +67,18 @@ internal sealed class HostSemanticsHandler(
             .Select(ModuleSemanticsDto.From);
 
         return new HostSemanticsResult { Json = PlatformJson.Serialize(new SemanticsPayload([.. models])) };
+    }
+
+    // the roots a module was asked for under that no session has: each is said once, as a client asks for its modules over and over.
+    private readonly ConcurrentDictionary<Uri, bool> _withoutSession = new(SymbolUri.RootComparer);
+
+    private void SayWithoutSession(HostSemanticsParams request)
+    {
+        if (logger is not null && sessionProvider.WorkspaceRoot is { } running && request.ModuleUri is { } module
+            && SymbolUri.ProjectRootOf(module) is var root && _withoutSession.TryAdd(root, true))
+        {
+            logger.LogInformation("🔎 No session has a project at {root}: its modules have no semantics. The runtime session's project is at {running}.", root, running);
+        }
     }
 
     // the code of the session the module asked for is in: that of the project its address is under, which the runtime session's root may be too.

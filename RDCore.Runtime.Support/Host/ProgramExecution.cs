@@ -417,6 +417,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
         // an edit of an array's bounds applies now; one made while it runs or waits takes no value from it (HeldDefinitions).
         HeldDefinitions.Start(session);
+
+        // the session's symbols are now the ones the program runs with: what was compiled for those before an edit is let go of.
+        provider.Image.Compiler.LetGoOfOlderCode(session);
         PrepareOutside(session);
 
         return await (invoked is not null

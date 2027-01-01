@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -267,13 +268,18 @@ public sealed class ClientWithoutOmniSharpTests
     }
 
     // what the environment host finds of the module's code is asked for by the module's address under the root, as the analysis the diagnostics extensions
-    // are given is: the root of a client that opens no folder addresses the host's module, and an expression of it is described.
+    // are given is: the root of a client that opens no folder addresses the host's module, and an expression of it is described. So does the root of one that
+    // starts the server on the folder with a slash at its end, and opens it without one; and of one that has the folder by the short name Windows gives it,
+    // which is the name its documents have too.
     [TestMethod]
-    public async Task AClientThatOpensNoFolder_IsToldWhatTheHostFindsOfAnExpression()
+    [DataRow(false, "", false, DisplayName = "a client that opens no folder")]
+    [DataRow(true, "/", false, DisplayName = "a client that starts the server on its folder with a slash at the end")]
+    [DataRow(true, "", true, DisplayName = "a client that has its folder by a short name")]
+    public async Task AClientIsToldWhatTheHostFindsOfAnExpression(bool opensAFolder, string atTheEnd, bool byShortName)
     {
-        await using var platform = await Platform.StartAsync();
+        await using var platform = await Platform.StartAsync(atTheEnd: atTheEnd, byShortName: byShortName);
         var rpc = platform.Rpc;
-        var initialize = await rpc.RequestAsync(1, "initialize", platform.InitializeParams(AsHexIdeDeclaresButProgress, opensAFolder: false));
+        var initialize = await rpc.RequestAsync(1, "initialize", platform.InitializeParams(AsHexIdeDeclaresButProgress, opensAFolder));
         Assert.IsNull(initialize["error"], initialize.ToJsonString());
         await rpc.NotifyAsync("initialized", new JsonObject());
         var handshake = await rpc.RequestAsync(2, RDCorePlatformProtocol.PlatformInitialize, JsonNode.Parse(ClaimsDialogs)!.AsObject());
@@ -291,6 +297,11 @@ public sealed class ClientWithoutOmniSharpTests
             new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = platform.ModuleUri }, ["identifier"] = "rdcore" });
         Assert.IsNull(pulled["error"], pulled.ToJsonString());
         _ = await rpc.FirstAsked(DiagnosticRefresh);
+
+        // the module is in the project once: under two addresses, it would conflict with itself.
+        pulled = await rpc.RequestAsync(6, "textDocument/diagnostic",
+            new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = platform.ModuleUri }, ["identifier"] = "rdcore" });
+        Assert.IsFalse(pulled.ToJsonString().Contains("VBC09386", StringComparison.Ordinal), pulled.ToJsonString());
 
         // Twice(2) in Debug.Print Twice(2).
         var described = await rpc.RequestAsync(4, "rdcore/semantics/describe",
@@ -990,7 +1001,7 @@ public sealed class ClientWithoutOmniSharpTests
         // workspace's files are then in no folder of its.
         public static async Task<Platform> StartAsync(
             int others = 0, string? projectFile = null, string? language = null, IReadOnlyDictionary<string, string>? files = null,
-            bool fileLevelStatements = false, bool startedOnAFolder = true)
+            bool fileLevelStatements = false, bool startedOnAFolder = true, string atTheEnd = "", bool byShortName = false)
         {
             var root = Path.Combine(Path.GetTempPath(), "RDCore", "raw-client", Guid.NewGuid().ToString("N"));
             var workspace = Path.Combine(root, "Workspace");
@@ -1009,10 +1020,15 @@ public sealed class ClientWithoutOmniSharpTests
                 File.WriteAllText(Path.Combine(workspace, $"Other{index}.bas"), OtherModule(index));
             }
 
+            if (byShortName)
+            {
+                workspace = ShortNameOf(workspace);
+            }
+
             var launch = RDCoreLanguageServerLaunch.Prepare(new RDCoreLanguageServerLaunchOptions
             {
                 PlatformRoot = TestPlatformRoot.Directory,
-                Workspace = new Uri(workspace).AbsoluteUri,
+                Workspace = new Uri(workspace).AbsoluteUri + atTheEnd,
             });
             var start = launch.ToProcessStartInfo();
             if (!startedOnAFolder)
@@ -1100,6 +1116,28 @@ public sealed class ClientWithoutOmniSharpTests
             }
         }
     }
+
+    // the 8.3 path Windows has for a folder, when the volume keeps one.
+    private static string ShortNameOf(string folder)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("a short name is Windows' own");
+        }
+
+        var buffer = new char[1024];
+        var length = GetShortPathName(folder, buffer, buffer.Length);
+        var path = new string(buffer, 0, Math.Clamp(length, 0, buffer.Length));
+        if (!path.Contains('~'))
+        {
+            Assert.Inconclusive($"the volume keeps no short name of {folder}: '{path}'");
+        }
+
+        return path;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetShortPathName(string path, [Out] char[] buffer, int length);
 
     // the end of the language server's log, which says what it did with what it was sent.
     private static string LogOf(string root) => string.Join('\n', WholeLogOf(root).Split('\n').TakeLast(60));

@@ -38,8 +38,8 @@ internal interface IWorkspaceRefresh
     void ReferencesChanged();
 
     /// <summary>
-    /// A diagnostics pull of the client was declined, and nothing changed: the client is asked to pull its diagnostics again, and nothing else, once the burst
-    /// of changes is over. <see cref="Generation"/> is what it was: what the client was last answered is still what is found out.
+    /// A diagnostics pull of the client was declined, or ended before it was answered: the client is asked to pull its diagnostics again, and nothing else,
+    /// once the burst of changes is over. <see cref="Generation"/> is what it was: a pull is not itself a change.
     /// </summary>
     void PullsDeclined();
 

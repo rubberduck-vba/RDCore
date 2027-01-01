@@ -11,12 +11,15 @@ using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -25,6 +28,7 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Runtime;
@@ -262,18 +266,33 @@ public sealed class RunSessions(
     /// <see cref="RDCoreComponentErrors.UnknownSession"/>: the session is closed or was never opened. <see cref="RDCoreComponentErrors.HostBusy"/>: a
     /// program runs in the shell's session or in another run session.
     /// </exception>
-    public async Task<HostRunSessionExecuteResult> ExecuteAsync(HostRunSessionExecuteParams request, CancellationToken token)
+    public Task<HostRunSessionExecuteResult> ExecuteAsync(HostRunSessionExecuteParams request, CancellationToken token)
+        => InSessionAsync(request.SessionId, run => run.ExecuteAsync(request, errorDetails, token));
+
+    /// <summary>
+    /// Evaluates constant expressions in a run session, as if they were written in the declarations section of a module of its project
+    /// (<strong>MS-VBAL §5.6.16.1</strong>).
+    /// </summary>
+    /// <param name="request">The run session, the module, the expressions and the type their values are Let-coerced to.</param>
+    /// <param name="token">The cancellation of the request.</param>
+    /// <returns>One answer for each expression, in their order; none when the project does not run or has no such module.</returns>
+    /// <exception cref="RpcErrorException">The request is refused as a run is (<see cref="ExecuteAsync"/>).</exception>
+    public Task<HostRunSessionConstantValuesResult> ConstantValuesAsync(HostRunSessionConstantValuesParams request, CancellationToken token)
+        => InSessionAsync(request.SessionId, run => Task.FromResult(run.ConstantValues(request, errorDetails, _logger, token)));
+
+    // what is asked of a run session, while nothing else runs on the host.
+    private async Task<T> InSessionAsync<T>(string id, Func<RunSession, Task<T>> ask)
     {
         await CloseStaleAsync();
         RunSession? run;
         lock (_lock)
         {
-            _ = _sessions.TryGetValue(request.SessionId, out run);
+            _ = _sessions.TryGetValue(id, out run);
         }
 
         if (run is null)
         {
-            throw Refused(RDCoreComponentErrors.UnknownSession, Verbose(Resources.Host_RunSessionNotOpen, request.SessionId));
+            throw Refused(RDCoreComponentErrors.UnknownSession, Verbose(Resources.Host_RunSessionNotOpen, id));
         }
 
         if ((shell.IsComposed && shell.Execution.State is ProgramState.Running) || Interlocked.CompareExchange(ref _running, 1, 0) != 0)
@@ -283,7 +302,7 @@ public sealed class RunSessions(
 
         try
         {
-            return await run.ExecuteAsync(request, errorDetails, token);
+            return await ask(run);
         }
         finally
         {
@@ -355,13 +374,14 @@ public sealed class RunSessions(
     }
 
     // the root of the project a client names by its project file: the folder that holds the .rdproj, as the host composes it under (SymbolUri.Root of the
-    // folder's path). A folder names the project it holds.
+    // folder's path). A folder names the project it holds. The path is read as every root's is, however the client escapes it.
     private static Uri RootOf(Uri projectUri)
-        => SymbolUri.Root(projectUri.IsAbsoluteUri && projectUri.IsFile
-            && projectUri.AbsolutePath.EndsWith(".rdproj", StringComparison.OrdinalIgnoreCase)
-            && Path.GetDirectoryName(projectUri.LocalPath) is { Length: > 0 } folder
-                ? folder
-                : SymbolUri.FolderOf(projectUri));
+    {
+        var path = SymbolUri.FolderOf(projectUri);
+        return SymbolUri.Root(path.EndsWith(".rdproj", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(path) is { Length: > 0 } folder
+            ? folder
+            : path);
+    }
 
     private static RpcErrorException Refused(int code, string message) => new(code, error: null!, message);
 
@@ -496,6 +516,46 @@ public sealed class RunSessions(
             }
 
             return Answer(result, reports, reset: result.Outcome is ExecutionOutcome.Halted) with { DurationMilliseconds = duration };
+        }
+
+        // none when no procedure of the project runs, for the reasons ExecuteAsync gives: the answer to a run says which.
+        public HostRunSessionConstantValuesResult ConstantValues(
+            HostRunSessionConstantValuesParams request, IErrorDetailsRecorder errorDetails, ILogger logger, CancellationToken token)
+        {
+            var session = Provider.Session;
+            if (refusal is not null || !session.Symbols.TryGetModule(request.ModuleName, out var module) || HeldDefinitions.FailedToLoad(session).Count > 0)
+            {
+                return new();
+            }
+
+            VBType? type = null;
+            if (request.DeclaredType is { } name && !IntrinsicVBTypes.TryResolve(name, session.Environment.Is64Bit, out type))
+            {
+                throw new ArgumentException($"'{name}' is not the name of an intrinsic type.");
+            }
+
+            var expressions = RuntimeExecutionPipeline.Create(session, Provider.Image, errorDetails, token, outside: Provider.Outside).Expressions;
+            return new()
+            {
+                Values = [.. request.Expressions.Unwrap<IReadOnlyList<ExpressionNode>>().Select(
+                    expression => AnswerOf(expressions.EvaluateConstant(session, module, expression, type), module, logger))],
+            };
+        }
+
+        // what a constant expression came to; with neither a value nor an error, it is not one. An evaluation that ends in neither is a gap of the platform.
+        private static RunConstantValue AnswerOf(RuntimeSemanticsEvaluationResult? result, VBModuleSymbol module, ILogger logger)
+        {
+            var answer = new RunConstantValue
+            {
+                Value = result is { IsSuccess: true, Result: { } value } ? value.ToRunValue() : null,
+                ErrorNumber = result?.ErrorInfo?.ErrorId,
+            };
+            if (result is not null && answer is { Value: null, ErrorNumber: null })
+            {
+                logger.LogWarning("⚠️ A constant expression of {module} has no value.", module.Name);
+            }
+
+            return answer;
         }
 
         // the arguments in the order of the parameters, each coerced to its parameter's declared type (MS-VBAL §5.3.1.11): Set-coerced to a class or Object,

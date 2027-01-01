@@ -16,7 +16,7 @@ using RDCore.SDK.Workspace;
 using RDCore.Tests.Cli;
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
-using System.Text.Json;
+using System.Text;
 
 namespace RDCore.Tests.Runtime.Application;
 
@@ -188,26 +188,25 @@ public sealed class AppObjectTests
         CollectionAssert.AreEqual(new[] { false, true, false }, ToldTheme(forms));
     }
 
-    // the project's value is App's until the program assigns another, and the form host is told it as the session is composed: before any form is made.
+    // a project file that has the KeepSystemTheme member, which the platform does not read, opens: the program's forms are light until its code says
+    // otherwise, and the form host, which outlives a session, is told so as the session is composed.
     [TestMethod]
-    [DataRow(true, DisplayName = "the project keeps the system's theme")]
-    [DataRow(false, DisplayName = "the project stays light")]
-    public void App_KeepSystemTheme_IsTheProjects_AndTheFormHostIsToldIt_AsTheSessionIsComposed(bool keep)
+    public async Task App_KeepSystemTheme_StartsFalse_WhateverTheProjectFileSays_AndTheFormHostIsToldIt()
     {
         var forms = Substitute.For<IFormHost>();
-        var project = new RDCoreProject { Name = "Project1", KeepSystemTheme = keep };
-        var files = new MockFileSystem(new Dictionary<string, MockFileData>
-        {
-            [Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName)] = new(JsonSerializer.Serialize(new ProjectFile(ModuleWorkspace.Root, project))),
-        });
+        var json = $$"""
+            { "Version": "{{ProjectFile.SchemaVersion}}", "ProjectInfo": { "Name": "Project1", "KeepSystemTheme": true } }
+            """;
+        var project = (await ProjectFile.ReadAsync(new MemoryStream(Encoding.UTF8.GetBytes(json)), ModuleWorkspace.Root)).ProjectInfo;
+        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName)] = new(json) });
         using var provider = new EnvironmentSessionProvider(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), files,
             NullLogger<EnvironmentSessionProvider>.Instance, outside: MachineExternal.World with { Forms = forms });
 
         var session = provider.Compose(project, new Uri(ModuleWorkspace.Root));
 
-        Assert.AreEqual(keep, SessionApplication.Of(session).KeepSystemTheme);
-        CollectionAssert.AreEqual(new[] { keep }, ToldTheme(forms));
-        Assert.IsFalse(forms.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(IFormHost.Create)), "no form is made as a session is composed");
+        Assert.AreEqual("Project1", project.Name);
+        Assert.IsFalse(SessionApplication.Of(session).KeepSystemTheme);
+        CollectionAssert.AreEqual(new[] { false }, ToldTheme(forms));
     }
 
     // App.Title, the project's name until the program assigns another, names the application of the forms' windows: the form host is told it as the session

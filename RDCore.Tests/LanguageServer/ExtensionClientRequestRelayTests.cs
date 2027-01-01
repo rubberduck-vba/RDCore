@@ -38,6 +38,9 @@ public sealed class ExtensionClientRequestRelayTests
             return this;
         }
 
+        public IRDCoreLSPHandlerConfigurationBuilder WithSelfContainedJsonRequest(string method, Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler)
+            => throw new NotSupportedException();
+
         public IRDCoreLSPHandlerConfigurationBuilder WithJsonNotification(string method, Func<JsonElement?, CancellationToken, Task> handler)
         {
             Notifications.Add(method, handler);

@@ -26,11 +26,42 @@ internal sealed partial class ProcedureAnalysis
     // the instruction being translated gives no record or array field by reference: the interpreter makes the calls that do.
     private bool _withoutGivenFields;
 
+    // what a function returns is not put by compiled code where the instruction being translated assigns it (TakesWhatIsReturned).
+    private bool _withoutPlacing;
+
     // a Let of a scalar, String or Variant variable of the activation or of the function result variable, of a field of a record, of a member of an object,
     // or of an element of an array, a call statement, a Debug.Print, a condition of an If or a loop, the bounds of a For, the selector of a Select Case or
     // the values of a Case, that calls a function inside an expression, is translated with what it reads and what it calls known (CallNode, KnownNode).
     // Every other instruction is translated as any instruction is.
     private CompiledStep? AnalyzeInstruction(Instruction instruction)
+    {
+        var before = _reasons.Count;
+        if (InstructionOf(instruction) is { } step)
+        {
+            return step;
+        }
+
+        if (instruction.Node is not AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } assignment
+            || !TakesWhatIsReturned(assignment))
+        {
+            return null;
+        }
+
+        // a Let whose target compiled code cannot give what the call returns is translated again without it: the interpreter assigns what a call returns
+        // (AssignedCallOf), or runs the statement.
+        ForgetReasonsSince(before);
+        _withoutPlacing = true;
+        try
+        {
+            return InstructionOf(instruction);
+        }
+        finally
+        {
+            _withoutPlacing = false;
+        }
+    }
+
+    private CompiledStep? InstructionOf(Instruction instruction)
     {
         _nesting = NestingOf(instruction);
         try
@@ -88,7 +119,8 @@ internal sealed partial class ProcedureAnalysis
                 when IsTextTarget(Bind(assignment.Target))
                 => CallsInsideText(Bind(assignment.Value)),
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } assignment }
-                => IsNestedTarget(assignment.Target)
+                => TakesWhatIsReturned(assignment)
+                || IsNestedTarget(assignment.Target)
                 && (CallsInside(Bind(assignment.Value)) || SubscriptsCall(assignment.Target)
                     || CallsForAnotherKind(Bind(assignment.Target), Bind(assignment.Value))),
             // a Debug.Print of an item that calls a function of the workspace.
@@ -136,8 +168,8 @@ internal sealed partial class ProcedureAnalysis
 
     // what a Let that calls inside its value, or inside a subscript of its target, assigns: a variable (IsScalarTarget); a property of the class whose code
     // runs, named alone (OwnPropertyOf); a field of a record, a member of an object, or an element of an array of a scalar type or of Variants, each found
-    // once the value is evaluated, after its calls, as the interpreter finds it (MS-VBAL §5.4.3.8). A String field of variable length is not among them: no
-    // step of these assigns it, and a Let of it is translated as any is.
+    // once the value is evaluated, after its calls, as the interpreter finds it (MS-VBAL §5.4.3.8). A String field or element of variable length is not among
+    // them (TakesWhatIsReturned).
     private bool IsNestedTarget(ExpressionNode target)
     {
         var bound = Bind(target);
@@ -148,6 +180,50 @@ internal sealed partial class ProcedureAnalysis
             IndexExpressionNode => (FieldElementOf(bound) ?? bound) is BoundIndex index && ArrayOf(index.Callee) is { Class: ElementClass.Scalar or ElementClass.Variant },
             _ => false,
         };
+    }
+
+    // whether a Let of a target other than a variable calls a function of the workspace for its value, which compiled code then puts there itself, as it puts
+    // the value of an operation: an element of an array, a field of a record, or a property or a public variable of an object, found once the function
+    // returned (RD-VBAL §5.4.3.8). What a function returns as a Variant is assigned to a Variant whatever it is, an object or an array included, and a
+    // value that compiled code does not convert to the kind of the target without declining it (a Currency to an integer type) is converted by the
+    // interpreter: both are its to assign. A String is put where the target holds one and no subscript of it calls, a text that calls inside it included.
+    private bool TakesWhatIsReturned(AssignmentStatementNode assignment)
+    {
+        if (_withoutPlacing)
+        {
+            return false;
+        }
+
+        var (target, value) = (Bind(assignment.Target), Bind(assignment.Value));
+        var element = assignment.Target is IndexExpressionNode && ElementOf(target) is { } index ? ArrayOf(index.Callee) : null;
+        var field = assignment.Target is MemberAccessExpressionNode ? RecordFieldOf(target)?.Type : null;
+        if (element is { Class: ElementClass.Text } || IsText(field))
+        {
+            return CallsWorkspace(value) && !SubscriptsCall(assignment.Target);
+        }
+
+        if (FunctionCalledBy(value) is not { } function || ReturnedType(function) is not { } returned)
+        {
+            return false;
+        }
+
+        var from = ScalarKinds.Of(returned);
+        return assignment.Target switch
+        {
+            SimpleNameExpressionNode => OwnPropertyOf(target) is not null && (from is not null || IsText(returned)),
+            IndexExpressionNode => element?.Class switch
+            {
+                ElementClass.Scalar => IsGiven(element.Kind),
+                ElementClass.Variant => from is not null || returned is VBVariantType || IsText(returned) && !SubscriptsCall(assignment.Target),
+                _ => false,
+            },
+            MemberAccessExpressionNode when IsMemberOfAnObject(target) => from is not null || IsText(returned),
+            MemberAccessExpressionNode => field is VBVariantType ? from is not null : IsGiven(ScalarKinds.Of(field)),
+            _ => false,
+        };
+
+        bool IsGiven(ScalarKind? kind)
+            => kind is { } to && (from is { } given ? PayloadOperations.DeclinesOnlyOutOfRange(given, to) : returned is VBVariantType);
     }
 
     // whether a subscript of the element a Let assigns calls (`this.State(Position.X, Position.Y) = Hit`): made after a value that calls is evaluated,
@@ -291,8 +367,13 @@ internal sealed partial class ProcedureAnalysis
     // with arguments, as a member of an object, or by its bare name (the procedure's own name is its result variable). None of the standard library, nor a
     // Declare.
     private VBTypeMemberSymbol? TextCalledBy(BoundNode node)
+        => _nesting is not null && FunctionCalledBy(node) is { } function && IsText(ReturnedType(function)) ? function : null;
+
+    // the function or the Property Get of the workspace a node is a call of: with arguments, as a member of an object, or by its bare name, not the
+    // procedure's own, which is its result variable.
+    private VBTypeMemberSymbol? FunctionCalledBy(BoundNode node)
     {
-        var function = _nesting is null ? null : node switch
+        var function = node switch
         {
             BoundCall { Procedure: VBTypeMemberSymbol called } => called,
             BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } => called,
@@ -300,9 +381,7 @@ internal sealed partial class ProcedureAnalysis
             _ => null,
         };
 
-        return function is not null && IsWorkspaceProcedure(function) && IsText(ReturnedType(function))
-                ? function
-                : null;
+        return function is not null && IsWorkspaceProcedure(function) ? function : null;
     }
 
     // a function of the workspace that returns a String, called inside the text of an instruction that calls, as NestedCall calls one of a scalar type: what
@@ -470,6 +549,9 @@ internal sealed partial class ProcedureAnalysis
         MemberLetStep let => Admits(let.Value),
         ElementLetStep let => Admits(let.Value) && let.Element.Subscripts.All(Admits),
         VariantElementLetStep let => Admits(let.Value) && let.Element.Subscripts.All(Admits),
+        TextElementLetStep { Element.Subscripts: var subscripts } let => Admits(let.Value) && subscripts.All(AdmitsReadAfterTheValue),
+        VariantElementTextLetStep { Element.Subscripts: var subscripts } let => Admits(let.Value) && subscripts.All(AdmitsReadAfterTheValue),
+        FieldTextLetStep let => Admits(let.Value),
         CallStep call => call.Arguments.All(Admits) && Admits(call.ReceiverCall),
         SetStep { Source: ObjectCallOperand { Call: var source } } => Admits(source),
         SetStep { Source: NewOperand } => true,
@@ -489,6 +571,10 @@ internal sealed partial class ProcedureAnalysis
     };
 
     private static bool Admits(TextNode node) => Admits(new[] { node });
+
+    // a subscript of the target of a Let of a text, which calls nothing: the interpreter given the statement after a call of the subscript would read the
+    // Strings of the text again.
+    private static bool AdmitsReadAfterTheValue(PayloadNode subscript) => Admits(subscript) && !CallsTheWorkspace(subscript);
 
     // the items of a Debug.Print, which compiled code evaluates all before it writes the first. The interpreter writes each item before it evaluates the next
     // (MS-VBAL §5.4.5.8): an item after the first that calls is the interpreter's, since what the call writes, or an error it raises, comes after the items
@@ -557,6 +643,10 @@ internal sealed partial class ProcedureAnalysis
                 calledAfter = true;
                 return call.Arguments.All(Admits) && Admits(call.ReceiverCall);
 
+            // the typed form of a function of the library that returns a String, made where it is written: one left of a call is the interpreter's to make.
+            case IntrinsicTextNode intrinsic:
+                return !calledAfter && AdmitsArguments(intrinsic.Arguments, ref calledAfter);
+
             default:
                 return false;
         }
@@ -568,17 +658,42 @@ internal sealed partial class ProcedureAnalysis
         return Admits(payload);
     }
 
+    // the arguments of a typed form, which are evaluated left to right: one that calls is its only argument (FormOf).
+    private static bool AdmitsArguments(IReadOnlyList<PayloadNode> arguments, ref bool calledAfter)
+    {
+        foreach (var argument in arguments)
+        {
+            if (!(argument is TextArgumentNode { Value: var text } ? Admits(text, ref calledAfter) : Admits(argument, ref calledAfter)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // what is made of Strings, a comparison or the typed form of a function of the library, known once it is made: a String read left of a call inside it is
+    // the interpreter's to read, as in a text.
+    private static bool AdmitsOfTexts(PayloadNode node)
+    {
+        var calledAfter = false;
+        return node is TextCompareNode compare
+            ? Admits(compare.Right, ref calledAfter) && Admits(compare.Left, ref calledAfter)
+            : AdmitsArguments(((IntrinsicNode)node).Arguments, ref calledAfter);
+    }
+
     // an object given to a call is read as the call is made, after the calls left of it, where the interpreter reads it (CompiledActivation.SetObject).
     private static bool Admits(PayloadNode node) => node switch
     {
+        KnownNode { Value: TextCompareNode or IntrinsicNode } made => AdmitsOfTexts(made.Value),
         KnownNode { Value: MemberFieldNode { ReceiverCall: { } returned } } => Admits(returned),
         // an element, read once its subscripts are evaluated, calls among them; and one given by reference, found as they are.
         KnownNode { Value: ElementNode element } => element.Subscripts.All(Admits),
         ElementAliasNode alias => alias.Subscripts.All(Admits),
         ObjectArgumentNode { Call: { } returned } => Admits(returned),
         // the selector of a Select Case is what its Select evaluated, which no call changes.
-        KnownNode or ConstantNode or ReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode
-            or OmittedArgumentNode => true,
+        KnownNode or ConstantNode or ReferenceNode or TextReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode
+            or AliasReferenceNode or SelectorNode or OmittedArgumentNode => true,
         CallNode call => call.Arguments.All(Admits) && Admits(call.ReceiverCall),
         LibraryCallNode library => library.Arguments.All(argument => argument is VariantOfNode { Value: var value } && Admits(value) || argument is CallValueNode && Admits(argument)),
         ConvertNode convert => Admits(convert.Operand),
@@ -596,20 +711,12 @@ internal sealed partial class ProcedureAnalysis
         TruthNode truth => Admits(truth.Value),
         // what a call returns, compared with Nothing or with what another returns: an object read (of a variable, a field, an element) is not known.
         ElementIsNode compared => Admits(compared.Left) && Admits(compared.Right),
-        // a String given to a call by value: its text, evaluated as the call is made, where the interpreter evaluates it, when it calls nothing. A text that
-        // calls, and a String variable given by reference, which the call may change before the expression reads it where compiled code does not see a
-        // read of it (ReadAndPassed), are the interpreter's.
-        TextArgumentNode { Value: var text } => CallsNothing(text),
+        // a String given to a call by value: its text, evaluated where the interpreter evaluates it.
+        TextArgumentNode { Value: var text } => Admits(text),
         // the elements of a ParamArray, collected as the call is made: none of them calls (ParamArrayOf).
         ParamArrayArgumentNode collected => collected.Elements.All(Admits),
         _ => false,
     };
-
-    private static bool CallsNothing(TextNode text)
-    {
-        var calls = false;
-        return Admits(text, ref calls) && !calls;
-    }
 
     private static bool Admits(ObjectOperand? operand) => operand switch
     {
@@ -663,7 +770,7 @@ internal sealed partial class ProcedureAnalysis
             .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
         var arguments = new HashSet<KnownNode>(given.SelectMany(list => list.SelectMany(Within)).OfType<KnownNode>(), ReferenceEqualityComparer.Instance);
         // a whole number joined to a String is an operand of an operation of the String type, which is read when it is computed.
-        var early = step is not (TextLetStep or TextResultLetStep or PrintStep) && nodes.All(node => IsReadWhereWritten(node.Kind));
+        var early = TextsOf(step).Count == 0 && nodes.All(node => IsReadWhereWritten(node.Kind));
 
         var byReference = Parameters.Where(parameter => parameter.ByReference).Select(parameter => parameter.Slot).ToHashSet();
         var aliased = passed.Overlaps(byReference);
@@ -723,17 +830,17 @@ internal sealed partial class ProcedureAnalysis
     // a & before its right, an item before the next. MS-VBA reads such an operand when its operation is computed (RD-VBAL §5.6.9.2), after every call,
     // and so does compiled code: it reads it where it is written, after the calls, in the cell the variable is held in. A Static has module extent and
     // outlives the activation (MS-VBAL §5.4.3.1, §2.3), so its cell is the one a call of the procedure itself writes it in. What a call left it is
-    // what each reads. A text compiled code does not know of is taken to call: what is read left of it is left to the rule above.
+    // what each reads. A text compiled code does not know of is taken to call: what is read left of it is left to the rule above. So are the reads of the
+    // subscripts of the element a Let assigns, when none of them calls: the element is found once the value is evaluated (RD-VBAL §5.4.3.8), as
+    // ProcedureEmitter.EmitElementAndValue finds it.
     private static HashSet<KnownNode> ReadAfterEveryCall(CompiledStep step)
     {
         var after = new HashSet<KnownNode>(ReferenceEqualityComparer.Instance);
-        IReadOnlyList<TextNode> texts = step switch
+        var texts = TextsOf(step);
+        if (SubscriptsOf(step) is { } subscripts && !subscripts.Any(CallsTheWorkspace))
         {
-            TextLetStep let => [let.Value],
-            TextResultLetStep let => [let.Value],
-            PrintStep print => print.Items,
-            _ => [],
-        };
+            after.UnionWith(subscripts.SelectMany(Within).OfType<KnownNode>());
+        }
 
         var calledAfter = false;
         for (var i = texts.Count - 1; i >= 0; i--)
@@ -763,6 +870,13 @@ internal sealed partial class ProcedureAnalysis
                 case ChrTextNode { Code: var code }:
                     CollectPayload(code);
                     return;
+                case IntrinsicTextNode { Arguments: var arguments }:
+                    foreach (var argument in arguments)
+                    {
+                        CollectPayload(argument);
+                    }
+
+                    return;
                 default:
                     calledAfter = true;
                     return;
@@ -782,6 +896,27 @@ internal sealed partial class ProcedureAnalysis
             }
         }
     }
+
+    // the texts a step assigns or prints, in the order they are evaluated; none for any other step.
+    private static IReadOnlyList<TextNode> TextsOf(CompiledStep step) => step switch
+    {
+        TextLetStep let => [let.Value],
+        TextResultLetStep let => [let.Value],
+        FieldTextLetStep let => [let.Value],
+        TextElementLetStep let => [let.Value],
+        VariantElementTextLetStep let => [let.Value],
+        PrintStep print => print.Items,
+        _ => [],
+    };
+
+    private static IReadOnlyList<PayloadNode>? SubscriptsOf(CompiledStep step) => step switch
+    {
+        ElementLetStep let => let.Element.Subscripts,
+        VariantElementLetStep let => let.Element.Subscripts,
+        TextElementLetStep let => let.Element.Subscripts,
+        VariantElementTextLetStep let => let.Element.Subscripts,
+        _ => null,
+    };
 
     // the types of an operand MS-VBA reads where it is written, before a call right of it changes it (RD-VBAL §5.6.9.2): what compiled code reads, and the
     // interpreter. An operand of another type is read when its operation is computed, which compiled code leaves to the interpreter.

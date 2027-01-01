@@ -396,9 +396,8 @@ public sealed class EnvironmentSessionProvider(
         SessionApplication.Of(_session).Runs(project.Name, SessionFolderOf(workspaceRoot) ?? string.Empty);
         // its forms' windows are an application named as App.Title is, the project's name until the program assigns another.
         Outside.Forms.ApplicationName = SessionApplication.Of(_session).Title;
-        // and its forms keep the system's theme as the project says, until the program says otherwise: the host knows it before it makes the first one.
-        SessionApplication.Of(_session).KeepSystemTheme = project.KeepSystemTheme;
-        Outside.Forms.KeepSystemTheme = project.KeepSystemTheme;
+        // and its forms are light until the program says otherwise. The form host outlives a session, so it is told again, before it makes the first one.
+        Outside.Forms.KeepSystemTheme = SessionApplication.Of(_session).KeepSystemTheme;
         EnterWorkspaceRoot(workspaceRoot);
         // a reset between runs puts the session back where it starts.
         StartingDirectory = _session.Files.TryGetCurrentDirectory(null, out var starting) is null ? starting : null;
@@ -651,4 +650,11 @@ public sealed class EnvironmentSessionProvider(
             InProcessLibraries = InProcessLibraries ?? host.InProcessLibraries,
         };
     }
+}
+
+internal static class EnvironmentSessionProviderExtensions
+{
+    // whether what names a root is of another project than the runtime session's, whose modules are then not the session's own. A root that is not given names none.
+    internal static bool IsOfAnotherRoot(this IEnvironmentSessionProvider provider, Uri? root)
+        => root is { IsAbsoluteUri: true } && provider.WorkspaceRoot is { } running && !SymbolUri.SameRoot(root, running);
 }
