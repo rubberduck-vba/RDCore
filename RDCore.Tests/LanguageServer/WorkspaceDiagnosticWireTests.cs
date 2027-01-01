@@ -4,6 +4,7 @@ using Newtonsoft.Json.Linq;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Client;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Server;
 using RDCore.LanguageServer.Diagnostics;
@@ -27,7 +28,7 @@ namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// <c>workspace/diagnostic</c> over the wire: a report for every module, open or not; unchanged for a module the client has the result of; each streamed
-/// to a client that gives a partial result token; and the pull given up for a change to any document.
+/// to a client that gives a partial result token; and the pull given up for a change to any document or a save, which the client is asked to make again.
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
@@ -48,6 +49,9 @@ public sealed class WorkspaceDiagnosticWireTests
     private readonly IDocumentLifecycleService _lifecycle = Substitute.For<IDocumentLifecycleService>();
     private readonly IncomingDocumentChanges _incoming = new();
     private readonly OpenDialogs _dialogs = new();
+    private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
+    private readonly TaskCompletionSource _errorSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _refreshAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
 
     public WorkspaceDiagnosticWireTests()
@@ -69,7 +73,8 @@ public sealed class WorkspaceDiagnosticWireTests
     }
 
     // a server of the pull, and its client: each message the server writes is kept as it is written, to read what the client's own types would hide.
-    private async Task<(OmniSharpLanguageServer Server, LanguageClient Client, List<JObject> Wire)> ConnectAsync(CancellationToken token)
+    // a tapped server knows of a save as it arrives, as the platform's servers do.
+    private async Task<(OmniSharpLanguageServer Server, LanguageClient Client, List<JObject> Wire)> ConnectAsync(CancellationToken token, bool tapped = false)
     {
         var toServer = new Pipe();
         var fromServer = new Pipe();
@@ -87,6 +92,10 @@ public sealed class WorkspaceDiagnosticWireTests
                     {
                         pending.Append(Encoding.UTF8.GetString(segment.Span));
                         Frames(pending, wire);
+                        if (wire.Any(message => message["error"] is JObject))
+                        {
+                            _errorSent.TrySetResult();
+                        }
                     }
 
                     await toClient.Writer.WriteAsync(segment);
@@ -100,8 +109,9 @@ public sealed class WorkspaceDiagnosticWireTests
             }
         });
 
+        var input = toServer.Reader.AsStream();
         var serving = OmniSharpLanguageServer.From(server => server
-            .WithInput(toServer.Reader)
+            .WithInput(tapped ? _incoming.Tap(input) : input)
             .WithOutput(fromServer.Writer)
             // as the platform's servers write a pull diagnostic report (RDCoreServerApp).
             .WithSerializer(new PullDiagnosticsLspSerializer())
@@ -113,12 +123,20 @@ public sealed class WorkspaceDiagnosticWireTests
                 .AddSingleton(_symbols)
                 .AddSingleton<IWorkProgressReporter>(new WorkProgressReporter())
                 .AddSingleton(_incoming)
-                .AddSingleton(_dialogs))
+                .AddSingleton(_dialogs)
+                .AddSingleton<IWorkspaceRefresh>(_refresh))
             .WithEveryRequestAnswered()
             .WithHandler<WorkspaceDiagnosticHandler>()
             .AddHandler(new DidSaveTextDocumentHandler(_lifecycle, new TextDocumentSelector(new TextDocumentFilter { Pattern = "**/*.bas" }))), token);
-        var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer), token);
+        var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
+            .WithCapability(new DiagnosticWorkspaceClientCapabilities { RefreshSupport = true })
+            .OnRequest("workspace/diagnostic/refresh", () =>
+            {
+                _refreshAsked.TrySetResult();
+                return Task.CompletedTask;
+            }), token);
         await Task.WhenAll(serving, connecting);
+        _refresh.Attach(await serving);
         return (await serving, await connecting, wire);
     }
 
@@ -263,6 +281,73 @@ public sealed class WorkspaceDiagnosticWireTests
 
         Assert.AreEqual(-32802, error.Value<int>("code"), "ServerCancelled: " + error);
         Assert.IsTrue(error["data"]!.Value<bool>("retriggerRequest"), "to be retriggered: " + error);
+    }
+
+    // HexIDE asks for the workspace again only when it is asked to, and a save that changes no declaration asks it for nothing: the pull the save ends does.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task APullASaveEnds_IsFollowedByOneRefresh_AndTheNextPullReportsEveryModule()
+    {
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldTheFirstModuleAskedAbout(started);
+        var (server, client, wire) = await ConnectAsync(timeout.Token, tapped: true);
+        using var _server = server;
+        using var _client = client;
+
+        var pulling = PullAsync(client, new WorkspaceDiagnosticParams { PreviousResultIds = new Container<PreviousResultId>() }, timeout.Token);
+        await started.Task.WaitAsync(timeout.Token);
+        client.SendNotification("textDocument/didSave", new DidSaveTextDocumentParams { TextDocument = new TextDocumentIdentifier(_open.Id.Uri) });
+
+        await Assert.ThrowsAsync<Exception>(() => pulling);
+        await _refreshAsked.Task.WaitAsync(timeout.Token);
+        var again = await PullAsync(client, new WorkspaceDiagnosticParams { PreviousResultIds = new Container<PreviousResultId>() }, timeout.Token);
+
+        CollectionAssert.AreEqual(new[] { "Closed.bas full v1.0 v=null 1", "Open.bas full v3.0 v=3 1" }, Reported(again["items"]!));
+        Assert.AreEqual(1, RefreshesAsked(wire), "asked once");
+    }
+
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task APullTheClientCancels_AsksForNoRefresh()
+    {
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldTheFirstModuleAskedAbout(started);
+        var (server, client, wire) = await ConnectAsync(timeout.Token);
+        using var _server = server;
+        using var _client = client;
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+
+        var pulling = PullAsync(client, new WorkspaceDiagnosticParams { PreviousResultIds = new Container<PreviousResultId>() }, cancelled.Token);
+        await started.Task.WaitAsync(timeout.Token);
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAsync<Exception>(() => pulling);
+        // a refresh asked for a pull is written before its error.
+        await _errorSent.Task.WaitAsync(timeout.Token);
+        Assert.AreEqual(0, RefreshesAsked(wire));
+    }
+
+    // the first module's pull waits until it is cancelled; each after it is answered with a finding.
+    private void HoldTheFirstModuleAskedAbout(TaskCompletionSource started)
+        => _diagnostics.GetAsync(Arg.Any<Uri>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>()).Returns(async call =>
+        {
+            if (started.TrySetResult())
+            {
+                await Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>());
+            }
+
+            var document = call.Arg<Uri>().AbsolutePath.EndsWith("Open.bas", StringComparison.OrdinalIgnoreCase) ? _open : _closed;
+            return DocumentDiagnosticsResult.Fresh(document.Version, [new Diagnostic { Range = new Range(0, 0, 0, 9), Message = $"in {document.Name}" }]);
+        });
+
+    private static int RefreshesAsked(List<JObject> wire)
+    {
+        lock (wire)
+        {
+            return wire.Count(message => message.Value<string>("method") == "workspace/diagnostic/refresh");
+        }
     }
 
     // the save is read after the requests that came before it are answered: a pull that waited for the sync would hold it back, and what comes after it.
