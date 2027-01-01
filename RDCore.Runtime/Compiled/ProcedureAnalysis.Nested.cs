@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -487,8 +488,9 @@ internal sealed partial class ProcedureAnalysis
     // when one of them is not found in it, and the call given the argument is the interpreter's.
     private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
     {
-        var calls = ArgumentOrder.CallsIn(argument).ToList();
-        return CallsAmong(calls, value);
+        List<CallAhead> found = [];
+        CollectCalls(value, library: -1, at: -1, among: null, found);
+        return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
     }
 
     // the calls a floating-point operation makes ahead of both its operands (BoundBinary.Ahead), in what they were translated to; refused, for the
@@ -500,7 +502,10 @@ internal sealed partial class ProcedureAnalysis
             return [];
         }
 
-        if (CallsAmong(operation.Ahead, left, right) is { } found)
+        List<CallAhead> found = [];
+        CollectCalls(left, library: -1, at: -1, operation.Ahead, found);
+        CollectCalls(right, library: -1, at: -1, operation.Ahead, found);
+        if (found.Count == operation.Ahead.Length)
         {
             return found;
         }
@@ -509,50 +514,33 @@ internal sealed partial class ProcedureAnalysis
         return null;
     }
 
-    // what each of the calls was translated to, in their order, in the nodes given; null when one of them is not found there.
-    private List<CallAhead>? CallsAmong(IReadOnlyList<BoundNode> calls, params ReadOnlySpan<object> translated)
+    // the calls the translated node is made of that no other of them makes, left to right: those given, or any.
+    private void CollectCalls(object node, int library, int at, ImmutableArray<BoundNode>? among, List<CallAhead> found)
     {
-        var found = new CallAhead?[calls.Count];
-        foreach (var node in translated)
+        if (_called.TryGetValue(node, out var made) && (among is not { } calls || calls.Any(call => ReferenceEquals(call, made))))
         {
-            Collect(node, library: -1, at: -1);
+            found.Add(new CallAhead(node, library, at));
+            return;
         }
 
-        return found.OfType<CallAhead>().ToList() is var all && all.Count == calls.Count ? all : null;
-
-        void Collect(object node, int library, int at)
+        // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
+        var given = node switch
         {
-            if (_called.TryGetValue(node, out var made))
+            LibraryCallNode call => call.Library,
+            LibraryVariantNode call => call.Library,
+            LibraryVariantTextNode call => call.Library,
+            LibraryMemberNode call => call.Library,
+            _ => -1,
+        };
+        var position = 0;
+        foreach (var child in ChildrenOf(node))
+        {
+            if (child is not null)
             {
-                for (var i = 0; i < calls.Count; i++)
-                {
-                    if (ReferenceEquals(calls[i], made))
-                    {
-                        found[i] = new CallAhead(node, library, at);
-                        return;
-                    }
-                }
+                CollectCalls(child, given, position, among, found);
             }
 
-            // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
-            var given = node switch
-            {
-                LibraryCallNode call => call.Library,
-                LibraryVariantNode call => call.Library,
-                LibraryVariantTextNode call => call.Library,
-                LibraryMemberNode call => call.Library,
-                _ => -1,
-            };
-            var position = 0;
-            foreach (var child in ChildrenOf(node))
-            {
-                if (child is not null)
-                {
-                    Collect(child, given, position);
-                }
-
-                position++;
-            }
+            position++;
         }
     }
 
