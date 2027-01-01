@@ -139,11 +139,10 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Keeps the <c>String</c> a call of an instruction returned (<see cref="TakeReturnedText"/>), for the interpreter it hands the activation to after the
-    /// call, as <see cref="KnowObject"/> keeps it: the value as the call returned it, or, of a call made directly that returned a text, a <c>String</c> of
-    /// the text, made for it.
+    /// call, as <see cref="KnowObject"/> keeps it: the value as the call returned it, or, when only its text was kept, a <c>String</c> made of the text.
     /// </summary>
     /// <param name="syntax">Where the call is in the instruction's statement (<c>KnownOperands.IndexOf</c>).</param>
-    /// <param name="returned">The <c>String</c>, as <see cref="TakeReturnedText"/> took it; <see langword="null"/> when the call returned a text.</param>
+    /// <param name="returned">The <c>String</c>, as <see cref="TakeReturnedText"/> took it; <see langword="null"/> when only its text was kept.</param>
     /// <param name="text">The text, as <see cref="TakeReturnedText"/> took it.</param>
     public void KnowReturnedText(int syntax, object? returned, string? text) => KnowObject(syntax, returned ?? TextValue(text));
 
@@ -158,7 +157,7 @@ public sealed partial class CompiledActivation
     /// inside the text of an expression (MS-VBAL §5.6.9.4): its text, as the interpreter's call returns it.
     /// </summary>
     /// <param name="returned">The <c>String</c>, as the call returned it, which the interpreter is given when the statement is handed to it
-    /// (<see cref="KnowReturnedText"/>); <see langword="null"/> when the call returned a text.</param>
+    /// (<see cref="KnowReturnedText"/>); <see langword="null"/> when only its text was kept.</param>
     /// <param name="text">Its text; <see langword="null"/> for <c>vbNullString</c>.</param>
     /// <returns>Whether what the call returned holds a text compiled code reads; when not, the interpreter is given it, and goes on with the
     /// statement.</returns>
