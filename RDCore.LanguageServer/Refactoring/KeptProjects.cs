@@ -6,7 +6,7 @@ namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
 /// The projects of the workspace as the editor's requests last composed them (<see cref="RenameService.ComposeAsync"/>), for as long as nothing they are made
-/// of is another: a lens, a hover or a rename that no change came before reads no module again.
+/// of is another: while a project is kept, a lens, a hover or a rename that no change came before reads none of its modules again.
 /// </summary>
 /// <remarks>
 /// Each is kept with its composition in the <see cref="WorkspaceCompositionCache"/>, and let go of with it: it holds the trees and symbols of a whole project.
@@ -23,8 +23,8 @@ internal sealed class KeptProjects(
 }
 
 /// <summary>
-/// The workspace in one state, which is all that its projects are composed of: the documents, their parses, the text of the forms' open documents, and the
-/// project files. A project file is another object once it changed: its name, its references, its conditional compilation constants or the files it lists.
+/// The workspace in one state, as far as what its projects are composed of can change: the documents, their parses, the text of the forms' open documents, and
+/// the project files. A project file is another object once it changed: its name, its references, its conditional compilation constants or the files it lists.
 /// </summary>
 internal sealed class WorkspaceState(
     WorkspaceCompositionCache compositions, (long Documents, long Parses, long Forms) counts, IReadOnlyList<WorkspaceProject> projects)
