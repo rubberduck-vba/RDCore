@@ -55,7 +55,11 @@ internal sealed partial class ProcedureAnalysis
     // bits (ExtendedSignOf). Len and LenB of a scalar variable are the size of its type (DeclaredSizeOf).
     private PayloadNode? IntrinsicOf(BoundNode node)
         => Called(node, ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
-            ? Read(new IntrinsicNode(method, values, ResultKindOf(method)!.Value), node)
+            ? Read(new IntrinsicNode(method, values, ResultKindOf(method)!.Value), node) switch
+            {
+                KnownNode known => known with { IsVariant = CalledOf(node) is (VBTypeMemberSymbol function, _) && ReturnedType(function) is VBVariantType },
+                var read => read,
+            }
             : null));
 
     // the library's Len and LenB (IStdStringsModule), by the members the library declares them as.
