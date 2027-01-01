@@ -13,6 +13,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Workspace;
 using System.Globalization;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 
@@ -565,6 +566,67 @@ public sealed class FormDrawingTests
         string[] ofTheProject = [RDCorePlatformProtocol.DesignerHandler, RDCorePlatformProtocol.DesignerEvents, RDCorePlatformProtocol.DesignerRename, RDCorePlatformProtocol.DesignerNewForm, RDCorePlatformProtocol.DesignerFiles];
         CollectionAssert.IsSubsetOf(ofTheForm, alone.Keys);
         CollectionAssert.IsSubsetOf(ofTheProject, inOrder.Keys);
+    }
+
+    // ---- a picture whose file changes ----
+
+    private const string LogoForm = "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\">"
+        + "<Image Name=\"imgLogo\" Width=\"50\" Height=\"50\" Picture=\"logo.bmp\" /></Form>";
+
+    private static readonly string Project = Path.Combine(Path.GetTempPath(), "rdcore-drawn-ws");
+    private static readonly string Logo = Path.Combine(Project, "logo.bmp");
+
+    private static string Request<T>(string method, T parameters)
+        => string.Join('\t', method, JsonSerializer.Serialize(Project), JsonSerializer.Serialize(parameters, RDCorePlatformJson.Options));
+
+    // the same text each time: each answer is what a designer opened then would show.
+    [TestMethod]
+    [TestCategory("External host")]
+    public void AFormShownAgain_HasThePicturesItsFilesHaveThen()
+    {
+        var logo = Runtime.Pictures.TestPictureFiles.Bitmap(40, 40);
+        var other = logo.Select((each, at) => at < 54 ? each : (byte)~each).ToArray();
+        var files = new MockFileSystem();
+        files.AddFile(Logo, new MockFileData(logo) { LastWriteTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+        var show = Request(RDCorePlatformProtocol.DesignerShow, Show(LogoForm));
+        string Anew() => FormDrawingInProcess.Answers(files, (null, show)).Single();
+        void Write(byte[] content, int day) => files.AddFile(Logo, new MockFileData(content) { LastWriteTime = new DateTime(2026, 1, day, 0, 0, 0, DateTimeKind.Utc) });
+
+        var first = Anew();
+        Write(other, 2);
+        var changed = Anew();
+        files.RemoveFile(Logo);
+        var gone = Anew();
+        Write(logo, 1);
+        Assert.HasCount(3, new[] { first, changed, gone }.Distinct(), "what is shown differs");
+
+        var answers = FormDrawingInProcess.Answers(files, (null, show), (() => Write(other, 2), show), (() => files.RemoveFile(Logo), show), (() => Write(logo, 1), show));
+
+        CollectionAssert.AreEqual(new[] { first, changed, gone, first }, answers.ToArray());
+    }
+
+    // a drag asks for one drop after the other.
+    [TestMethod]
+    [TestCategory("External host")]
+    public void ADropOverTheFormShown_AsksNothingOfTheFiles()
+    {
+        var files = new MockFileSystem();
+        files.AddFile(Logo, new MockFileData(Runtime.Pictures.TestPictureFiles.Bitmap(40, 40)));
+        var asked = Substitute.For<IFileSystem>();
+        asked.File.Returns(files.File);
+        asked.FileInfo.Returns(files.FileInfo);
+        asked.Directory.Returns(files.Directory);
+        asked.Path.Returns(files.Path);
+        var (read, dropped) = (0, 0);
+        var drop = Request(RDCorePlatformProtocol.DesignerDrop, new DesignerDropParams { Uri = Document, Text = LogoForm, Controls = [new DesignerControlName { Name = "imgLogo" }] });
+
+        _ = FormDrawingInProcess.Answers(asked,
+            (asked.ClearReceivedCalls, Request(RDCorePlatformProtocol.DesignerShow, Show(LogoForm))),
+            (() => { read = asked.ReceivedCalls().Count(); asked.ClearReceivedCalls(); }, drop),
+            (() => dropped = asked.ReceivedCalls().Count(), drop));
+
+        Assert.AreNotEqual(0, read, "the form shown has its picture read");
+        Assert.AreEqual(0, dropped);
     }
 
     // the real process: rdc, from the tests' folder.
