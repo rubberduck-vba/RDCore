@@ -73,6 +73,55 @@ public sealed class CompiledBareMemberCallTests
             "    Next",
             "End Function"]), bare, classes: Sums), "Completed");
 
+    // what a member does to its own object, the calls counted in the member itself: its calls of others, a field it gives by reference to one that reads the
+    // same field, a call of itself, and the last variable that refers to its object set to Nothing while it runs.
+    [TestMethod]
+    [DataRow("AddTwice", 9, DisplayName = "calls of a member that writes a field")]
+    [DataRow("DoubleOwn", 4, DisplayName = "a field given by reference to a member that reads it too")]
+    [DataRow("Down", 0, DisplayName = "a member that calls itself")]
+    [DataRow("Leave", 0, DisplayName = "the variable set to Nothing by the member called on it")]
+    public async Task AMemberThatReachesItsOwnObject_LeavesItAsTheInterpreterDoes(string member, int bare)
+        => StringAssert.StartsWith(await AssertAlikeAsync(Program(
+            "Public Held As Own, Trail As String",
+            "Public Sub Main()",
+            "    Dim i As Long",
+            "    For i = 1 To 5",
+            "        Set Held = New Own",
+            "        Held.x = i",
+            $"        Held.{member} i",
+            "        If Held Is Nothing Then Trail = Trail & \"none \" Else Trail = Trail & Held.x & \" \"",
+            "    Next",
+            "    Debug.Print Trail",
+            "End Sub"), bare, caller: member, classes: Class("Own",
+                "Public x As Long",
+                "Public Sub Add(ByVal n As Long)", "    x = x + n", "End Sub",
+                "Public Sub Take(ByRef n As Long)", "    n = n + x + 1", "End Sub",
+                "Public Sub AddTwice(ByVal n As Long)", "    Add n", "    Add n", "End Sub",
+                "Public Sub DoubleOwn(ByVal n As Long)", "    Take x", "End Sub",
+                "Public Function Down(ByVal n As Long) As Long", "    x = x + 1", "    If n > 0 Then Down = Down(n - 1) + 1", "End Function",
+                "Public Sub Leave(ByVal n As Long)", "    Set Held = Nothing", "    x = x + n", "    Trail = Trail & x & \" \"", "End Sub",
+                "Private Sub Class_Terminate()", "    Trail = Trail & \"gone\" & x & \" \"", "End Sub")), "Completed");
+
+    // a variable declared WithEvents is one a member is called on as any other, and the events the object raises are still handled.
+    [TestMethod]
+    public async Task AMemberOfAnObjectHeldWithEvents_IsCalledAndItsEventsAreHandled()
+        => StringAssert.Contains(await AssertAlikeAsync(Printing(
+            "Private Function Go() As String",
+            "    Dim i As Long, l As Listener",
+            "    Set l = New Listener",
+            "    For i = 1 To 5",
+            "        l.Hear i",
+            "    Next",
+            "    Go = l.Heard",
+            "End Function"), bare: null, classes:
+            [
+                Class("Bell", "Public Event Rang(ByVal n As Long)", "Private x As Long", "Public Sub Add(ByVal n As Long)", "    x = x + n", "End Sub",
+                    "Public Sub Ring()", "    RaiseEvent Rang(x)", "End Sub"),
+                Class("Listener", "Private WithEvents mBell As Bell", "Public Heard As String", "Private Sub Class_Initialize()", "    Set mBell = New Bell", "End Sub",
+                    "Public Sub Hear(ByVal n As Long)", "    mBell.Add n", "    mBell.Ring", "End Sub",
+                    "Private Sub mBell_Rang(ByVal n As Long)", "    Heard = Heard & n & \" \"", "End Sub"),
+            ]), "| 1 3 6 10 15 |");
+
     // the default instance is made by the interpreter at the first call.
     [TestMethod]
     public async Task AMemberOfTheDefaultInstance_IsCalledWithNoActivation()
