@@ -115,7 +115,7 @@ the array is resized or erased. One that doesn't fit the `Long` the function is 
 
 > [!NOTE]
 > **Not implemented.** The call is refused with error 48 when it is given anything else: a fixed-size array, an array a function returns, an array held in a
-> `Variant`, a public array of an object named through it (`h.Items`), or a field named through a `With` block (`.Items`).
+> `Variant`, or a field named through a `With` block (`.Items`).
 
 ### SAFEARRAY
 
