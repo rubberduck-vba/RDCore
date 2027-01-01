@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.Runtime.LanguageCore.StdLib;
 using System.Collections.Immutable;
+using System.Diagnostics;
 
 namespace RDCore.Runtime.LanguageCore.Binding;
 
@@ -268,16 +269,18 @@ public readonly struct ArgumentOrder
         }
     }
 
-    // the operands of a node that is not a call, which it evaluates, left to right; walked with no allocation, as the interpreter walks them for each call.
-    private static Operands OperandsOf(BoundNode node) => new(node);
+    // the operands of a node that is not a call, which it evaluates, left to right but for a comparison made the other way round (OperandOrder); walked
+    // with no allocation, as the interpreter walks them for each call.
+    internal static Operands OperandsOf(BoundNode node) => new(node);
 
-    private readonly struct Operands(BoundNode node)
+    internal readonly struct Operands(BoundNode node)
     {
         public OperandEnumerator GetEnumerator() => new(node);
     }
 
-    // the operand at each place of the node: of a call, the value of each argument, then its elements.
-    private struct OperandEnumerator(BoundNode node)
+    // the operand at each place of the node: of a call, the value of each argument, then its elements. A kind of node that is
+    // not listed is an error: the calls in it would be made in the wrong order, and nothing would say so.
+    internal struct OperandEnumerator(BoundNode node)
     {
         private int _at = -1;
         private int _element = -1;
@@ -286,21 +289,36 @@ public readonly struct ArgumentOrder
 
         public bool MoveNext() => node switch
         {
+            BoundBinary { Order: OperandOrder.RightTaken } binary => Next(++_at switch { 0 => binary.Right, 1 => binary.Left, _ => null }),
             BoundBinary binary => Next(++_at switch { 0 => binary.Left, 1 => binary.Right, _ => null }),
             BoundUnary unary => Next(++_at == 0 ? unary.Operand : null),
             BoundTypeOf typeOf => Next(++_at == 0 ? typeOf.Operand : null),
             BoundArrayBound arrayBound => Next(++_at switch { 0 => arrayBound.Array, 1 => arrayBound.Dimension, _ => null }),
             BoundArray array => Next(++_at < array.Elements.Length ? array.Elements[_at] : null),
             BoundIndex index => Next(++_at == 0 ? index.Callee : _at <= index.Arguments.Length ? index.Arguments[_at - 1] : null),
-            BoundMember member => Next(++_at == 0 ? member.Owner : null),
+            BoundMember member => NextOf(member),
             BoundCall { BoundArguments: { } arguments } => NextOf(arguments),
-            _ => false,
+            BoundDictionaryAccess dictionary => Next(++_at == 0 ? dictionary.Owner : null),
+            BoundCall or BoundLiteral or BoundName or BoundVariable or BoundInstance or BoundQualifiedName or BoundPrecompilerName or BoundNew
+                or BoundLate or BoundError => false,
+            _ => throw new UnreachableException($"The operands of a {node.GetType().Name} are not known."),
         };
 
         private bool Next(BoundNode? operand)
         {
             Current = operand!;
             return operand is not null;
+        }
+
+        // the owner, which a member of the target of a With block has none of, then the subscripts.
+        private bool NextOf(BoundMember member)
+        {
+            if (_at < 0 && member.Owner is null)
+            {
+                _at = 0;
+            }
+
+            return Next(++_at == 0 ? member.Owner : _at <= member.Subscripts.Length ? member.Subscripts[_at - 1] : null);
         }
 
         // _at is the argument, _element the element of it given last: -1 before its elements, its value given or not.

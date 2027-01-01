@@ -207,4 +207,19 @@ public sealed class WorkspaceCompositionCacheTests
         AsItIs(cache, Module("Main", "    x = 2\r\n"));
         Assert.AreEqual(1, cache.Held, "and this one in turn");
     }
+
+    [TestMethod]
+    public void WhatIsKeptWithAComposition_IsLetGoOfWithIt_AndKeepsItWhileItIsUsed()
+    {
+        var cache = new WorkspaceCompositionCache(capacity: 2);
+        cache.KeepWith(AsItIs(cache, Module("Main")), "made");
+        cache.GetOrCompose(Root, [Module("Main", "    x = Ma\r\n")], Fallback, true);
+
+        Assert.AreEqual("made", cache.Find<string>(_ => true));
+        cache.GetOrCompose(Root, [Module("Main", "    x = Mai\r\n")], Fallback, true);
+        Assert.AreEqual("made", cache.Find<string>(_ => true), "its composition was used after the other one");
+
+        AsItIs(cache, Module("Main", "    x = 1\r\n"));
+        Assert.IsNull(cache.Find<string>(_ => true), "the project was composed again");
+    }
 }

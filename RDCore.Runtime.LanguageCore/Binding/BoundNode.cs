@@ -27,7 +27,20 @@ public sealed record class BoundVariable(SimpleNameExpressionNode Name, Symbol V
 public sealed record class BoundInstance(InstanceExpressionNode Instance, Symbol Me, FrameSlot? Slot) : BoundNode(Instance);
 
 // MS-VBAL §5.6.9
-public sealed record class BoundBinary(VBBinaryOperatorExpressionNode Operation, OperationPlan? Plan, BoundNode Left, BoundNode Right) : BoundNode(Operation);
+public sealed record class BoundBinary(VBBinaryOperatorExpressionNode Operation, OperationPlan? Plan, BoundNode Left, BoundNode Right) : BoundNode(Operation)
+{
+    // RD-VBAL §5.6.9.2
+    public OperandOrder Order { get; init; }
+
+    // RD-VBAL §5.6.9.2
+    // what is evaluated ahead of both operands, in order: the calls a value of either waits for, then the subscripts of LeftPlaceFirst.
+    public ImmutableArray<EvaluatedAhead> Ahead { get; init; } = [];
+}
+
+// RD-VBAL §5.6.9.2
+// a node an operation evaluates ahead of its operands, and the calls it is written in the arguments or the object of, the outermost first. To make one of
+// those is to make this one: when one of them is made already, for an operation or a call around this operation, this one is too, and is not made again.
+public sealed record class EvaluatedAhead(BoundNode Node, ImmutableArray<BoundNode> Within);
 
 // MS-VBAL §5.6.9, §5.6.6, §5.6.9.3.1, §5.6.16.1
 // MS-VBA evaluates a negated constant expression as it compiles: the least Long is negated as the Long it is, where any other negation of it overflows.
@@ -63,6 +76,11 @@ public sealed record class BoundMember(
     // MS-VBAL §5.6.12
     // what a late-bound member returns is a Variant whatever it declares: an Integer property read that way widens where an Integer overflows.
     public bool IsLateBound { get; init; }
+
+    // MS-VBAL §5.6.13
+    // what is written in the parentheses after a member bound with no declaration: the subscripts of an array field of a record, or the arguments of a
+    // member found as the call is made.
+    public ImmutableArray<BoundNode> Subscripts { get; init; } = [];
 }
 
 // MS-VBAL §5.6.10, §5.2.3.1.4

@@ -30,8 +30,8 @@ namespace RDCore.LanguageServer.Diagnostics;
 /// document pull's, so a client can mix the two. A report's <c>version</c> is the client's for a document it has open, and <c>null</c> for one it has not.
 /// </para>
 /// <para>
-/// A client that gives a <c>partialResultToken</c> is sent each module's report as it is made (<c>$/progress</c>), and an empty answer; one that does not is
-/// answered every report at once. The work is reported module by module to the <c>workDoneToken</c>.
+/// A client that gives a <c>partialResultToken</c> is sent each module's <c>full</c> report as it is made (<c>$/progress</c>), then every <c>unchanged</c> report
+/// in one message, and an empty answer; one that does not is answered every report at once. The work is reported module by module to the <c>workDoneToken</c>.
 /// </para>
 /// <para>
 /// A change to any document, a save or any other message the server handles in order, that arrives while the modules are being analyzed, ends the pull,
@@ -84,6 +84,7 @@ internal sealed class WorkspaceDiagnosticHandler(
             await lifecycle.WhenAllSyncedAsync(token);
             var modules =documents.GetAllDocuments().OrderBy(document => document.Id.Uri.ToString(), StringComparer.Ordinal).ToList();
             var answered = new List<WorkspaceDocumentDiagnosticReport>();
+            var unchanged = new List<WorkspaceDocumentDiagnosticReport>();
             var formDocuments = new List<DocumentUri>();
             for (var index = 0; index < modules.Count; index++)
             {
@@ -122,20 +123,33 @@ internal sealed class WorkspaceDiagnosticHandler(
                 Answer(new WorkspaceFullDocumentDiagnosticReport { Uri = gone, Version = null, Items = new Container<Diagnostic>() });
             }
 
+            // a client pulls again and again while nothing changes: what says so is one message, and not one for each module of the workspace.
+            if (unchanged.Count > 0)
+            {
+                Send(unchanged);
+            }
+
             return answered;
 
             void Answer(WorkspaceDocumentDiagnosticReport report)
             {
-                if (partial is not null)
-                {
-                    // written by the repaired serializer, which OmniSharp's progress manager does not write a partial result with (WorkspaceDiagnosticReports).
-                    server.SendNotification(new ProgressParams { Token = partial, Value = WorkspaceDiagnosticReports.ToJson(WorkspaceDiagnosticReports.PartialOf([report]), serializer) });
-                }
-                else
+                if (partial is null)
                 {
                     answered.Add(report);
                 }
+                else if (report is WorkspaceUnchangedDocumentDiagnosticReport)
+                {
+                    unchanged.Add(report);
+                }
+                else
+                {
+                    Send([report]);
+                }
             }
+
+            // written by the repaired serializer, which OmniSharp's progress manager does not write a partial result with (WorkspaceDiagnosticReports).
+            void Send(IReadOnlyList<WorkspaceDocumentDiagnosticReport> reports)
+                => server.SendNotification(new ProgressParams { Token = partial!, Value = WorkspaceDiagnosticReports.ToJson(WorkspaceDiagnosticReports.PartialOf(reports), serializer) });
         }));
 
         try

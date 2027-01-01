@@ -74,40 +74,120 @@ A `VBVariantValue`'s `TypeInfo` mirrors its wrapped value's; see
 
 ## When an operand is read
 
-**MS-VBAL §5.6.9.2** says an operator evaluates its operands. It does not say when an operand that is a variable takes
-its value if a call in the same expression changes that variable. MS-VBA decides by the operand's type, and RD-VBA
-does what MS-VBA does:
+**MS-VBAL §5.6.9.2** says an operator evaluates its operands. It does not say in which order, nor when an operand that is
+a variable takes its value if a call in the same expression changes that variable. RD-VBA does what MS-VBA does. The order
+shows when the right operand makes a call or creates an object with `New`, and when the left operand of a comparison that is
+made the other way round does.
 
-- An operand of type `Byte`, `Boolean`, `Integer`, `Long`, `LongLong` or `Currency` is read where it is written:
-  before a call to its right, after a call to its left. This holds for a variable, a field of a record and an element
-  of an array.
-- An operand of type `Single`, `Double`, `Date`, `String` or `Variant` is read when the operation is computed, after
-  the calls on both sides of it. This holds for a variable and an element of an array, whose index is evaluated
-  then too: `v(i) + Poke(v, i)`, where `Poke` adds 1 to `v(k)` and then to `k`, is `v(2)` for a `Double` array, and
-  `v(1)` as it was for a `Long` one.
+Some calls are made ahead of the whole expression ([below](#the-calls-made-ahead)). For the rest, the type the operands are
+converted to, and what the left operand is, decide:
 
-In these statements, `a` is `1` and `Bump` adds 1 to the variable it is given by reference and returns the new value.
-These are the values measured in MS-VBA:
+|Operation|The left operand|
+|---|---|
+|Of `Single` or `Double` operands, which every `/`, every `^` and any operation of a `Date` are|Evaluated after the calls of the right operand, which are made ahead|
+|Of `String` operands, when the left one is a `String` in a place|Read after the right operand|
+|Of a `Variant` operand, when the left one is a `Variant` in a place|Read after the right operand|
+|Of a `Variant` operand, when the left one is a `String` in a place and the operator is not a logical one|Read after the right operand|
+|A comparison of a `Byte`, `Integer`, `Long`, `Single` or `Double` with a `Currency` on its right|Evaluated after the right operand: the comparison is made the other way round|
+|Any other|Evaluated after the calls made ahead and before the rest of the right operand, and its value kept|
 
-|Statement|Type of `a`|Result|
+A *place* is a variable, a field of a record or an element of an array, in parentheses or not. These are not places: a
+member of an object (`o.Name`), what a call or an operation gives, a fixed-length `String`, and an element of an array that
+a `Variant` holds. So `r.V + Change(r.V)` reads the `Variant` field `V` of the record `r` after the call, and
+`o.V + Change(o.V)` reads the member `V` of the object `o` before it.
+
+The index of a `String` or `Variant` element is evaluated after the calls made ahead and before the rest of the right operand,
+and the element is read after it.
+
+In these statements, `a` is `4`, and `B` adds 1 to the variable it is given by reference and returns the new value:
+
+|Statement|Type of `a` and `B`|`x`|
 |---|---|---|
-|`x = a + Bump(a)`|`Byte`, `Integer`, `Long`, `LongLong`, `Currency`|`x` is `3`|
-|`x = a + Bump(a)`|`Boolean`, starting `False`|`x` is `-1`|
-|`x = a + Bump(a)`|`Single`, `Double`, `Date`, `Variant`|`x` is `4`|
-|`x = Bump(a) + a`|`Long`|`x` is `4`|
-|`x = Bump(a) + a + Bump(a)`|`Long`|`x` is `7`|
-|`x = (a) + Bump(a)`|`Long`|`x` is `3`|
-|`x = (a) + Bump(a)`|`Double`|`x` is `4`|
-|`If a < Bump(a) Then`|`Long`|the condition is `True`|
-|`If a < Bump(a) Then`|`Double`|the condition is `False`|
+|`x = a - B(a)`|`Integer`, `Long`, `LongLong`, `Currency`|`-1`|
+|`x = a - B(a)`|`Single`, `Double`, `Date`, `Variant`|`0`|
+|`x = a / B(a)`|`Long`|`1`|
+|`x = a * 2 - B(a)`|`Long`, `Variant`|`3`|
+|`x = a * 2 - B(a)`|`Double`|`5`|
+|`x = B(a) + a + B(a)`|`Long`, `Variant`|`16`|
+|`x = B(a) + a + B(a)`|`Double`|`17`|
+|`x = B(a) - Sqr(a)`|`Long`, `Double`|`3`|
 
-A `String` reads the same way: `s & Ap(s)`, where `s` is `"a"` and `Ap` appends `"b"` to it, is `"abab"`.
+In `<`, `<=`, `>`, `>=`, `=` and `<>`, the `Currency` on the right is evaluated first, whole: `F() < G()` is made as
+`G() > F()`. Neither operand waits for the calls in the other. With a `LongLong` or a `Currency` on the left, a comparison is
+as any other operation. `+`, `-` and `*` are never made the other way round.
+
+In these, `n` is a variable of the type given, which holds `4`, and `C` adds 1 to it and returns the new value as a `Currency`:
+
+|Expression|Type of `n`|Value|
+|---|---|---|
+|`n + C(n)`|`Long`, `LongLong`, `Single`, `Double`|`9`|
+|`n * C(n)`|`Long`, `LongLong`|`20`|
+|`n * C(n)`|`Single`, `Double`|`25`|
+|`n < C(n)`|`Long`, `Single`, `Double`|`False`|
+|`n < C(n)`|`LongLong`, `Currency`|`True`|
+
+### The calls made ahead
+
+A call that a value waits for is made ahead of everything else in the expression, whatever the operations around it are. A value
+waits for a call in three places:
+
+- The left operand of an operation of `Single` or `Double` operands waits for each call in the right operand.
+- The left operand of an operation that is a `Single`, a `Double` or a `Date` beside a `Variant` waits for the calls in the arguments of
+  a member of an object (`d * Items(Next1())` of a `Collection`), of `CDec`, and of a library function whose last argument is left
+  out (`d * Round(Next1())`). It doesn't wait for the member or the function itself, nor for a call in the argument of a
+  procedure that returns a `Variant`.
+- The last argument of a call waits for each call in the arguments before it
+  ([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).
+  In a call of a member of an object declared as its class, with more than one argument, the object waits for the calls in all of them.
+
+Nothing waits for a function whose returned array is indexed at once, as `Values()(1)` does: it is called in its place.
+
+Those calls are made in the order they are written. Only the calls are: the operations around them are computed in their place,
+with what the variables hold by then. A call in the argument of a call made ahead is part of it: in
+`1.5 * (n + Add(H(), 1))`, `H` is called once, for `Add`.
+
+With `F`, `G`, `H` and `K` that return a `Double`:
+
+|Expression|The functions are called in this order|
+|---|---|
+|`F() - G()`|`G`, `F`|
+|`F() + G() + H()`|`G`, `H`, `F`|
+|`F() * G() + H() * K()`|`G`, `H`, `K`, `F`|
+|`Sqr(2 * Log(F())) * Cos(6.28 * G())`|`F`, `G`|
+
+In the last one, `2` waits for `Log`, so that no function is left in its place.
+
+With `G`, `H` and `K` that return a `Long`, and `F` a `Double`:
+
+|Expression|The functions are called in this order|
+|---|---|
+|`G() - H()`|`G`, `H`|
+|`F() * (G() - H())`|`G`, `H`, `F`|
+|`G() + CLng(1.5 * H())`|`H`, `G`|
+|`G() + CLng(F() * H())`|`H`, `G`, `F`|
+|`G() + Add(H(), K())`|`H`, `G`, `K`, `Add`|
+
+And with a `Long` `n` that is `4`, which `B` adds 1 to:
+
+|Expression|Value|Read after the call|
+|---|---|---|
+|`n - B(n)`|`-1`|No: nothing waits for `B`|
+|`1.5 * (n - B(n))`|`0`|Yes: `1.5` waits for `B`|
+|`(n - B(n)) * 1.5`|`-1.5`|No|
+|`n - CLng(1.5 * B(n))`|`-3`|Yes: `1.5` waits for `B`|
 
 > [!NOTE]
-> **Not implemented.** MS-VBA computes some operations of a `Double` or `String` operand after the call:
-> `a + 0 + Bump(a)` of a `Double` is `4`, `-a + Bump(a)` is `0` and `Bump(a) + a + Bump(a)` is `8`. RD-VBA computes
-> the operation left of the last call before that call. `s & "" & Ap(s)` is `"aab"` in both. RD-VBA reads a `Double`
-> field of a record where it is written.
+> **Not implemented.** MS-VBA's order is not followed in these:
+>
+> - In `A(G()) = CLng(1.5 * H())` and `A(G(), CLng(1.5 * H()))`, MS-VBA calls `H` first, and RD-VBA `G`.
+> - In `F() * Items(H()) * Items(K())`, of a `Collection`, MS-VBA calls `H`, `K`, `F`, and RD-VBA `H`, `F`, `K`.
+> - In `n + Round(D())` and `n + CDec(D())`, of a `Long` `n` and a `Double` `D()`, MS-VBA reads `n` after the call, and RD-VBA before it.
+> - In `n + Len(Mid$(s, F()))`, where the last argument of `Mid$` is left out, MS-VBA reads `n` after the call, and RD-VBA before it.
+
+> [!NOTE]
+> **Deliberate difference.** When a call changes a `String` that is the left operand, MS-VBA may read the memory the old
+> text was in, which the text the call returns can have taken: `s & Change(s)` can give the returned text twice. RD-VBA
+> reads the variable, as it is after the call.
 
 ## Computation in the effective type
 

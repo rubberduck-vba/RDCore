@@ -114,7 +114,8 @@ internal sealed class RenameService(
     StagedFiles? stagedFiles = null,
     ModuleLiveBranches? liveBranches = null,
     ILibrarySource? librarySource = null,
-    OpenFormDocuments? openForms = null)
+    OpenFormDocuments? openForms = null,
+    KeptProjects? keptProjects = null)
 {
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
@@ -177,6 +178,8 @@ internal sealed class RenameService(
     {
         // the text a client just told of is composed once for all that is asked of it, as the one it has open.
         var newer = sent is not null && openForms?.Of(sent.Path)?.Text != sent.Text ? sent : null;
+        // read before the documents are. A request with a text of its own asks of another workspace than the one that is kept.
+        var kept = newer is null ? keptProjects?.Now() : null;
         var lone = documents.GetOpenLoneDocuments().ToList();
         var hasWorkspace = !string.IsNullOrEmpty(documents.WorkspaceRoot);
         if (!hasWorkspace && lone.Count == 0)
@@ -190,9 +193,11 @@ internal sealed class RenameService(
         {
             string[] roots = [documents.WorkspaceRoot, .. workspaceProjects.Projects.Skip(1).Select(other => other.Root)];
 
+            RenameWorkspace.ProjectPart?[] asBefore = [.. roots.Select(root => kept?.ProjectAt(root))];
+
             // a project is bound among the projects it references as they were parsed last (ProjectModules.Collect), so with several, every document is parsed
             // before any project is composed: a use of a name of a project parsed after it would be bound to nothing.
-            if (roots.Length > 1)
+            if (roots.Length > 1 && asBefore.Contains(null))
             {
                 foreach (var document in roots.SelectMany(root => documents.GetProjectDocuments(root)).ToList())
                 {
@@ -200,9 +205,15 @@ internal sealed class RenameService(
                 }
             }
 
-            foreach (var root in roots)
+            foreach (var (root, before) in roots.Zip(asBefore))
             {
-                parts.Add(await ComposeProjectAsync(root, token, newer));
+                var part = before ?? await ComposeProjectAsync(root, token, newer);
+                if (before is null)
+                {
+                    kept?.Keep(part);
+                }
+
+                parts.Add(part);
             }
         }
 

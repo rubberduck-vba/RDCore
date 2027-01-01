@@ -515,6 +515,26 @@ public sealed partial class RuntimeExpressionEvaluator
             }
         }
 
+        // what an operation evaluates ahead of its operands (BoundBinary.Ahead), but for a call made already: itself, or as part of a call it is written in.
+        public RuntimeSemanticsEvaluationResult? KnowAhead(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, EvaluatedAhead ahead,
+            RuntimeEvaluationContext context)
+        {
+            foreach (var call in ahead.Within)
+            {
+                if (Knows(call))
+                {
+                    return null;
+                }
+            }
+
+            return Know(evaluator, session, ahead.Node, context);
+        }
+
+        // whether what the node evaluated to is known already.
+        private bool Knows(BoundNode node)
+            => _caller?.Known is { } known && (known.TryGet(node.Expression, out _) || known.TryGetObject(node.Expression, out _)
+                || known.TryGetExtended(node.Expression, out _));
+
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
         // argument gives the call what it evaluated to, as what takes it takes it (EvaluateArgument). An extended intermediate is known with its 80 bits too,
         // which a call bound early converts. It is known by those alone when it was computed with no error but is past what its type holds, and what takes it
@@ -522,8 +542,7 @@ public sealed partial class RuntimeExpressionEvaluator
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
             RuntimeEvaluationContext context, bool whole = false, Taker taker = default)
         {
-            if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _)
-                || known.TryGetObject(node.Expression, out _) || known.TryGetExtended(node.Expression, out _)))
+            if (_caller is not { } caller || Knows(node))
             {
                 return null;
             }

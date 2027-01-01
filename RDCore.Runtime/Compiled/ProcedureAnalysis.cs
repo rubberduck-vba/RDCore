@@ -1336,18 +1336,9 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>[values.Count] : [];
-        for (var i = 0; i < ahead.Length; i++)
+        if (CallsAheadOf(order, arguments, values) is not { } ahead)
         {
-            if (order.Hoists(i))
-            {
-                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
-                {
-                    return null;
-                }
-
-                ahead[i] = made;
-            }
+            return null;
         }
 
         var cellsOnlyVbaReads = false;
@@ -1405,7 +1396,7 @@ internal sealed partial class ProcedureAnalysis
     // whether an argument left of a call has calls made ahead of the rest of it (ArgumentOrder.Hoists) that give the interpreter, handed the statement after
     // that call, what it would evaluate again, not being given it known (a text, a member of an object of the standard library), or that return objects and
     // Variants, let go of in an order of their own.
-    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, List<PayloadNode> values, bool holdsObjects)
+    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, IReadOnlyList<object> values, bool holdsObjects)
     {
         var callAfter = order.LastCalls;
         for (var i = order.Count - 1; i >= 0; i--)
@@ -1723,7 +1714,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return new CompareNode(comparison, Converted(selector, destination), Converted(Converted(evaluated, valueKind), destination));
+        return new CompareNode(comparison, Converted(selector, destination), Converted(Converted(evaluated, valueKind), destination), []);
     }
 
     // a String selector operator value, the value let-coerced to String (RD-VBAL §5.4.2.10), as TryCompareText compares two Strings: a String as it is, and
@@ -1744,7 +1735,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return Text(bound) is { } text ? new TextCompareNode(comparison, new TextSelectorNode(select), text) : null;
+        return Text(bound) is { } text ? new TextCompareNode(comparison, new TextSelectorNode(select), text, []) : null;
     }
 
     // an expression bound as the interpreter binds it where it is written: in a With block, a member with no object before the dot is a member of the
@@ -1850,7 +1841,7 @@ internal sealed partial class ProcedureAnalysis
     // with none (Now, VBA.DateTime.Time), or a member of a class of the library, called on an object (Collection.Item).
     private bool IsVariant(BoundNode node)
         => RuntimeExpressionEvaluator.IsDeclaredVariant(node) || IsVariantElement(node) || RecordFieldOf(node) is { Type: VBVariantType } || IsLibraryMemberVariant(node)
-            || node is BoundCall { Procedure: var called } && IsVariantLibrary(called)
+            || node is BoundCall { Procedure: var called, ResultType: null } && IsVariantLibrary(called)
             || node is BoundName { Symbol: var named } && IsVariantLibrary(named)
             || node is BoundQualifiedName { Member: var qualified } && IsVariantLibrary(qualified)
             || CallsForAVariant(node);
@@ -1860,7 +1851,7 @@ internal sealed partial class ProcedureAnalysis
     {
         BoundIndex or BoundMember or BoundDictionaryAccess when DefaultCallOf(node) is ({ } defaultMember, _, _, _, _)
             => ReturnedType(defaultMember) is VBVariantType,
-        BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
+        BoundCall { Procedure: VBTypeMemberSymbol called, ResultType: null } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             => LibraryMemberCallOf(member) is null && ReturnedType(called) is VBVariantType,
         BoundName { Symbol: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called }
@@ -1931,6 +1922,7 @@ internal sealed partial class ProcedureAnalysis
             // MS-VBAL §5.6.9.7: two object references compared as they are.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } compared:
                 return TryObjectOperand(compared.Left, out var leftObject, out var leftMade) && TryObjectOperand(compared.Right, out var rightObject, out var rightMade)
+                    && CallsNoneAhead(compared)
                     ? new IsNode(leftObject, rightObject, leftMade, rightMade)
                     : null;
 
@@ -2044,7 +2036,7 @@ internal sealed partial class ProcedureAnalysis
                 return intrinsic;
 
             // a function of the standard library, called with its arguments or by its name, qualified or not (ProcedureAnalysis.Libraries.cs).
-            case BoundCall { Procedure: VBTypeMemberSymbol library } call when IsCompiledLibrary(library):
+            case BoundCall { Procedure: VBTypeMemberSymbol library } call when IsCompiledLibrary(library) || call.ResultType is not null && IsVariantLibrary(library):
                 return LibraryCallOf(call, library, call.BoundArguments, call.ResultType);
 
             case BoundQualifiedName { Member: VBTypeMemberSymbol library } qualified when IsCompiledLibrary(library):
@@ -2116,7 +2108,9 @@ internal sealed partial class ProcedureAnalysis
                     return null;
                 }
 
-                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(@operator, left, right) : null;
+                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right && CallsNoneAhead(binary)
+                    ? new VariantBinaryNode(@operator, left, right)
+                    : null;
 
             case BoundUnary { Plan: { IsDeferred: true } plan, Operand: var operand } unary when plan.Operator is Tokens.NegationOp or Tokens.LogicalNotOp:
                 return Dynamic(operand) is { } value ? new VariantUnaryNode(plan.Operator, value, unary.NegatesAConstantExpression) : null;
@@ -2130,7 +2124,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundCall or BoundName or BoundQualifiedName when IntrinsicOf(node) is { } intrinsic:
                 return new VariantOfNode(intrinsic);
 
-            case BoundCall { Procedure: VBTypeMemberSymbol library } call when IsVariantLibrary(library):
+            case BoundCall { Procedure: VBTypeMemberSymbol library, ResultType: null } call when IsVariantLibrary(library):
                 return LibraryVariantOf(call, library, call.BoundArguments);
 
             case BoundQualifiedName { Member: VBTypeMemberSymbol library } qualified when IsVariantLibrary(library):
@@ -2197,8 +2191,8 @@ internal sealed partial class ProcedureAnalysis
     {
         if (ExtendedIntermediates.IsComparison(plan.Operator) && ExtendedIntermediates.IsFloating(plan.EffectiveType))
         {
-            return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right
-                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
+            return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right && CallsAheadOf(binary, left, right) is { } ahead
+                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value, ahead)
                 : null;
         }
 
@@ -2223,27 +2217,43 @@ internal sealed partial class ProcedureAnalysis
         if (effective is not ScalarKind.Boolean && ScalarKinds.IsIntegral(effective)
             && plan.Operator is Tokens.AdditionOp or Tokens.SubtractionOp or Tokens.MultiplicationOp or Tokens.IntegerDivisionOp or Tokens.ModuloOp)
         {
-            return new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary));
+            return CallsAheadOf(binary, l, r) is { } ahead ? new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary), ahead) : null;
         }
 
         if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
-            return new CompareNode(comparison, l, r);
+            // F() < G() whose right operand comes first is G() > F(): a node's operands are evaluated left to right. One that only makes a call first has
+            // it made ahead, in the order written.
+            if (binary is { Order: OperandOrder.RightTaken } or { Order: OperandOrder.RightFirst, Ahead.IsEmpty: true })
+            {
+                (comparison, l, r) = (TheOtherWayRound(comparison), r, l);
+            }
+
+            return CallsAheadOf(binary, l, r) is { } ahead ? new CompareNode(comparison, l, r, ahead) : null;
         }
 
         if (VariantOperators.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
         {
-            return new LogicalNode(logical, l, r, effective);
+            return CallsAheadOf(binary, l, r) is { } ahead ? new LogicalNode(logical, l, r, effective, ahead) : null;
         }
 
         // MS-VBAL §5.6.9.3.7: ^ is of Doubles, its operands let-coerced to Double.
         if (plan.Operator is Tokens.PowerOp && destination is ScalarKind.Double && effective is ScalarKind.Double)
         {
-            return new PowerNode(l, r);
+            return CallsAheadOf(binary, l, r) is { } ahead ? new PowerNode(l, r, ahead) : null;
         }
 
         return Unsupported(binary);
     }
+
+    private static ComparisonOperator TheOtherWayRound(ComparisonOperator comparison) => comparison switch
+    {
+        ComparisonOperator.Less => ComparisonOperator.Greater,
+        ComparisonOperator.LessOrEqual => ComparisonOperator.GreaterOrEqual,
+        ComparisonOperator.Greater => ComparisonOperator.Less,
+        ComparisonOperator.GreaterOrEqual => ComparisonOperator.LessOrEqual,
+        _ => comparison,
+    };
 
     // TryOperateUnary: the operand converted to the effective type, then negated or inverted.
     private PayloadNode? OperateUnary(OperationPlan plan, PayloadNode operand, BoundUnary unary)
@@ -2266,7 +2276,9 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             case BoundBinary { Plan: { } plan } binary:
-                return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right ? new ExtendedOperationNode(plan.Operator, left, right) : null;
+                return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right && CallsAheadOf(binary, left, right) is { } ahead
+                    ? new ExtendedOperationNode(plan.Operator, left, right, ahead)
+                    : null;
             case BoundUnary { Plan: not null } unary:
                 return ExtendedOperand(unary.Operand) is { } operand ? new ExtendedNegateNode(operand) : null;
             case BoundUnary { Plan: null } unary:

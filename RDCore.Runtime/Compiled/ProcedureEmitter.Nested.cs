@@ -214,6 +214,25 @@ internal sealed partial class ProcedureEmitter
         };
     }
 
+    // the calls made ahead, but those something around what makes them made, itself or a call they are written in: it is the only place that makes one. What
+    // is to be forgotten of them once what takes their results is evaluated (ForgetAhead), null when it is nothing.
+    private List<object>? EmitAhead(IReadOnlyList<CallAhead> calls, Label failure)
+    {
+        List<object>? kept = null;
+        foreach (var call in calls)
+        {
+            if (!_ahead.ContainsKey(call.Node) && !call.Within.Any(_ahead.ContainsKey))
+            {
+                EmitCallAhead(call, failure);
+                (kept ??= []).Add(call.Node);
+            }
+        }
+
+        return kept;
+    }
+
+    private void ForgetAhead(List<object>? kept) => kept?.ForEach(node => _ahead.Remove(node));
+
     // after a call inside an expression: the activation handed to the interpreter in the middle of the instruction, what was evaluated of it known, when
     // compiled code cannot go on with it.
     private void EmitAfterNestedCall(int offset)
