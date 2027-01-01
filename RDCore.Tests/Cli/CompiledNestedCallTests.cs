@@ -988,6 +988,56 @@ public sealed class CompiledNestedCallTests
         }
     }
 
+    // a value computed left of a call from what that call changes (a Collection, a String), when AddTo returns a String in a Variant, which compiled code
+    // does not go on with: the value is computed from what was read before the call. Bound early, C.Count is itself a call, made before AddTo, left to
+    // right; bound late, each argument is evaluated whole, left to right (ArgumentOrder). ATexts is the first class that has Take, Values the one called.
+    [TestMethod]
+    [DataRow("r = Sum2(C.Count + 1, AddTo(C))", "| 3005 |", DisplayName = "a count and more, given to a call")]
+    [DataRow("r = (C.Count + 1) * 1000 + AddTo(C)", "| 3005 |", DisplayName = "a count and more, as an operand")]
+    [DataRow("T.TakeText C.Count + 1, AddTo(C) : r = T.Got", "| 3 5 |", DisplayName = "a count and more, given late bound to a String")]
+    [DataRow("T.TakeText Len(s), AddTo(C) : r = T.Got", "| 2 5 |", DisplayName = "a length, given late bound to a String")]
+    [DataRow("T.Take Len(s), AddTo(C) : r = T.Got", "| Long 2 5 |", DisplayName = "a length, given late bound to a Variant of another class")]
+    public async Task AValueComputedBeforeACall_IsOfWhatWasReadBeforeIt(string statement, string printed)
+        => await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Private s As String",
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim C As Collection, T As Object, r As String",
+            "    Set C = New Collection",
+            "    C.Add 10",
+            "    C.Add 20",
+            "    Set T = New Values",
+            "    s = \"ab\"",
+            $"    {statement}",
+            "    Outer = r",
+            "End Function",
+            "Private Function AddTo(ByVal C As Collection) As Variant",
+            "    C.Add 30",
+            "    s = \"longer\"",
+            "    AddTo = \"5\"",
+            "End Function",
+            "Private Function Sum2(ByVal a As Long, ByVal b As Long) As Long",
+            "    Sum2 = a * 1000 + b",
+            "End Function"),
+            [
+                ("ATexts", ModuleWorkspace.ClassModule("ATexts", "Option Explicit",
+                    "Public Got As String",
+                    "Public Sub Take(ByVal a As String, ByVal n As Long)",
+                    "    Got = \"text\"",
+                    "End Sub")),
+                ("Values", ModuleWorkspace.ClassModule("Values", "Option Explicit",
+                    "Public Got As String",
+                    "Public Sub Take(ByVal a As Variant, ByVal n As Long)",
+                    "    Got = TypeName(a) & \" \" & a & \" \" & n",
+                    "End Sub",
+                    "Public Sub TakeText(ByVal a As String, ByVal n As Long)",
+                    "    Got = a & \" \" & n",
+                    "End Sub")),
+            ],
+            expected: printed);
+
     // the same, of a call that waits while the procedure is edited after the instruction: compiled code hands the activation to the interpreter once it
     // returns.
     [TestMethod]
