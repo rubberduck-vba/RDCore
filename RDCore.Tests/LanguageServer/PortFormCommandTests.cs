@@ -28,7 +28,6 @@ using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Libraries;
-using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server.Commands;
 using RDCore.SDK.Server.Configuration;
@@ -53,7 +52,7 @@ public sealed class PortFormCommandTests
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-port-form-ws");
     private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
-    // the VB library, as RDForms describes it: no file is read.
+    // the libraries a VB6 project sees.
     private static readonly ConcurrentDictionary<string, IReadOnlyList<Symbol>> Libraries = [];
 
     private static readonly string Module = Lines("Attribute VB_Name = \"{0}\"", "Public Sub Place{0}()", "    Board.cmdOK.Left = 120", "End Sub");
@@ -142,7 +141,7 @@ public sealed class PortFormCommandTests
         });
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => Libraries.GetOrAdd(call.Arg<Uri>().AbsoluteUri, _ => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
-            ReferencedLibraries.Load(PlatformLibraries.With(new InMemoryLibrarySource()), ["VB"], [StandardLibrary.LibraryName]), true).ProvideSymbols()]));
+            LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [], SupportedLanguages.VB6), true).ProvideSymbols()]));
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
             NullLogger<RenameService>.Instance, _projects);
         return new PortFormCommand(rename, client ?? _client, _files, options, server ?? _server, new LspSerializer(), NullLogger<PortFormCommand>.Instance);
