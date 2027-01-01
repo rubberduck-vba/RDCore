@@ -266,7 +266,7 @@ public sealed class FormDrawingTests
         Assert.AreEqual(Listed.Replace("<ListItem Text=\"a\" Value=\"\" Extra=\"x\" /><ListItem Text=\"b\" Name=\"two\" />",
             "<ListItem Text=\"b\" Name=\"two\" /><ListItem Text=\"a\" Extra=\"x\" /><ListItem Text=\"c\" />"), text);
 
-        // removing them all leaves a comment that is no item's, and a reset does not.
+        // removing them all leaves a comment that belongs to no item, and a reset does not.
         var noted = Listed.Replace("<ListBox.Items>", "<ListBox.Items><!-- ours -->");
         var none = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items", Items = [] }, drawing, noted);
         var reset = await EditedAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = TheList, Property = "Items" }, drawing, noted);

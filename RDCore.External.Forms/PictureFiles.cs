@@ -24,7 +24,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is no longer kept.
+    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is not kept.
     /// </summary>
     public FormPictureOpener NewReading()
     {
@@ -57,7 +57,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     }
 
     /// <summary>
-    /// The pictures a form's document names, and what it names that is no picture.
+    /// The pictures a form's document names, and what it names that is not a picture.
     /// </summary>
     /// <param name="document">The form's document.</param>
     /// <param name="problems">What is wrong with each picture that is not there, or cannot be shown, as the user is told it.</param>
@@ -79,7 +79,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
         return found;
     }
 
-    // whether the file, or the one a link leads to, says that it has a length: one that does not is no picture, and is not opened.
+    // whether the file, or the one a link leads to, says that it has a length: one that does not is not a picture, and is not opened.
     private bool HasContent(string file)
     {
         var info = fileSystem.FileInfo.New(file);
