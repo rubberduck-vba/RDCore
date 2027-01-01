@@ -162,6 +162,7 @@ public sealed class OpenFormControlsTests
 
     // the text of the module is brought to the host whatever happens to the form meanwhile: here a control is moved before the edit was.
     [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task AControlMoved_WhileAnEditOfTheCodeIsBroughtToTheHost_LeavesTheEditToTheNextRefresh()
     {
         await LoadAsync(isModuleOpen: true);
@@ -214,6 +215,7 @@ public sealed class OpenFormControlsTests
 
     // a control is added and double-clicked: its code opens while the host is being told of it, and the other modules are told all the same.
     [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task TheModuleOpened_WhileTheHostIsToldOfAnAddedControl_IsStillToldToTheOthers()
     {
         await LoadAsync();
@@ -241,7 +243,7 @@ public sealed class OpenFormControlsTests
     {
         for (Task? last = null; _sut.WhenRefreshedAsync(Module) is var current && current != last; last = current)
         {
-            await current;
+            await current.WaitAsync(TestContext.CancellationToken);
         }
     }
 

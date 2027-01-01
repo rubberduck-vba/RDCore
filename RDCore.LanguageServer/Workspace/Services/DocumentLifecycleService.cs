@@ -450,17 +450,18 @@ internal sealed class DocumentLifecycleService(
     private void ScheduleRefresh(Uri documentUri, bool publish, TimeSpan delay = default, bool isText = true)
     {
         // the refresh that supersedes another takes its place before the other is cancelled: what waits for the host to have the document always finds one.
-        // it is what it runs before anything can wait for it: the refresh yields first, and reads nothing of the others.
+        // it is started and put in its place under one gate, so that a later one, even one asked for while it already runs, supersedes it and not the other way
+        // around. It yields first: nothing of it runs here.
         var current = new Refresh();
-        if (isText)
-        {
-            _changedTexts[documentUri] = current;
-        }
-
-        current.Done = RefreshAsync(documentUri, publish, delay, current);
         Refresh? previous;
         lock (_refreshGate)
         {
+            if (isText)
+            {
+                _changedTexts[documentUri] = current;
+            }
+
+            current.Done = RefreshAsync(documentUri, publish, delay, current);
             _refreshes.Remove(documentUri, out previous);
             _refreshes[documentUri] = current;
         }
