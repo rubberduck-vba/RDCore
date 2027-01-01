@@ -271,6 +271,8 @@ public sealed class CompiledReturnedInPlaceTests
         ("La(i) = C(i)", "La(2), Calls", "2|1|"),
         ("La(i) = VS(\"12\")", "La(2), Calls", "12|1|"),
         ("Va(i) = VS(\"ab\")", "Va(2), Calls", "ab|1|"),
+        ("Sa(1) = S(i) & VS(\"x\")", "Sa(1), Calls", "s2x|2|"),
+        ("R.Name = S(i) & VS(\"x\")", "R.Name, Calls", "s2x|2|"),
         ("R.Qty = VS(\"12\")", "R.Qty, Calls", "12|1|"),
         ("R.Qty = C(i)", "R.Qty, Calls", "2|1|"),
         ("R.V = VS(\"ab\")", "R.V, Calls", "ab|1|"),
