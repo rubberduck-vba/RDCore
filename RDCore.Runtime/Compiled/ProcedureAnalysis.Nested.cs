@@ -643,8 +643,7 @@ internal sealed partial class ProcedureAnalysis
                 calledAfter = true;
                 return call.Arguments.All(Admits) && Admits(call.ReceiverCall);
 
-            // the typed form of a function of the library, made where it is written: the interpreter would make one left of a call again after the call, and
-            // the clock of a Time$ goes on.
+            // the typed form of a function of the library that returns a String, made where it is written: one left of a call is the interpreter's to make.
             case IntrinsicTextNode intrinsic:
                 return !calledAfter && AdmitsArguments(intrinsic.Arguments, ref calledAfter);
 
