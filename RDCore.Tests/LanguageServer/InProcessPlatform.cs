@@ -50,7 +50,7 @@ internal sealed class InProcessPlatform : IAsyncDisposable
             new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = _root } });
         Projects = TestProjectFileLoader.Of(files);
         var source = libraries ?? new DirectoryLibrarySource(files, string.Empty);
-        var profile = RuntimeEnvironmentProfile.Default with { Language = language ?? RuntimeEnvironmentProfile.Default.Language };
+        var profile = RuntimeEnvironmentProfile.Default with { SourceLanguage = language };
         var details = Substitute.For<IErrorDetailsRecorder>();
         Session = new EnvironmentSessionProvider(
             profile, files, NullLogger<EnvironmentSessionProvider>.Instance, source, sessionFileSystem: files, options: Options);
