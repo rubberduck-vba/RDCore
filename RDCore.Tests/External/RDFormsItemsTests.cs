@@ -128,6 +128,12 @@ public sealed class RDFormsItemsTests
         => _ = ((RDFormsItems)items).Items.Class.Add is null ? Call(host, control, "RemoveItem", index) : Call(host, items, "Remove", index);
 
     [TestMethod]
+    [DataRow("Item")]
+    [DataRow("Remove")]
+    public void AnItemsIndexOfNull_IsATypeMismatch(string member) => OnItems("StatusBar", "Panels", (host, _, panels) =>
+        Assert.AreEqual(unchecked((int)0x80020005), ErrorOf(() => Call(host, panels, member, DBNull.Value))));
+
+    [TestMethod]
     [Ignore("not implemented: a Frame's Controls and a MultiPage's Pages have no object for a program yet")]
     [DataRow("Frame", "Controls", 0)]
     [DataRow("MultiPage", "Pages", 0)]

@@ -1,7 +1,7 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Menus;
 using RDCore.Forms.Model;
-using RDCore.SDK.Runtime;
+using System.Globalization;
 
 namespace RDCore.External.Forms.RDForms;
 
@@ -92,7 +92,7 @@ internal static class RDFormsArrayMembers
     public const string DefaultMember = "[DISPID=0]";
     public const string EnumerationMember = "[DISPID=-4]";
 
-    public static object? Invoke(RDFormsArray array, string member, AutomationInvocation invocation, object?[] arguments, ILetCoercion coercion)
+    public static object? Invoke(RDFormsArray array, string member, AutomationInvocation invocation, object?[] arguments)
     {
         if (invocation is AutomationInvocation.Let or AutomationInvocation.Set)
         {
@@ -117,7 +117,7 @@ internal static class RDFormsArrayMembers
 
                 case "ITEM" or "_DEFAULT" or DefaultMember:
                     Takes(array, member, arguments, 1);
-                    return array.Form.HandleOf(array[IndexOf(arguments[0], coercion)]);
+                    return array.Form.HandleOf(array[IndexOf(arguments[0])]);
 
                 // the elements loaded when For Each starts, in the order of their indexes.
                 case "_NEWENUM" or EnumerationMember:
@@ -126,12 +126,12 @@ internal static class RDFormsArrayMembers
 
                 case "[LOAD]" when member == FormControlArrayMembers.Load:
                     Takes(array, member, arguments, 1);
-                    array.Load(IndexOf(arguments[0], coercion));
+                    array.Load(IndexOf(arguments[0]));
                     return null;
 
                 case "[UNLOAD]" when member == FormControlArrayMembers.Unload:
                     Takes(array, member, arguments, 1);
-                    array.Unload(IndexOf(arguments[0], coercion));
+                    array.Unload(IndexOf(arguments[0]));
                     return null;
 
                 default:
@@ -152,5 +152,21 @@ internal static class RDFormsArrayMembers
         }
     }
 
-    public static int IndexOf(object? index, ILetCoercion coercion) => RDFormsValues.LongOf(index, coercion);
+    // the index a program gives one of these objects, a control array or a collection, which is not let-coerced as an assigned value is: what is no number is
+    // a type mismatch, Null too (Form1.Controls(Null) is 13 in VB6, where a Null assigned to a Long is 94).
+    public static int IndexOf(object? index)
+    {
+        try
+        {
+            return (int)Convert.ChangeType(RDFormsValues.Unwrapped(index), typeof(int), CultureInfo.InvariantCulture)!;
+        }
+        catch (OverflowException)
+        {
+            throw new AutomationException(RDFormsValues.Overflow, "Overflow");
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidCastException)
+        {
+            throw new AutomationException(RDFormsValues.TypeMismatch, "Type mismatch");
+        }
+    }
 }

@@ -169,8 +169,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             {
                 Alive(collection.Form.Handle);
                 return AssignsAnItem(member, invocation, arguments)
-                    ? AssignItem(RDFormsControlsMembers.Invoke(collection, ItemMember, AutomationInvocation.Get, arguments[..1], LetCoercion)!, arguments[1], culture)
-                    : RDFormsControlsMembers.Invoke(collection, member, invocation, arguments, LetCoercion);
+                    ? AssignItem(RDFormsControlsMembers.Invoke(collection, ItemMember, AutomationInvocation.Get, arguments[..1], LetCoercion, culture)!, arguments[1], culture)
+                    : RDFormsControlsMembers.Invoke(collection, member, invocation, arguments, LetCoercion, culture);
             });
         }
 
@@ -180,8 +180,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             {
                 Alive(array.Form.Handle);
                 return AssignsAnItem(member, invocation, arguments)
-                    ? AssignItem(RDFormsArrayMembers.Invoke(array, ItemMember, AutomationInvocation.Get, arguments[..1], LetCoercion)!, arguments[1], culture)
-                    : RDFormsArrayMembers.Invoke(array, member, invocation, arguments, LetCoercion);
+                    ? AssignItem(RDFormsArrayMembers.Invoke(array, ItemMember, AutomationInvocation.Get, arguments[..1])!, arguments[1], culture)
+                    : RDFormsArrayMembers.Invoke(array, member, invocation, arguments);
             });
         }
 
@@ -606,7 +606,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             if ((clears || ReferenceEquals(method, Methods.RemoveItem)) && ItemsOf(handle) is { } items)
             {
                 handle.Form.Items.TakeOut(items, clears ? RDFormsItemHandles.All(items)
-                    : RDFormsItemHandles.Found(() => items[RDFormsArrayMembers.IndexOf(Given(arguments, 0), LetCoercion)]), Make);
+                    : RDFormsItemHandles.Found(() => items[RDFormsValues.LongOf(Given(arguments, 0), LetCoercion)]), Make);
             }
             else
             {
@@ -688,9 +688,9 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             ? handle.Form.Window.Invoke(handle.Component, items, [], handle.Form.Unit).AsObject() as ItemCollection
             : null;
 
-    // the item at the index the program gave a member of the control, which the control has taken.
+    // the item at the index the program gave a member of the control, which the control has taken, and let-coerced.
     private ComponentItem ItemOf(RDFormsObject handle, object? index)
-        => ItemsOf(handle)![RDFormsArrayMembers.IndexOf(index, LetCoercion)];
+        => ItemsOf(handle)![RDFormsValues.LongOf(index, LetCoercion)];
 
     // what a program gives a method of `handle`, as each of its parameters takes it; none for an argument left out. An object given to one that is let-coerced
     // to a type (RDFormsValues.ArgumentOf) is read for its value; an index is not.

@@ -1194,6 +1194,29 @@ public sealed class RDFormsFormHostTests
         "End\r\n" +
         "Attribute VB_Name = \"Form1\"\r\n";
 
+    // an index is no assigned value, whose Null is error 94: Form1.Controls(Null) is 13 in VB6.
+    [TestMethod]
+    [DataRow("Controls", "Item")]
+    [DataRow("Controls", "Remove")]
+    [DataRow("mnuRecent", "Item")]
+    [DataRow("mnuRecent", FormControlArrayMembers.Load)]
+    [DataRow("mnuRecent", FormControlArrayMembers.Unload)]
+    public void AnIndexOfNull_IsATypeMismatch(string indexed, string member)
+    {
+        var host = Host();
+        var form = host.Create(VisualBasicForm(MenuArrayDesigner));
+        try
+        {
+            var target = Get(host, form, indexed)!;
+
+            Assert.AreEqual(unchecked((int)0x80020005), Assert.ThrowsExactly<AutomationException>(() => Call(host, target, member, DBNull.Value)).HResult);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public void AnElementOfAMenuArray_RaisesItsClick_ToTheArray_WithItsIndexFirst()
