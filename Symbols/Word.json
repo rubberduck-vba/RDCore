@@ -1,16 +1,24 @@
 {
-  "formatVersion": 8,
+  "formatVersion": 12,
   "name": "Word",
   "description": "Microsoft Word 16.0 Object Library",
   "origin": {
     "guid": "{00020905-0000-0000-C000-000000000046}",
     "version": "8.7",
     "file": "MSWORD.OLB",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
-    "Office",
-    "VBIDE"
+    {
+      "name": "Office",
+      "guid": "{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}",
+      "version": "2.8"
+    },
+    {
+      "name": "VBIDE",
+      "guid": "{0002E157-0000-0000-C000-000000000046}",
+      "version": "5.3"
+    }
   ],
   "enums": [
     {
@@ -16714,6 +16722,7 @@
   "classes": [
     {
       "name": "FontNames",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -16758,6 +16767,7 @@
     },
     {
       "name": "Languages",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -16801,6 +16811,7 @@
     },
     {
       "name": "Language",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -16894,6 +16905,7 @@
     },
     {
       "name": "Documents",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -17436,6 +17448,7 @@
     },
     {
       "name": "Template",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -17696,6 +17709,7 @@
     },
     {
       "name": "Templates",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -17743,6 +17757,7 @@
     {
       "name": "RoutingSlip",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -17889,6 +17904,7 @@
     },
     {
       "name": "Bookmark",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -17984,6 +18000,7 @@
     },
     {
       "name": "Bookmarks",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -18086,6 +18103,7 @@
     },
     {
       "name": "Variable",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -18137,6 +18155,7 @@
     },
     {
       "name": "Variables",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -18196,6 +18215,7 @@
     },
     {
       "name": "RecentFile",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -18255,6 +18275,7 @@
     },
     {
       "name": "RecentFiles",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -18330,6 +18351,7 @@
     },
     {
       "name": "Window",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -19288,6 +19310,7 @@
     },
     {
       "name": "Windows",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -19385,6 +19408,7 @@
     },
     {
       "name": "Pane",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -19640,6 +19664,7 @@
     },
     {
       "name": "Panes",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -19695,6 +19720,7 @@
     },
     {
       "name": "Range",
+      "isExtensible": false,
       "members": [
         {
           "name": "Text",
@@ -22492,6 +22518,7 @@
     },
     {
       "name": "ListFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "ListLevelNumber",
@@ -22739,6 +22766,7 @@
     },
     {
       "name": "Find",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -23620,6 +23648,7 @@
     },
     {
       "name": "Replacement",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -23775,6 +23804,7 @@
     },
     {
       "name": "Characters",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -23829,6 +23859,7 @@
     },
     {
       "name": "Words",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -23883,6 +23914,7 @@
     },
     {
       "name": "Sentences",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -23937,6 +23969,7 @@
     },
     {
       "name": "Sections",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -24023,6 +24056,7 @@
     },
     {
       "name": "Section",
+      "isExtensible": false,
       "members": [
         {
           "name": "Range",
@@ -24112,6 +24146,7 @@
     },
     {
       "name": "Paragraphs",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -24839,6 +24874,7 @@
     },
     {
       "name": "Paragraph",
+      "isExtensible": false,
       "members": [
         {
           "name": "Range",
@@ -25737,6 +25773,7 @@
     },
     {
       "name": "DropCap",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -25827,6 +25864,7 @@
     },
     {
       "name": "TabStops",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -25916,6 +25954,7 @@
     },
     {
       "name": "TabStop",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -26002,6 +26041,7 @@
     },
     {
       "name": "Table",
+      "isExtensible": false,
       "members": [
         {
           "name": "Range",
@@ -26700,6 +26740,7 @@
     },
     {
       "name": "Row",
+      "isExtensible": false,
       "members": [
         {
           "name": "Range",
@@ -26974,6 +27015,7 @@
     },
     {
       "name": "Column",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -27208,6 +27250,7 @@
     },
     {
       "name": "Cell",
+      "isExtensible": false,
       "members": [
         {
           "name": "Range",
@@ -27588,6 +27631,7 @@
     },
     {
       "name": "Tables",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -27690,6 +27734,7 @@
     },
     {
       "name": "Rows",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -28136,6 +28181,7 @@
     },
     {
       "name": "Columns",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -28302,6 +28348,7 @@
     },
     {
       "name": "Cells",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -28550,6 +28597,7 @@
     },
     {
       "name": "AutoCorrect",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -28819,6 +28867,7 @@
     },
     {
       "name": "AutoCorrectEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -28894,6 +28943,7 @@
     },
     {
       "name": "AutoCorrectEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -28969,6 +29019,7 @@
     },
     {
       "name": "FirstLetterExceptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29023,6 +29074,7 @@
     },
     {
       "name": "FirstLetterException",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29056,6 +29108,7 @@
     },
     {
       "name": "TwoInitialCapsExceptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29110,6 +29163,7 @@
     },
     {
       "name": "TwoInitialCapsException",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29143,6 +29197,7 @@
     },
     {
       "name": "Footnotes",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -29302,6 +29357,7 @@
     },
     {
       "name": "Endnotes",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -29461,6 +29517,7 @@
     },
     {
       "name": "Comments",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -29537,6 +29594,7 @@
     },
     {
       "name": "Footnote",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29575,6 +29633,7 @@
     },
     {
       "name": "Endnote",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29613,6 +29672,7 @@
     },
     {
       "name": "Comment",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -29758,6 +29818,7 @@
     },
     {
       "name": "Borders",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30151,6 +30212,7 @@
     },
     {
       "name": "Border",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30290,6 +30352,7 @@
     },
     {
       "name": "Shading",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30390,6 +30453,7 @@
     },
     {
       "name": "TextRetrievalMode",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30465,6 +30529,7 @@
     },
     {
       "name": "AutoTextEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30535,6 +30600,7 @@
     },
     {
       "name": "AutoTextEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30618,6 +30684,7 @@
     },
     {
       "name": "System",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -30830,6 +30897,7 @@
     },
     {
       "name": "OLEFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31025,6 +31093,7 @@
     },
     {
       "name": "LinkFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31130,6 +31199,7 @@
     },
     {
       "name": "Fields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31229,6 +31299,7 @@
     },
     {
       "name": "Field",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31396,6 +31467,7 @@
     },
     {
       "name": "Browser",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31438,6 +31510,7 @@
     },
     {
       "name": "Styles",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31497,6 +31570,7 @@
     },
     {
       "name": "Style",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31874,6 +31948,7 @@
     },
     {
       "name": "Frames",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -31932,6 +32007,7 @@
     },
     {
       "name": "Frame",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32182,6 +32258,7 @@
     },
     {
       "name": "FormFields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32257,6 +32334,7 @@
     },
     {
       "name": "FormField",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32485,6 +32563,7 @@
     },
     {
       "name": "TextInput",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32581,6 +32660,7 @@
     },
     {
       "name": "CheckBox",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32671,6 +32751,7 @@
     },
     {
       "name": "DropDown",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32734,6 +32815,7 @@
     },
     {
       "name": "ListEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32796,6 +32878,7 @@
     },
     {
       "name": "ListEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -32840,6 +32923,7 @@
     },
     {
       "name": "TablesOfFigures",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -33064,6 +33148,7 @@
     },
     {
       "name": "TableOfFigures",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -33295,6 +33380,7 @@
     },
     {
       "name": "MailMerge",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -33930,6 +34016,7 @@
     },
     {
       "name": "MailMergeFields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34204,6 +34291,7 @@
     },
     {
       "name": "MailMergeField",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34284,6 +34372,7 @@
     },
     {
       "name": "MailMergeDataSource",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34527,6 +34616,7 @@
     },
     {
       "name": "MailMergeFieldNames",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34570,6 +34660,7 @@
     },
     {
       "name": "MailMergeFieldName",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34601,6 +34692,7 @@
     },
     {
       "name": "MailMergeDataFields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34644,6 +34736,7 @@
     },
     {
       "name": "MailMergeDataField",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -34680,6 +34773,7 @@
     },
     {
       "name": "Envelope",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -35564,6 +35658,7 @@
     },
     {
       "name": "MailingLabel",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -35913,6 +36008,7 @@
     },
     {
       "name": "CustomLabels",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -35972,6 +36068,7 @@
     },
     {
       "name": "CustomLabel",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -36170,6 +36267,7 @@
     },
     {
       "name": "TablesOfContents",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -36441,6 +36539,7 @@
     },
     {
       "name": "TableOfContents",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -36640,6 +36739,7 @@
     },
     {
       "name": "TablesOfAuthorities",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -36827,6 +36927,7 @@
     },
     {
       "name": "TableOfAuthorities",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -37034,6 +37135,7 @@
     },
     {
       "name": "Dialogs",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -37078,6 +37180,7 @@
     },
     {
       "name": "Dialog",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -37158,6 +37261,7 @@
     },
     {
       "name": "PageSetup",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -37714,6 +37818,7 @@
     },
     {
       "name": "LineNumbering",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -37814,6 +37919,7 @@
     },
     {
       "name": "TextColumns",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -37969,6 +38075,7 @@
     },
     {
       "name": "TextColumn",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -38021,6 +38128,7 @@
     },
     {
       "name": "Selection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Text",
@@ -40515,6 +40623,7 @@
     },
     {
       "name": "TablesOfAuthoritiesCategories",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40558,6 +40667,7 @@
     },
     {
       "name": "TableOfAuthoritiesCategory",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40601,6 +40711,7 @@
     },
     {
       "name": "CaptionLabels",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40655,6 +40766,7 @@
     },
     {
       "name": "CaptionLabel",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40774,6 +40886,7 @@
     },
     {
       "name": "AutoCaptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40820,6 +40933,7 @@
     },
     {
       "name": "AutoCaption",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -40882,6 +40996,7 @@
     },
     {
       "name": "Indexes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41131,6 +41246,7 @@
     },
     {
       "name": "Index",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41306,6 +41422,7 @@
     },
     {
       "name": "AddIn",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41371,6 +41488,7 @@
     },
     {
       "name": "AddIns",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41440,6 +41558,7 @@
     },
     {
       "name": "Revisions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41490,6 +41609,7 @@
     },
     {
       "name": "Revision",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41561,6 +41681,7 @@
     },
     {
       "name": "Task",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41746,6 +41867,7 @@
     },
     {
       "name": "Tasks",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41803,6 +41925,7 @@
     },
     {
       "name": "HeadersFooters",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41847,6 +41970,7 @@
     },
     {
       "name": "HeaderFooter",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -41930,6 +42054,7 @@
     },
     {
       "name": "PageNumbers",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42118,6 +42243,7 @@
     },
     {
       "name": "PageNumber",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42171,6 +42297,7 @@
     },
     {
       "name": "Subdocuments",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42308,6 +42435,7 @@
     },
     {
       "name": "Subdocument",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42386,6 +42514,7 @@
     },
     {
       "name": "HeadingStyles",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42445,6 +42574,7 @@
     },
     {
       "name": "HeadingStyle",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42501,6 +42631,7 @@
     },
     {
       "name": "StoryRanges",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -42545,6 +42676,7 @@
     },
     {
       "name": "ListLevel",
+      "isExtensible": false,
       "members": [
         {
           "name": "Index",
@@ -42781,6 +42913,7 @@
     },
     {
       "name": "ListLevels",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -42825,6 +42958,7 @@
     },
     {
       "name": "ListTemplate",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -42893,6 +43027,7 @@
     },
     {
       "name": "ListTemplates",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -42952,6 +43087,7 @@
     },
     {
       "name": "ListParagraphs",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -42996,6 +43132,7 @@
     },
     {
       "name": "List",
+      "isExtensible": false,
       "members": [
         {
           "name": "Range",
@@ -43144,6 +43281,7 @@
     },
     {
       "name": "Lists",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -43188,6 +43326,7 @@
     },
     {
       "name": "ListGallery",
+      "isExtensible": false,
       "members": [
         {
           "name": "ListTemplates",
@@ -43235,6 +43374,7 @@
     },
     {
       "name": "ListGalleries",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -43279,6 +43419,7 @@
     },
     {
       "name": "KeyBindings",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43378,6 +43519,7 @@
     },
     {
       "name": "KeysBoundTo",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43458,6 +43600,7 @@
     },
     {
       "name": "KeyBinding",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43547,6 +43690,7 @@
     },
     {
       "name": "FileConverter",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43613,6 +43757,7 @@
     },
     {
       "name": "FileConverters",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43672,6 +43817,7 @@
     },
     {
       "name": "SynonymInfo",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43743,6 +43889,7 @@
     },
     {
       "name": "Hyperlinks",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -43844,6 +43991,7 @@
     },
     {
       "name": "Hyperlink",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -44053,6 +44201,7 @@
     },
     {
       "name": "Shapes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -44859,6 +45008,7 @@
     },
     {
       "name": "ShapeRange",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -45716,6 +45866,7 @@
     },
     {
       "name": "GroupShapes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -45769,6 +45920,7 @@
     },
     {
       "name": "Shape",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -46611,6 +46763,7 @@
     },
     {
       "name": "TextFrame",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -46902,6 +47055,7 @@
     },
     {
       "name": "View",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -47963,6 +48117,7 @@
     },
     {
       "name": "Zoom",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48049,6 +48204,7 @@
     },
     {
       "name": "Zooms",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48081,6 +48237,7 @@
     },
     {
       "name": "InlineShape",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48433,6 +48590,7 @@
     },
     {
       "name": "InlineShapes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48744,6 +48902,7 @@
     },
     {
       "name": "SpellingSuggestions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48793,6 +48952,7 @@
     },
     {
       "name": "SpellingSuggestion",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48819,6 +48979,7 @@
     },
     {
       "name": "Dictionaries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48897,6 +49058,7 @@
     },
     {
       "name": "HangulHanjaConversionDictionaries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -48981,6 +49143,7 @@
     },
     {
       "name": "Dictionary",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -49057,6 +49220,7 @@
     },
     {
       "name": "ReadabilityStatistics",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -49100,6 +49264,7 @@
     },
     {
       "name": "ReadabilityStatistic",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -49132,6 +49297,7 @@
     {
       "name": "Versions",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -49202,6 +49368,7 @@
     },
     {
       "name": "Version",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -49253,6 +49420,7 @@
     },
     {
       "name": "Options",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53410,6 +53578,7 @@
     },
     {
       "name": "MailMessage",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53463,6 +53632,7 @@
     },
     {
       "name": "ProofreadingErrors",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53512,6 +53682,7 @@
     },
     {
       "name": "Mailer",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53639,6 +53810,7 @@
     },
     {
       "name": "WrapFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53771,6 +53943,7 @@
     },
     {
       "name": "HangulAndAlphabetExceptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53825,6 +53998,7 @@
     },
     {
       "name": "HangulAndAlphabetException",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53858,6 +54032,7 @@
     },
     {
       "name": "Adjustments",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -53913,6 +54088,7 @@
     },
     {
       "name": "CalloutFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -54085,6 +54261,7 @@
     },
     {
       "name": "ColorFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -54359,6 +54536,7 @@
     {
       "name": "ConnectorFormat",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -54459,6 +54637,7 @@
     },
     {
       "name": "FillFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -54811,6 +54990,7 @@
     },
     {
       "name": "FreeformBuilder",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -54895,6 +55075,7 @@
     },
     {
       "name": "LineFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -55133,6 +55314,7 @@
     },
     {
       "name": "PictureFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -55333,6 +55515,7 @@
     },
     {
       "name": "ShadowFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -55538,6 +55721,7 @@
     },
     {
       "name": "ShapeNode",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -55573,6 +55757,7 @@
     },
     {
       "name": "ShapeNodes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -55734,6 +55919,7 @@
     },
     {
       "name": "TextEffectFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -55949,6 +56135,7 @@
     },
     {
       "name": "ThreeDFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -56433,6 +56620,7 @@
       "isApplication": true,
       "defaultInterface": "_Global",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -57244,6 +57432,7 @@
       "isCreatable": true,
       "defaultInterface": "_Application",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -60521,6 +60710,7 @@
       "isCreatable": true,
       "defaultInterface": "_Document",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -65339,6 +65529,7 @@
       "isCreatable": true,
       "defaultInterface": "_Font",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -66145,6 +66336,7 @@
       "isCreatable": true,
       "defaultInterface": "_ParagraphFormat",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -66847,6 +67039,7 @@
       "isHidden": true,
       "defaultInterface": "_OLEControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Left",
@@ -66981,6 +67174,7 @@
       "isCreatable": true,
       "defaultInterface": "_LetterContent",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -67503,6 +67697,7 @@
     {
       "name": "IApplicationEvents",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Quit"
@@ -67515,6 +67710,7 @@
     {
       "name": "IApplicationEvents2",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Quit"
@@ -67660,6 +67856,7 @@
     },
     {
       "name": "EmailAuthor",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -67685,6 +67882,7 @@
     },
     {
       "name": "EmailOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68255,6 +68453,7 @@
     },
     {
       "name": "EmailSignature",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68312,6 +68511,7 @@
     },
     {
       "name": "Email",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68337,6 +68537,7 @@
     },
     {
       "name": "HorizontalLineFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68421,6 +68622,7 @@
     },
     {
       "name": "Frameset",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68682,6 +68884,7 @@
     },
     {
       "name": "DefaultWebOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68968,6 +69171,7 @@
     },
     {
       "name": "WebOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69172,6 +69376,7 @@
     },
     {
       "name": "OtherCorrectionsExceptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69226,6 +69431,7 @@
     },
     {
       "name": "OtherCorrectionsException",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69259,6 +69465,7 @@
     },
     {
       "name": "EmailSignatureEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69318,6 +69525,7 @@
     },
     {
       "name": "EmailSignatureEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69362,6 +69570,7 @@
     },
     {
       "name": "HTMLDivision",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69475,6 +69684,7 @@
     },
     {
       "name": "HTMLDivisions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69536,6 +69746,7 @@
     {
       "name": "DiagramNode",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69700,6 +69911,7 @@
     {
       "name": "DiagramNodeChildren",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69776,6 +69988,7 @@
     {
       "name": "DiagramNodes",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69823,6 +70036,7 @@
     {
       "name": "Diagram",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -69914,6 +70128,7 @@
     },
     {
       "name": "CustomProperty",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -69960,6 +70175,7 @@
     },
     {
       "name": "CustomProperties",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -70020,6 +70236,7 @@
     {
       "name": "SmartTag",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -70095,6 +70312,7 @@
     {
       "name": "SmartTags",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -70177,6 +70395,7 @@
     },
     {
       "name": "StyleSheet",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -70262,6 +70481,7 @@
     },
     {
       "name": "StyleSheets",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -70331,6 +70551,7 @@
     },
     {
       "name": "MappedDataField",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -70388,6 +70609,7 @@
     },
     {
       "name": "MappedDataFields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -70432,6 +70654,7 @@
     },
     {
       "name": "CanvasShapes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -70797,6 +71020,7 @@
     },
     {
       "name": "TableStyle",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -71041,6 +71265,7 @@
     },
     {
       "name": "ConditionalStyle",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -71178,6 +71403,7 @@
     },
     {
       "name": "FootnoteOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -71278,6 +71504,7 @@
     },
     {
       "name": "EndnoteOptions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -71362,6 +71589,7 @@
     },
     {
       "name": "Reviewers",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -71405,6 +71633,7 @@
     },
     {
       "name": "Reviewer",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -71443,6 +71672,7 @@
     },
     {
       "name": "TaskPane",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -71479,6 +71709,7 @@
     },
     {
       "name": "TaskPanes",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -71524,6 +71755,7 @@
     {
       "name": "IApplicationEvents3",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Quit"
@@ -71824,6 +72056,7 @@
     {
       "name": "SmartTagAction",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -71985,6 +72218,7 @@
     {
       "name": "SmartTagActions",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72038,6 +72272,7 @@
     {
       "name": "SmartTagRecognizer",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "FullName",
@@ -72099,6 +72334,7 @@
     {
       "name": "SmartTagRecognizers",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72152,6 +72388,7 @@
     {
       "name": "SmartTagType",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -72201,6 +72438,7 @@
     {
       "name": "SmartTagTypes",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72253,6 +72491,7 @@
     },
     {
       "name": "Line",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -72308,6 +72547,7 @@
     },
     {
       "name": "Lines",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72352,6 +72592,7 @@
     },
     {
       "name": "Rectangle",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -72407,6 +72648,7 @@
     },
     {
       "name": "Rectangles",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72451,6 +72693,7 @@
     },
     {
       "name": "Break",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -72481,6 +72724,7 @@
     },
     {
       "name": "Breaks",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72525,6 +72769,7 @@
     },
     {
       "name": "Page",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -72591,6 +72836,7 @@
     },
     {
       "name": "Pages",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72635,6 +72881,7 @@
     },
     {
       "name": "XMLNode",
+      "isExtensible": false,
       "members": [
         {
           "name": "BaseName",
@@ -72916,6 +73163,7 @@
     },
     {
       "name": "XMLNodes",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -72982,6 +73230,7 @@
     },
     {
       "name": "XMLSchemaReference",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -73018,6 +73267,7 @@
     },
     {
       "name": "XMLSchemaReferences",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -73176,6 +73426,7 @@
     },
     {
       "name": "XMLChildNodeSuggestion",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -73230,6 +73481,7 @@
     },
     {
       "name": "XMLChildNodeSuggestions",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -73278,6 +73530,7 @@
     },
     {
       "name": "XMLNamespace",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -73416,6 +73669,7 @@
     },
     {
       "name": "XMLNamespaces",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -73504,6 +73758,7 @@
     },
     {
       "name": "XSLTransform",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -73596,6 +73851,7 @@
     },
     {
       "name": "XSLTransforms",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -73662,6 +73918,7 @@
     },
     {
       "name": "Editors",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -73708,6 +73965,7 @@
     },
     {
       "name": "Editor",
+      "isExtensible": false,
       "members": [
         {
           "name": "ID",
@@ -73758,6 +74016,7 @@
     {
       "name": "IApplicationEvents4",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Quit"
@@ -74252,6 +74511,7 @@
     },
     {
       "name": "Source",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -74318,6 +74578,7 @@
     },
     {
       "name": "Sources",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -74372,6 +74633,7 @@
     },
     {
       "name": "Bibliography",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -74417,6 +74679,7 @@
     },
     {
       "name": "OMaths",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -74478,6 +74741,7 @@
     },
     {
       "name": "OMath",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -74630,6 +74894,7 @@
     },
     {
       "name": "OMathFunctions",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -74700,6 +74965,7 @@
     },
     {
       "name": "OMathArgs",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -74748,6 +75014,7 @@
     },
     {
       "name": "OMathFunction",
+      "isExtensible": false,
       "members": [
         {
           "name": "Type",
@@ -74888,6 +75155,7 @@
     },
     {
       "name": "OMathAcc",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -74929,6 +75197,7 @@
     },
     {
       "name": "OMathBar",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -74970,6 +75239,7 @@
     },
     {
       "name": "OMathBox",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75043,6 +75313,7 @@
     },
     {
       "name": "OMathBorderBox",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75196,6 +75467,7 @@
     },
     {
       "name": "OMathDelim",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75333,6 +75605,7 @@
     },
     {
       "name": "OMathEqArray",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75438,6 +75711,7 @@
     },
     {
       "name": "OMathFrac",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75484,6 +75758,7 @@
     },
     {
       "name": "OMathFunc",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75514,6 +75789,7 @@
     },
     {
       "name": "OMathGroupChar",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75587,6 +75863,7 @@
     },
     {
       "name": "OMathLimLow",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75621,6 +75898,7 @@
     },
     {
       "name": "OMathLimUpp",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75655,6 +75933,7 @@
     },
     {
       "name": "OMathMat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75814,6 +76093,7 @@
     },
     {
       "name": "OMathMatRows",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -75869,6 +76149,7 @@
     },
     {
       "name": "OMathMatCols",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -75924,6 +76205,7 @@
     },
     {
       "name": "OMathMatRow",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -75957,6 +76239,7 @@
     },
     {
       "name": "OMathMatCol",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76006,6 +76289,7 @@
     },
     {
       "name": "OMathNary",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76121,6 +76405,7 @@
     },
     {
       "name": "OMathPhantom",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76242,6 +76527,7 @@
     },
     {
       "name": "OMathScrPre",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76281,6 +76567,7 @@
     },
     {
       "name": "OMathRad",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76327,6 +76614,7 @@
     },
     {
       "name": "OMathScrSub",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76357,6 +76645,7 @@
     },
     {
       "name": "OMathScrSubSup",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76420,6 +76709,7 @@
     },
     {
       "name": "OMathScrSup",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76450,6 +76740,7 @@
     },
     {
       "name": "OMathAutoCorrect",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76512,6 +76803,7 @@
     },
     {
       "name": "OMathAutoCorrectEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76571,6 +76863,7 @@
     },
     {
       "name": "OMathAutoCorrectEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76631,6 +76924,7 @@
     },
     {
       "name": "OMathRecognizedFunctions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76685,6 +76979,7 @@
     },
     {
       "name": "OMathRecognizedFunction",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -76718,6 +77013,7 @@
     },
     {
       "name": "ContentControls",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -76779,6 +77075,7 @@
     },
     {
       "name": "ContentControl",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77223,6 +77520,7 @@
     },
     {
       "name": "XMLMapping",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77306,6 +77604,7 @@
     },
     {
       "name": "ContentControlListEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "_NewEnum",
@@ -77377,6 +77676,7 @@
     },
     {
       "name": "ContentControlListEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77459,6 +77759,7 @@
     },
     {
       "name": "BuildingBlockTypes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77496,6 +77797,7 @@
     },
     {
       "name": "BuildingBlockType",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77531,6 +77833,7 @@
     },
     {
       "name": "Categories",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77567,6 +77870,7 @@
     },
     {
       "name": "Category",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77607,6 +77911,7 @@
     },
     {
       "name": "BuildingBlocks",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77671,6 +77976,7 @@
     },
     {
       "name": "BuildingBlock",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77796,6 +78102,7 @@
     },
     {
       "name": "BuildingBlockEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77870,6 +78177,7 @@
     },
     {
       "name": "OMathBreaks",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77918,6 +78226,7 @@
     },
     {
       "name": "OMathBreak",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -77962,6 +78271,7 @@
     },
     {
       "name": "Research",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -78063,6 +78373,7 @@
     },
     {
       "name": "SoftEdgeFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Type",
@@ -78115,6 +78426,7 @@
     },
     {
       "name": "GlowFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Radius",
@@ -78172,6 +78484,7 @@
     },
     {
       "name": "ReflectionFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Type",
@@ -78272,6 +78585,7 @@
     },
     {
       "name": "ChartData",
+      "isExtensible": false,
       "members": [
         {
           "name": "Workbook",
@@ -78296,6 +78610,7 @@
     },
     {
       "name": "Chart",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -78770,7 +79085,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -79483,6 +79799,7 @@
     {
       "name": "Corners",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -79515,6 +79832,7 @@
     },
     {
       "name": "Legend",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -79749,6 +80067,7 @@
     },
     {
       "name": "ChartBorder",
+      "isExtensible": false,
       "members": [
         {
           "name": "Color",
@@ -79833,6 +80152,7 @@
     },
     {
       "name": "Walls",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -79940,6 +80260,7 @@
     },
     {
       "name": "Floor",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80031,6 +80352,7 @@
     },
     {
       "name": "PlotArea",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80257,6 +80579,7 @@
     },
     {
       "name": "ChartArea",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80429,6 +80752,7 @@
     },
     {
       "name": "SeriesLines",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80498,6 +80822,7 @@
     },
     {
       "name": "LeaderLines",
+      "isExtensible": false,
       "members": [
         {
           "name": "Select"
@@ -80534,6 +80859,7 @@
     },
     {
       "name": "Gridlines",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80603,6 +80929,7 @@
     },
     {
       "name": "UpBars",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80682,6 +81009,7 @@
     },
     {
       "name": "DownBars",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -80764,6 +81092,7 @@
     },
     {
       "name": "Interior",
+      "isExtensible": false,
       "members": [
         {
           "name": "Color",
@@ -80881,6 +81210,7 @@
     {
       "name": "ChartFillFormat",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "OneColorGradient",
@@ -81094,6 +81424,7 @@
     },
     {
       "name": "LegendEntries",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -81149,6 +81480,7 @@
     },
     {
       "name": "ChartFont",
+      "isExtensible": false,
       "members": [
         {
           "name": "Background",
@@ -81397,6 +81729,7 @@
     },
     {
       "name": "ChartColorFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -81449,6 +81782,7 @@
     },
     {
       "name": "LegendEntry",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -81535,6 +81869,7 @@
     },
     {
       "name": "LegendKey",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -81805,6 +82140,7 @@
     },
     {
       "name": "SeriesCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -81923,6 +82259,7 @@
     },
     {
       "name": "Series",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -82863,6 +83200,7 @@
     },
     {
       "name": "ErrorBars",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -82952,6 +83290,7 @@
     },
     {
       "name": "Trendline",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -83242,6 +83581,7 @@
     },
     {
       "name": "Trendlines",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -83360,6 +83700,7 @@
     },
     {
       "name": "DataLabels",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -83817,6 +84158,7 @@
     },
     {
       "name": "DataLabel",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -84420,6 +84762,7 @@
     },
     {
       "name": "Points",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -84475,6 +84818,7 @@
     },
     {
       "name": "Point",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -84985,6 +85329,7 @@
     },
     {
       "name": "Axes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -85054,6 +85399,7 @@
     },
     {
       "name": "Axis",
+      "isExtensible": false,
       "members": [
         {
           "name": "AxisBetweenCategories",
@@ -85712,6 +86058,7 @@
     },
     {
       "name": "DataTable",
+      "isExtensible": false,
       "members": [
         {
           "name": "ShowLegendKey",
@@ -85835,6 +86182,7 @@
     },
     {
       "name": "ChartTitle",
+      "isExtensible": false,
       "members": [
         {
           "name": "Caption",
@@ -86210,6 +86558,7 @@
     },
     {
       "name": "AxisTitle",
+      "isExtensible": false,
       "members": [
         {
           "name": "Caption",
@@ -86585,6 +86934,7 @@
     },
     {
       "name": "DisplayUnitLabel",
+      "isExtensible": false,
       "members": [
         {
           "name": "Caption",
@@ -86960,6 +87310,7 @@
     },
     {
       "name": "TickLabels",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -87154,6 +87505,7 @@
     },
     {
       "name": "DropLines",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -87195,6 +87547,7 @@
     },
     {
       "name": "HiLoLines",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -87236,6 +87589,7 @@
     },
     {
       "name": "ChartGroup",
+      "isExtensible": false,
       "members": [
         {
           "name": "AxisGroup",
@@ -87763,6 +88117,7 @@
     },
     {
       "name": "ChartGroups",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -87806,6 +88161,7 @@
     },
     {
       "name": "ChartCharacters",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -87899,6 +88255,7 @@
     },
     {
       "name": "ChartFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Fill",
@@ -87980,6 +88337,7 @@
     },
     {
       "name": "UndoRecord",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88029,6 +88387,7 @@
     },
     {
       "name": "CoAuthLock",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88072,6 +88431,7 @@
     },
     {
       "name": "CoAuthLocks",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88138,6 +88498,7 @@
     },
     {
       "name": "CoAuthUpdate",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88163,6 +88524,7 @@
     },
     {
       "name": "CoAuthUpdates",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88207,6 +88569,7 @@
     },
     {
       "name": "CoAuthor",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88253,6 +88616,7 @@
     },
     {
       "name": "CoAuthors",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88297,6 +88661,7 @@
     },
     {
       "name": "CoAuthoring",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88357,6 +88722,7 @@
     },
     {
       "name": "Conflicts",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88407,6 +88773,7 @@
     },
     {
       "name": "Conflict",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88448,6 +88815,7 @@
     },
     {
       "name": "ProtectedViewWindows",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88521,6 +88889,7 @@
     },
     {
       "name": "ProtectedViewWindow",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88710,6 +89079,7 @@
     },
     {
       "name": "RepeatingSectionItemColl",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88754,6 +89124,7 @@
     },
     {
       "name": "RepeatingSectionItem",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -88790,6 +89161,7 @@
     },
     {
       "name": "FullSeriesCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -88845,6 +89217,7 @@
     },
     {
       "name": "ChartCategory",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -88876,6 +89249,7 @@
     },
     {
       "name": "CategoryCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -88931,6 +89305,7 @@
     },
     {
       "name": "Broadcast",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -89005,6 +89380,7 @@
     },
     {
       "name": "RevisionsFilter",
+      "isExtensible": false,
       "members": [
         {
           "name": "View",
@@ -89050,6 +89426,7 @@
     },
     {
       "name": "Model3DFormat",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",

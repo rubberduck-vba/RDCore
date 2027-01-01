@@ -1,17 +1,18 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 12,
   "name": "MSDATASRC",
   "description": "Microsoft Data Source Interfaces for ActiveX Data Binding Type Library",
   "origin": {
     "guid": "{7C0FFAB0-CD84-11D0-949A-00A0C91110ED}",
     "version": "1.0",
     "file": "msdatsrc.tlb",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "classes": [
     {
       "name": "DataSourceListener",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "dataMemberChanged",
@@ -50,6 +51,7 @@
     },
     {
       "name": "DataSource",
+      "isExtensible": true,
       "members": [
         {
           "name": "getDataMemberName",

@@ -44,7 +44,7 @@ An event never calls a handler that does not match it. The code that raised the 
 
 An error that a handler leaves unhandled ends the program with that error, whatever `On Error` statement is in effect in the code that raised the event or called what raised it (observed in Excel and in VB6). An `On Error` statement around the `RaiseEvent`, or in any caller, does not catch it: the handler needs an `On Error` statement of its own. The same holds for an event of an automation server's object, of a form or its controls, and of a font, and when the event comes during a `DoEvents`. No `Class_Terminate` runs.
 
-A form's `Initialize` is not an event in this sense: an error it leaves unhandled is the error of the statement that made the form.
+A form's `Initialize` is not an event in this sense: an error it leaves unhandled is the error of the statement that made the form. The form is then not loaded, and the next reference to the form by its name makes another instance.
 
 An event of an automation server's object runs its handlers with the arguments the server passes. What the handlers leave in a `ByRef` parameter is what the server finds in its argument when the last one returns:
 

@@ -31,7 +31,8 @@ public sealed class DeclareArrayRefusalTests
         return (await CompiledDeclareCallTests.RunAsync(Program(lines), engine, null)).Observed;
     }
 
-    // ArrPtr(a): Excel gives an address, RDCore refuses; the error says which parameter and why, and is the same on either engine.
+    // VarPtr of a library that is no Visual Basic runtime (ArrPtrTests has those) is refused as any function given an array is: the error says which
+    // parameter and why, and is the same on either engine.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]

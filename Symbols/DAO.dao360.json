@@ -1,12 +1,12 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 12,
   "name": "DAO",
   "description": "Microsoft DAO 3.6 Object Library",
   "origin": {
     "guid": "{00025E01-0000-0000-C000-000000000046}",
     "version": "5.0",
     "file": "dao360.dll",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {
@@ -865,6 +865,7 @@
   "classes": [
     {
       "name": "_DAO",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -875,6 +876,7 @@
     },
     {
       "name": "Properties",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -928,6 +930,7 @@
     },
     {
       "name": "_DynaCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -967,6 +970,7 @@
     },
     {
       "name": "_Collection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -986,6 +990,7 @@
     },
     {
       "name": "Property",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1051,6 +1056,7 @@
     },
     {
       "name": "Workspaces",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1104,6 +1110,7 @@
     },
     {
       "name": "Workspace",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1358,6 +1365,7 @@
     },
     {
       "name": "Databases",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1391,6 +1399,7 @@
     },
     {
       "name": "Database",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1733,6 +1742,7 @@
     },
     {
       "name": "TableDefs",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1788,6 +1798,7 @@
       "name": "TableDef",
       "isCreatable": true,
       "defaultInterface": "_TableDef",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2033,6 +2044,7 @@
     },
     {
       "name": "Fields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2088,6 +2100,7 @@
       "name": "Field",
       "isCreatable": true,
       "defaultInterface": "_Field",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2405,6 +2418,7 @@
     },
     {
       "name": "Indexes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2460,6 +2474,7 @@
       "name": "Index",
       "isCreatable": true,
       "defaultInterface": "_Index",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2646,6 +2661,7 @@
     },
     {
       "name": "Recordset",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3288,6 +3304,7 @@
       "name": "QueryDef",
       "isCreatable": true,
       "defaultInterface": "_QueryDef",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3544,6 +3561,7 @@
     },
     {
       "name": "Parameters",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3577,6 +3595,7 @@
     },
     {
       "name": "Parameter",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3642,6 +3661,7 @@
     },
     {
       "name": "Connection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -3784,6 +3804,7 @@
     },
     {
       "name": "QueryDefs",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3837,6 +3858,7 @@
     },
     {
       "name": "Recordsets",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3870,6 +3892,7 @@
     },
     {
       "name": "Relations",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3925,6 +3948,7 @@
       "name": "Relation",
       "isCreatable": true,
       "defaultInterface": "_Relation",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4045,6 +4069,7 @@
     },
     {
       "name": "Containers",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4078,6 +4103,7 @@
     },
     {
       "name": "Container",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4168,6 +4194,7 @@
     },
     {
       "name": "Documents",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4201,6 +4228,7 @@
     },
     {
       "name": "Document",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4314,6 +4342,7 @@
     },
     {
       "name": "Users",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4369,6 +4398,7 @@
       "name": "User",
       "isCreatable": true,
       "defaultInterface": "_User",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4456,6 +4486,7 @@
     },
     {
       "name": "Groups",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4511,6 +4542,7 @@
       "name": "Group",
       "isCreatable": true,
       "defaultInterface": "_Group",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4578,6 +4610,7 @@
     },
     {
       "name": "Connections",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4611,6 +4644,7 @@
     },
     {
       "name": "Errors",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4644,6 +4678,7 @@
     },
     {
       "name": "Error",
+      "isExtensible": false,
       "members": [
         {
           "name": "Number",
@@ -4680,6 +4715,7 @@
       "isCreatable": true,
       "isApplication": true,
       "defaultInterface": "_DBEngine",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5034,6 +5070,7 @@
       "isCreatable": true,
       "isHidden": true,
       "defaultInterface": "_DBEngine",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5385,6 +5422,7 @@
     {
       "name": "IndexFields",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5433,6 +5471,118 @@
               "isOptional": true
             }
           ]
+        }
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "name": "LanguageConstants",
+      "constants": [
+        {
+          "name": "dbLangArabic",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0401;CP=1256;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangCzech",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0405;CP=1250;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangDutch",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0413;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangGeneral",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0409;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangGreek",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0408;CP=1253;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangHebrew",
+          "type": "String",
+          "value": "\u0022;LANGID=0x040D;CP=1255;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangHungarian",
+          "type": "String",
+          "value": "\u0022;LANGID=0x040E;CP=1250;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangIcelandic",
+          "type": "String",
+          "value": "\u0022;LANGID=0x040F;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangNordic",
+          "type": "String",
+          "value": "\u0022;LANGID=0x041D;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangNorwDan",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0406;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangPolish",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0415;CP=1250;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangCyrillic",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0419;CP=1251;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangSpanish",
+          "type": "String",
+          "value": "\u0022;LANGID=0x040A;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangSwedFin",
+          "type": "String",
+          "value": "\u0022;LANGID=0x041D;CP=1252;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangTurkish",
+          "type": "String",
+          "value": "\u0022;LANGID=0x041F;CP=1254;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangJapanese",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0411;CP=932;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangChineseSimplified",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0804;CP=936;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangChineseTraditional",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0404;CP=950;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangKorean",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0412;CP=949;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangThai",
+          "type": "String",
+          "value": "\u0022;LANGID=0x041E;CP=874;COUNTRY=0\u0022"
+        },
+        {
+          "name": "dbLangSlovenian",
+          "type": "String",
+          "value": "\u0022;LANGID=0x0424;CP=1250;COUNTRY=0\u0022"
         }
       ]
     }

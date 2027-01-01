@@ -224,6 +224,52 @@ internal sealed class SessionForms
     }
 
     /// <summary>
+    /// Lets go of a form whose <c>Initialize</c> failed: it is not loaded (MS-VBA, measured: <c>UserForms.Count</c> is 0 after a <c>Load</c> that fails so), its
+    /// window goes, and no event of it is raised for that. What still holds its object finds a form that was unloaded.
+    /// </summary>
+    /// <remarks>
+    /// A <c>New</c> raises the form's <c>Terminate</c> when its object goes, at the end of the statement: a UserForm is unloaded then, and a Visual Basic 6.0 form
+    /// here, as the loaded forms would hold it for as long as the program runs. A form made by its own name, an <c>As New</c> variable or <c>UserForms.Add</c>
+    /// raises none.
+    /// </remarks>
+    /// <param name="session">The session the form is of.</param>
+    /// <param name="form">The instance of the form's class, which whatever made it still holds.</param>
+    /// <param name="terminates">Whether its <c>Terminate</c> is raised when its last reference goes.</param>
+    public void Discard(IRuntimeSession session, VBRuntimeObjectId form, bool terminates)
+    {
+        // an error or an End that ends the program lets go of nothing here (SessionWipe.End does); and an Initialize that unloaded the form can have let its
+        // object go already.
+        var isVisualBasic6 = IsVisualBasic6(session, form);
+        if (session.Halt.Pending is not null || RuntimeProcedureInvoker.NothingHandlesAnError(session)
+            || !session.Symbols.TryGetInstance(form, out _) || (terminates && !isVisualBasic6))
+        {
+            return;
+        }
+
+        StopListening(form);
+        session.ExternalObjects.Release(form);
+        if (isVisualBasic6)
+        {
+            EndUnload(form, unloaded: true);
+            if (!terminates)
+            {
+                _ = session.Objects.TryBeginTerminate(form);
+            }
+
+            _ = LetGoOfLoaded(session, form);
+        }
+        else
+        {
+            Unload(form);
+        }
+
+        if (LetGo(form, out var holder))
+        {
+            _ = session.ReleaseReference(form, holder);
+        }
+    }
+
+    /// <summary>
     /// The modal forms being waited for, the topmost last.
     /// </summary>
     public IReadOnlyList<VBRuntimeObjectId> Modal

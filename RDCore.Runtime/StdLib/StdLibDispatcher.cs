@@ -17,8 +17,10 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.StdLib;
@@ -41,7 +43,12 @@ namespace RDCore.Runtime.StdLib;
 /// </remarks>
 public sealed class StdLibDispatcher : IExternalCallProvider
 {
-    private readonly ImmutableDictionary<string, MethodInfo> _methods;
+    // the members each interface declares, by the reader's key: what reflection says of a type, read once for the process. A table holds the type's own
+    // methods and nothing of a session, and is weakly keyed by its type, so it keeps no collectible assembly loaded.
+    private static readonly ConditionalWeakTable<Type, FrozenDictionary<string, MethodInfo>> DeclaredMembers = [];
+
+    // the tables of the interfaces implemented here, which every dispatcher of those interfaces shares.
+    private readonly (Type Type, FrozenDictionary<string, MethodInfo> Members)[] _declared;
     private readonly ImmutableDictionary<Type, object> _implementations;
 
     /// <summary>
@@ -107,25 +114,55 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     public StdLibDispatcher(IReadOnlyDictionary<Type, object> implementations)
     {
         _implementations = implementations.ToImmutableDictionary();
+        _declared = new (Type, FrozenDictionary<string, MethodInfo>)[_implementations.Count];
 
-        var methods = ImmutableDictionary.CreateBuilder<string, MethodInfo>(StringComparer.Ordinal);
-        foreach (var (declaringType, _) in implementations)
+        var count = 0;
+        foreach (var (declaringType, _) in _implementations)
         {
-            foreach (var method in declaringType.GetMethods())
-            {
-                var key = StdLibSymbolReader.ExternalTargetOf(declaringType, method);
-                if (methods.ContainsKey(key))
-                {
-                    throw new InvalidOperationException(
-                        $"'{declaringType.Name}' declares more than one '{method.Name}' of the same arity: a standard-library " +
-                        "member is identified by its name and arity, so these two cannot be told apart.");
-                }
+            var members = DeclaredMembers.GetValue(declaringType, ReadMembers);
 
-                methods.Add(key, method);
+            // a key names its interface by its simple name, so two interfaces of one name can declare the same one.
+            for (var other = 0; other < count; other++)
+            {
+                if (_declared[other].Type.Name == declaringType.Name && _declared[other].Members.Keys.Any(members.ContainsKey))
+                {
+                    throw Ambiguous(declaringType.Name, "a member");
+                }
+            }
+
+            _declared[count++] = (declaringType, members);
+        }
+    }
+
+    private static FrozenDictionary<string, MethodInfo> ReadMembers(Type declaringType)
+    {
+        var members = new Dictionary<string, MethodInfo>(StringComparer.Ordinal);
+        foreach (var method in declaringType.GetMethods())
+        {
+            if (!members.TryAdd(StdLibSymbolReader.ExternalTargetOf(declaringType, method), method))
+            {
+                throw Ambiguous(declaringType.Name, $"'{method.Name}'");
             }
         }
 
-        _methods = methods.ToImmutable();
+        return members.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    private static InvalidOperationException Ambiguous(string declaringType, string member)
+        => new($"'{declaringType}' declares more than one {member} of the same arity: a standard-library " +
+            "member is identified by its name and arity, so these two cannot be told apart.");
+
+    private MethodInfo? MethodOf(string target)
+    {
+        foreach (var (_, members) in _declared)
+        {
+            if (members.TryGetValue(target, out var method))
+            {
+                return method;
+            }
+        }
+
+        return null;
     }
 
     /// <inheritdoc/>
@@ -213,7 +250,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     private StdLibEntry? BindEntry(VBTypeMemberSymbol member)
     {
         if (member.GetProperty(SymbolProperties.ExternalTarget) is not { } target
-            || !_methods.TryGetValue(target, out var method)
+            || MethodOf(target) is not { } method
             || !_implementations.TryGetValue(method.DeclaringType!, out var implementation)
             || StdLibInvokers.For(target) is not { } invoker)
         {

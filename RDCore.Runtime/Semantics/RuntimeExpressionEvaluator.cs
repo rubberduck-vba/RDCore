@@ -590,9 +590,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             // the variable is left Nothing, and the next reference to it makes another object (MS-VBA, observed in Excel) - unless Initialize gave it another.
             // An error that ends the program lets go of nothing (RuntimeProcedureInvoker.AnErrorEndsTheProgram).
-            if (failed.IsError && !FormObject.IsFormClass(classModule) && !RuntimeProcedureInvoker.NothingHandlesAnError(session)
+            if (failed.IsError && !RuntimeProcedureInvoker.NothingHandlesAnError(session)
                 && ObjectReferences.HeldIn(session, handle) is var held && held.Contains(objectId))
             {
+                if (FormObject.IsFormClass(classModule))
+                {
+                    Execution.External.Forms.SessionForms.Of(session).Discard(session, objectId, terminates: false);
+                }
+
                 handle.SetValue(session.Symbols.Resolver, VBObjectValue.Nothing.RuntimeValue);
                 ObjectReferences.Rebind(session, handle, held);
             }
@@ -604,7 +609,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // runs the Initialize of an object just made: the error it left unhandled, or null. An object whose Class_Initialize failed runs no Class_Terminate when it
-    // is let go of (MS-VBA, observed in Excel for a class; a form's is as it was).
+    // is let go of (MS-VBA, observed in Excel for a class); a form is let go of by what made it (SessionForms.Discard).
     private static RuntimeSemanticsEvaluationResult? InitializeNew(IRuntimeSession session, VBClassModuleSymbol classModule, VBRuntimeObjectId objectId)
     {
         if (session.Lifecycle?.Initialize(objectId) is not { IsSuccess: false } failed)
@@ -1047,7 +1052,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // callee does not keep) is destroyed then.
         reference = new VBRuntimeValue<VBRuntimeObjectId>(objectId);
         ObjectReferences.HoldTemporarily(session, reference);
-        return InitializeNew(session, classModule, objectId);
+        var failure = InitializeNew(session, classModule, objectId);
+        if (failure is not null && FormObject.IsFormClass(classModule))
+        {
+            Execution.External.Forms.SessionForms.Of(session).Discard(session, objectId, terminates: true);
+        }
+
+        return failure;
     }
 
     private RuntimeSemanticsEvaluationResult EvaluateMemberAccess(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, MemberAccessExpressionNode memberAccess)
@@ -1317,26 +1328,18 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return (objectValue.RuntimeValue, member);
         }
 
-        return IsReachedByName(session, objectValue.Value, instance.ClassModule, memberName)
+        return IsReachedByName(session, objectValue.Value)
             ? (objectValue.RuntimeValue, Execution.External.Automation.LateBinding.MemberOf(instance.ClassModule, memberName, RDCore.External.Automation.AutomationInvocation.Get))
             : null;
     }
 
     // A server's object answers to the names it has, whatever its library's description declares of its class: the extender MS-VBA wraps a form's control in
-    // (Left, SetFocus) is the control's own, as an extensible interface's members are the object's (MS-VBAL §5.6.12: an extensible class's members are bound at run
-    // time). A member the class does not declare is reached by name, as a late-bound object's is, and the server answers it or raises 438. So is a name in
-    // brackets, which no program can write, on any class: it is the platform's (FormPrintMembers.Print), which no library declares.
-    private static bool IsReachedByName(IRuntimeSession session, VBRuntimeObjectId identity, VBClassModuleSymbol classModule, string? platformMember = null)
-        => (classModule.GetProperty(SymbolProperties.Extensible) || platformMember?.StartsWith('[') == true)
-            && session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is RDCore.External.Automation.IAutomationServer;
-
-    // a property a server's object can be read through and its library declares no Let or Set of: the object is assigned it by name all the same, as MS-VBA's
-    // late-bound call of the object's IDispatch is, and the object answers whether it takes it (a form's StartUpPosition, which VB6 refuses with 382 at run time).
-    // An early-bound assignment of one does not compile.
-    private static bool IsServersReadableProperty(IRuntimeSession session, VBRuntimeObjectId identity, VBClassModuleSymbol classModule, string memberName)
-        => session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is RDCore.External.Automation.IAutomationServer
-            && classModule.DefaultInterfaceMembers.Any(candidate => candidate is VBPropertyGetMemberSymbol
-                && string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
+    // (Left, SetFocus) is the control's own. A member the class does not declare is reached by name, as a late-bound object's is, and the server answers it or
+    // raises 438. Whether the class is extensible does not matter here: it says what compiles on a variable of the class (MS-VBAL §5.6.12), and an Object can
+    // hold a worksheet, whose class is not, and name a control on it. A property its library declares no Let or Set of is assigned by name too, and the object
+    // answers whether it takes it (a form's StartUpPosition, which VB6 refuses with 382 at run time).
+    private static bool IsReachedByName(IRuntimeSession session, VBRuntimeObjectId identity)
+        => session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is RDCore.External.Automation.IAutomationServer;
 
     // MS-VBAL §5.3.1.1, §5.6.3: the members of an object's class that the code in the scope sees, and reaches by name as it reaches them early-bound:
     // a Friend member from the class's own project only; from another, its name is unknown, error 438.
@@ -1635,7 +1638,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 actual, memberAccess.Member.IdentifierName, isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let);
         }
 
-        if (member is null && (IsReachedByName(session, owner.Value, actual) || IsServersReadableProperty(session, owner.Value, actual, memberAccess.Member.IdentifierName)))
+        if (member is null && IsReachedByName(session, owner.Value))
         {
             (member, isAccessor) = (Execution.External.Automation.LateBinding.MemberOf(
                 actual, memberAccess.Member.IdentifierName, isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let), true);
@@ -2226,9 +2229,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return failed;
             }
 
+            // no subscript: an empty argument list of what is not declared as an array, a Variant that holds one (`v()`), is error 9 (MS-VBA agrees).
             if (argumentResult is null)
             {
-                return RuntimeSemanticsEvaluationResult.InternalError();
+                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, arguments[i].SourceLocation,
+                    Exceptions.VBIndex_MissingSubscript_Verbose));
             }
 
             var value = argumentResult.Value.Result!;
@@ -2563,10 +2568,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var external = procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
 
-            // a native function is given no array: it is refused, before an argument is evaluated or any call made.
+            // a native function is given no array: it is refused, before an argument is evaluated or any call made. The one that gives the address of an
+            // array variable is answered here, and its library is not loaded.
             if (external && !argumentNodes.IsDefaultOrEmpty
                 && parameters.FirstOrDefault(parameter => parameter.ResolvedType is VBArrayType) is { } arrayParameter)
             {
+                if (LanguageCore.Flow.SessionAddressSites.GivesArrayAddress(procedure)
+                    && AddressOfArray(session, context, (VBExternalFunctionMemberSymbol)procedure, arrayParameter, argumentNodes[0], borrowed) is { } answered)
+                {
+                    return answered;
+                }
+
                 return Execution.External.Native.NativeRefusals.ArrayNotPassed(procedure.Name, arrayParameter, argumentNodes[0].SourceLocation);
             }
 
@@ -2606,6 +2618,59 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             borrowed.Clear();
             Volatile.Write(ref _spareBorrowed, borrowed);
         }
+    }
+
+    // what a Declare that gives the address of an array variable returns (SessionAddressSites.GivesArrayAddress): the address of the slot of the dynamic
+    // array the argument names - a variable, a parameter, a field of a record - which VarPtr would give of a variable of another type. An address the
+    // declared type has no room for is error 6, not half an address. None, for the call to be refused, of anything else: a fixed-size array's address is its
+    // first element's, and in address mode an address native code could not use is not given.
+    private RuntimeSemanticsEvaluationResult? AddressOfArray(IRuntimeSession session, RuntimeEvaluationContext context, VBExternalFunctionMemberSymbol procedure,
+        VBParameterSymbol parameter, ExpressionNode argument, List<MemoryAddress> borrowed)
+    {
+        // an analysis knows no address, as it knows none an outside function returns (OutsideWorldCallProvider).
+        if (AssumesVariables || Observation is not null)
+        {
+            Observation?.Assume();
+            return RuntimeSemanticsEvaluationResult.Success(procedure.ResolvedType.CreateIndeterminateValue());
+        }
+
+        if (argument is NamedArgumentNode named)
+        {
+            if (!string.Equals(named.Name, parameter.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            argument = named.Value;
+        }
+
+        // the place is found as VarPtr's argument is, whose parameter is As Any.
+        if (!TryResolveByRefArgument(session, context, argument, parameter with { ResolvedType = VBUnknownType.TypeInfo }, borrowed, out var slot,
+                out var evaluated, anyByAddress: true))
+        {
+            return evaluated is { IsSuccess: false } ? evaluated : null;
+        }
+
+        if (session.Storage is not Execution.Memory.SessionStorage storage || !storage.HoldsDynamicArray(slot.Value)
+            || storage.GivesProcessAddresses && !storage.TryGetProcessAddress(slot.Value, out _))
+        {
+            return null;
+        }
+
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, procedure.Name);
+        var given = new StdLib.StdHidden(session).VarPtr(new VBLongLongValue(slot.Value.Value));
+        if (given is not { IsSuccess: true, Result: { } pointer })
+        {
+            return null;
+        }
+
+        // a Long where a pointer has 32 bits.
+        var address = pointer is VBLongValue narrow ? narrow.Value : ((VBLongLongValue)pointer).Value;
+
+        return procedure.ResolvedType is VBLongType && address is < int.MinValue or > int.MaxValue
+            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, argument.SourceLocation,
+                Exceptions.LetCoercionRuntimeErrorExceptionOverflow_Verbose))
+            : RuntimeSemanticsEvaluationResult.Success(Execution.External.Native.NativeValues.Typed(address, procedure.ResolvedType));
     }
 
     // the first argument written as AddressOf, with the parameter it is given to (by position, or by the name it is written with); null when none is.
@@ -5036,9 +5101,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             : EvaluateIndexArgument(session, argument, context);
     }
 
-    // MissingArgumentNode is a placeholder, not a value - element access needs every subscript, so it
-    // reports as unresolved rather than being silently skipped the way the static evaluator's own
-    // type-checking pass can afford to.
+    // MissingArgumentNode is a placeholder, not a value: null, which is error 9 where a subscript is needed (EvaluateSubscripts) - it is not silently
+    // skipped the way the static evaluator's own type-checking pass can afford to.
     private RuntimeSemanticsEvaluationResult? EvaluateIndexArgument(IRuntimeSession session, ExpressionNode argument, RuntimeEvaluationContext context)
         => argument switch
         {

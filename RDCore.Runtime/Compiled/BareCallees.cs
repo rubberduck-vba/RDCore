@@ -10,11 +10,7 @@ namespace RDCore.Runtime.Compiled;
 /// </summary>
 /// <param name="procedure">The procedure.</param>
 /// <param name="list">The body it is compiled from.</param>
-/// <param name="takes">
-/// What <see cref="Method"/> takes: the activation that makes the call, the places left for it on the call stack (<see cref="CompiledActivation.TryBare"/>),
-/// the arguments as the typed entry takes them, and where its answer goes. It returns whether the call was made.
-/// </param>
-internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList list, Type[] takes)
+internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList list)
 {
     // how many times a call gives up before the procedure is called as any other is: one whose calls end in an error would be begun twice each time.
     private const int Tries = 4;
@@ -25,7 +21,6 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
 
     public InstructionList List { get; } = list;
 
-    public Type[] Takes { get; } = takes;
 
     /// <summary>
     /// Whether the procedure has the form at all (<see cref="BareCallees.IsBare"/>); <see langword="null"/> until a call is first made of it, when that is
@@ -41,6 +36,10 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// <summary>
     /// The method; <see langword="null"/> until it is written, which it is when a call is first made of it (<see cref="ProcedureCompiler.Prepares"/>).
     /// </summary>
+    /// <remarks>
+    /// It takes the activation that makes the call, the places left for it on the call stack (<see cref="CompiledActivation.TryBare"/>), the arguments as the
+    /// typed entry takes them, and where its answer goes. It returns whether the call was made.
+    /// </remarks>
     public MethodInfo? Method { get; set; }
 
     /// <summary>
@@ -88,7 +87,7 @@ internal static class BareCallees
 {
     // what the method declares, and the part of the stack it takes, grows with the number of its operations: few enough of them that the calls made between
     // two looks at what is left of the stack always fit in it (CompiledActivation.MayCallBare).
-    private const int MostNodes = 96;
+    public const int MostNodes = 96;
 
     // how many procedures a form may reach, itself included: each is compiled by the runtime at the first call, and looked at again once the program has
     // others (CompiledActivation.TryBare). A caller of more has no form, and still calls each of them with no activation.
@@ -214,13 +213,14 @@ internal static class BareCallees
 
     /// <summary>
     /// Whether <paramref name="call"/> is tried with no activation (<see cref="CompiledActivation.TryBare"/>): a call of a procedure that has a bare form, or
-    /// for which that isn't decided yet, whose answer is let go of or read as the payload it is.
+    /// for which that isn't decided yet - one not compiled yet that takes nothing but scalars (<see cref="DirectCall.MayTurnBare"/>) included - whose answer
+    /// is let go of or read as the payload it is.
     /// </summary>
     /// <param name="call">The call.</param>
     /// <param name="callee">What it calls.</param>
     /// <param name="direct">The compiled procedure it enters, or none.</param>
     public static bool IsAttempted(CallStep call, CompiledCallee callee, DirectCall? direct)
-        => direct is { Bare.Exists: not false } && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
+        => (direct is { Bare.Exists: not false } || direct is { Body: null, MayTurnBare: true } && !callee.Parameters.Contains(null)) && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
             && callee is { HoldsWhatItReturns: false, Use: CallUse.Read or CallUse.Statement }
             && !call.Arguments.Any(static argument => argument is ElementReferenceNode);
 

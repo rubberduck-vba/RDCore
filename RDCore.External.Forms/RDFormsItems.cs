@@ -195,7 +195,7 @@ internal static class RDFormsItemsMembers
         {
             if (RDFormsPictures.IsPicture(add.Parameters[index]) && given[index] is { } picture)
             {
-                target.Form.Pictures.HoldItem(added, arguments[index], picture.AsObject() as byte[]);
+                target.Form.Pictures.HoldItem(target.Component, added, arguments[index], picture.AsObject() as byte[]);
             }
         }
 
@@ -215,7 +215,7 @@ internal static class RDFormsItemsMembers
             target.Item = described.Assign(component, target.Item, given);
             if (RDFormsPictures.IsPicture(described.Value))
             {
-                form.Pictures.HoldItem(target.Item, arguments[0], given.AsObject() as byte[]);
+                form.Pictures.HoldItem(component, target.Item, arguments[0], given.AsObject() as byte[]);
             }
 
             return null;
@@ -232,7 +232,7 @@ internal static class RDFormsItemsMembers
         if (RDFormsPictures.IsPicture(described.Value))
         {
             RDFormsArrayMembers.Takes(target, member, arguments, 0);
-            return form.Pictures.ItemPictureOf(target.Item, value.AsObject() as byte[], $"{target}.{member}");
+            return form.Pictures.ItemPictureOf(component, target.Item, value.AsObject() as byte[]);
         }
 
         // given arguments, the items an item has under it give them to their default member: o.Items(0), late bound in one call.

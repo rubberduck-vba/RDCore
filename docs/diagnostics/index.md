@@ -419,7 +419,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11050](rdc11050.md)|Let to an object with no default member|A value assigned to an object of a class with no default member: VBA compiles it, and raises error 438 (91 for `Nothing`) every time it runs|
 |[RDC11051](rdc11051.md)|Set to an incompatible class|`Set shape = item`, no object of `item`'s class an object of `shape`'s or of a class that implements it: VBA compiles it, and raises error 13 every time it runs with an object|
 |[RDC11052](rdc11052.md)|Argument of an incompatible class|`Draw item`, no object of `item`'s class an object of the parameter's class or of a class that implements it: VBA compiles it, and raises error 13 every time it is made with an object|
-|[RDC11053](rdc11053.md)|Member not on the declared interface|A member that a library's class does not declare (`ws.Rnage` of a `Worksheet`): looked up when the code runs|
+|[RDC11053](rdc11053.md)|Member not on the declared interface|A member that an extensible class of a library does not declare (`cell.Vlaue` of a `Range`): looked up when the code runs|
 |[RDC11054](rdc11054.md)|Module named with a reserved identifier|A module named `Shared` or `Circle`: MS-VBAL says a module's name should not be a reserved identifier, and Office VBA's editor does not import it|
 |[RDC11055](rdc11055.md)|Place of a With block freed inside the block|`Erase f` or `a(0) = r` where a block is on an element of a dynamic array in it: MS-VBA raises no error and keeps reading the freed place|
 |[RDC11056](rdc11056.md)|Argument of a constant-only parameter not constant|Text a library runs as a command, such as SQL, built from a value: write it as a `Const`, and give the values as parameters|

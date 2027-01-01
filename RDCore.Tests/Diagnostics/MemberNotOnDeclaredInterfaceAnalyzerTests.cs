@@ -53,11 +53,11 @@ public sealed class MemberNotOnDeclaredInterfaceAnalyzerTests
     }
 
     [TestMethod]
-    [DataRow("", "Dim ws As Worksheet|ws.Rnage(\"A1\").Value = 1", "Rnage", "Worksheet", DisplayName = "a Worksheet")]
-    [DataRow("", "Dim ws As Excel.Worksheet|Debug.Print ws.Rnage(\"A1\").Value", "Rnage", "Worksheet", DisplayName = "an Excel.Worksheet")]
+    [DataRow("", "Dim r As Range|r.Vlaue = 1", "Vlaue", "Range", DisplayName = "a Range")]
+    [DataRow("", "Dim r As Excel.Range|Debug.Print r.Vlaue", "Vlaue", "Range", DisplayName = "an Excel.Range")]
     [DataRow("", "Dim f As UserForm|Debug.Print f.MyProp", "MyProp", "UserForm", DisplayName = "a UserForm")]
     [DataRow("", "Dim f As MSForms.UserForm|f.MyProp = 1", "MyProp", "UserForm", DisplayName = "an MSForms.UserForm")]
-    [DataRow("ByVal ws As Worksheet", "ws.Rnage(\"A1\").Value = 1", "Rnage", "Worksheet", DisplayName = "a parameter")]
+    [DataRow("ByVal r As Range", "r.Vlaue = 1", "Vlaue", "Range", DisplayName = "a parameter")]
     public async Task AMemberThatALibrarysClassDoesNotDeclare_IsReported(string parameters, string body, string member, string declared)
     {
         var (findings, unresolved) = await FindingsAsync(parameters, body);
@@ -74,10 +74,10 @@ public sealed class MemberNotOnDeclaredInterfaceAnalyzerTests
     [TestMethod]
     public async Task AMemberThatALibrarysClassDoesNotDeclare_OnTheObjectOfAWithBlock_IsReported()
     {
-        var (findings, _) = await FindingsAsync("ByVal ws As Worksheet", "With ws|.Rnage(\"A1\").Value = 1|End With");
+        var (findings, _) = await FindingsAsync("ByVal r As Range", "With r|.Vlaue = 1|End With");
 
         var finding = Assert.ContainsSingle(findings);
-        StringAssert.Contains(finding.Message, "'Worksheet'");
+        StringAssert.Contains(finding.Message, "'Range'");
         Assert.AreEqual(FirstBodyLine + 1, finding.Range.Start.Line);
     }
 

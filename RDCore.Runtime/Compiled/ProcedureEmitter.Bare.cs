@@ -152,7 +152,9 @@ internal sealed partial class ProcedureEmitter
 
         // by its address: the form is compiled when a call is first made of it, after the body that makes the call.
         _il.Emit(OpCodes.Ldloc, entry);
-        _il.EmitCalli(OpCodes.Calli, System.Reflection.CallingConventions.Standard, typeof(bool), _directs[call.Callee]!.Bare!.Takes, null);
+        var takes = EntryTakes(_analysis.Callees[call.Callee]);
+        _il.EmitCalli(OpCodes.Calli, System.Reflection.CallingConventions.Standard, typeof(bool),
+            [takes[0], typeof(int), .. takes[1..], typeof(long).MakeByRefType()], null);
         _il.Emit(OpCodes.Brfalse, gaveUp);
         if (_analysis.Callees[call.Callee].Result is { } kind)
         {

@@ -314,7 +314,7 @@
   </data>
   <data name="Host_Edit_GivesAnAddress" xml:space="preserve">
     <value>{0}, qui donne une adresse dans la mémoire propre à la session : une bibliothèque de confiance que ce programme appelle dans son propre processus pourrait la recevoir, et ne pourrait pas la lire</value>
-    <comment>{0} : VarPtr, StrPtr, ObjPtr, AddressOf ou LSet</comment>
+    <comment>{0} : VarPtr, StrPtr, ObjPtr, AddressOf, LSet, ou le nom d'un Declare de VarPtr qui prend un tableau</comment>
   </data>
   <data name="Host_Edit_DeclaresUntrusted" xml:space="preserve">
     <value>un Declare de {0}, auquel les paramètres ne font pas confiance ou que la politique refuse : un handle qu'il donne n'est valide que dans l'hôte externe, et une bibliothèque de confiance que ce programme appelle dans son propre processus pourrait le recevoir</value>

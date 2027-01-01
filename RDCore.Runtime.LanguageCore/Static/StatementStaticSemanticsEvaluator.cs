@@ -356,7 +356,7 @@ public static class StatementStaticSemanticsEvaluator
             // a resizable array is assigned an array, or a Variant that may hold one (or a String, the data of a Byte array, §5.5.1.2.6); a number, a
             // String, a Boolean or a Date is never one, which MS-VBA refuses before the coercion of it is considered (observed in Excel:
             // "Can't assign to array"; a Byte() is assigned a String).
-            if (isLet && targetResult.IsSuccess && targetResult.Result is VBArrayType { ItemType: var itemType } && assignment.Target is SimpleNameExpressionNode arrayName
+            if (isLet && targetResult.IsSuccess && targetResult.Result is VBArrayType { ItemType: var itemType } && ArrayNameAssigned(context, assignment.Target) is { } arrayName
                 && valueResult.IsSuccess && valueResult.Result is VBNumericType or VBBooleanType or VBDateType or VBStringType
                 && !(valueResult.Result is VBStringType && itemType is VBByteType))
             {
@@ -1488,7 +1488,7 @@ public static class StatementStaticSemanticsEvaluator
 
         // an array declared with fixed dimensions is not assigned another; one declared without them is (MS-VBA: "Can't assign to array", Excel-verified).
         if (assignment.Kind is AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet
-            && assignment.Target is SimpleNameExpressionNode arrayName
+            && ArrayNameAssigned(context, assignment.Target) is { } arrayName
             && context.Resolver.ResolveValue(arrayName, ScopeKind.Local, context.Scope.Uri).Symbol is { } array
             && array.TryGetProperty(SymbolProperties.ArrayBounds, out var bounds) && !bounds.IsDefaultOrEmpty)
         {
@@ -1632,6 +1632,15 @@ public static class StatementStaticSemanticsEvaluator
             ? value.ResolvedType
             : null;
     }
+
+    // the variable a target names bare, `a`, or with an empty argument list, `a()`, which is the array itself (MS-VBAL §5.6.13.1). Null for another target.
+    private static SimpleNameExpressionNode? ArrayNameAssigned(StaticEvaluationContext context, ExpressionNode target) => target switch
+    {
+        SimpleNameExpressionNode name => name,
+        IndexExpressionNode { Callee: SimpleNameExpressionNode name, Arguments: var arguments } when IndexExpressionNode.IsEmptyArgumentList(arguments)
+            && ObjectValueStaticSemantics.IsAVariable(context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol) => name,
+        _ => null,
+    };
 
     // the declared type of the value parameter of the default Property Let that a Let to a variable of a class of the workspace calls, `h = 5` or
     // `h(1) = 5`; null when the target is anything else, when the class has no default member that is read, and when the arguments written are not the

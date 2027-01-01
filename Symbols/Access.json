@@ -1,18 +1,34 @@
 {
-  "formatVersion": 8,
+  "formatVersion": 12,
   "name": "Access",
   "description": "Microsoft Access 16.0 Object Library",
   "origin": {
     "guid": "{4AFFC9A0-5F99-101B-AF4E-00AA003F0F07}",
     "version": "9.0",
     "file": "MSACC.OLB",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
-    "ADODB",
-    "DAO",
-    "Office",
-    "VBIDE"
+    {
+      "name": "ADODB",
+      "guid": "{2A75196C-D9EB-4129-B803-931327F72D5C}",
+      "version": "2.8"
+    },
+    {
+      "name": "DAO",
+      "guid": "{4AC9E1DA-5BAD-4AC7-86E3-24F4CDCECA28}",
+      "version": "12.0"
+    },
+    {
+      "name": "Office",
+      "guid": "{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}",
+      "version": "2.8"
+    },
+    {
+      "name": "VBIDE",
+      "guid": "{0002E157-0000-0000-C000-000000000046}",
+      "version": "5.3"
+    }
   ],
   "enums": [
     {
@@ -5548,6 +5564,7 @@
   "classes": [
     {
       "name": "DoCmd",
+      "isExtensible": false,
       "members": [
         {
           "name": "AddMenu",
@@ -7126,6 +7143,7 @@
     {
       "name": "_RecordsetEvents",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "WillChangeField",
@@ -7385,6 +7403,7 @@
     {
       "name": "_AccessProperty",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -7477,6 +7496,7 @@
     },
     {
       "name": "Properties",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -7531,6 +7551,7 @@
       "isCreatable": true,
       "defaultInterface": "_FormatCondition",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "ForeColor",
@@ -7776,6 +7797,7 @@
     },
     {
       "name": "FormatConditions",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -7861,6 +7883,7 @@
     {
       "name": "_ItemsSelected",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -7903,6 +7926,7 @@
     {
       "name": "Children",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -7948,6 +7972,7 @@
       "isHidden": true,
       "defaultInterface": "_AccessField",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -7984,6 +8009,7 @@
     {
       "name": "__Help",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "FieldName",
@@ -8420,6 +8446,7 @@
       "isCreatable": true,
       "defaultInterface": "_Hyperlink",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "SubAddress",
@@ -8582,6 +8609,7 @@
       "isCreatable": true,
       "defaultInterface": "_Page",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -8636,7 +8664,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -8668,7 +8697,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -9610,6 +9640,7 @@
     },
     {
       "name": "Pages",
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -9677,6 +9708,7 @@
       "isCreatable": true,
       "defaultInterface": "_Control",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -10175,6 +10207,7 @@
       "isCreatable": true,
       "defaultInterface": "_Control",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -10670,6 +10703,7 @@
     },
     {
       "name": "Controls",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -10724,6 +10758,7 @@
       "isCreatable": true,
       "defaultInterface": "_Label",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -10778,7 +10813,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -10810,7 +10846,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -12579,6 +12616,7 @@
       "isCreatable": true,
       "defaultInterface": "_Label",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -12633,7 +12671,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -12665,7 +12704,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -14357,6 +14397,7 @@
       "isCreatable": true,
       "defaultInterface": "_Rectangle",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -15189,6 +15230,7 @@
       "isCreatable": true,
       "defaultInterface": "_Line",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -15710,6 +15752,7 @@
       "isCreatable": true,
       "defaultInterface": "_Image",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -17075,6 +17118,7 @@
       "isCreatable": true,
       "defaultInterface": "_CommandButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -17129,7 +17173,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -17161,7 +17206,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -19830,6 +19876,7 @@
       "isCreatable": true,
       "defaultInterface": "_OptionButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -19884,7 +19931,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -19916,7 +19964,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -21936,6 +21985,7 @@
       "isCreatable": true,
       "defaultInterface": "_OptionButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -21990,7 +22040,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -22022,7 +22073,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -24042,6 +24094,7 @@
       "isCreatable": true,
       "defaultInterface": "_Checkbox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -24096,7 +24149,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -24128,7 +24182,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -26151,6 +26206,7 @@
       "isCreatable": true,
       "defaultInterface": "_Checkbox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -26205,7 +26261,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -26237,7 +26294,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -28260,6 +28318,7 @@
       "isCreatable": true,
       "defaultInterface": "_OptionGroup",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -28314,7 +28373,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -28346,7 +28406,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -29924,6 +29985,7 @@
       "isCreatable": true,
       "defaultInterface": "_BoundObjectFrame",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -29978,7 +30040,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -30010,7 +30073,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -32316,6 +32380,7 @@
       "isCreatable": true,
       "defaultInterface": "_Textbox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -32370,7 +32435,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -32402,7 +32468,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -35437,6 +35504,7 @@
       "isCreatable": true,
       "defaultInterface": "_ListBox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -35491,7 +35559,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -35523,7 +35592,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -38193,6 +38263,7 @@
       "isCreatable": true,
       "defaultInterface": "_Combobox",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -38247,7 +38318,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -38279,7 +38351,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -41531,6 +41604,7 @@
       "isCreatable": true,
       "defaultInterface": "_ObjectFrame",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -41585,7 +41659,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -41617,7 +41692,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -43758,6 +43834,7 @@
       "isCreatable": true,
       "defaultInterface": "_PageBreak",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -44037,6 +44114,7 @@
       "isCreatable": true,
       "defaultInterface": "_ToggleButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -44091,7 +44169,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -44123,7 +44202,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -46834,6 +46914,7 @@
       "isCreatable": true,
       "defaultInterface": "_ToggleButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -46888,7 +46969,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -46920,7 +47002,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -49632,6 +49715,7 @@
       "isHidden": true,
       "defaultInterface": "_PaletteButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -51015,6 +51099,7 @@
       "isCreatable": true,
       "defaultInterface": "_SubForm",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -51069,7 +51154,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -51101,7 +51187,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -52446,6 +52533,7 @@
       "isHidden": true,
       "defaultInterface": "_SubReport",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -52500,6 +52588,7 @@
       "isCreatable": true,
       "defaultInterface": "_CustomControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -52554,7 +52643,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -52586,7 +52676,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -54080,6 +54171,7 @@
       "isCreatable": true,
       "defaultInterface": "_CustomControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -54134,7 +54226,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -54166,7 +54259,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -55631,6 +55725,7 @@
       "isCreatable": true,
       "defaultInterface": "_TabControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -55685,7 +55780,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -55717,7 +55813,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -57824,6 +57921,7 @@
       "isCreatable": true,
       "defaultInterface": "_Section",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -58671,6 +58769,7 @@
       "isCreatable": true,
       "defaultInterface": "_GroupLevel",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -58818,6 +58917,7 @@
       "isCreatable": true,
       "defaultInterface": "_Section",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -59694,6 +59794,7 @@
       "isCreatable": true,
       "defaultInterface": "_Section",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -60564,6 +60665,7 @@
     },
     {
       "name": "Module",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -60850,6 +60952,7 @@
     },
     {
       "name": "Modules",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -60905,6 +61008,7 @@
       "isHidden": true,
       "defaultInterface": "_Form",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -60959,7 +61063,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -60991,7 +61096,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -64307,6 +64413,7 @@
     },
     {
       "name": "Forms",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -64362,6 +64469,7 @@
       "isHidden": true,
       "defaultInterface": "_Report",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "FormName",
@@ -66146,6 +66254,7 @@
     },
     {
       "name": "Reports",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -66197,6 +66306,7 @@
     },
     {
       "name": "Screen",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -66276,6 +66386,7 @@
       "isApplication": true,
       "defaultInterface": "_Application",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -68955,6 +69066,7 @@
     },
     {
       "name": "Reference",
+      "isExtensible": false,
       "members": [
         {
           "name": "Collection",
@@ -69019,6 +69131,7 @@
       "name": "References",
       "isCreatable": true,
       "defaultInterface": "_References",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -69132,6 +69245,7 @@
       "isHidden": true,
       "defaultInterface": "_DataAccessPage",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "_Name",
@@ -69296,6 +69410,7 @@
     {
       "name": "DataAccessPages",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69349,6 +69464,7 @@
       "name": "AllForms",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69402,6 +69518,7 @@
       "name": "AllReports",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69455,6 +69572,7 @@
       "name": "AllMacros",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69508,6 +69626,7 @@
       "name": "AllModules",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69562,6 +69681,7 @@
       "isCreatable": true,
       "isHidden": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69615,6 +69735,7 @@
       "name": "AllTables",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69668,6 +69789,7 @@
       "name": "AllQueries",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69721,6 +69843,7 @@
       "name": "AllViews",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69774,6 +69897,7 @@
       "name": "AllStoredProcedures",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69827,6 +69951,7 @@
       "name": "AllDatabaseDiagrams",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -69878,6 +70003,7 @@
     },
     {
       "name": "AccessObjectProperty",
+      "isExtensible": false,
       "members": [
         {
           "name": "_Value",
@@ -69924,6 +70050,7 @@
     },
     {
       "name": "AccessObjectProperties",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -70003,6 +70130,7 @@
       "isCreatable": true,
       "defaultInterface": "_CurrentProject",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AllForms",
@@ -70199,6 +70327,7 @@
       "isCreatable": true,
       "defaultInterface": "_CurrentData",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AllTables",
@@ -70249,6 +70378,7 @@
       "isCreatable": true,
       "defaultInterface": "_CurrentProject",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AllForms",
@@ -70445,6 +70575,7 @@
       "isCreatable": true,
       "defaultInterface": "_CurrentData",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "AllTables",
@@ -70492,6 +70623,7 @@
     },
     {
       "name": "AccessObject",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -70606,6 +70738,7 @@
       "isHidden": true,
       "defaultInterface": "_WizHook",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Key",
@@ -71785,6 +71918,7 @@
       "isHidden": true,
       "defaultInterface": "_DefaultWebOptions",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72014,6 +72148,7 @@
       "isHidden": true,
       "defaultInterface": "_WebOptions",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72149,6 +72284,7 @@
       "isHidden": true,
       "defaultInterface": "_Dummy",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "events": [
         {
           "name": "Initialize"
@@ -72162,6 +72298,7 @@
       "name": "Printer",
       "isCreatable": true,
       "defaultInterface": "_Printer",
+      "isExtensible": false,
       "members": [
         {
           "name": "ColorMode",
@@ -72498,6 +72635,7 @@
     },
     {
       "name": "Printers",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -72553,6 +72691,7 @@
       "isHidden": true,
       "defaultInterface": "_Form2",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -72607,7 +72746,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -72639,7 +72779,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -76744,6 +76885,7 @@
       "isHidden": true,
       "defaultInterface": "_Report2",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "FormName",
@@ -78840,6 +78982,7 @@
       "name": "AllFunctions",
       "isCreatable": true,
       "defaultInterface": "AllObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -78893,6 +79036,7 @@
       "name": "AdditionalData",
       "isCreatable": true,
       "defaultInterface": "_AdditionalData",
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -78963,6 +79107,7 @@
       "name": "AutoCorrect",
       "isCreatable": true,
       "defaultInterface": "_AutoCorrect",
+      "isExtensible": true,
       "members": [
         {
           "name": "DisplayAutoCorrectOptions",
@@ -78998,6 +79143,7 @@
       "name": "DependencyObjects",
       "isCreatable": true,
       "defaultInterface": "_DependencyObjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79051,6 +79197,7 @@
       "name": "DependencyInfo",
       "isCreatable": true,
       "defaultInterface": "_DependencyInfo",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -79100,6 +79247,7 @@
       "name": "SmartTags",
       "isCreatable": true,
       "defaultInterface": "_SmartTags",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79164,6 +79312,7 @@
       "name": "SmartTagAction",
       "isCreatable": true,
       "defaultInterface": "_SmartTagAction",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79201,6 +79350,7 @@
       "name": "SmartTagActions",
       "isCreatable": true,
       "defaultInterface": "_SmartTagActions",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79254,6 +79404,7 @@
       "name": "SmartTagProperty",
       "isCreatable": true,
       "defaultInterface": "_SmartTagProperty",
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -79310,6 +79461,7 @@
       "name": "SmartTagProperties",
       "isCreatable": true,
       "defaultInterface": "_SmartTagProperties",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79379,6 +79531,7 @@
       "name": "SmartTag",
       "isCreatable": true,
       "defaultInterface": "_SmartTag",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -79434,6 +79587,7 @@
     },
     {
       "name": "ImportExportSpecification",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -79523,6 +79677,7 @@
     },
     {
       "name": "ImportExportSpecifications",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -79593,6 +79748,7 @@
       "isCreatable": true,
       "defaultInterface": "_Form3",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -79647,7 +79803,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -79679,7 +79836,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -85013,6 +85171,7 @@
       "isCreatable": true,
       "defaultInterface": "_Report3",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "FormName",
@@ -88286,6 +88445,7 @@
       "isCreatable": true,
       "defaultInterface": "_Attachment",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -88340,7 +88500,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -88372,7 +88533,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -90654,6 +90816,7 @@
       "name": "MacroError",
       "isCreatable": true,
       "defaultInterface": "_MacroError",
+      "isExtensible": true,
       "members": [
         {
           "name": "Condition",
@@ -90704,6 +90867,7 @@
       "name": "TempVar",
       "isCreatable": true,
       "defaultInterface": "_TempVar",
+      "isExtensible": true,
       "members": [
         {
           "name": "_Value",
@@ -90764,6 +90928,7 @@
       "name": "TempVars",
       "isCreatable": true,
       "defaultInterface": "_TempVars",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -90846,6 +91011,7 @@
       "isCreatable": true,
       "defaultInterface": "_EmptyCell",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -90900,7 +91066,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -90932,7 +91099,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -91916,6 +92084,7 @@
       "isCreatable": true,
       "defaultInterface": "_WebBrowserControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -91970,7 +92139,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -92002,7 +92172,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -93815,6 +93986,7 @@
     },
     {
       "name": "WebServices",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -93866,6 +94038,7 @@
     },
     {
       "name": "WebService",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -93898,6 +94071,7 @@
     },
     {
       "name": "Entities",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -93944,6 +94118,7 @@
     },
     {
       "name": "Entity",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -93976,6 +94151,7 @@
     },
     {
       "name": "Operations",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -94022,6 +94198,7 @@
     },
     {
       "name": "Operation",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -94066,6 +94243,7 @@
     },
     {
       "name": "WSParameters",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -94112,6 +94290,7 @@
     },
     {
       "name": "WSParameter",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -94147,6 +94326,7 @@
       "isCreatable": true,
       "defaultInterface": "_NavigationButton",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -94201,7 +94381,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -94233,7 +94414,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -96869,6 +97051,7 @@
       "isCreatable": true,
       "defaultInterface": "_NavigationControl",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "accParent",
@@ -96923,7 +97106,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -96955,7 +97139,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -98877,6 +99062,7 @@
       "isHidden": true,
       "defaultInterface": "_LocalVar",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "_Value",
@@ -98942,6 +99128,7 @@
       "isHidden": true,
       "defaultInterface": "_LocalVars",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99013,6 +99200,7 @@
     },
     {
       "name": "SharedResources",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99064,6 +99252,7 @@
     },
     {
       "name": "SharedResource",
+      "isExtensible": true,
       "members": [
         {
           "name": "Parent",
@@ -99112,6 +99301,7 @@
       "name": "ReturnVar",
       "isCreatable": true,
       "defaultInterface": "_ReturnVar",
+      "isExtensible": true,
       "members": [
         {
           "name": "_Value",
@@ -99148,6 +99338,7 @@
       "name": "ReturnVars",
       "isCreatable": true,
       "defaultInterface": "_ReturnVars",
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -99199,6 +99390,7 @@
     },
     {
       "name": "_DesignerReceiver",
+      "isExtensible": true,
       "members": [
         {
           "name": "SetReady",
@@ -99534,6 +99726,7 @@
     {
       "name": "_AddTileUIReceiver",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "GetClientProtocolVersion",
@@ -99707,6 +99900,7 @@
     {
       "name": "_SqmProxyReceiver",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "SetDataPoint",
@@ -99877,6 +100071,7 @@
       "isCreatable": true,
       "defaultInterface": "_ChartSeries",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -100303,6 +100498,7 @@
     },
     {
       "name": "ChartSeriesCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -100357,6 +100553,7 @@
       "isCreatable": true,
       "defaultInterface": "_ChartAxis",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -100383,6 +100580,7 @@
     },
     {
       "name": "ChartAxisCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -100437,6 +100635,7 @@
       "isCreatable": true,
       "defaultInterface": "_ChartValues",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -100463,6 +100662,7 @@
     },
     {
       "name": "ChartValuesCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Application",
@@ -100517,6 +100717,7 @@
       "isCreatable": true,
       "defaultInterface": "_IvyChart",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "accParent",
@@ -100571,7 +100772,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -100603,7 +100805,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -103271,6 +103474,7 @@
       "isCreatable": true,
       "defaultInterface": "_Edge",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -106059,6 +106263,7 @@
     },
     {
       "name": "Constants",
+      "description": "Predefined constants",
       "constants": [
         {
           "name": "acDataErrContinue",

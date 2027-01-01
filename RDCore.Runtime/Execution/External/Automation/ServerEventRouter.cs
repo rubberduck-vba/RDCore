@@ -228,6 +228,7 @@ internal sealed class ServerEventRouter(
                 var value = AutomationMarshaller.FromAutomation(
                     index < arguments.Length ? arguments[index] : null,
                     parameter.ResolvedType,
+                    session.Environment.Regional,
                     (handle, declared) =>
                     {
                         var wrapped = (VBObjectValue)_objects.Wrap(handle, declared, resolver, handedOutBy: source);

@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
@@ -111,6 +112,10 @@ public sealed class AutomationProviderTests
                     new MemberDescription { Name = "Cost", Kind = MemberKind.PropertyGet, Type = "Currency" },
                     new MemberDescription { Name = "Deposit", Kind = MemberKind.PropertyGet, Type = "Currency" },
                     new MemberDescription { Name = "DepositText", Kind = MemberKind.PropertyGet, Type = "String" },
+                    new MemberDescription { Name = "IsFull", Kind = MemberKind.PropertyGet, Type = "Long" },
+                    new MemberDescription { Name = "Weight", Kind = MemberKind.PropertyGet, Type = "Long" },
+                    new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
+                    new MemberDescription { Name = "Opened", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Tag", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Tag", Kind = MemberKind.PropertyLet, Parameters = [new ParameterDescription { Name = "Value", Type = "Variant", IsByVal = true }] },
                     new MemberDescription { Name = "_NewEnum", Kind = MemberKind.PropertyGet, Type = "Object", DispId = -4, IsHidden = true },
@@ -145,6 +150,15 @@ public sealed class AutomationProviderTests
 
         // a Currency where the member is declared to return a String.
         public object DepositText => Deposit;
+
+        // values of other types than the members are declared to return: a Long, a Long, a String and a String.
+        public bool IsFull => true;
+
+        public string Weight => "&H10";
+
+        public double Label => 0.1 + 0.2;
+
+        public DateTime Opened => new(2000, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
 
         public Beaker Self => this;
 
@@ -189,6 +203,7 @@ public sealed class AutomationProviderTests
         public void Give(string kind, ref object? into) => into = kind switch
         {
             "number" => 42,
+            "fraction" => 0.1 + 0.2,
             "text" => "abc",
             "null" => DBNull.Value,
             "object" => new Beaker { Volume = 7 },
@@ -444,6 +459,26 @@ public sealed class AutomationProviderTests
         CollectionAssert.AreEqual(new[] { "2", "3", "8", "3" }, output);
     }
 
+    // MS-VBAL §5.5.1.2: a value of another type than the declared one is the declared type's by the language's own let-coercion, whether the server returns it
+    // or leaves it in a variable: a Boolean is -1 as a Long, and a Double's text has 15 digits.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AValueOfAnotherTypeThanTheDeclaredOne_IsLetCoercedToIt(VBExecutionEngine engine)
+    {
+        var (output, _) = await Run(engine,
+            "Dim b As Lab.Beaker, text As String",
+            "Set b = New Lab.Beaker",
+            "Debug.Print b.IsFull",
+            "Debug.Print b.Weight",
+            "Debug.Print b.Label",
+            "Debug.Print b.Opened",
+            "b.Give \"fraction\", text",
+            "Debug.Print text");
+
+        CollectionAssert.AreEqual(new[] { "-1", "16", "0.3", "1/1/2000", "0.3" }, output, string.Join(" | ", output));
+    }
+
     // MS-VBAL §5.3.1.11: a String or an array that is no local variable is the variable a server's ByRef parameter reads and writes, early and late bound.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker")]
@@ -583,7 +618,7 @@ public sealed class AutomationProviderTests
             var given = AutomationMarshaller.ToAutomation(pointer, _ => null);
             Assert.AreEqual(crossed, given);
 
-            var back = AutomationMarshaller.FromAutomation(given, pointer.TypeInfo, (_, _) => VBObjectValue.Nothing);
+            var back = AutomationMarshaller.FromAutomation(given, pointer.TypeInfo, RegionalSettings.Default, (_, _) => VBObjectValue.Nothing);
             Assert.AreEqual(pointer.Is64Bit, Assert.IsInstanceOfType<VBLongPtrValue>(back).Is64Bit);
             Assert.AreEqual(5L, ((VBLongPtrValue)back).Value);
 

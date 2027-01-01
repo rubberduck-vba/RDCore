@@ -173,6 +173,7 @@ internal static class RDFormsGraphics
         null or System.Runtime.InteropServices.DispatchWrapper { WrappedObject: null }
             => throw new AutomationException(VisualBasicError | 91, "Object variable or With block variable not set"),
         SessionObjectReference { Picture: { } picture } => picture.Bytes,
+        RDFormsPicture picture => picture.Bytes,
         string or bool or byte or short or int or long or float or double or decimal or DateTime or DBNull
             or System.Runtime.InteropServices.ErrorWrapper or System.Runtime.InteropServices.CurrencyWrapper
             => throw new AutomationException(VisualBasicError | 13, "Type mismatch"),

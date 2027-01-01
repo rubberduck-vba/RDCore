@@ -325,6 +325,11 @@ internal sealed partial class ProcedureEmitter
     /// <summary>The CLR type a payload of <paramref name="kind"/> is held in: a <see cref="long"/> of an integral kind, a <see cref="double"/> of a floating-point one.</summary>
     internal static Type ClrTypeOf(ScalarKind kind) => ScalarKinds.IsIntegral(kind) ? typeof(long) : typeof(double);
 
+    // what the typed entry of a callee takes, as its call gives it: its activation, then each parameter that is a scalar.
+    private static Type[] EntryTakes(CompiledCallee callee)
+        => [typeof(CompiledActivation), .. callee.Parameters.Select((kind, i) => (kind, i)).Where(parameter => parameter.kind is not null)
+            .Select(parameter => callee.ByReference[parameter.i] ? typeof(object) : ClrTypeOf(parameter.kind!.Value))];
+
     // where the activation gives a payload in its two halves (CompiledActivation.TryRead): the address of local, of kind, for its half, and of a spare local
     // for the other, whose value nothing reads.
     private static void EmitHalfAddresses(ILGenerator il, ScalarKind kind, LocalBuilder local, ref LocalBuilder? spareIntegral, ref LocalBuilder? spareFloating)
@@ -1217,18 +1222,15 @@ internal sealed partial class ProcedureEmitter
                 }
             }
 
-            if (direct is not null)
+            if (direct?.Entry is { } known)
             {
-                _il.Emit(OpCodes.Call, direct.Entry);
+                _il.Emit(OpCodes.Call, known);
             }
             else
             {
-                var member = _analysis.Callees[call.Callee];
                 _il.Emit(OpCodes.Ldarg_0);
-                _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.MemberEntry))!.GetMethod!);
-                _il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(long),
-                    [typeof(CompiledActivation), .. member.Parameters.Select((kind, i) => (kind, i)).Where(parameter => parameter.kind is not null)
-                        .Select(parameter => member.ByReference[parameter.i] ? typeof(object) : ClrTypeOf(parameter.kind!.Value))], null);
+                _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.FoundEntry))!.GetMethod!);
+                _il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(long), EntryTakes(_analysis.Callees[call.Callee]), null);
             }
 
             _il.Emit(OpCodes.Stloc, answer);

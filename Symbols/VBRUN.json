@@ -1,17 +1,29 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 12,
   "name": "VBRUN",
   "description": "Visual Basic runtime objects and procedures",
   "origin": {
     "guid": "{EA544A21-C82D-11D1-A3E4-00A0C90AEA82}",
     "version": "6.0",
     "file": "msvbvm60.dll\\3",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
-    "MSDATASRC",
-    "StdFormat",
-    "stdole"
+    {
+      "name": "MSDATASRC",
+      "guid": "{7C0FFAB0-CD84-11D0-949A-00A0C91110ED}",
+      "version": "1.0"
+    },
+    {
+      "name": "StdFormat",
+      "guid": "{6B263850-900B-11D0-9484-00A0C91110ED}",
+      "version": "1.0"
+    },
+    {
+      "name": "stdole",
+      "guid": "{00020430-0000-0000-C000-000000000046}",
+      "version": "2.0"
+    }
   ],
   "enums": [
     {
@@ -3282,6 +3294,7 @@
     {
       "name": "PropertyBag_VB5",
       "description": "VB5 version of PropertyBag interface.  Use this interface to maintain binary compatibility with VB5 projects that use this interface.",
+      "isExtensible": false,
       "members": [
         {
           "name": "ReadProperty",
@@ -3331,6 +3344,7 @@
       "isCreatable": true,
       "defaultInterface": "_PropertyBag",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "ReadProperty",
@@ -3395,6 +3409,7 @@
     {
       "name": "DataObjectFiles",
       "description": "The DataObjectFiles object is a collection of filenames used by the DataObject object (vbCFFiles format only).",
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -3459,6 +3474,7 @@
     {
       "name": "DataObject",
       "description": "The DataObject object is used for specifying formats and data that will be supported for OLE drag and drop operations.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Clear",
@@ -3517,6 +3533,7 @@
     {
       "name": "AmbientProperties",
       "description": "The AmbientProperties object allows access to the ambient properties of the container.",
+      "isExtensible": true,
       "members": [
         {
           "name": "BackColor",
@@ -3619,6 +3636,7 @@
     {
       "name": "SelectedControls",
       "description": "A collection object that can contain all the currently selected controls on an object.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3651,6 +3669,7 @@
     {
       "name": "ParentControls",
       "description": "A collection that allows access to the other controls in the control\u0027s container.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3701,6 +3720,7 @@
     {
       "name": "ContainedControls",
       "description": "A collection that allows access to the controls contained within the control that were added to the control by the developer who uses the control.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3733,6 +3753,7 @@
     {
       "name": "DataBindings",
       "description": "DataBindings is a collection of DataBinding objects.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3765,6 +3786,7 @@
     {
       "name": "DataBinding",
       "description": "An object describing the attributes of the property a control is bound to.",
+      "isExtensible": false,
       "members": [
         {
           "name": "PropertyName",
@@ -3901,6 +3923,7 @@
     {
       "name": "EventParameter",
       "description": "An object describing a single parameter of an event",
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -3933,6 +3956,7 @@
     {
       "name": "EventParameters",
       "description": "A collection of EventParameter objects",
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -3965,6 +3989,7 @@
     {
       "name": "EventInfo",
       "description": "An object describing an event",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -3984,6 +4009,7 @@
     {
       "name": "Hyperlink",
       "description": "The Hyperlink object allows browser navigation in a suitable host",
+      "isExtensible": false,
       "members": [
         {
           "name": "GoForward",
@@ -4023,6 +4049,7 @@
     {
       "name": "AsyncProperty_VB5",
       "description": "VB5 version of the AsyncProperty interface.  Use this interface to maintain binary compatibility with VB5 projects that use this interface.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -4047,6 +4074,7 @@
     {
       "name": "AsyncProperty",
       "description": "The AsyncProperty object is passed in to the AsyncReadComplete and AsyncReadProgress events, and contains the results of the asynchronous read.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -4101,6 +4129,7 @@
     {
       "name": "DataMembers",
       "description": "A collection of data members to show at design time for this data source.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -4159,6 +4188,7 @@
     {
       "name": "IClassModuleEvt",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Initialize",
@@ -4173,6 +4203,7 @@
     {
       "name": "IDataSourceClassEvt",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Initialize",
@@ -4202,6 +4233,7 @@
     {
       "name": "IPersistableClassEvt",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Initialize",
@@ -4237,6 +4269,7 @@
     {
       "name": "IPersistableDataSourceClassEvt",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Initialize",
@@ -4287,6 +4320,7 @@
     {
       "name": "IDataProviderClassEvt",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Initialize",
@@ -4326,6 +4360,7 @@
     {
       "name": "IPersistableDataProviderClassEvt",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Initialize",
@@ -4386,11 +4421,13 @@
     },
     {
       "name": "_DClass",
-      "isHidden": true
+      "isHidden": true,
+      "isExtensible": false
     },
     {
       "name": "_DDataBoundClass",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "PropertyChanged",
@@ -4424,6 +4461,7 @@
     {
       "name": "_DDataSourceClass",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "DataMemberChanged",
@@ -4449,6 +4487,7 @@
     {
       "name": "_DDataBoundAndDataSourceClass",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "PropertyChanged",
@@ -4501,6 +4540,7 @@
     {
       "name": "_DPersistableClass",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "PropertyChanged",
@@ -4520,6 +4560,7 @@
     {
       "name": "_DPersistableDataSourceClass",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "PropertyChanged",
@@ -4558,6 +4599,7 @@
     {
       "name": "LicenseInfo",
       "description": "An object returned by the Licenses collection that contains license information for a control.",
+      "isExtensible": false,
       "members": [
         {
           "name": "ProgId",
@@ -4577,6 +4619,7 @@
     {
       "name": "Licenses",
       "description": "A collection of LicenseInfo objects for use with Controls.Add.",
+      "isExtensible": false,
       "members": [
         {
           "name": "Item",
@@ -4643,6 +4686,7 @@
     {
       "name": "IProjectControl",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "RetainProject",
@@ -4668,6 +4712,7 @@
     {
       "name": "IVbeRuntimeHost",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "get_AppObject",

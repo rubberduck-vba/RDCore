@@ -17,8 +17,8 @@ using System.Text;
 namespace RDCore.Runtime.Compiled;
 
 /// <summary>
-/// Compiles the procedures of a program image to IL: each the first time it is called, into one collectible assembly for the image,
-/// which goes with it.
+/// Compiles the procedures of a program image to IL: each the first time it is called, or after its first calls when it has no loop
+/// (<see cref="FirstCalls"/>), into one collectible assembly for the image, which goes with it.
 /// </summary>
 /// <remarks>
 /// A body is compiled for the scopes the session binds its names in: a module defined again binds them anew, and the body is compiled again on its next
@@ -78,6 +78,50 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
     /// <summary>Each procedure that was compiled, or found not to be, by its identity: the last time it was.</summary>
     public IEnumerable<(VBTypeMemberSymbol Procedure, CompilationResult Result)> Results => _results.Values;
+
+    /// <summary>
+    /// How many calls of a procedure that has no loop the interpreter runs before the procedure is compiled: most procedures of a program are called a few
+    /// times, and compiling one takes as long as hundreds of its calls save (about 500, measured with procedures of a few statements). This many cost one
+    /// that is called for long about a twentieth of its compilation.
+    /// </summary>
+    public const int FirstCalls = 30;
+
+    // how many calls of a body are still the interpreter's (FirstCalls), from the first time it is asked for: none of one that has a loop.
+    private readonly ConditionalWeakTable<InstructionList, StrongBox<int>> _callsLeft = [];
+
+    /// <summary>
+    /// What <paramref name="procedure"/> was compiled to, as <see cref="Compile"/> says, once its first calls were made; <see langword="null"/> for one of
+    /// them, which the interpreter runs.
+    /// </summary>
+    /// <param name="session">The session the procedure is called in.</param>
+    /// <param name="evaluator">What binds the expressions of the body, and folds its constants.</param>
+    /// <param name="procedure">The procedure.</param>
+    /// <param name="list">Its body.</param>
+    /// <param name="isCall">Whether the procedure is being called, which counts as one of its calls; it is only asked about otherwise.</param>
+    public CompilationResult? AfterFirstCalls(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list, bool isCall)
+    {
+        // a body compiled before is asked for at each call: nothing is counted for it any more.
+        if (!_bodies.TryGetValue(list, out _))
+        {
+            var left = _callsLeft.GetValue(list, static body => new(HasLoop(body) ? 0 : CompiledExecution.FirstCalls));
+            if ((isCall ? Interlocked.Decrement(ref left.Value) + 1 : Volatile.Read(ref left.Value)) > 0)
+            {
+                return null;
+            }
+        }
+
+        return Compile(session, evaluator, procedure, list);
+    }
+
+    // whether the next call of the body is not one the interpreter runs as one of its first: it was compiled before, or they were all made. One that has a
+    // loop and was never called has not had them.
+    private bool HadFirstCalls(InstructionList list)
+        => _bodies.TryGetValue(list, out _) || _callsLeft.TryGetValue(list, out var left) && Volatile.Read(ref left.Value) <= 0;
+
+    // whether an instruction of the body may run more than once in a call: one goes back, to itself or to one before it.
+    private static bool HasLoop(InstructionList list)
+        => list.Items.Any(static instruction => instruction.Target <= instruction.Offset || instruction.Else <= instruction.Offset
+            || !instruction.Targets.IsDefaultOrEmpty && instruction.Targets.Any(target => target <= instruction.Offset));
 
     /// <summary>
     /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, compiled now when it was not for the session's scopes and its
@@ -223,7 +267,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         var entry = type.DefineMethod("Body", MethodAttributes.Public | MethodAttributes.Static, typeof(long), ParametersOf(analysis));
         var method = type.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(RuntimeExecutionOutcome), [typeof(CompiledActivation)]);
 
-        var directs = analysis.Callees.Select(callee => Link(session, evaluator, procedure, entry, list, callee, analysis.NeedsFrame)).ToArray();
+        var directs = analysis.Callees.Select(callee => Link(session, evaluator, procedure, entry, list, callee, analysis.NeedsFrame, mayBeLate: persist is null)).ToArray();
         var bare = BareOf(analysis, procedure, list, entry, directs);
         if (persist is not null && bare is not null)
         {
@@ -242,7 +286,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
 
             _ = type.CreateType();
             persist.Add(new PersistedProcedure(type.FullName!, procedure.SemanticId.ToString(), FingerprintOf(persist.FingerprintOf(procedure.SemanticId), analysis, session.Environment.Is64Bit),
-                [.. directs.Select(direct => direct is null ? string.Empty : direct.Entry.DeclaringType!.FullName!)]));
+                [.. directs.Select(direct => direct?.Entry?.DeclaringType!.FullName ?? string.Empty)]));
             return Finish(NotRun, entry, entry, analysis, procedure, directs, bare);
         }
 
@@ -262,7 +306,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             return null;
         }
 
-        var form = new BareForm(procedure, list, TakenByBare(analysis)) { Source = (analysis, directs) };
+        // the form calls no procedure compiled after it (DirectCall.IsLate), which may call it in turn: what a form reaches is written before it.
+        var form = new BareForm(procedure, list) { Source = (analysis, [.. directs.Select(direct => direct is { IsLate: true } ? null : direct)]) };
         GiveToItself(form, directs, entry);
         return form;
     }
@@ -314,7 +359,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     private static void EmitBare(BareForm form, TypeBuilder type)
     {
         var (analysis, directs) = form.Source!.Value;
-        var method = type.DefineMethod("Bare", MethodAttributes.Public | MethodAttributes.Static, typeof(bool), form.Takes);
+        var method = type.DefineMethod("Bare", MethodAttributes.Public | MethodAttributes.Static, typeof(bool), TakenByBare(analysis));
         form.Method = method;
         ProcedureEmitter.EmitBare(analysis, directs, method);
         form.Source = null;
@@ -354,7 +399,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             return null;
         }
 
-        var form = new BareForm(procedure, list, TakenByBare(analysis)) { Method = method, Exists = true };
+        var form = new BareForm(procedure, list) { Method = method, Exists = true };
         GiveToItself(form, directs, entry);
         form.Writes = BareCallees.Writes(analysis, directs);
         form.Reached = BareCallees.ReachedBy(form, directs) ?? throw new InvalidOperationException($"{procedure.Name} calls more than it did when it was built");
@@ -418,8 +463,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
                 continue;
             }
 
-            if (Link(session, evaluator, procedure, body, list, analysis.Callees[callee], analysis.NeedsFrame) is not { } direct
-                || direct.Entry.Module != built.Type.Module || direct.Entry.DeclaringType?.FullName != built.Links[callee])
+            if (Link(session, evaluator, procedure, body, list, analysis.Callees[callee], analysis.NeedsFrame, mayBeLate: false) is not { Entry: { } linked } direct
+                || linked.Module != built.Type.Module || linked.DeclaringType?.FullName != built.Links[callee])
             {
                 return null;
             }
@@ -559,11 +604,13 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     // how the body calls callee: directly through its typed entry when the callee is compiled - for the same scopes, before its caller - or is the body
     // itself; through the invoker when it is not compiled, is not run by the invoker the body's own calls are, or is being compiled already (a procedure that
     // calls the one that calls it).
+    // A callee whose first calls are still to be made (HadFirstCalls) is not compiled for its caller when it mayBeLate (DirectCall.IsLate): the calls made of
+    // it compile it, and are direct from then on. So are those of one that is being compiled.
     // A callee whose frame holds what compiled code does not (ProcedureAnalysis.NeedsFrame) is called through the invoker, which makes it its frame; so is
     // one given anything but scalars, Strings of variable length, objects, and the cells of record and array variables, which its activation is given
     // (CompiledCallee.GivesWhatTheEntryTakes).
     private DirectCall? Link(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol caller, MethodInfo entry, InstructionList list,
-        CompiledCallee callee, bool callerNeedsFrame)
+        CompiledCallee callee, bool callerNeedsFrame, bool mayBeLate)
     {
         // a member of an object, Me's own and a default member included, is the object's class's to say: its entry is found as the call is made
         // (CompiledActivation.EnterMemberDirectly), or it is called through its binding (CompiledActivation.CallMember).
@@ -577,8 +624,18 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             return callerNeedsFrame ? null : new DirectCall(entry, callee.Procedure, list);
         }
 
-        if (_inProgress.Contains(callee.Procedure.SemanticId) || invoker.BodyOf(callee.Procedure) is not { } calleeList
-            || Compile(session, evaluator, callee.Procedure, calleeList).Body is not { Entry: { } calleeEntry, NeedsFrame: false } calleeBody)
+        if (invoker.BodyOf(callee.Procedure) is not { } calleeList)
+        {
+            return null;
+        }
+
+        var isInProgress = _inProgress.Contains(callee.Procedure.SemanticId);
+        if (mayBeLate && CompiledExecution.FirstCalls > 0 && (isInProgress || !HadFirstCalls(calleeList)))
+        {
+            return new DirectCall(null, callee.Procedure, calleeList) { MayTurnBare = calleeList.Items.Length <= BareCallees.MostNodes && !HasLoop(calleeList) };
+        }
+
+        if (isInProgress || Compile(session, evaluator, callee.Procedure, calleeList).Body is not { Entry: { } calleeEntry, NeedsFrame: false } calleeBody)
         {
             return null;
         }
@@ -628,15 +685,28 @@ internal static class CompiledExecution
     /// </summary>
     public static VBExecutionEngine EngineFor(VBExecutionEngine configured) => _scoped.Value ?? Engine ?? configured;
 
+    private static readonly AsyncLocal<int> _firstCalls = new();
+
+    /// <summary>
+    /// How many calls of a procedure with no loop the interpreter runs before it is compiled: as many as the scope says (<see cref="Running"/>), none when
+    /// every session is told its engine (<see cref="Engine"/>), and <see cref="ProcedureCompiler.FirstCalls"/> in any other session.
+    /// </summary>
+    public static int FirstCalls => _scoped.Value is not null ? _firstCalls.Value : Engine is not null ? 0 : ProcedureCompiler.FirstCalls;
+
     /// <summary>Runs what follows, in this asynchronous flow, with <paramref name="engine"/>, until the scope is disposed of: a test that compares the two.</summary>
-    public static IDisposable Running(VBExecutionEngine engine)
+    /// <param name="engine">The engine.</param>
+    /// <param name="firstCalls">
+    /// How many calls of a procedure with no loop the interpreter runs before it is compiled (<see cref="FirstCalls"/>); none when omitted, so that a test
+    /// that asks for compiled code runs it from the first call.
+    /// </param>
+    public static IDisposable Running(VBExecutionEngine engine, int firstCalls = 0)
     {
-        var previous = _scoped.Value;
-        _scoped.Value = engine;
+        var (previous, previousCalls) = (_scoped.Value, _firstCalls.Value);
+        (_scoped.Value, _firstCalls.Value) = (engine, firstCalls);
         EngineChanged();
         return new Scope(() =>
         {
-            _scoped.Value = previous;
+            (_scoped.Value, _firstCalls.Value) = (previous, previousCalls);
             EngineChanged();
         });
     }

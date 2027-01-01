@@ -79,7 +79,7 @@ As in **MS-VBA** (recorded in Excel):
 |A field of a record (`r.X`, `a(1).X`, `r.Inner.X`)|The record's address plus the field's offset, in **MS-VBA**'s layout for the session's pointer width: each field aligned to its own size, a nested record to its strictest field's. A fixed-length `String`, a variable or a field, is passed as a `String` made of it: a temporary.|
 |What is no variable: a literal, an expression, `(x)`, a constant, what a function returns, a public variable of an object named through it (`h.Value`, `Me.Value`)|The address of a temporary, which is freed when the statement is over: two temporaries of one statement have two addresses, so `VarPtr(1) = VarPtr(1)` is `False`.|
 |`ByVal n`|The bytes `n` is stored in, read as a whole number: a whole number or a `Boolean` is itself, a `Double`, a `Date` or a `Currency` its eight bytes, a `Variant` its `VARIANT`'s type (`VarPtr(ByVal Null)` is `1`). A `String` or an object is passed in a temporary.|
-|An array|Compile error [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_, as it is for a `Declare`'s `As Any`; an element of it is valid.|
+|An array|Compile error [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_, as it is for a `Declare`'s `As Any`; an element of it is valid. [ArrPtr](#arrptr) gives a dynamic array variable's address.|
 
 > [!NOTE]
 > **Not implemented.** A field named through a `With` block (`VarPtr(.X)` in `With r`) gives an address of its own, not the field's in the record.
@@ -92,6 +92,30 @@ or the field the byte is part of ([**RD-VBAL §2.3.1.2** Session Services](rd-vb
 
 > [!NOTE]
 > **Not implemented.** A `Single` passed `ByVal` has its four bytes and zeros above them, where **MS-VBA** leaves whatever was there.
+
+### ArrPtr
+
+`VarPtr` takes no array, so programs declare it a second time with an array parameter, usually as `ArrPtr`:
+
+```vb
+Private Declare PtrSafe Function ArrPtr Lib "vbe7" Alias "VarPtr" (Ptr() As Any) As LongPtr
+```
+
+RD-VBA answers a call of such a `Declare` itself, on every host. No library is loaded, so the execution policy's rules for libraries don't apply to it. It is recognized by
+what it declares, whatever its name:
+
+- a `Function` that returns a `LongPtr`, a `LongLong` or a `Long`;
+- of the library `vbe7`, `vbe6`, `msvbvm60` or `msvbvm50`, in any case, with or without `.dll`;
+- whose entry point is `VarPtr`, written with these capitals;
+- with one parameter, an array.
+
+The call gives the address of the dynamic array variable, `ByRef` array parameter or record field it is given. What is at that address is the pointer to the
+[`SAFEARRAY`](#safearray), so it isn't the `SAFEARRAY`'s own address. The address is never `0`, and stays the same when
+the array is resized or erased. One that doesn't fit the `Long` the function is declared to return is error 6, _Overflow_.
+
+> [!NOTE]
+> **Not implemented.** The call is refused with error 48 when it is given anything else: a fixed-size array, an array a function returns, an array held in a
+> `Variant`, or a field named through a `With` block (`.Items`).
 
 ### SAFEARRAY
 

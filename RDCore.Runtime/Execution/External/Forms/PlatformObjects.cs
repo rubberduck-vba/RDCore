@@ -38,8 +38,9 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// </list>
 /// Creating an object (<c>New</c>, <c>CreateObject</c>, <c>GetObject</c>) is never one of them, of a control's class or not: only a form makes a control.
 /// <para>
-/// Each object is kept with the handle it was bound to, and is the platform's only while it is still bound to that handle: an identity used again for another
-/// object is not one. The set goes with the program: an <c>End</c>, and an error nothing handled, wipe it (<see cref="SessionWipe.End"/>).
+/// Each object is known by the handle it was bound to, and is the platform's only while its identity is still bound to that handle: an identity used again for
+/// another object is not one. Nothing is held for it: what is known of an object goes with its handle, so that a program can make and let go of any number of
+/// forms. The set goes with the program: an <c>End</c>, and an error nothing handled, wipe it (<see cref="SessionWipe.End"/>).
 /// </para>
 /// </remarks>
 internal sealed class PlatformObjects
@@ -56,14 +57,14 @@ internal sealed class PlatformObjects
         new(StringComparer.OrdinalIgnoreCase) { "Copy", "Cut", "Paste", "CanPaste", "GetFromClipboard", "PutInClipboard" };
 
     private readonly object _gate = new();
-    private readonly Dictionary<VBRuntimeObjectId, Kept> _objects = [];
+    private readonly ConditionalWeakTable<object, Kept> _objects = [];
 
     // the object a call the platform answers is made on, and the member called, while it is made: what the call hands out is the platform's when that object
     // is (rules 2 and 3).
     private (VBRuntimeObjectId Receiver, string? Member)? _answering;
 
-    // an object of the platform's: its handle, its library and class, and for a form, the names of the controls its designer declares.
-    private sealed record Kept(object Handle, string Library, string? ClassName, IReadOnlySet<string>? Controls = null);
+    // an object of the platform's, by its handle: the identity it is bound to, its library and class, and for a form, the names of the controls its designer declares.
+    private sealed record Kept(VBRuntimeObjectId Identity, string Library, string? ClassName, IReadOnlySet<string>? Controls = null);
 
     /// <summary>
     /// The platform's objects of a session.
@@ -90,7 +91,7 @@ internal sealed class PlatformObjects
                 FormDesignerKind.RDForms => RDFormsLibrary,
                 _ => FormDesigner.MSFormsLibrary,
             };
-            _objects[form] = new Kept(handle, library, null, controls);
+            _objects.AddOrUpdate(handle, new Kept(form, library, null, controls));
         }
     }
 
@@ -227,32 +228,15 @@ internal sealed class PlatformObjects
     {
         lock (_gate)
         {
-            _objects[identity] = new Kept(handle, library, className);
+            _objects.AddOrUpdate(handle, new Kept(identity, library, className));
         }
     }
 
-    // whether identity is one of the platform's: kept, and still bound to the handle it was kept with.
+    // whether identity is one of the platform's: bound to a handle that was kept for it.
     private bool TryGet(IRuntimeSession session, VBRuntimeObjectId identity, out Kept kept)
     {
-        lock (_gate)
-        {
-            if (!_objects.TryGetValue(identity, out kept!))
-            {
-                return false;
-            }
-        }
-
-        if (!session.ExternalObjects.TryGet(identity, out _, out var handle) || !ReferenceEquals(handle, kept.Handle))
-        {
-            lock (_gate)
-            {
-                _ = _objects.Remove(identity);
-            }
-
-            return false;
-        }
-
-        return true;
+        kept = null!;
+        return session.ExternalObjects.TryGet(identity, out _, out var handle) && _objects.TryGetValue(handle, out kept!) && kept.Identity.Equals(identity);
     }
 
     private static VBRuntimeObjectId? ReceiverOf(ExternalCallRequest request)

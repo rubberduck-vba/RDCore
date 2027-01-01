@@ -610,6 +610,21 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     }
 
     /// <inheritdoc/>
+    public SessionPicture? PictureOf(object target)
+    {
+        if (target is not RemoteObject)
+        {
+            return null;
+        }
+
+        // a lost host's failure is the program's: a picture that could not be read is not one that holds nothing.
+        var remote = Live(target);
+        return Send<AutomationPictureParams, AutomationPictureResult>(
+            remote.Incarnation, ExternalProtocol.AutomationPicture,
+            new AutomationPictureParams { Target = remote.Handle, HandlingEvent = _handlingEvent }).Picture;
+    }
+
+    /// <inheritdoc/>
     public bool MoveNext(object enumerator, out object? current)
     {
         var remote = Live(enumerator);

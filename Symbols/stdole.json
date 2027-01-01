@@ -1,12 +1,12 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 12,
   "name": "stdole",
   "description": "OLE Automation",
   "origin": {
     "guid": "{00020430-0000-0000-C000-000000000046}",
     "version": "2.0",
     "file": "stdole2.tlb",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {
@@ -49,11 +49,13 @@
   "classes": [
     {
       "name": "IUnknown",
-      "isHidden": true
+      "isHidden": true,
+      "isExtensible": true
     },
     {
       "name": "IEnumVARIANT",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Next",
@@ -101,6 +103,7 @@
       "name": "IFont",
       "description": "Font Object",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -297,6 +300,7 @@
       "isCreatable": true,
       "defaultInterface": "Font",
       "typeName": "Font",
+      "isExtensible": true,
       "members": [
         {
           "name": "Name",
@@ -445,6 +449,7 @@
       "name": "IPicture",
       "description": "Picture Object",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Handle",
@@ -619,6 +624,7 @@
       "isCreatable": true,
       "defaultInterface": "Picture",
       "typeName": "Picture",
+      "isExtensible": true,
       "members": [
         {
           "name": "Render",

@@ -1,12 +1,12 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 12,
   "name": "DAO",
   "description": "Microsoft Office 16.0 Access database engine Object Library",
   "origin": {
     "guid": "{4AC9E1DA-5BAD-4AC7-86E3-24F4CDCECA28}",
     "version": "12.0",
     "file": "ACEDAO.DLL",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {
@@ -946,6 +946,7 @@
   "classes": [
     {
       "name": "_DAO",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -956,6 +957,7 @@
     },
     {
       "name": "Properties",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1009,6 +1011,7 @@
     },
     {
       "name": "_DynaCollection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1048,6 +1051,7 @@
     },
     {
       "name": "_Collection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1067,6 +1071,7 @@
     },
     {
       "name": "Property",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1132,6 +1137,7 @@
     },
     {
       "name": "Workspaces",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1185,6 +1191,7 @@
     },
     {
       "name": "Workspace",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1444,6 +1451,7 @@
     },
     {
       "name": "Databases",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1477,6 +1485,7 @@
     },
     {
       "name": "Database",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -1819,6 +1828,7 @@
     },
     {
       "name": "TableDefs",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -1875,6 +1885,7 @@
       "progId": "DAO.TableDef.120",
       "isCreatable": true,
       "defaultInterface": "_TableDef",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2120,6 +2131,7 @@
     },
     {
       "name": "Fields",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2176,6 +2188,7 @@
       "progId": "DAO.Field.120",
       "isCreatable": true,
       "defaultInterface": "_Field",
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",
@@ -2493,6 +2506,7 @@
     },
     {
       "name": "Indexes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -2549,6 +2563,7 @@
       "progId": "DAO.Index.120",
       "isCreatable": true,
       "defaultInterface": "_Index",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -2735,6 +2750,7 @@
     },
     {
       "name": "Recordset",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3378,6 +3394,7 @@
       "progId": "DAO.QueryDef.120",
       "isCreatable": true,
       "defaultInterface": "_QueryDef",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3634,6 +3651,7 @@
     },
     {
       "name": "Parameters",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3667,6 +3685,7 @@
     },
     {
       "name": "Parameter",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -3732,6 +3751,7 @@
     },
     {
       "name": "Connection",
+      "isExtensible": false,
       "members": [
         {
           "name": "Name",
@@ -3874,6 +3894,7 @@
     },
     {
       "name": "QueryDefs",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3927,6 +3948,7 @@
     },
     {
       "name": "Recordsets",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -3960,6 +3982,7 @@
     },
     {
       "name": "Relations",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4016,6 +4039,7 @@
       "progId": "DAO.Relation.120",
       "isCreatable": true,
       "defaultInterface": "_Relation",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4136,6 +4160,7 @@
     },
     {
       "name": "Containers",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4169,6 +4194,7 @@
     },
     {
       "name": "Container",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4268,6 +4294,7 @@
     },
     {
       "name": "Documents",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4301,6 +4328,7 @@
     },
     {
       "name": "Document",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4422,6 +4450,7 @@
     {
       "name": "Users",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4480,6 +4509,7 @@
       "isHidden": true,
       "defaultInterface": "_User",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4568,6 +4598,7 @@
     {
       "name": "Groups",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4626,6 +4657,7 @@
       "isHidden": true,
       "defaultInterface": "_Group",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -4694,6 +4726,7 @@
     },
     {
       "name": "Connections",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4727,6 +4760,7 @@
     },
     {
       "name": "Errors",
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -4760,6 +4794,7 @@
     },
     {
       "name": "Error",
+      "isExtensible": false,
       "members": [
         {
           "name": "Number",
@@ -4793,6 +4828,7 @@
     },
     {
       "name": "ComplexType",
+      "isExtensible": false,
       "members": [
         {
           "name": "Fields",
@@ -4808,6 +4844,7 @@
       "isCreatable": true,
       "isApplication": true,
       "defaultInterface": "_DBEngine",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5165,6 +5202,7 @@
       "isCreatable": true,
       "isHidden": true,
       "defaultInterface": "_DBEngine",
+      "isExtensible": false,
       "members": [
         {
           "name": "Properties",
@@ -5518,6 +5556,7 @@
     {
       "name": "IndexFields",
       "isHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",
@@ -5571,6 +5610,7 @@
     },
     {
       "name": "Recordset2",
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",
@@ -6216,6 +6256,7 @@
     },
     {
       "name": "Field2",
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",
@@ -6595,6 +6636,7 @@
     },
     {
       "name": "Field3",
+      "isExtensible": true,
       "members": [
         {
           "name": "Properties",

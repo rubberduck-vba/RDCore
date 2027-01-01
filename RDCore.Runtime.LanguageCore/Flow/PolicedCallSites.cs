@@ -113,12 +113,13 @@ public static class PolicedCallSites
             _ => [ExecutionCategory.FileSystemWrite],
         };
 
-    // a Declare'd procedure is a library import, which reaches its library's entry point; a standard-library member is what its declaration states
-    // (StdLibSymbolProperties.Category).
+    // a Declare'd procedure is a library import, which reaches its library's entry point, but one the session answers itself
+    // (SessionAddressSites.GivesArrayAddress); a standard-library member is what its declaration states (StdLibSymbolProperties.Category).
     private static (string Member, ExecutionCategory Category, ExecutionTarget? Target)? CategoryOf(SemanticId binding, ScopeTree scopes)
         => scopes.SymbolOf(binding) switch
         {
             VBTypeMemberSymbol import when import is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
+                && !SessionAddressSites.GivesArrayAddress(import)
                 => (import.Name, ExecutionCategory.LibraryImports, ExecutionTarget.Of(import)),
             { } member when StdLibSymbolReader.QualifiedNameOf(binding.Uri) is { } qualified
                 && member.GetProperty(StdLibSymbolProperties.Category) is not ExecutionCategory.Workspace and var category => (qualified, category, null),

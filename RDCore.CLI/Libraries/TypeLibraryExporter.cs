@@ -100,6 +100,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
                             Name = name,
                             Description = Doc(info, -1),
                             IsHidden = flags.HasFlag(TYPEFLAGS.TYPEFLAG_FHIDDEN),
+                            IsExtensible = IsExtensible(attr),
                             Members = Ordered(MembersOf(info, [])),
                         });
                     }
@@ -165,6 +166,9 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
         return (defaultInterface, defaultSource);
     }
 
+    // whether an object can have members that its interface does not declare.
+    private static bool IsExtensible(TYPEATTR attr) => !((TYPEFLAGS)attr.wTypeFlags).HasFlag(TYPEFLAGS.TYPEFLAG_FNONEXTENSIBLE);
+
     private ClassDescription DescribeCoclass(ITypeInfo info, TYPEATTR attr, string name, TYPEFLAGS flags)
     {
         var (defaultInterface, defaultSource) = DefaultsOf(info, attr);
@@ -186,6 +190,8 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
             IsApplication = flags.HasFlag(TYPEFLAGS.TYPEFLAG_FAPPOBJECT),
             DefaultInterface = namesItsInterface ? interfaceName : null,
             IsDefaultInterfaceHidden = namesItsInterface && ((TYPEFLAGS)Attr(defaultInterface!).wTypeFlags).HasFlag(TYPEFLAGS.TYPEFLAG_FHIDDEN),
+            // the flag that counts is the interface's, which the members are declared by: a coclass's own is not read.
+            IsExtensible = defaultInterface is null || IsExtensible(Attr(defaultInterface)),
             Members = defaultInterface is null ? [] : Ordered(MembersOf(defaultInterface, [])),
             Events = defaultSource is null ? [] : [.. EventsOf(defaultSource)],
         };

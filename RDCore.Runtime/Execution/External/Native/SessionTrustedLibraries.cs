@@ -162,7 +162,7 @@ internal sealed class SessionTrustedLibraries
     }
 
     // the Declares of the session's modules, each with its Lib. A module's are read from its scope, which a member of it the project sees, or a procedure
-    // of it, leads to: a module with neither cannot be called.
+    // of it, leads to: a module with neither cannot be called. A Declare that loads no library is none of them (GivesArrayAddress).
     private static IEnumerable<(VBTypeMemberSymbol Declared, string Lib)> DeclaresOf(IRuntimeSession session, IEnumerable<SemanticId> procedures)
     {
         var scopes = session.Symbols.Scopes;
@@ -185,7 +185,7 @@ internal sealed class SessionTrustedLibraries
                 VBExternalSubMemberSymbol sub => sub.Lib,
                 _ => null,
             };
-            if (lib is not null)
+            if (lib is not null && !SessionAddressSites.GivesArrayAddress(declared))
             {
                 yield return (declared, lib);
             }
@@ -201,7 +201,7 @@ internal sealed class SessionTrustedLibraries
         var policy = session.Environment.ExecutionPolicy;
         // a function the policy refuses never runs, in process or not: it is said by the chain of the others.
         List<TrustedDeclareFact> trusted = [.. members
-            .Select(member => ExecutionTarget.Of(member) is { } target && MayRunInProcess(policy, target)
+            .Select(member => ExecutionTarget.Of(member) is { } target && MayRunInProcess(policy, target) && !SessionAddressSites.GivesArrayAddress(member)
                 ? new TrustedDeclareFact(member.Uri, target.Library, default)
                 : null)
             .OfType<TrustedDeclareFact>()];

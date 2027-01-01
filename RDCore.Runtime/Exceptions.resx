@@ -229,6 +229,9 @@
   <data name="VBIndex_SecondEmptyArgumentList_Verbose" xml:space="preserve">
     <value>The array is given a second empty argument list, f()(): the first is the array itself, and the second selects no element of it.</value>
   </data>
+  <data name="VBIndex_MissingSubscript_Verbose" xml:space="preserve">
+    <value>A subscript is missing: an element of an array takes one subscript for each dimension.</value>
+  </data>
   <data name="VBIndex_NothingToIndex_Verbose" xml:space="preserve">
     <value>A {0} is neither an array nor an object: there is nothing to index.</value>
   </data>

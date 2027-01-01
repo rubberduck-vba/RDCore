@@ -1,15 +1,19 @@
 {
-  "formatVersion": 8,
+  "formatVersion": 12,
   "name": "VBIDE",
   "description": "Microsoft Visual Basic for Applications Extensibility 5.3",
   "origin": {
     "guid": "{0002E157-0000-0000-C000-000000000046}",
     "version": "5.3",
     "file": "VBE6EXT.OLB",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "dependsOn": [
-    "Office"
+    {
+      "name": "Office",
+      "guid": "{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}",
+      "version": "2.8"
+    }
   ],
   "enums": [
     {
@@ -260,6 +264,7 @@
     {
       "name": "Application",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Version",
@@ -270,6 +275,7 @@
     },
     {
       "name": "VBE",
+      "isExtensible": true,
       "members": [
         {
           "name": "Version",
@@ -357,6 +363,7 @@
     },
     {
       "name": "Window",
+      "isExtensible": true,
       "members": [
         {
           "name": "VBE",
@@ -501,6 +508,7 @@
     {
       "name": "_Windows_old",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "VBE",
@@ -541,6 +549,7 @@
       "name": "Windows",
       "isCreatable": true,
       "defaultInterface": "_Windows",
+      "isExtensible": true,
       "members": [
         {
           "name": "VBE",
@@ -611,6 +620,7 @@
       "name": "LinkedWindows",
       "isCreatable": true,
       "defaultInterface": "_LinkedWindows",
+      "isExtensible": true,
       "members": [
         {
           "name": "VBE",
@@ -670,6 +680,7 @@
     },
     {
       "name": "Events",
+      "isExtensible": true,
       "members": [
         {
           "name": "ReferencesEvents",
@@ -698,10 +709,12 @@
       ]
     },
     {
-      "name": "_VBProjectsEvents"
+      "name": "_VBProjectsEvents",
+      "isExtensible": true
     },
     {
       "name": "_dispVBProjectsEvents",
+      "isExtensible": true,
       "members": [
         {
           "name": "ItemAdded",
@@ -751,10 +764,12 @@
       ]
     },
     {
-      "name": "_VBComponentsEvents"
+      "name": "_VBComponentsEvents",
+      "isExtensible": true
     },
     {
       "name": "_dispVBComponentsEvents",
+      "isExtensible": true,
       "members": [
         {
           "name": "ItemAdded",
@@ -827,6 +842,7 @@
       "name": "ReferencesEvents",
       "isCreatable": true,
       "defaultInterface": "_ReferencesEvents",
+      "isExtensible": true,
       "events": [
         {
           "name": "ItemAdded",
@@ -854,6 +870,7 @@
       "name": "CommandBarEvents",
       "isCreatable": true,
       "defaultInterface": "_CommandBarControlEvents",
+      "isExtensible": true,
       "events": [
         {
           "name": "Click",
@@ -881,6 +898,7 @@
       "isHidden": true,
       "defaultInterface": "_ProjectTemplate",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -899,6 +917,7 @@
     {
       "name": "_VBProject_Old",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -1018,6 +1037,7 @@
       "isCreatable": true,
       "defaultInterface": "_VBProject",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -1174,6 +1194,7 @@
     {
       "name": "_VBProjects_Old",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1214,6 +1235,7 @@
       "name": "VBProjects",
       "isCreatable": true,
       "defaultInterface": "_VBProjects",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1285,6 +1307,7 @@
     {
       "name": "SelectedComponents",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1327,6 +1350,7 @@
       "isHidden": true,
       "defaultInterface": "_Components",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1404,6 +1428,7 @@
     {
       "name": "_VBComponents_Old",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1476,6 +1501,7 @@
       "name": "VBComponents",
       "isCreatable": true,
       "defaultInterface": "_VBComponents",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1575,6 +1601,7 @@
       "isHidden": true,
       "defaultInterface": "_Component",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Application",
@@ -1625,6 +1652,7 @@
     {
       "name": "_VBComponent_Old",
       "isHidden": true,
+      "isExtensible": true,
       "members": [
         {
           "name": "Saved",
@@ -1705,6 +1733,7 @@
       "name": "VBComponent",
       "isCreatable": true,
       "defaultInterface": "_VBComponent",
+      "isExtensible": true,
       "members": [
         {
           "name": "Saved",
@@ -1788,6 +1817,7 @@
     },
     {
       "name": "Property",
+      "isExtensible": true,
       "members": [
         {
           "name": "Value",
@@ -1867,7 +1897,8 @@
             {
               "name": "Value",
               "type": "Variant",
-              "isByVal": true
+              "isByVal": true,
+              "isOptional": true
             }
           ]
         },
@@ -1925,6 +1956,7 @@
       "name": "Properties",
       "isCreatable": true,
       "defaultInterface": "_Properties",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -1971,6 +2003,7 @@
       "name": "Addins",
       "isCreatable": true,
       "defaultInterface": "_AddIns",
+      "isExtensible": true,
       "members": [
         {
           "name": "Item",
@@ -2012,6 +2045,7 @@
     },
     {
       "name": "AddIn",
+      "isExtensible": true,
       "members": [
         {
           "name": "Description",
@@ -2090,6 +2124,7 @@
       "isCreatable": true,
       "defaultInterface": "_CodeModule",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -2360,6 +2395,7 @@
       "name": "CodePanes",
       "isCreatable": true,
       "defaultInterface": "_CodePanes",
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",
@@ -2418,6 +2454,7 @@
       "name": "CodePane",
       "isCreatable": true,
       "defaultInterface": "_CodePane",
+      "isExtensible": false,
       "members": [
         {
           "name": "Collection",
@@ -2518,6 +2555,7 @@
     },
     {
       "name": "Reference",
+      "isExtensible": false,
       "members": [
         {
           "name": "Collection",
@@ -2581,6 +2619,7 @@
       "isCreatable": true,
       "defaultInterface": "_References",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Parent",

@@ -1,12 +1,12 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 12,
   "name": "StdFormat",
   "description": "Microsoft Data Formatting Object Library",
   "origin": {
     "guid": "{6B263850-900B-11D0-9484-00A0C91110ED}",
     "version": "1.0",
     "file": "MSSTDFMT.DLL",
-    "exportedBy": "rdc export-library 0.1"
+    "exportedBy": "rdc export-library 0.8"
   },
   "enums": [
     {
@@ -105,13 +105,15 @@
     {
       "name": "IDataFormatDisp",
       "description": "DataFormat Object",
-      "isHidden": true
+      "isHidden": true,
+      "isExtensible": true
     },
     {
       "name": "StdDataValue",
       "description": "StdDataValue Object",
       "defaultInterface": "IStdDataValueDisp",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Value",
@@ -158,6 +160,7 @@
       "isCreatable": true,
       "defaultInterface": "IStdDataFormatDisp",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Type",
@@ -315,7 +318,8 @@
     {
       "name": "IDataFormatsDisp",
       "description": "DataFormats Collection",
-      "isHidden": true
+      "isHidden": true,
+      "isExtensible": true
     },
     {
       "name": "StdDataFormats",
@@ -323,6 +327,7 @@
       "isCreatable": true,
       "defaultInterface": "IStdDataFormatsDisp",
       "isDefaultInterfaceHidden": true,
+      "isExtensible": false,
       "members": [
         {
           "name": "Count",

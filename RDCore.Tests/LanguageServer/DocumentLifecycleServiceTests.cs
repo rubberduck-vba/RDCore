@@ -152,6 +152,64 @@ public sealed class DocumentLifecycleServiceTests
         _refresh.Received(told ? 1 : 0).Changed();
     }
 
+    // ---- the order of the refreshes ----
+
+    // the refresh of the document that is opened runs as soon as it is started, and the document is edited before the call that started it is over.
+    [TestMethod]
+    public async Task AnEditMadeWhileTheRefreshBeforeIt_IsBeingScheduled_IsTheOneThatIsPublished()
+    {
+        var sut = WaitingForMoreEdits();
+        var edit = new EditDuringTheCall();
+        var isFirst = true;
+        _symbols.SyncDocumentAsync(Mod1, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            if (isFirst)
+            {
+                isFirst = false;
+                edit.Make(() => sut.Changed(Mod1, 2, [Full("Public Sub Bar()\r\nEnd Sub")]));
+            }
+
+            return Task.CompletedTask;
+        });
+
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(edit);
+        try
+        {
+            sut.Opened(Mod1, "Public Sub Foo()\r\nEnd Sub", 1);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
+        await sut.WhenSyncedAsync(Mod1, CancellationToken.None).WaitAsync(Patience);
+        await sut.WhenRefreshedAsync(Mod1).WaitAsync(Patience);
+
+        _publisher.Received(1).Publish(Mod1, 2, Arg.Any<IReadOnlyList<Diagnostic>>());
+    }
+
+    // runs what yields to it on a thread of its own, and has whoever yielded go on only once the edit made there is made, or waits for them to.
+    private sealed class EditDuringTheCall : SynchronizationContext
+    {
+        private volatile bool _isBegun;
+        private volatile bool _isMade;
+
+        public void Make(Action edit)
+        {
+            _isBegun = true;
+            edit();
+            _isMade = true;
+        }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            var thread = new Thread(() => d(state)) { IsBackground = true };
+            thread.Start();
+            _ = SpinWait.SpinUntil(() => _isMade || (_isBegun && thread.ThreadState.HasFlag(ThreadState.WaitSleepJoin)), Patience);
+        }
+    }
+
     // ---- didOpen ----
 
     [TestMethod]

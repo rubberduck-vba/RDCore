@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Runtime.LanguageCore.Symbols;
+using RDCore.Runtime.Execution.External;
 using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -81,8 +82,8 @@ internal static class LateBoundCandidateFacts
                 .Where(member => member is not VBEventMemberSymbol)
                 .ToArray();
 
-            // an object of an extensible class can have members its class does not declare.
-            if (named.Length == 0 && classModule.GetProperty(SymbolProperties.Extensible))
+            // an object of an extensible class can have members its class does not declare, and so can one its library makes: the object answers to its names.
+            if (named.Length == 0 && (classModule.GetProperty(SymbolProperties.Extensible) || ExternalObjectCreation.IsExternal(classModule)))
             {
                 return null;
             }

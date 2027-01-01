@@ -4,7 +4,8 @@ name: Test Modes
 # runner, so a branch needs none of them run locally. On Linux only: a mode changes how the engine holds values and runs code, which no system
 # changes; Build and Test runs the suite on Windows and macOS too. In Debug, on the platform's default engine, Compiled, as Build and Test's Release
 # run is: each mode changes how compiled code holds values or hands its procedures to the interpreter, so it has no effect where every procedure is
-# interpreted, as in Build and Test's Debug run.
+# interpreted, as in Build and Test's Debug run. The modes that hand procedures over name the engine, so that a procedure is compiled at its first call:
+# the platform interprets the first calls of one with no loop, and most tests make one call.
 on:
  push:
   branches: [main]
@@ -26,13 +27,13 @@ jobs:
      - mode: boxed
        env: RDCORE_UNBOXED=0
      - mode: walk-back
-       env: RDCORE_WALKBACK=random
+       env: RDCORE_ENGINE=Compiled RDCORE_WALKBACK=random
      - mode: reloads seed 1
-       env: RDCORE_RELOADS=fail-at-random RDCORE_WALKBACK_SEED=1
+       env: RDCORE_ENGINE=Compiled RDCORE_RELOADS=fail-at-random RDCORE_WALKBACK_SEED=1
      - mode: reloads seed 2
-       env: RDCORE_RELOADS=fail-at-random RDCORE_WALKBACK_SEED=2
+       env: RDCORE_ENGINE=Compiled RDCORE_RELOADS=fail-at-random RDCORE_WALKBACK_SEED=2
      - mode: reloads seed 3
-       env: RDCORE_RELOADS=fail-at-random RDCORE_WALKBACK_SEED=3
+       env: RDCORE_ENGINE=Compiled RDCORE_RELOADS=fail-at-random RDCORE_WALKBACK_SEED=3
 
   name: test (${{ matrix.mode }})
 

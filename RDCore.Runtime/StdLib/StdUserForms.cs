@@ -93,6 +93,7 @@ internal sealed class StdUserForms(IRuntimeSession session, StdEnumVariant enume
 
         if (session.Lifecycle?.Initialize(created) is { IsSuccess: false } failed)
         {
+            SessionForms.Of(session).Discard(session, created, terminates: false);
             return failed.ErrorInfo is { } error
                 ? RuntimeSemanticsEvaluationResult<VBObjectValue>.Error(error)
                 : RuntimeSemanticsEvaluationResult<VBObjectValue>.InternalError();
