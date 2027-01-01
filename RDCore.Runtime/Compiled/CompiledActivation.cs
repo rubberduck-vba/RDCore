@@ -1542,8 +1542,15 @@ public sealed partial class CompiledActivation : ILightActivation
             return _returnedObject is not null;
         }
 
+        // a String, which compiled code takes the text of (TakeReturnedText): one the callee holds with no frame is kept as its text, with no value made of it.
         if (called.Use is CallUse.Text)
         {
+            if (callee is { _frame: null, _hasResult: true, _body.ResultIsText: true })
+            {
+                (_returnedOwnText, _returnsOwnText) = (callee._resultText, true);
+                return true;
+            }
+
             _returnedText = ReturnedBy(callee);
             if (_returnedText is null)
             {

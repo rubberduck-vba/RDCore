@@ -13,9 +13,10 @@ internal sealed partial class ProcedureEmitter
     private readonly List<KnownLocal> _known = [];
     private readonly List<(Label Label, KnownLocal[] Known, Label Failure)> _knownFailures = [];
 
-    // a payload of its kind, or the object or the String a call returned (IsObject: CompiledActivation.KnowObject); or what a call returned of the Variant
-    // type, with the payload taken of it (Payload: CompiledActivation.KnowReturned), or the payload of a Variant alone (IsVariant).
-    private sealed record class KnownLocal(int Syntax, ScalarKind Kind, LocalBuilder Local, bool IsObject = false, LocalBuilder? Payload = null,
+    // a payload of its kind, or the object a call returned (IsObject: CompiledActivation.KnowObject); or what a call returned of the Variant type or the
+    // String type, with the payload or the text taken of it (Taken: CompiledActivation.KnowReturned, KnowReturnedText), or the payload of a Variant alone
+    // (IsVariant).
+    private sealed record class KnownLocal(int Syntax, ScalarKind Kind, LocalBuilder Local, bool IsObject = false, LocalBuilder? Taken = null,
         bool? Typed = null, bool IsText = false, bool IsVariant = false);
 
     private void BeginKnowing(int offset)
@@ -77,13 +78,14 @@ internal sealed partial class ProcedureEmitter
                 continue;
             }
 
-            if (each.Payload is { } payload)
+            if (each.Taken is { } taken)
             {
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, each.Syntax);
                 _il.Emit(OpCodes.Ldloc, each.Local);
-                _il.Emit(OpCodes.Ldloc, payload);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.KnowReturned))!);
+                _il.Emit(OpCodes.Ldloc, taken);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(taken.LocalType == typeof(string)
+                    ? nameof(CompiledActivation.KnowReturnedText) : nameof(CompiledActivation.KnowReturned))!);
                 continue;
             }
 
@@ -169,7 +171,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloca, text);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeReturnedText))!);
         _called = true;
-        _known.Add(new KnownLocal(node.Syntax, default, returned, IsObject: true));
+        _known.Add(new KnownLocal(node.Syntax, default, returned, IsObject: true, Taken: text));
         _il.Emit(OpCodes.Brfalse, Fail(failure));
         EmitAfterNestedCall(offset);
     }
@@ -189,7 +191,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloca, result);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeReturnedPayload))!);
         _called = true;
-        _known.Add(new KnownLocal(node.Syntax, default, returned, IsObject: true, Payload: result));
+        _known.Add(new KnownLocal(node.Syntax, default, returned, IsObject: true, Taken: result));
         _il.Emit(OpCodes.Brfalse, Fail(failure));
         EmitAfterNestedCall(offset);
     }
