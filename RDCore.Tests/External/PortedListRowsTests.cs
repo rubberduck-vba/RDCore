@@ -7,6 +7,7 @@ namespace RDCore.Tests.External;
 
 /// <summary>
 /// A UserForm whose <c>UserForm_Initialize</c> gives its lists their rows from arrays runs once it is ported, and its rows are read back.
+/// A list filled again keeps its selected row.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
@@ -31,6 +32,9 @@ public sealed class PortedListRowsTests
         "    Debug.Print CStr(List1.ListCount) & List1.List(2)",
         "    List1.List = Combo1.List",
         "    Debug.Print CStr(List1.ListCount) & List1.List(0)",
+        "    List1.ListIndex = 1",
+        "    List1.List = Combo1.List",
+        "    Debug.Print CStr(List1.ListIndex)",
         "End Sub");
 
     [TestMethod]
@@ -47,6 +51,6 @@ public sealed class PortedListRowsTests
 
         var printed = await ModuleWorkspace.RunAsync([], program, Libraries, [("UserForm1", code, designer)], SupportedLanguages.VB6);
 
-        CollectionAssert.AreEqual(new[] { "2Pine", "0101", "Ash4.5ElmCurrency", "3c", "2Ash", "3" }, printed, $"{string.Join(" | ", printed)}\n{code}");
+        CollectionAssert.AreEqual(new[] { "2Pine", "0101", "Ash4.5ElmCurrency", "3c", "2Ash", "1", "3" }, printed, $"{string.Join(" | ", printed)}\n{code}");
     }
 }
