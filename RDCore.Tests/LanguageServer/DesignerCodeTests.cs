@@ -217,7 +217,9 @@ public sealed class DesignerCodeTests
     // a module with the handlers of all of a class's events, as each is written: each is then the one its event calls.
     private async Task AssertEachIsCalledAsync(string? className, int? index)
     {
-        var xaml = className is null ? Xaml() : Xaml($"{className} Name=\"It\"{(index is null ? string.Empty : $" Index=\"{index}\"")}");
+        // the format 2026.1: a form of an earlier one has no panel.
+        var xaml = (className is null ? Xaml() : Xaml($"{className} Name=\"It\"{(index is null ? string.Empty : $" Index=\"{index}\"")}"))
+            .Replace($"{FormXaml.Namespace}\" FormatVersion=\"2\"", $"{FormXaml.Namespace2026_1}\"", StringComparison.Ordinal);
         var control = className is null ? null : Control("It", index);
         Module("Board.rdform", Header, xaml);
         // as an editor has it: the workspace is composed once for each text of the module.
