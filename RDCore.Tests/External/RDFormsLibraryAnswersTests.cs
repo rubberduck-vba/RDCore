@@ -124,7 +124,7 @@ public sealed class RDFormsLibraryAnswersTests
         }
     }
 
-    // a name that starts with an underscore is no name of the language, but for the enumerator, which For Each reads.
+    // a name that starts with an underscore is not a name of the language, but for the enumerator, which For Each reads.
     private static bool IsNamedByCode(MemberDescription member) => member.Name[0] != '_' || member.DispId is -4;
 
     private static string DocumentOf(string className)
