@@ -115,7 +115,7 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 
 |Command|Alias|What it does|
 |---|---|---|
-|`rdc new <path>`|`n`|Makes a workspace of a folder: writes a `.rdproj` that names each module file the folder holds, and references MSForms when it holds a UserForm. `--name` sets the project's name (the folder's by default), `--empty` writes a project with no files, and `--force` replaces an existing `.rdproj`.|
+|`rdc new <path>`|`n`|Makes a workspace of a folder: writes a `.rdproj` that names each module file the folder holds, and references MSForms when it holds a UserForm. It also creates the `assets` folder, for the files the project's forms name, such as pictures. `--name` sets the project's name (the folder's by default), `--empty` writes a project with no files, and `--force` replaces an existing `.rdproj`.|
 |`rdc import <path>`|`i`|Makes the `.rdproj` of a VB6 project, next to its `.vbp` (see [VB6 projects](vb6-projects.md)). `--force` replaces an existing `.rdproj`.|
 |`rdc port <path>`|`p`|Ports a VB6 form or a UserForm to RDForms: a form, or each form of the project in a folder (below).|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
@@ -223,6 +223,10 @@ to the outside world.
 
 The executable of a program built for macOS (`osx-x64`, `osx-arm64`) is signed ad hoc, as the .NET SDK signs an application's: a Mac with Apple silicon
 runs no executable that is not signed. The signature has no certificate: it is not a Developer ID signature.
+
+An RDForms form in the format 2026.1 can name a picture by the path of a file, relative to its project's folder and inside it
+(`Icon="assets/app.ico"`). `rdc run` reads the file when it makes the form, and makes the form without a picture it cannot read. A built program
+carries these pictures, and `rdc build` and `rdc compose` refuse a project where one cannot be read.
 
 The program's folder holds, in `Symbols`, a description of each library its project references, and of each library those depend on. The program
 reads them from there, wherever the folder is.

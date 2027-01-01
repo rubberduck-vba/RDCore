@@ -152,7 +152,7 @@ internal static class RDFormsArrayMembers
         }
     }
 
-    // the index a program gives one of these objects, a control array or a collection, which is not let-coerced as an assigned value is: what is no number is
+    // the index a program gives one of these objects, a control array or a collection, which is not let-coerced as an assigned value is: what is not a number is
     // a type mismatch, Null too (Form1.Controls(Null) is 13 in VB6, where a Null assigned to a Long is 94).
     public static int IndexOf(object? index)
     {

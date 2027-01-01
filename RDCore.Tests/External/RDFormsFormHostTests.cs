@@ -1194,7 +1194,7 @@ public sealed class RDFormsFormHostTests
         "End\r\n" +
         "Attribute VB_Name = \"Form1\"\r\n";
 
-    // an index is no assigned value, whose Null is error 94: Form1.Controls(Null) is 13 in VB6.
+    // an index is not an assigned value, whose Null is error 94: Form1.Controls(Null) is 13 in VB6.
     [TestMethod]
     [DataRow("Controls", "Item")]
     [DataRow("Controls", "Remove")]

@@ -125,7 +125,7 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 
 |Commande|Alias|Ce qu'elle fait|
 |---|---|---|
-|`rdc new <chemin>`|`n`|Fait d'un dossier un espace de travail : écrit un `.rdproj` qui nomme chaque fichier de module du dossier, et référence MSForms quand il contient un UserForm. `--name` fixe le nom du projet (celui du dossier par défaut), `--empty` écrit un projet sans fichiers, et `--force` remplace un `.rdproj` existant.|
+|`rdc new <chemin>`|`n`|Fait d'un dossier un espace de travail : écrit un `.rdproj` qui nomme chaque fichier de module du dossier, et référence MSForms quand il contient un UserForm. Il crée aussi le dossier `assets`, pour les fichiers que nomment les formulaires du projet, comme les images. `--name` fixe le nom du projet (celui du dossier par défaut), `--empty` écrit un projet sans fichiers, et `--force` remplace un `.rdproj` existant.|
 |`rdc import <chemin>`|`i`|Crée le `.rdproj` d'un projet VB6, à côté de son `.vbp` (voir [Projets VB6](vb6-projects.fr.md)). `--force` remplace un `.rdproj` existant.|
 |`rdc port <chemin>`|`p`|Porte un formulaire VB6 ou un UserForm vers RDForms : un formulaire, ou chaque formulaire du projet dans un dossier (ci-dessous).|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
@@ -237,6 +237,10 @@ exécutable; exécuté avec `dotnet <nom>.dll`, il n'appelle pas le monde extér
 
 L'exécutable d'un programme construit pour macOS (`osx-x64`, `osx-arm64`) est signé ad hoc, comme le SDK .NET signe celui d'une application : un Mac
 doté d'une puce Apple n'exécute aucun exécutable qui n'est pas signé. La signature n'a pas de certificat : ce n'est pas une signature Developer ID.
+
+Un formulaire RDForms au format 2026.1 peut nommer une image par le chemin d'un fichier, relatif au dossier de son projet et à l'intérieur de celui-ci
+(`Icon="assets/app.ico"`). `rdc run` lit le fichier quand il crée le formulaire, et crée le formulaire sans une image qu'il ne peut pas lire. Un
+programme construit transporte ces images, et `rdc build` et `rdc compose` refusent un projet dont l'une ne peut pas être lue.
 
 Le dossier du programme contient, dans `Symbols`, une description de chaque bibliothèque que son projet référence, et de chaque bibliothèque dont elles
 dépendent. Le programme les lit à partir de là, où que soit le dossier.
