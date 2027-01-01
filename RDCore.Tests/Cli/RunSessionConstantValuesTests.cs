@@ -75,9 +75,9 @@ public sealed class RunSessionConstantValuesTests
             .. Values.SelectMany((row, index) => new[]
             {
                 $"Public Sub Row{index}(ByVal given As Variant)",
-                "    Dim own As Variant",
-                $"    own = {row.Expression}",
-                "    Debug.Print TypeName(given) = TypeName(own) And given = own",
+                "    Dim local As Variant",
+                $"    local = {row.Expression}",
+                "    Debug.Print TypeName(given) = TypeName(local) And given = local",
                 "End Sub",
             }),
         ])),
