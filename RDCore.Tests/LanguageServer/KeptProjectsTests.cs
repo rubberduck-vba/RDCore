@@ -1,5 +1,4 @@
 using System.IO.Abstractions;
-using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol;
@@ -8,6 +7,7 @@ using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Workspace;
 using RDCore.Symbols;
 using static RDCore.Tests.LanguageServer.InProcessPlatform;
