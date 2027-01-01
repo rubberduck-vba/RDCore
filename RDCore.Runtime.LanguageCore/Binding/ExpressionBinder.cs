@@ -59,9 +59,9 @@ public sealed class ExpressionBindings
         _nodes[expression] = NodeFor(context, expression, result, plan);
     }
 
-    // the declared type of a call that is not the one its procedure declares: Abs, Int and Fix of a number are of its type (ArgumentTypedFunctions).
+    // the declared type of a call that is not the one its procedure declares (ArgumentTypedFunctions).
     private static VBType? ResultTypeOf(Symbol procedure, StaticSemanticsEvaluationResult result)
-        => result.Result is VBNumericType typed && ArgumentTypedFunctions.IsTypedByItsArgument(procedure) ? typed : null;
+        => result.Result is VBNumericType or VBDateType && ArgumentTypedFunctions.IsTypedByItsArguments(procedure) ? result.Result : null;
 
     private static BoundBinary OperationOf(
         StaticEvaluationContext context, VBBinaryOperatorExpressionNode operation, OperationPlan? plan, BoundNode left, BoundNode right)
@@ -76,7 +76,7 @@ public sealed class ExpressionBindings
         {
             ResultType = ResultTypeOf(procedure, result),
             IsAConstantExpression = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, call, _constant),
-            IsGivenAVariant = call.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArgument(procedure)
+            IsGivenAVariant = call.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArguments(procedure)
                 && IsAVariant(NodeOf(only is NamedArgumentNode named ? named.Value : only)),
         };
     }

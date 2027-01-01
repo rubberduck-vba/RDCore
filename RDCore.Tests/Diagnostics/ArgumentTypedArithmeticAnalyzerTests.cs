@@ -30,7 +30,7 @@ public sealed class ArgumentTypedArithmeticAnalyzerTests
     [DataRow("x = 1 - Abs(n)", "Integer", DisplayName = "Abs of an Integer, as the right operand")]
     [DataRow("x = Abs(b) + b", "Byte", DisplayName = "Abs of a Byte, plus a Byte")]
     [DataRow("x = Fix(l) * l", "Long", DisplayName = "Fix of a Long, times a Long")]
-    [DataRow("x = VBA.Fix(n) * 7000", "Integer", DisplayName = "qualified by the library")]
+    [DataRow("x = Abs(Len(CStr(v))) * 7000", "Long", DisplayName = "Abs of the length of a String, a Long")]
     public async Task IntegerArithmeticOfACallTypedByItsArgument_IsAWarning(string statement, string type)
     {
         var finding = Assert.ContainsSingle(await FindingsAsync(statement));
@@ -51,8 +51,10 @@ public sealed class ArgumentTypedArithmeticAnalyzerTests
     [DataRow("x = Fix(v) * 7000", DisplayName = "a Variant argument: the call is a Variant, as declared")]
     [DataRow("x = Fix(d) * 7000", DisplayName = "a Double: Double arithmetic overflows as a Variant's does")]
     [DataRow("x = Fix(n) / 7", DisplayName = "a division is a Double")]
-    [DataRow("x = Sgn(n) * 7000", DisplayName = "Sgn returns an Integer, as MS-VBAL declares it")]
-    [DataRow("x = Asc(\"A\") * 700", DisplayName = "so does Asc")]
+    [DataRow("x = VBA.Fix(n) * 7000", DisplayName = "qualified by the library: the call is a Variant, as declared")]
+    [DataRow("x = Sgn(n) * 7000", DisplayName = "Sgn is an Integer whatever it is given")]
+    [DataRow("x = Len(CStr(v)) * 7000", DisplayName = "the length of a String")]
+    [DataRow("x = Asc(\"A\") * 700", DisplayName = "Asc returns an Integer, as MS-VBAL declares it")]
     [DataRow("x = Fix(n)", DisplayName = "no operation")]
     public async Task AnythingElse_IsNotReported(string statement)
         => Assert.IsEmpty(await FindingsAsync(statement));

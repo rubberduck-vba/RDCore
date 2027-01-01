@@ -486,11 +486,31 @@ internal sealed partial class ProcedureAnalysis
 
     // the calls inside an argument that are made ahead of the rest of it (ArgumentOrder.CallsIn), left to right, in what the argument was translated to; null
     // when one of them is not found in it, and the call given the argument is the interpreter's.
-    private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
+    private List<CallAhead>? CallsAheadOf(BoundNode argument, object value)
     {
         List<CallAhead> found = [];
         CollectCalls(value, library: -1, at: -1, among: null, [], found);
         return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
+    }
+
+    // the calls made ahead of the rest of each argument of a call, by the argument; null when one of them is not found, and empty when there are none.
+    private IReadOnlyList<CallAhead>?[]? CallsAheadOf(ArgumentOrder order, ImmutableArray<BoundArgument> arguments, IReadOnlyList<object> values)
+    {
+        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>?[values.Count] : [];
+        for (var i = 0; i < ahead.Length; i++)
+        {
+            if (order.Hoists(i))
+            {
+                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
+                {
+                    return null;
+                }
+
+                ahead[i] = made;
+            }
+        }
+
+        return ahead;
     }
 
     // the calls an operation makes ahead of both its operands (BoundBinary.Ahead), in what they were translated to; refused, for the interpreter to

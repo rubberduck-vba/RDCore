@@ -57,7 +57,11 @@ internal sealed partial class ProcedureAnalysis
         => Called(node, ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
             ? Read(new IntrinsicNode(method, values, ResultKindOf(method)!.Value), node) switch
             {
-                KnownNode known => known with { IsVariant = CalledOf(node) is (VBTypeMemberSymbol function, _) && ReturnedType(function) is VBVariantType },
+                KnownNode known => known with
+                {
+                    IsVariant = node is not BoundCall { ResultType: not null } && CalledOf(node) is (VBTypeMemberSymbol function, _)
+                        && ReturnedType(function) is VBVariantType,
+                },
                 var read => read,
             }
             : null));
@@ -69,17 +73,18 @@ internal sealed partial class ProcedureAnalysis
 
     // Len or LenB of a scalar variable of the activation, given as the variable (MS-VBAL §6.1.2.11.1.22): the library reads it by reference
     // (StdLibSymbolProperties.ReadsByReference), which the binder gives a variable as (BoundArgument.IsGivenVariable), and measures the bytes its declared
-    // type occupies, the same for both, off the value the variable holds, a value of that type whatever it is (StdStrings.Measure). A Long constant; the
-    // variable is not read. Given by value, the argument is a Variant, measured as its text, and the call is made as any other.
+    // type occupies, the same for both, off the value the variable holds, a value of that type whatever it is (StdStrings.Measure). An Integer constant; the
+    // variable is not read. Given by value, the argument is a Variant, measured as its text, and the call is made as any other; so is VBA.Len(n), a Variant.
     private PayloadNode? DeclaredSizeOf(BoundNode node)
         => node is BoundCall
             {
                 Procedure: { } function,
+                ResultType: VBIntegerType,
                 BoundArguments: [{ Passing: ArgumentPassing.Reference, Value: BoundVariable variable, Elements.IsDefaultOrEmpty: true }],
             }
             && StandardLibrary.IsLibraryMember(function) && function.GetProperty(SymbolProperties.ExternalTarget) is { } target && LenFunctions.Contains(target)
             && SlotOf(variable) is { } slot
-                ? new ConstantNode(ScalarKind.Long, ScalarKinds.TypeOf(_slots[slot]).DefaultValue.Size, 0)
+                ? new ConstantNode(ScalarKind.Integer, ScalarKinds.TypeOf(_slots[slot]).DefaultValue.Size, 0)
                 : null;
 
     // the library's Sgn (IStdMathModule.Sgn), by the member the library declares it as.

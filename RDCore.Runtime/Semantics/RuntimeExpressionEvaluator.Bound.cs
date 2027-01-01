@@ -1064,12 +1064,24 @@ public sealed partial class RuntimeExpressionEvaluator
             ? RuntimeSemanticsEvaluationResult.Success(value.IsIndeterminate ? new VBVariantValue(value).AsIndeterminate() : new VBVariantValue(value))
             : evaluated;
 
-    // a call of a declared type its procedure does not declare - Abs, Int, Fix of a number (ArgumentTypedFunctions) - returns a value of it: the Variant the
-    // procedure returns holds one, which is what an operation of the call operates on, as MS-VBA has it (observed in Excel: `Fix(n) * 7000` overflows).
+    // a call of a declared type its procedure does not declare (ArgumentTypedFunctions) returns a value of it: the Variant the
+    // procedure returns holds one, which is what an operation of the call operates on, as MS-VBA has it (observed in Excel: `Fix(n) * 7000` overflows). It is
+    // no better known than the Variant is. The library measures a variable as a Long, which VBA.Len(n) returns; the size Len(n) is of is an Integer.
     private static RuntimeSemanticsEvaluationResult OfResultType(BoundCall call, RuntimeSemanticsEvaluationResult returned)
-        => call.ResultType is { } typed && returned is { IsSuccess: true, Result: VBVariantValue { TypedValue: var held } } && held.TypeInfo.Equals(typed)
-            ? RuntimeSemanticsEvaluationResult.Success(held)
-            : returned;
+    {
+        if (call.ResultType is not { } typed || returned is not { IsSuccess: true, Result: VBVariantValue { TypedValue: var held } variant })
+        {
+            return returned;
+        }
+
+        if (typed is VBIntegerType && held is VBLongValue { Value: >= short.MinValue and <= short.MaxValue } size)
+        {
+            held = new VBIntegerValue((short)size.Value);
+        }
+
+        return !held.TypeInfo.Equals(typed) ? returned
+            : RuntimeSemanticsEvaluationResult.Success(variant.IsIndeterminate ? held.AsIndeterminate() : held);
+    }
 
     private RuntimeSemanticsEvaluationResult EvaluateBoundUnary(IRuntimeSession session, BoundUnary unary, RuntimeEvaluationContext context)
     {

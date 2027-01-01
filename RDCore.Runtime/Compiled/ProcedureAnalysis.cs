@@ -1336,18 +1336,9 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>[values.Count] : [];
-        for (var i = 0; i < ahead.Length; i++)
+        if (CallsAheadOf(order, arguments, values) is not { } ahead)
         {
-            if (order.Hoists(i))
-            {
-                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
-                {
-                    return null;
-                }
-
-                ahead[i] = made;
-            }
+            return null;
         }
 
         var cellsOnlyVbaReads = false;
@@ -1405,7 +1396,7 @@ internal sealed partial class ProcedureAnalysis
     // whether an argument left of a call has calls made ahead of the rest of it (ArgumentOrder.Hoists) that give the interpreter, handed the statement after
     // that call, what it would evaluate again, not being given it known (a text, a member of an object of the standard library), or that return objects and
     // Variants, let go of in an order of their own.
-    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, List<PayloadNode> values, bool holdsObjects)
+    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, IReadOnlyList<object> values, bool holdsObjects)
     {
         var callAfter = order.LastCalls;
         for (var i = order.Count - 1; i >= 0; i--)
@@ -1850,7 +1841,7 @@ internal sealed partial class ProcedureAnalysis
     // with none (Now, VBA.DateTime.Time), or a member of a class of the library, called on an object (Collection.Item).
     private bool IsVariant(BoundNode node)
         => RuntimeExpressionEvaluator.IsDeclaredVariant(node) || IsVariantElement(node) || RecordFieldOf(node) is { Type: VBVariantType } || IsLibraryMemberVariant(node)
-            || node is BoundCall { Procedure: var called } && IsVariantLibrary(called)
+            || node is BoundCall { Procedure: var called, ResultType: null } && IsVariantLibrary(called)
             || node is BoundName { Symbol: var named } && IsVariantLibrary(named)
             || node is BoundQualifiedName { Member: var qualified } && IsVariantLibrary(qualified)
             || CallsForAVariant(node);
@@ -1860,7 +1851,7 @@ internal sealed partial class ProcedureAnalysis
     {
         BoundIndex or BoundMember or BoundDictionaryAccess when DefaultCallOf(node) is ({ } defaultMember, _, _, _, _)
             => ReturnedType(defaultMember) is VBVariantType,
-        BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
+        BoundCall { Procedure: VBTypeMemberSymbol called, ResultType: null } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             => LibraryMemberCallOf(member) is null && ReturnedType(called) is VBVariantType,
         BoundName { Symbol: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called }
@@ -2045,7 +2036,7 @@ internal sealed partial class ProcedureAnalysis
                 return intrinsic;
 
             // a function of the standard library, called with its arguments or by its name, qualified or not (ProcedureAnalysis.Libraries.cs).
-            case BoundCall { Procedure: VBTypeMemberSymbol library } call when IsCompiledLibrary(library):
+            case BoundCall { Procedure: VBTypeMemberSymbol library } call when IsCompiledLibrary(library) || call.ResultType is not null && IsVariantLibrary(library):
                 return LibraryCallOf(call, library, call.BoundArguments, call.ResultType);
 
             case BoundQualifiedName { Member: VBTypeMemberSymbol library } qualified when IsCompiledLibrary(library):
@@ -2133,7 +2124,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundCall or BoundName or BoundQualifiedName when IntrinsicOf(node) is { } intrinsic:
                 return new VariantOfNode(intrinsic);
 
-            case BoundCall { Procedure: VBTypeMemberSymbol library } call when IsVariantLibrary(library):
+            case BoundCall { Procedure: VBTypeMemberSymbol library, ResultType: null } call when IsVariantLibrary(library):
                 return LibraryVariantOf(call, library, call.BoundArguments);
 
             case BoundQualifiedName { Member: VBTypeMemberSymbol library } qualified when IsVariantLibrary(library):

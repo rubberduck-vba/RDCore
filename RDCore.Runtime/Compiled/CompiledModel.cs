@@ -702,6 +702,17 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
     /// </summary>
     public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.LooksAtTheObject(Function);
+
+    /// <summary>
+    /// The order the arguments are evaluated in, as the interpreter evaluates them, when one of them calls the workspace; of no argument when none does, and
+    /// nothing any of them evaluates changes what another reads.
+    /// </summary>
+    public LanguageCore.Binding.ArgumentOrder Order { get; init; }
+
+    /// <summary>
+    /// For each argument whose calls are made ahead of the rest of it, those calls, as <see cref="CompiledCallee.CallsAhead"/> has them.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<CallAhead>?> CallsAhead { get; init; } = [];
 }
 
 /// <summary>

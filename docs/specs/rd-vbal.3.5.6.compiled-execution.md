@@ -612,8 +612,10 @@ interpreter's, below), and the function is given that value as the interpreter g
 `Abs`, `Int`, `Fix`, `CDbl` and `CSng` are computed on the 80-bit value. `CByte`, `CInt`, `CLng`, `CLngLng`, `CCur` and `CBool` convert it:
 `CLng(D + E)` of `D = 2.5` and `E = 2^-60` is 3, where the `Double` it would be stored as gives 2.
 
-`IIf` is given both its parts, evaluated, the true part first, whichever it returns (**MS-VBAL §6.1.2.8.1.11**): `IIf(C, F(1), F(2))` calls both. It
-returns a `Variant`, and an operation of it is the `Variant`'s: `IIf(C, 32767, 1) + 1` is the `Long` 32768, not an overflow. When it returns a
+`IIf` is given both its parts, evaluated, whichever it returns (**MS-VBAL §6.1.2.8.1.11**): `IIf(C, F(1), F(2))` calls both, the true part first. The
+arguments of any function of the library are evaluated in the order of a call's
+([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)): in `IIf(n < Bump(n), n, 0)`, both `n` are read
+after `Bump`. `IIf` returns a `Variant`, and an operation of it is the `Variant`'s: `IIf(C, 32767, 1) + 1` is the `Long` 32768, not an overflow. When it returns a
 `String` or anything else that is not a number, a `Boolean` or a `Date`, the interpreter runs the statement on its own. `IIf` keeps nothing from call
 to call. When compiled code hands its statement to the interpreter after a call, the interpreter is given what `IIf` returned, and a call in a part is
 not made twice.
@@ -746,8 +748,7 @@ compared (`Select Case L = R`) are a `Boolean` selector, which is a scalar.
 The interpreter also runs the statements of a block whose state it keeps in the frame, each on its own: a `With` compiled code does not run, an
 `End With` when letting go of the block's object destroys it, and each statement in the block that uses its object other than as compiled code does (see
 Members of objects and `With` blocks, above); a `For Each` statement inside a `With` block, which is evaluated against the block's object; and a
-`Select Case` and its `Case`s when the selector is a `Variant`, a fixed-length `String`, or a scalar compiled code cannot evaluate, such as `Len(S)`
-with `S` a `String`. Compiled code does the rest of the block. What a block holds is let go of at the same place in either engine, so a
+`Select Case` and its `Case`s when the selector is a `Variant`, a fixed-length `String`, or a scalar compiled code cannot evaluate. Compiled code does the rest of the block. What a block holds is let go of at the same place in either engine, so a
 `Class_Terminate` runs at the same place too: the object of a `With` at its `End With` (MS-VBAL §5.4.2.21), and what a `For Each` reads where the
 program leaves the loop, by its `Next`, an `Exit For`, a jump or a `Return`.
 
