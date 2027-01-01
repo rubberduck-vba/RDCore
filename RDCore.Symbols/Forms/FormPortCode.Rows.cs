@@ -17,7 +17,7 @@ internal sealed partial class FormPortCode
 
     private static readonly string[] ListClasses = ["ListBox", "ComboBox"];
 
-    // the functions of VBA that return a Variant, always with an array in it.
+    // the functions of VBA that return a Variant, always with an array in it. Array is one after the library's name, and a keyword alone.
     private static readonly string[] ArrayFunctions = ["Array", "Filter", "Split"];
 
     private FormCodeUse? RowsUse(MemberAccessExpressionNode access)
@@ -52,10 +52,10 @@ internal sealed partial class FormPortCode
             : OfAnObject(OfAClass(warning, of ?? string.Join('/', ListClasses)), receiver, isKnown) with { IsOfAnUnknownObject = !isKnown });
     }
 
-    // whether the code shows that a value is an array: its type, one of VBA's functions, or the rows of another list.
+    // whether the code shows that a value is an array: its type, Array, one of VBA's functions, or the rows of another list.
     private bool IsAnArray(ExpressionNode value)
     {
-        if (_facts.Value(value)?.DeclaredType is VBArrayType)
+        if (value is ArrayExpressionNode || _facts.Value(value)?.DeclaredType is VBArrayType)
         {
             return true;
         }

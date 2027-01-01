@@ -102,7 +102,7 @@ public sealed class RDFormsListRowsTests
     public void WhatIsNoRows_IsRefused_AndChangesNothing() => OnEachList((host, list) =>
     {
         int ErrorOf(object? value) => Assert.ThrowsExactly<AutomationException>(() => Let(host, list, "ItemsSource", value)).HResult;
-        Let(host, list, "ItemsSource", new object?[] { "a" });
+        Let(host, list, "ItemsSource", (object)new object?[] { "a" });
 
         Assert.AreEqual(InvalidPropertyValue, ErrorOf("b"), "a text");
         Assert.AreEqual(InvalidPropertyValue, ErrorOf(new object[1, 1, 1]), "three dimensions");
@@ -116,11 +116,11 @@ public sealed class RDFormsListRowsTests
     public void TheItemsThatAreReplaced_LetGoOfTheirPictures() => OnEachList((host, list) =>
     {
         var session = Substitute.For<ISessionObjectHost>();
-        Let(host, list, "ItemsSource", new object?[] { "a" });
+        Let(host, list, "ItemsSource", (object)new object?[] { "a" });
         Let(host, list, "ItemIcon", 0, new SessionObjectReference("picture", session) { Picture = new SessionPicture(TestPictureFiles.Gif(7, 5), 7, 5, IsNew: false) });
         session.DidNotReceive().Release("picture", 1);
 
-        Let(host, list, "ItemsSource", new object?[] { "a" });
+        Let(host, list, "ItemsSource", (object)new object?[] { "a" });
 
         session.Received(1).Release("picture", 1);
     });
