@@ -37,7 +37,7 @@ public sealed class WorkspacePullAtRestTests
         var server = Substitute.For<ILanguageServerFacade>();
         var handler = new WorkspaceDiagnosticHandler(documents, new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance), diagnostics,
             Substitute.For<IDocumentLifecycleService>(), Substitute.For<ISymbolSyncService>(), new WorkProgressReporter(), new IncomingDocumentChanges(), server,
-            new PullDiagnosticsLspSerializer(), new OpenDialogs());
+            new PullDiagnosticsLspSerializer(), new OpenDialogs(), Substitute.For<IWorkspaceRefresh>());
 
         var answer = await handler.Handle(new WorkspaceDiagnosticParams { PartialResultToken = "token" }, CancellationToken.None);
 
