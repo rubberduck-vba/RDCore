@@ -44,7 +44,7 @@ public sealed class FormPortRowsTests
 
     private static void AssertOfTheForm(string statement, string written, string warned)
     {
-        static string Run(string line) => $"Public Sub Run(ByVal o As Object, v() As Variant, ByVal w As Variant) | {line} | End Sub";
+        static string Run(string line) => $"Public Sub Run(ByVal o As Object, v() As Variant) | {line} | End Sub";
 
         var (code, _, said) = FormPortObjectUseTests.AfterThePort(Run(statement), "Public Sub Other() | End Sub");
 
