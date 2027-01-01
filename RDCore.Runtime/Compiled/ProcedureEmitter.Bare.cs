@@ -7,8 +7,11 @@ namespace RDCore.Runtime.Compiled;
 // call gave up. The caller then makes the call as any other, from its start: nothing the form did can be seen, so nothing is done twice.
 internal sealed partial class ProcedureEmitter
 {
-    // whether the method emitted is the bare form: arg_0 is the activation of the caller, never the procedure's, and arg_1 the places left on the call stack.
+    // whether the method emitted is the bare form: arg_0 is the activation of the caller, never the procedure's, arg_1 the places left on the call stack, and,
+    // of a member of a class, arg_2 the cells of the fields of Me it reaches. The parameters come next.
     private readonly bool _isBare;
+
+    private int FirstBareParameter => _analysis.MeSlot is null ? 2 : 3;
 
     /// <summary>
     /// Writes the bare form of a procedure (<see cref="BareForm.Method"/>): given the activation that makes the call, the places left on the call stack, the
@@ -47,9 +50,17 @@ internal sealed partial class ProcedureEmitter
 
         for (var i = 0; i < _analysis.Parameters.Count; i++)
         {
-            _il.Emit(OpCodes.Ldarg, (short)(i + 2));
+            _il.Emit(OpCodes.Ldarg, (short)(i + FirstBareParameter));
             var parameter = _analysis.Parameters[i];
             _il.Emit(OpCodes.Stloc, parameter.ByReference ? _cells[parameter.Slot] : _slots[parameter.Slot]);
+        }
+
+        for (var i = 0; i < _analysis.Fields.Count; i++)
+        {
+            _il.Emit(OpCodes.Ldarg_2);
+            _il.Emit(OpCodes.Ldc_I4, i);
+            _il.Emit(OpCodes.Ldelem_Ref);
+            _il.Emit(OpCodes.Stloc, _cells[_analysis.Fields[i].Slot]);
         }
 
         foreach (var step in _analysis.Steps)
@@ -80,7 +91,7 @@ internal sealed partial class ProcedureEmitter
 
     private void EmitBareReturn()
     {
-        _il.Emit(OpCodes.Ldarg, (short)(_analysis.Parameters.Count + 2));
+        _il.Emit(OpCodes.Ldarg, (short)(_analysis.Parameters.Count + FirstBareParameter));
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldloc, result);
@@ -128,10 +139,12 @@ internal sealed partial class ProcedureEmitter
 
     // the call made with no activation, when the callee has a form for it and the activation may (CompiledActivation.TryBare): what it returned is in
     // integral or floating, by its kind, and the program goes on at the label returned. Falls through to the call made as any other when it is not made this
-    // way, or gave up. None when this call never is.
-    private Label? EmitBareAttempt(CallStep call, Operand[] arguments, LocalBuilder integral, LocalBuilder floating)
+    // way, or gave up. None when this call never is. A call of a member of an object is tried before its member is looked up (CompiledActivation.TryBareMember),
+    // on the object held when it is in no variable: the call made as any other looks it up again.
+    private Label? EmitBareAttempt(CallStep call, Operand[] arguments, LocalBuilder integral, LocalBuilder floating, LocalBuilder? held = null)
     {
-        if (!BareCallees.IsAttempted(call, _analysis.Callees[call.Callee], _directs[call.Callee]))
+        var callee = _analysis.Callees[call.Callee];
+        if (call.IsOfAMember ? !BareCallees.IsAttemptedOnAnObject(call, callee) : !BareCallees.IsAttempted(call, callee, _directs[call.Callee]))
         {
             return null;
         }
@@ -143,20 +156,38 @@ internal sealed partial class ProcedureEmitter
         var entry = _bareEntry ??= _il.DeclareLocal(typeof(nint));
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, call.Callee);
-        _il.Emit(OpCodes.Ldloca, entry);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryBare))!);
+        if (call.IsOfAMember)
+        {
+            var ofWith = EmitReceiver(call.WithAt, held, call.Receiver);
+            _il.Emit(OpCodes.Ldloca, entry);
+            _il.Emit(OpCodes.Ldloca, _bareCells ??= _il.DeclareLocal(typeof(object[])));
+            _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.TryBareMemberOfWith) : nameof(CompiledActivation.TryBareMember))!);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldloca, entry);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryBare))!);
+        }
+
         _il.Emit(OpCodes.Stloc, left);
         _il.Emit(OpCodes.Ldloc, left);
         _il.Emit(OpCodes.Brfalse, otherwise);
-        EmitArgumentsOfBare(call.Arguments, arguments, () => _il.Emit(OpCodes.Ldloc, left));
+        EmitArgumentsOfBare(call.Arguments, arguments, () =>
+        {
+            _il.Emit(OpCodes.Ldloc, left);
+            if (call.IsOfAMember)
+            {
+                _il.Emit(OpCodes.Ldloc, _bareCells!);
+            }
+        });
 
         // by its address: the form is compiled when a call is first made of it, after the body that makes the call.
         _il.Emit(OpCodes.Ldloc, entry);
-        var takes = EntryTakes(_analysis.Callees[call.Callee]);
+        var takes = EntryTakes(callee);
         _il.EmitCalli(OpCodes.Calli, System.Reflection.CallingConventions.Standard, typeof(bool),
-            [takes[0], typeof(int), .. takes[1..], typeof(long).MakeByRefType()], null);
+            [takes[0], typeof(int), .. call.IsOfAMember ? [typeof(object[])] : Type.EmptyTypes, .. takes[1..], typeof(long).MakeByRefType()], null);
         _il.Emit(OpCodes.Brfalse, gaveUp);
-        if (_analysis.Callees[call.Callee].Result is { } kind)
+        if (callee.Result is { } kind)
         {
             EmitTakeAnswer(kind, ScalarKinds.IsIntegral(kind) ? integral : floating);
         }
@@ -165,20 +196,21 @@ internal sealed partial class ProcedureEmitter
         _il.MarkLabel(gaveUp);
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, call.Callee);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GaveUp))!);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(call.IsOfAMember ? nameof(CompiledActivation.MemberGaveUp) : nameof(CompiledActivation.GaveUp))!);
         _il.MarkLabel(otherwise);
         return made;
     }
 
     private LocalBuilder? _bareLeft;
     private LocalBuilder? _bareEntry;
+    private LocalBuilder? _bareCells;
 
     // what a form is called with, on the stack.
-    private void EmitArgumentsOfBare(IReadOnlyList<PayloadNode> given, Operand[] arguments, Action loadPlacesLeft)
+    private void EmitArgumentsOfBare(IReadOnlyList<PayloadNode> given, Operand[] arguments, Action loadPlacesLeftAndCells)
     {
         arguments = EmitTemporaries(given, arguments);
         _il.Emit(OpCodes.Ldarg_0);
-        loadPlacesLeft();
+        loadPlacesLeftAndCells();
         for (var i = 0; i < arguments.Length; i++)
         {
             Load(arguments[i], given[i].Kind);

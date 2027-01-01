@@ -31,7 +31,7 @@ public sealed class CompiledBareCallTests
 
     // the program run by both engines: both do the same, and caller made as many calls with no activation, of which as many more gave up. Neither is said
     // under the random hand-overs, which run no call this way.
-    private static async Task<string> AssertAlikeAsync(string program, long? bare, long givenUp = 0, string caller = "Go",
+    internal static async Task<string> AssertAlikeAsync(string program, long? bare, long givenUp = 0, string caller = "Go",
         params (string Name, string Source)[] classes)
     {
         CompiledExecutionTests.RequirePayloads();
@@ -47,7 +47,7 @@ public sealed class CompiledBareCallTests
     }
 
     // Main prints what Go returns.
-    private static string Printing(params string[] lines) => Program(["Public Sub Main()", "    Debug.Print Go()", "End Sub", .. lines]);
+    internal static string Printing(params string[] lines) => Program(["Public Sub Main()", "    Debug.Print Go()", "End Sub", .. lines]);
 
     // each scalar type, as two parameters passed by value, a variable and the result.
     [TestMethod]

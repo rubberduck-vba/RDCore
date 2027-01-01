@@ -1043,8 +1043,13 @@ internal sealed partial class ProcedureEmitter
         // block refers to, or what a call returned, in the cell compiled code took it into, and the member its class invokes, found before anything is
         // called. Nothing is the interpreter's, given the object, which raises error 91.
         var held = call.ReceiverField is { } field ? EmitObjectFieldCell(field, failure) : returnedTo;
+        var integral = _il.DeclareLocal(typeof(long));
+        var floating = _il.DeclareLocal(typeof(double));
+        Label? bare = null;
         if (call.Receiver is not null || call.WithAt is not null || held is not null)
         {
+            // before the blocks that lock an array are opened, which a member called with no activation can't see.
+            bare = EmitBareAttempt(call, arguments, integral, floating, held);
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             var ofWith = EmitReceiver(call.WithAt, held, call.Receiver);
@@ -1078,9 +1083,10 @@ internal sealed partial class ProcedureEmitter
             EmitOpenElementBlocks(call.Offset);
         }
 
-        var integral = _il.DeclareLocal(typeof(long));
-        var floating = _il.DeclareLocal(typeof(double));
-        var bare = EmitBareAttempt(call, arguments, integral, floating);
+        if (!call.IsOfAMember)
+        {
+            bare = EmitBareAttempt(call, arguments, integral, floating);
+        }
 
         var called = _il.DefineLabel();
         _il.Emit(OpCodes.Ldarg_0);
