@@ -1278,6 +1278,51 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("Port_Title", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The unit of Screen in a VB6 project: twips or pixels. Pixels is written in the project file. When omitted, the project's unit.
+        /// </summary>
+        public static string Port_UnitHelp {
+            get {
+                return ResourceManager.GetString("Port_UnitHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is not a unit: write --unit twips or --unit pixels.
+        /// </summary>
+        public static string Port_UnknownUnit {
+            get {
+                return ResourceManager.GetString("Port_UnknownUnit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Screen is in pixels in the project '{0}', whose forms are ported in pixels. Leave out --unit, or write --unit pixels.
+        /// </summary>
+        public static string Port_UnitIsPixels {
+            get {
+                return ResourceManager.GetString("Port_UnitIsPixels", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Screen is in twips in the project '{0}', whose ported code expects twips. Leave out --unit, or write --unit twips.
+        /// </summary>
+        public static string Port_UnitIsTwips {
+            get {
+                return ResourceManager.GetString("Port_UnitIsTwips", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The project '{0}' has this form too, and Screen is in another unit there. Give both projects the same ScreenUnit in their project files, or write --unit pixels.
+        /// </summary>
+        public static string Port_UnitOfAnotherProject {
+            get {
+                return ResourceManager.GetString("Port_UnitOfAnotherProject", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to The form (.frm) to port, or a folder: each form of the project in the folder is ported.

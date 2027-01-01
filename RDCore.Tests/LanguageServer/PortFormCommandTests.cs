@@ -67,6 +67,7 @@ public sealed class PortFormCommandTests
     private readonly List<WorkspaceEdit> _sent = [];
     private Func<ApplyWorkspaceEditResponse> _answer = () => new ApplyWorkspaceEditResponse { Applied = true };
     private int _codePage = ModuleFileText.DefaultAnsiCodePage;
+    private readonly IWorkspaceProjects _projects = OneProject.Registry();
 
     public PortFormCommandTests()
     {
@@ -142,7 +143,7 @@ public sealed class PortFormCommandTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => Libraries.GetOrAdd(call.Arg<Uri>().AbsoluteUri, _ => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
             ReferencedLibraries.Load(PlatformLibraries.With(new InMemoryLibrarySource()), ["VB"], [StandardLibrary.LibraryName]), true).ProvideSymbols()]));
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
-            NullLogger<RenameService>.Instance, OneProject.Registry());
+            NullLogger<RenameService>.Instance, _projects);
         return new PortFormCommand(rename, client ?? _client, _files, options, server ?? _server, new LspSerializer(), NullLogger<PortFormCommand>.Instance);
     }
 
@@ -180,6 +181,26 @@ public sealed class PortFormCommandTests
         {
             Assert.AreEqual("8", module.Edits.Single().NewText, "120 twips are 8 pixels");
         }
+    }
+
+    // the unit of VB.Screen is the project's: pixels in RD-VBA, and what a Visual Basic 6.0 project's file says.
+    [TestMethod]
+    [DataRow(null, null, false, DisplayName = "RD-VBA")]
+    [DataRow("Boats.vbp", ProjectScreenUnit.Pixels, false, DisplayName = "VB6, its file says pixels")]
+    [DataRow("Boats.vbp", null, true, DisplayName = "VB6, its file says nothing")]
+    public async Task TheCodeOfThePort_IsInTheUnitOfTheProject(string? source, ProjectScreenUnit? unit, bool isConverted)
+    {
+        Hold("Board.frm", Board("Me.Left = (Screen.Width - Me.Width) / 2"));
+        var project = new ProjectFile(Root, new RDCoreProject { Name = "Boats", SourceProject = source, ScreenUnit = unit });
+        _projects.Projects.Returns([new WorkspaceProject(Root, project)]);
+
+        _ = await PortAsync();
+
+        var written = _sent.Single().DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!)
+            .Where(edit => FileOf(edit.TextDocument.Uri) == "Board.rdform").SelectMany(edit => edit.Edits).Select(edit => edit.NewText).ToArray();
+        // the button's own 120 twips are 8 pixels in every project.
+        CollectionAssert.Contains(written, "8");
+        Assert.AreEqual(isConverted, written.Any(text => text.Contains("CSng(", StringComparison.Ordinal)), string.Join(" || ", written));
     }
 
     // the form's code is edited as the .rdform's, which has no version: only an edit of the .frm, before its rename, says which text the port is of.

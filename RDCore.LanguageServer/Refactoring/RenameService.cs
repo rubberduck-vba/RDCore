@@ -360,6 +360,8 @@ internal sealed class RenameService(
         {
             Root = root,
             Project = referencedProjects.NameOf(root),
+            ProjectInfo = root.Length == 0 ? new()
+                : workspaceProjects.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new(),
             References = [.. referencedProjects.ProjectsReferencedBy(root).Select(each => each.Name)],
             Composed = new(composition, [.. assembled, .. unread]),
             WithoutTree = withoutTree,
@@ -396,6 +398,11 @@ internal sealed class RenameWorkspace
         /// The project's name, as its project file gives it; none when no file gives one.
         /// </summary>
         public string? Project { get; init; }
+
+        /// <summary>
+        /// The project, as its project file describes it; an empty one for a document of no project.
+        /// </summary>
+        public RDCoreProject ProjectInfo { get; init; } = new();
 
         /// <summary>
         /// The names of the projects of the workspace it references (<see cref="IReferencedProjectService.ProjectsReferencedBy"/>).

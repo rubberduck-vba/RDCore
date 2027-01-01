@@ -137,7 +137,7 @@ public sealed class PortedHandlersTests
         var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
         var (composition, modules) = FormPortCodeTests.Compose([("Form1.frm", source), .. others]);
         var port = FormPorter.Port(new FormPortRequest(FormPortCodeTests.ModuleOf("Form1"), new Uri(Path.Combine(folder, "Form1.frm")), source,
-            false, _ => false, null, null),
+            false, _ => false, null, null, new(ProjectScreenUnit.Twips)),
             composition, modules);
         Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
         var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(folder, "Form1.frm")] = new(source) });

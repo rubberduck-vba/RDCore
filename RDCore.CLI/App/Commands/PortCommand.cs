@@ -22,6 +22,9 @@ internal sealed class PortCommandOptions
 {
     [Value(0, MetaName = "path", Required = true, HelpText = nameof(Resources.Port_PathHelp), ResourceType = typeof(Resources))]
     public string Path { get; set; } = string.Empty;
+
+    [Option("unit", HelpText = nameof(Resources.Port_UnitHelp), ResourceType = typeof(Resources))]
+    public string? Unit { get; set; }
 }
 
 /// <summary>
@@ -29,7 +32,8 @@ internal sealed class PortCommandOptions
 /// </summary>
 /// <remarks>
 /// The project is bound as <c>rdc build</c> binds it, with nothing loaded or run. Each form is ported whole or not at all, with its entry in the project
-/// files that list it, and one that is refused does not keep the next from being ported.
+/// files that list it, and one that is refused does not keep the next from being ported. The code is written for the unit of <c>VB.Screen</c> in the project
+/// (<see cref="FormPortUnit"/>), which <c>--unit</c> chooses for a Visual Basic 6.0 project that has no RDForms form yet.
 /// </remarks>
 internal sealed class PortCommand(
     IConsoleMessageWriter writer, IFileSystem fileSystem, IProjectFileLoader projects, IProjectFileWriter projectWriter, BenchRunner runner)
@@ -45,6 +49,17 @@ internal sealed class PortCommand(
 
     protected override async Task<int> ExecuteAsync(PortCommandOptions options, CancellationToken token)
     {
+        ProjectScreenUnit? unit = options.Unit?.ToUpperInvariant() switch
+        {
+            "TWIPS" => ProjectScreenUnit.Twips,
+            "PIXELS" => ProjectScreenUnit.Pixels,
+            _ => null,
+        };
+        if (unit is null && options.Unit is { } unknown)
+        {
+            return Failed(string.Format(CultureInfo.CurrentCulture, Resources.Port_UnknownUnit, unknown));
+        }
+
         var given = fileSystem.Path.GetFullPath(options.Path);
 
         // a file named by itself is checked before the file system is asked whether it is there: that asks the machine it leads to.
@@ -80,12 +95,19 @@ internal sealed class PortCommand(
             return Failed(string.Format(CultureInfo.CurrentCulture, file is null ? Resources.Port_NoForm : Resources.Port_NotAModule, given, workspace.Root));
         }
 
+        // the unit is refused before the first form, so that nothing is ported.
+        if (FormPortUnit.Choose(workspace.Project, runner.Environment.Language, unit) is null)
+        {
+            var refusal = unit == ProjectScreenUnit.Twips ? Resources.Port_UnitIsPixels : Resources.Port_UnitIsTwips;
+            return Failed(string.Format(CultureInfo.CurrentCulture, refusal, workspace.Project.Name));
+        }
+
         var ported = 0;
         var warnings = new List<RefactorNotice>();
         foreach (var path in forms.Select(form => workspace.DocumentOf(form).LocalPath).ToList())
         {
             // each form is bound in the project as the port of the one before left it: a port changes other modules too.
-            ported += await PortAsync(workspace.Root, path, warnings, token) ? 1 : 0;
+            ported += await PortAsync(workspace.Root, path, unit, warnings, token) ? 1 : 0;
         }
 
         // the port of a form can move the lines a warning of the one before is about: what has a line is written once they all are where they stay.
@@ -99,7 +121,7 @@ internal sealed class PortCommand(
     }
 
     // ports a form, and adds what it warns about to warnings, whose lines are then those of the files as the port leaves them.
-    private async Task<bool> PortAsync(string root, string path, List<RefactorNotice> warnings, CancellationToken token)
+    private async Task<bool> PortAsync(string root, string path, ProjectScreenUnit? asked, List<RefactorNotice> warnings, CancellationToken token)
     {
         var (workspace, failure) = await LoadAsync(root, token);
         if (workspace is null)
@@ -119,13 +141,15 @@ internal sealed class PortCommand(
             return false;
         }
 
+        var language = runner.Environment.Language;
+        var unit = FormPortUnit.Of(FormPortUnit.Choose(workspace.Project, language, asked) ?? workspace.Project, language);
         var form = workspace.Modules.First(module => WorkspacePaths.Same(workspace.DocumentOf(module).LocalPath, path));
         var port = FormPorter.Port(
             new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), workspace.DocumentOf(form), form.Source, Unsaved: false,
                 uri => FormPorter.IsTaken(fileSystem, uri.LocalPath),
-                form.Companion.IsEmpty ? null : form.Companion.ToArray(), form.CompanionProblem, runner.Environment.AnsiCodePage),
+                form.Companion.IsEmpty ? null : form.Companion.ToArray(), form.CompanionProblem, unit, runner.Environment.AnsiCodePage),
             composed.Composition, composed.Own);
-        if ((port.Refusal?.Message ?? await ApplyAsync(workspace, path, port, token)) is { } refused)
+        if ((port.Refusal?.Message ?? await ApplyAsync(workspace, path, port, asked, unit.Unit, token)) is { } refused)
         {
             Failed(refused);
             return false;
@@ -196,14 +220,24 @@ internal sealed class PortCommand(
 
     // the project files that list the form, then the port's edit, which is made whole or not at all; the project files are put back when it is not. Why it
     // was not made, or null.
-    private async Task<string?> ApplyAsync(ProgramWorkspace workspace, string form, FormPort port, CancellationToken token)
+    private async Task<string?> ApplyAsync(
+        ProgramWorkspace workspace, string form, FormPort port, ProjectScreenUnit? asked, ProjectScreenUnit unit, CancellationToken token)
     {
         var deleted = port.Edit.DocumentChanges!.Where(change => change.IsDeleteFile).Select(change => change.DeleteFile!.Uri.GetFileSystemPath()).ToArray();
         var before = new List<(string Path, byte[]? Content)>();
         var applied = false;
         try
         {
-            foreach (var (folder, project) in await ProjectsAsync(workspace, form, token))
+            // the one text of the form is right in each project that lists it where they all have one unit.
+            var language = runner.Environment.Language;
+            var listing = (await ProjectsAsync(workspace, form, token)).Select(each => (each.Folder, each.Project,
+                Chosen: FormPortUnit.Choose(each.Project.ProjectInfo, language, asked))).ToList();
+            if (listing.FirstOrDefault(each => each.Chosen is null || FormPortUnit.Of(each.Chosen, language).Unit != unit) is { Project: { } other })
+            {
+                return string.Format(CultureInfo.CurrentCulture, Resources.Port_UnitOfAnotherProject, other.ProjectInfo.Name);
+            }
+
+            foreach (var (folder, project, chosen) in listing)
             {
                 var path = fileSystem.Path.Combine(folder, ProjectFile.FileName);
                 before.Add((path, fileSystem.File.Exists(path) ? await fileSystem.File.ReadAllBytesAsync(path, token) : null));
@@ -211,6 +245,7 @@ internal sealed class PortCommand(
                 {
                     ProjectInfo = project.ProjectInfo with
                     {
+                        ScreenUnit = chosen!.ScreenUnit,
                         Modules = [.. project.ProjectInfo.Modules.Select(module => IsAt(folder, module, form)
                             ? module with { RelativeUri = FormDesigner.RDFormsModuleOf(FormDesigner.RDFormsDocumentOf(module.RelativeUri)) }
                             : module)],

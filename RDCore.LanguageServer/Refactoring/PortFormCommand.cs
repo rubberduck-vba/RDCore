@@ -116,7 +116,8 @@ internal sealed class PortFormCommand(
 
         return FormPorter.Port(
             new FormPortRequest(form.Module, form.WrittenIn, document.Text, document.IsDirty, target => FormPorter.IsTaken(fileSystem, target.LocalPath),
-                document.Companion.IsEmpty ? null : document.Companion.ToArray(), companionProblem, options.Value.Environment.AnsiCodePage),
+                document.Companion.IsEmpty ? null : document.Companion.ToArray(), companionProblem,
+                FormPortUnit.Of(part.ProjectInfo, options.Value.Workspace.SupportedLanguage), options.Value.Environment.AnsiCodePage),
             composed.Composition, composed.Modules);
     }
 

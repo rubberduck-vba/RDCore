@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 
@@ -129,9 +130,11 @@ internal sealed partial class FormPortCode
     private readonly FormPortCode? _own;
 
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
-        RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses)
+        RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses,
+        FormPortUnit unit)
     {
         (_map, _described, _context, _module, _form, _designer, _scale, _suppresses) = (map, described, context, module, form, designer, scale, suppresses);
+        _unit = unit;
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
         _newLine = text.Contains('\n') && !text.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
@@ -148,15 +151,17 @@ internal sealed partial class FormPortCode
         _parameters = new(() => NameOccurrences.ParametersOf(context, module));
         _held = new(() => [.. HeldObjects()]);
         _own = !_isForm && module.Designer is { } its
-            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false)
+            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false, unit)
             : null;
     }
 
     // the uses in the order of the modules, and of the text of each. text is the form's file; designed, the scale its designer gives its controls. Code that
     // sets a scale makes the factor of a control's lengths unknown: they are not rewritten then. designer is null when the form's controls could not be read:
     // their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none does where it is not given.
+    // unit is what the project's Screen is in once the form is ported: twips where it is not given.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
-        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null)
+        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null,
+        FormPortUnit? unit = null)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -171,7 +176,8 @@ internal sealed partial class FormPortCode
         var scale = new Lazy<FormScale>(() => map.Members.All(member => member.Unit != PortUnit.ContainerLength) ? FormScale.Twips
             : designed != FormScale.Other && readers.Any(reader => reader.ChangesTheScale()) ? FormScale.Other : designed);
         readers = [.. context.Modules.Select(module
-            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false))
+            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false),
+                unit ?? new(ProjectScreenUnit.Twips))
             {
                 Trivia = modules.SelectMany(each => each.Parse.Trivia),
             })];
@@ -188,6 +194,7 @@ internal sealed partial class FormPortCode
 
     private IEnumerable<FormCodeUse> Uses(HandlerMoves moves)
     {
+        _positions = moves.Reads;
         foreach (var node in _module.Syntax.WrittenDescendants())
         {
             switch (node)
@@ -215,7 +222,7 @@ internal sealed partial class FormPortCode
 
                 // X or Y of a mouse handler, which RDForms gives in pixels.
                 case SimpleNameExpressionNode position when moves.Reads.TryGetValue(position, out var converted):
-                    yield return Use(position, position.IdentifierName, [converted]);
+                    yield return Use(position, position.IdentifierName, Stands(position) ? [] : [converted]);
                     break;
 
                 case SimpleNameExpressionNode name when !IsMemberName(name):
@@ -227,7 +234,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case MemberAccessExpressionNode access:
-                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access)
+                    if ((ScreenLengthUse(access) ?? RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access)
                         ?? MemberUse(access, access.Member, ReceiverOf(access))) is { } used)
                     {
                         yield return used;
@@ -277,6 +284,10 @@ internal sealed partial class FormPortCode
                 // a procedure of that name, as every UserForm may have a UserForm_Initialize, it is taken for the module's own.
                 case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named) && (_isForm || !Declares(named)):
                     yield return Use(node, $"\"{named}\"", [], Renamed(named, moves));
+                    break;
+
+                case LiteralExpressionNode number when NumberUse(number) is { } length:
+                    yield return length;
                     break;
 
                 case GraphicsMethodStatementNode drawn when ScaleUse(drawn) is { } reset:

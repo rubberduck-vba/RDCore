@@ -162,9 +162,6 @@
   <data name="ScreenInPixels" xml:space="preserve">
     <value>In an RDForms form, {0} is RDForms' own, whose Width and Height are in pixels, and this code expects twips. Write VB.{0}. If the project has something named VB, rename that first.</value>
   </data>
-  <data name="ScreenWithoutVB" xml:space="preserve">
-    <value>In an RDForms form, {0} is RDForms' own, whose Width and Height are in pixels, and this code expects twips. Use {0}.Width * 15 and {0}.Height * 15, and write 15 for {0}.TwipsPerPixelX and {0}.TwipsPerPixelY, which are 1.</value>
-  </data>
   <data name="NotDeclared" xml:space="preserve">
     <value>{0} is not declared, and the ported form has its own {0}. To keep the variable, write Dim {0} in the procedure.</value>
   </data>

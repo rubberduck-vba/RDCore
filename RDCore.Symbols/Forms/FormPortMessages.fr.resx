@@ -162,9 +162,6 @@
   <data name="ScreenInPixels" xml:space="preserve">
     <value>Dans un formulaire RDForms, {0} est celui de RDForms, dont Width et Height sont en pixels, et ce code attend des twips. Écrivez VB.{0}. Si le projet a déjà un nom VB, renommez-le d'abord.</value>
   </data>
-  <data name="ScreenWithoutVB" xml:space="preserve">
-    <value>Dans un formulaire RDForms, {0} est celui de RDForms, dont Width et Height sont en pixels, et ce code attend des twips. Utilisez {0}.Width * 15 et {0}.Height * 15, et écrivez 15 pour {0}.TwipsPerPixelX et {0}.TwipsPerPixelY, qui valent 1.</value>
-  </data>
   <data name="NotDeclared" xml:space="preserve">
     <value>{0} n'est pas déclaré, et le formulaire porté a son propre {0}. Pour garder la variable, écrivez Dim {0} dans la procédure.</value>
   </data>
