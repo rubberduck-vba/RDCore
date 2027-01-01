@@ -24,7 +24,7 @@ public sealed class PictureFiles(IFileSystem fileSystem, string folder)
     private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is not kept.
+    /// What opens the pictures of a form for one reading of it. A picture that reading does not name is dropped from what was kept.
     /// </summary>
     public FormPictureOpener NewReading()
     {

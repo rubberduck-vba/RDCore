@@ -111,7 +111,10 @@ internal static class RDFormsValues
         if (type.IsEnum)
         {
             var constant = Enum.ToObject(type, LetCoerced(value, TypeOf(Enum.GetUnderlyingType(type)), coercion));
-            return Enum.IsDefined(type, constant) ? constant : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
+            // one of flags takes a sum of its members too, and its property says which sums it accepts (380).
+            return type.IsDefined(typeof(FlagsAttribute), inherit: false) || Enum.IsDefined(type, constant)
+                ? constant
+                : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
         }
 
         if (type == typeof(FormColor))
@@ -182,6 +185,8 @@ internal static class RDFormsValues
             ComponentInstance component => form.HandleOf(component),
             ItemCollection items => form.Items.HandleOf(items),
             ComponentItem item => form.Items.HandleOf(source, item),
+            Pages pages => form.HandleOf(pages.MultiPage).PagesAs(pages),
+            ContainerControls held => form.HandleOf(held.Container).ContainedAs(held),
             // a DataGrid's ItemsSource: a copy of the program's rows.
             Array rows => rows,
             null => Nothing,

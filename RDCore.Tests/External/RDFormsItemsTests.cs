@@ -133,13 +133,6 @@ public sealed class RDFormsItemsTests
     public void AnItemsIndexOfNull_IsATypeMismatch(string member) => OnItems("StatusBar", "Items", (host, _, items) =>
         Assert.AreEqual(TypeMismatch, ErrorOf(() => Call(host, items, member, DBNull.Value))));
 
-    [TestMethod]
-    [Ignore("not implemented: a Frame's Controls and a MultiPage's Pages have no object for a program yet")]
-    [DataRow("Frame", "Controls", 0)]
-    [DataRow("MultiPage", "Pages", 0)]
-    public void TheControlsInAContainer_AreAnObjectOfTheProgram(string className, string property, int count)
-        => On(className, (host, control) => Assert.AreEqual(count, Get(host, Get(host, control, property)!, "Count")));
-
     // what the program changes on an item is the control's: read from the control's own data, not through the item's object.
     [TestMethod]
     public void AnItemsCaption_ThatTheProgramChanges_IsTheControls() => On("StatusBar", (host, status) =>

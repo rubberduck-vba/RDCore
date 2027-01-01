@@ -24,6 +24,28 @@ internal sealed class RDFormsObject(RDFormsForm form, ComponentInstance componen
 
     public bool IsForm => ReferenceEquals(Component, Form.Model.Root);
 
+    // the object a MultiPage's Pages hands out, made as the program first asks for it. Read on the UI thread only.
+    private RDFormsPages? _pages;
+
+    public RDFormsPages PagesAs(Pages pages) => _pages ??= new RDFormsPages(this, pages);
+
+    // the objects its Margin or its Padding, and its Controls, hand out: one to each, made as the program first asks for it. Read on the UI thread only.
+    private Dictionary<PropertyDefinition, RDFormsMargin>? _margins;
+    private RDFormsContained? _contained;
+
+    public RDFormsMargin MarginOf(PropertyDefinition<ControlMargin> property)
+    {
+        if (!(_margins ??= []).TryGetValue(property, out var margin))
+        {
+            margin = new RDFormsMargin(this, property);
+            _margins[property] = margin;
+        }
+
+        return margin;
+    }
+
+    public RDFormsContained ContainedAs(ContainerControls held) => _contained ??= new RDFormsContained(this, held);
+
     public override string ToString() => Component.ToString();
 }
 

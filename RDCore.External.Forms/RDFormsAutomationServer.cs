@@ -148,11 +148,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public RDFormsPlatform Platform { get; }
 
     /// <summary>
-    /// Whether an object is one of this server's: a form, one of its controls, or what one of them hands out, a font, a picture or an item of a list.
+    /// Whether an object is one of this server's: a form, one of its controls, or what one of them hands out, such as a font, a margin or an item of a list.
     /// </summary>
     /// <param name="handle">The handle of the object.</param>
     public bool Owns(object handle) => handle is RDFormsObject or RDFormsControls or RDFormsControlsEnumerator or RDFormsArray or RDFormsFont
-        or RDFormsPicture or RDFormsItemObject;
+        or RDFormsPicture or RDFormsItemObject or RDFormsMargin or RDFormsContained or RDFormsPages;
 
     /// <inheritdoc/>
     public bool IsAvailable => true;
@@ -188,6 +188,23 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         if (target is RDFormsItemObject items)
         {
             return RDFormsUI.Run(Program, () => RDFormsItemsMembers.Invoke(this, items, member, invocation, arguments, culture));
+        }
+
+        if (target is RDFormsPages pages)
+        {
+            return RDFormsUI.Run(Program, () => RDFormsPagesMembers.Invoke(pages, member, invocation, arguments, LetCoercion));
+        }
+
+        if (target is RDFormsContained contained)
+        {
+            return RDFormsUI.Run(Program, () => AssignsAnItem(member, invocation, arguments)
+                ? AssignItem(RDFormsContainedMembers.Invoke(contained, ItemMember, AutomationInvocation.Get, arguments[..1], LetCoercion)!, arguments[1], culture)
+                : RDFormsContainedMembers.Invoke(contained, member, invocation, arguments, LetCoercion));
+        }
+
+        if (target is RDFormsMargin margin)
+        {
+            return RDFormsUI.Run(Program, () => RDFormsMarginMembers.Invoke(this, margin, member, invocation, arguments, culture));
         }
 
         // a picture is read after its form is gone too, and touches no window: it is answered on this thread.
@@ -239,7 +256,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         });
     }
 
-    // whether a call assigns a value to an item of a form's Controls or of a control array without Set (Controls("Text1") = "a"): neither can have another
+    // whether a call assigns a value to an item of a form's or a container's Controls or of a control array without Set (Controls("Text1") = "a"): neither can have another
     // item in its place, so the value goes to the item's own default member (MS-VBAL §5.4.3.8), as Form1.Text1 = "a" does. An item with none refuses it.
     private static bool AssignsAnItem(string member, AutomationInvocation invocation, object?[] arguments)
         => invocation is AutomationInvocation.Let && arguments.Length == 2
@@ -275,7 +292,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     private object? DefaultValueOf(object? value, bool crossed, int depth, CultureInfo culture)
     {
         var program = value as SessionObjectReference;
-        var ours = value is RDFormsObject or RDFormsFont or RDFormsPicture;
+        var ours = value is RDFormsObject or RDFormsFont or RDFormsPicture or RDFormsMargin;
         if (program is null && !ours && !IsOfOthers(value))
         {
             return value;
@@ -477,6 +494,12 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         // before the model's property of the same name (a ListBox's List), which is the designer's.
         if (component.Class.Method(member) is { IsProperty: true } answered)
         {
+            // a control in a container, assigned a value in one late-bound call: o.Controls("Text1") = "a".
+            if (AssignsAnItem(ItemMember, invocation, arguments) && ReferenceEquals(answered, Methods.Controls))
+            {
+                return Invoke(Call(handle, answered, [], culture)!, ItemMember, invocation, arguments, byReference, culture);
+            }
+
             return invocation is AutomationInvocation.Let or AutomationInvocation.Set
                 ? AssignThroughWindow(handle, answered, invocation, arguments, culture)
                 : Call(handle, answered, arguments, culture);
@@ -586,10 +609,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     // and returns its value.
     private object? Call(RDFormsObject handle, MethodDefinition method, object?[] arguments, CultureInfo culture)
     {
-        // a control's items, given arguments, give them to their default member: o.Items(0), late bound in one call.
-        if (method is { IsProperty: true, Parameters.Count: 0 } && arguments.Length > 0 && Call(handle, method, [], culture) is RDFormsItems read)
+        // a control's items, its pages or the controls in it, given arguments, give them to their default member: o.Items(0), late bound in one call.
+        if (method is { IsProperty: true, Parameters.Count: 0 } && arguments.Length > 0 && Call(handle, method, [], culture) is (RDFormsItems or RDFormsContained or RDFormsPages) and var read)
         {
-            return RDFormsItemsMembers.Invoke(this, read, RDFormsArrayMembers.DefaultMember, AutomationInvocation.Get, arguments, culture);
+            return Invoke(read, RDFormsArrayMembers.DefaultMember, AutomationInvocation.Get, arguments, new bool[arguments.Length], culture);
         }
 
         var given = ArgumentsOf(handle, method, arguments, arguments.Length, culture);
@@ -774,6 +797,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return font.Program ?? (object)font;
         }
 
+        if (property is PropertyDefinition<ControlMargin> margin)
+        {
+            return form.HandleOf(component).MarginOf(margin);
+        }
+
         var stored = component.GetBoxed(property);
         // a picture property that holds none reads an empty picture on a VB6 form, as in VB6, and Nothing on an RDForms form.
         if (RDFormsPictures.IsPicture(property))
@@ -834,6 +862,12 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return null;
         }
 
+        if (property is PropertyDefinition<ControlMargin> margin)
+        {
+            RDFormsMarginMembers.Assign(handle, margin, RDFormsMarginMembers.Of(WithValueOf(handle, invocation, arguments, culture)[0], LetCoercion));
+            return null;
+        }
+
         var value = RDFormsValues.ModelValueOf(WithValueOf(handle, invocation, arguments, culture)[0], property.ValueType,
             DeclaredTypeOf(form, component, property), LetCoercion);
         // RDForms' rules for a running program's assignment decide it, a VB6 form's or an RDForms form's: what is refused, and what is dropped, such as a
@@ -890,14 +924,24 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
     /// <inheritdoc/>
     public string? ClassNameOf(object target)
-        // the Controls collection and a control array are not of a library's class: a late-bound Object.
+        // the form's Controls collection and a control array are not of a library's class: a late-bound Object.
         => target is RDFormsFont ? StdFontClass
             : target is RDFormsPicture ? StdPictureClass
-            : target is RDFormsItemObject items ? $"{RDFormsLibrary}.{items.ClassName}"
+            : OwnClassOf(target) is { } own ? $"{RDFormsLibrary}.{own}"
             : target is RDFormsControls or RDFormsArray ? null
             : HandleOf(target) is { Form.IsVisualBasic: true, VisualBasicClass: { } ported }
                 ? $"{ported.LegacyLibrary}.{ported.LegacyName}"
                 : HandleOf(target).Component.Class.TypeName;
+
+    // the class of the RDForms library that an object a control hands out is of, whatever its form; none for any other object.
+    private static string? OwnClassOf(object target) => target switch
+    {
+        RDFormsItemObject items => items.ClassName,
+        RDFormsContained => RDFormsContained.ClassName,
+        RDFormsPages => RDFormsPages.ClassName,
+        RDFormsMargin => RDFormsMarginMembers.ClassName,
+        _ => null,
+    };
 
     /// <inheritdoc/>
     public bool IsFormHostObject(object target) => Owns(target);
@@ -926,10 +970,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return null;
         }
 
-        if (target is RDFormsItemObject items)
+        if (OwnClassOf(target) is { } own)
         {
             return string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
-                ? string.Equals(className, items.ClassName, StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(className, own, StringComparison.OrdinalIgnoreCase)
                 : null;
         }
 
@@ -987,8 +1031,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        var handle = source is RDFormsControls or RDFormsItemObject or RDFormsPicture
-            ? throw new AutomationException(NotImplemented, "A form's Controls collection, the items of a control, and a picture raise no events.")
+        var handle = source is RDFormsControls or RDFormsPicture || OwnClassOf(source) is not null
+            ? throw new AutomationException(NotImplemented, "A Controls collection, the items, the pages or the margin of a control, and a picture raise no events.")
             : HandleOf(source);
         RDFormsUI.Run(Program, () => handle.Form.Advise(handle.Component, sink));
     }
@@ -1002,7 +1046,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        if (source is RDFormsControls or RDFormsItemObject or RDFormsPicture)
+        if (source is RDFormsControls or RDFormsPicture || OwnClassOf(source) is not null)
         {
             return;
         }
