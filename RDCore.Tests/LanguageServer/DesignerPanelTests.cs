@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.LanguageServer.Designer;
+using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics.Refactoring;
+using System.Text.Json;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -210,6 +212,57 @@ public sealed class DesignerPanelTests
 
         CollectionAssert.AreEqual(new[] { null, "Tabs", "Go" }, seen.Select(each => each.Control?.Name).ToArray());
         Assert.AreEqual((Named("Tabs"), 1), (seen[2].Parent, seen[2].Page));
+    }
+
+    // requests are handled beside each other: one about an older text can come to the process after one about a newer text, or between two about another form.
+    [TestMethod]
+    public void EachAnswer_IsOfTheTextItsRequestHas_WhateverWasAskedBefore()
+    {
+        var older = Form.Replace("Name=\"cmdFree\" Left=\"16\"", "Name=\"cmdFree\" Left=\"24\"");
+        var other = new Uri("file:///c:/w/Form2.xaml");
+        string[] asked =
+        [
+            Asked(RDCorePlatformProtocol.DesignerShow, new DesignerShowParams { Uri = Document, Text = Form }),
+            Asked(RDCorePlatformProtocol.DesignerShow, new DesignerShowParams { Uri = other, Text = older }),
+            Asked(RDCorePlatformProtocol.DesignerDrop, new DesignerDropParams { Uri = Document, Text = older, Container = Stack, Controls = [Named("cmdFree")] }),
+            Asked(RDCorePlatformProtocol.DesignerShow, new DesignerShowParams { Uri = Document, Text = older }),
+            Asked(RDCorePlatformProtocol.DesignerEdit, new DesignerEditParams
+            {
+                Uri = Document, Text = Form, Action = new DesignerAction { Kind = DesignerActionKind.Step, Controls = [Named("cmdOK")], Direction = DesignerSide.Bottom },
+            }),
+            Asked(RDCorePlatformProtocol.DesignerShow, new DesignerShowParams { Uri = Document, Text = Form }),
+        ];
+
+        var alone = asked.Select(each => FormDrawingInProcess.Answers(each).Single()).ToArray();
+
+        Assert.AreNotEqual(alone[0], alone[3], "the two texts have different pictures");
+        CollectionAssert.AreEqual(alone, FormDrawingInProcess.Answers(asked).ToArray());
+
+        static string Asked(string method, object request) => $"{method} {JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)}";
+    }
+
+    [TestMethod]
+    public async Task RequestsMadeAtOnce_AreEachAnswered_AsIfTheyWereAlone()
+    {
+        using var drawing = new FormDrawing(() => new FormDrawingInProcess(), NullLogger<FormDrawing>.Instance);
+        DesignerControlName?[] containers = [Stack, Named("grdFields"), Named("dckSides"), null];
+
+        var drops = containers.Select(container => drawing.DropAsync(Drop(container), CancellationToken.None)).ToArray();
+        var edit = drawing.EditAsync(new DesignerEditParams
+        {
+            Uri = Document, Text = Form, Action = new DesignerAction { Kind = DesignerActionKind.Step, Controls = [Named("cmdOK")], Direction = DesignerSide.Bottom },
+        }, CancellationToken.None);
+        await Task.WhenAll([.. drops, edit]);
+
+        for (var index = 0; index < containers.Length; index++)
+        {
+            Assert.AreEqual(Json(await DropAsync(containers[index], "cmdFree")), Json((await drops[index])!));
+        }
+
+        Assert.AreEqual(1, (await edit)!.Select.Count);
+
+        static string Json(DesignerDropResult result) => JsonSerializer.Serialize(result, RDCorePlatformJson.Options);
+        static DesignerDropParams Drop(DesignerControlName? container) => new() { Uri = Document, Text = Form, Container = container, Controls = [Named("cmdFree")] };
     }
 
     [TestMethod]

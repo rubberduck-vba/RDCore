@@ -56,6 +56,8 @@ internal sealed class FormDrawing(Func<IFormDrawingChild> start, ILogger<FormDra
                     throw IncomingDocumentChanges.ContentModified();
                 }
 
+                // the requests are numbered as they arrive, on the thread that reads them, which goes on to the next one here.
+                await Task.Yield();
                 // an answer is always read, whoever still waits for it: the next one read is the next request's.
                 return await AskAsync<TResult>($"{method} {JsonSerializer.Serialize(request, request.GetType(), RDCorePlatformJson.Options)}");
             }
