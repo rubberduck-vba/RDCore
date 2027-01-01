@@ -104,13 +104,7 @@ public sealed class RDFormsLibraryAnswersTests
         {
             // the dialogs a control shows are the system's: each is answered as it is asked for, with its Cancel button.
             RDFormsAutomationServer.HandleOf(form).Form.ShowCommonDialog = (_, _, _) => Task.FromResult(false);
-            if (ObjectOf(host.Server, form, className) is not { } walked)
-            {
-                Assert.Inconclusive($"no object of {className} is given to a program yet");
-                return;
-            }
-
-            var program = new Program(host.Server, walked);
+            var program = new Program(host.Server, ObjectOf(host.Server, form, className));
             var members = Described(className).Members.Where(IsNamedByCode).GroupBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
                 .Where(accessors => !RDFormsLibraryGaps.IsNotCalled(className, accessors.Key))
                 // properties first: a method can take out what they read.
@@ -152,20 +146,7 @@ public sealed class RDFormsLibraryAnswersTests
             where items.Name == className || item == className
             select ((string, string, bool)?)(control.ClassName, property.Name, item == className)).FirstOrDefault();
 
-    // null for an object that a program is not given yet, where the list says so.
-    private static object? ObjectOf(RDFormsAutomationServer server, object form, string className)
-    {
-        try
-        {
-            return GivenObject(server, form, className);
-        }
-        catch (AutomationException refused) when (NotAnswered.Contains(refused.HResult) && RDFormsLibraryGaps.NotGivenYet.Contains(className))
-        {
-            return null;
-        }
-    }
-
-    private static object GivenObject(RDFormsAutomationServer server, object form, string className)
+    private static object ObjectOf(RDFormsAutomationServer server, object form, string className)
     {
         object Get(object target, string member, params object?[] arguments)
             => server.Invoke(target, member, AutomationInvocation.Get, arguments, new bool[arguments.Length], CultureInfo.InvariantCulture)!;

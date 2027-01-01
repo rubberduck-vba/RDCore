@@ -16,9 +16,6 @@ internal static class RDFormsLibraryGaps
         ["UserControl"] = "RDForms hosts no user control",
     };
 
-    // the classes whose object a form does not give a program yet. Each is walked as soon as it does.
-    public static readonly string[] NotGivenYet = ["Controls", "Margin"];
-
     // the program's session shows and hides a form, and not the object: the tests of a form's life are of these.
     public static bool IsNotCalled(string className, string member) => className == "Form" && member is "Show" or "Hide";
 
@@ -42,13 +39,6 @@ internal static class RDFormsLibraryGaps
     // each member with the classes that declare it and do not answer it.
     private static readonly Dictionary<string, string> Members = new(StringComparer.OrdinalIgnoreCase)
     {
-        // not given to a program, or not taken back: a control's margins, its anchors as a sum, and the controls in a container.
-        ["Anchor"] = "CheckBox ComboBox CommandButton Data DataGrid DirListBox DockPanel DriveListBox FileListBox Frame GridPanel Image Label ListBox "
-            + "MultiPage OptionButton PictureBox ProgressBar ScrollBar Shape SpinButton StackPanel StatusBar TabStrip TextBox ToggleButton TreeView WrapPanel",
-        ["Controls"] = "DockPanel Frame GridPanel Page StackPanel WrapPanel",
-        ["Margin"] = "CheckBox ComboBox CommandButton Data DataGrid DirListBox DockPanel DriveListBox FileListBox Frame GridPanel Image Label ListBox "
-            + "MultiPage OptionButton PictureBox ProgressBar ScrollBar Shape SpinButton StackPanel StatusBar TabStrip TextBox ToggleButton TreeView WrapPanel",
-        ["Padding"] = "DockPanel GridPanel StackPanel WrapPanel",
         // a control bound to a field of a database, and a Data control's own recordset.
         ["Database"] = "Data",
         ["DataChanged"] = "CheckBox ComboBox Image Label ListBox PictureBox TextBox",
