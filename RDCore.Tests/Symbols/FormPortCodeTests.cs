@@ -1592,6 +1592,12 @@ public sealed class FormPortCodeTests
         return string.Join(" | ", lines.Skip(lines.IndexOf("Option Explicit") + 1).TakeWhile(line => line.Length > 0));
     }
 
+    // a file the port leaves, whole, and what it reports.
+    internal static async Task<string> TextAfterPort(string form, string file, IReadOnlyList<Companioned> files)
+        => (await Ported(form, files)).Files.File.ReadAllText(Path.Combine(Folder, file));
+
+    internal static async Task<IReadOnlyList<RefactorNotice>> FindingsOf(string form, params Companioned[] files) => (await Ported(form, files)).Port.Findings;
+
     private static Task<string> BoardAfterPort(string code, params (string File, string Source)[] others)
         => CodeAfterPort("Board", "Board.rdform", [("Board.frm", Board(code.Split(" | ")), default), .. others.Select(other => (other.File, other.Source, ReadOnlyMemory<byte>.Empty))]);
 

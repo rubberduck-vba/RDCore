@@ -300,7 +300,12 @@ internal sealed partial class FormPortCode
 
         if (member is null)
         {
-            return Use(call, CallByName, [], new(FormCodeEffect.AnotherResult, "ComputedName", CallByName, string.Join(", ", _members)));
+            return Use(call, CallByName, [], new(FormCodeEffect.AnotherResult, "ComputedName", CallByName, string.Join(", ", _members.Concat(ButtonNames.Keys))));
+        }
+
+        if (ButtonNames.TryGetValue(member, out var held) && MayBeAButtonOfTheForm(target))
+        {
+            return Use(call, CallByName, [], WarningOfAButton(member, held, target));
         }
 
         var of = ClassOf(target);

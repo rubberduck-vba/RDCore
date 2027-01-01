@@ -303,9 +303,22 @@ et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées. Dans
 |`Check1.Value = vbChecked`|`Check1.Value = True`|
 |`Image1.Stretch = True`|`Image1.PictureSizeMode = 1`|
 |`Text1.Parent.Caption`|`Me.Caption`|
+|`cmdOK.Default = True`|`Me.DefaultButtonName = "cmdOK"`|
+|`If cmdOK.Cancel Then`|`If Me.CancelButtonName = "cmdOK" Then`|
+|`Picture1.Align = vbAlignTop`|`Picture1.Dock = vbAlignTop`|
 |`startX = X`, dans `Text1_MouseDown`|`startX = X * 15`|
 |`(Screen.Width - Me.Width) / 2`|`(VB.Screen.Width - CSng(Me.Width * 15)) / 2`|
 |`Me.Scale`|`Me.ScaleMode = 1`|
+
+Un formulaire RDForms nomme son bouton par défaut et son bouton d'annulation, et aucun bouton n'a de `Default` ni de `Cancel`. Dans un formulaire VB6 et dans un
+UserForm, le portage écrit le nom du bouton dans le formulaire là où le code montre de quel bouton il s'agit : un bouton que le concepteur déclare, ou une
+variable qui ne reçoit que de tels boutons du formulaire. `False` n'efface le nom que si c'est celui de ce bouton :
+
+|Code|Réécrit|
+|---|---|
+|`cmdOK.Default = False`|`Me.DefaultButtonName = IIf(Me.DefaultButtonName = "cmdOK", "", Me.DefaultButtonName)`|
+|`cmd(i).Default = True`|`Me.DefaultButtonName = "cmd(" & i & ")"`|
+|`Set b = cmdOK`, puis `b.Default = True`|`Me.DefaultButtonName = b.Name`|
 
 Un formulaire VB6 porté et ses PictureBox gardent leur `ScaleMode`, les twips là où le fichier n'en donne aucun. Le dessin, les extrémités d'une Line, et `X` et
 `Y` dans les gestionnaires de la souris du formulaire et d'une PictureBox sont dans cette échelle, comme dans VB6 : ce code reste donc tel quel. Les
@@ -427,6 +440,13 @@ Voici les lignes à chercher dans un formulaire VB6 :
 - Une ProgressBar ne déclenche pas `Click`, et n'a pas de `Scrolling`.
 - La position et la taille d'un contrôle restent telles qu'elles sont écrites quand le formulaire ou son code choisit un `ScaleMode` autre que les twips.
   Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
+- `Default` et `Cancel`, là où le portage ne peut pas savoir de quel bouton de quel formulaire parle la ligne, comme un élément d'un tableau que contient une
+  variable. Donnez plutôt le nom du bouton au `DefaultButtonName` ou au `CancelButtonName` du formulaire.
+- `Align`, pour un contrôle dans un Frame ou une PictureBox : il ne déplace rien dans VB6, et `Dock` y ancre le contrôle.
+- `ZOrder`, dans un conteneur qui a des Label, des Image, des Shape ou des Line, et d'autres contrôles aussi. VB6 montre toujours les premiers sous les autres.
+  RDForms met un contrôle par-dessus ou par-dessous n'importe quel autre.
+- Un contrôle qui chevauche deux contrôles ancrés, par-dessus le premier et par-dessous le second. Un formulaire RDForms empile ses contrôles ancrés dans l'ordre
+  où ils s'ancrent : il ne peut pas toujours montrer les deux comme VB6. L'avertissement nomme les deux contrôles.
 - Une PictureBox que le code crée avec `Controls.Add` est en pixels dans RDForms, et en twips dans VB6. Le portage donne la valeur 1 à son `ScaleMode` sur la
   même ligne, là où la PictureBox est donnée à une variable ou a un nom que le portage peut écrire de nouveau. Toute autre a un avertissement.
 
@@ -535,7 +555,8 @@ RDForms ajoute un contrôle masqué et ne lui donne pas de nom, et son `Controls
 `Visible = True` sur le contrôle. Le `Controls` d'un formulaire RDForms contient aussi les contrôles de ses cadres et de ses pages. Les longueurs et les ProgID
 qui passent par le `Controls` d'un `Frame` ou d'une `Page` gardent leurs avertissements.
 
-Il avertit aussi pour l'`InsideWidth` et l'`InsideHeight` d'un Frame ou d'une Page, qui n'a ni l'un ni l'autre dans RDForms, pour le gestionnaire `Scroll` du
+Il avertit aussi pour un `ZOrder` qui atteint une autre sorte de contrôle, car Microsoft Forms montre toujours un ListBox par-dessus tous les autres contrôles, et un
+Frame ou un MultiPage par-dessus tous sauf un ListBox. Il avertit pour l'`InsideWidth` et l'`InsideHeight` d'un Frame ou d'une Page, qui n'a ni l'un ni l'autre dans RDForms, pour le gestionnaire `Scroll` du
 formulaire ou d'un Frame, et pour tout autre membre que RDForms traite autrement.
 
 Le `Show` d'un UserForm attend que le formulaire soit fermé ou masqué, sauf si son `ShowModal` est à False. Le `Show` d'un formulaire RDForms n'attend pas. Pour

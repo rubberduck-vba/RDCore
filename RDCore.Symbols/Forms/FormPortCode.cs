@@ -183,13 +183,14 @@ internal sealed partial class FormPortCode
     // sets a scale makes the factor of a control's lengths unknown: they are not rewritten then. designer is null when the form's controls could not be read:
     // their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none does where it is not given.
     // textOf gives the text of another module by its document. isUnnamed: the library is MSForms, and no code of the project names it once the edits are made.
+    // changes: what the code sets that the form's document allows for.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
         IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null)
-        => UsesOf(map, form, designer, text, designed, modules, composition, suppresses, textOf: null, out _);
+        => UsesOf(map, form, designer, text, designed, modules, composition, suppresses, textOf: null, out _, out _);
 
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
         IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses,
-        Func<Uri, string?>? textOf, out bool isUnnamed)
+        Func<Uri, string?>? textOf, out bool isUnnamed, out IReadOnlyList<FormCodeChange> changes)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -223,6 +224,7 @@ internal sealed partial class FormPortCode
             && (use.Warning?.Reason != ConnectedEvents || ReferenceEquals(use, connected)))];
         var edits = uses.SelectMany(use => use.Edits).ToList();
         isUnnamed = project.IsWhole && map.Library != FormsPortMap.VB6.Library && !readers.Any(reader => reader.NamesTheLibrary(edits));
+        changes = [.. readers.SelectMany(reader => reader.ChangesToTheForm()).Distinct()];
         return uses;
 
         static bool IsWithin(FormCodeEdit edit, FormCodeEdit outer) => edit.Range != outer.Range && edit.Document.AbsoluteUri == outer.Document.AbsoluteUri
@@ -294,7 +296,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case MemberAccessExpressionNode access:
-                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access)
+                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access) ?? ButtonUse(access) ?? OrderUse(access) ?? AlignUse(access)
                         ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? RowsUse(access) ?? LibraryUse(access)) is { } used)
                     {
                         yield return used;

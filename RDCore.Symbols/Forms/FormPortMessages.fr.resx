@@ -252,6 +252,27 @@
   <data name="EndOfALine" xml:space="preserve">
     <value>{0} d'une Line dans un Frame est en pixels dans RDForms, et ce code l'a en twips. Pour une Line dans un Frame, écrivez {1}.</value>
   </data>
+  <data name="ButtonOfTheForm" xml:space="preserve">
+    <value>Un bouton n'a pas de {0} dans RDForms : {1}, du formulaire, est le nom de ce bouton. Au lieu de {0} = True, donnez à {1} le nom du bouton. Au lieu de lire {0}, comparez {1} à ce nom.</value>
+  </data>
+  <data name="AlignInAContainer" xml:space="preserve">
+    <value>Align ne déplace aucun contrôle que contient un Frame ou une PictureBox dans Visual Basic 6.0. Dans RDForms, c'est Dock, qui ancre le contrôle à un bord de ce qui le contient. Retirez la ligne.</value>
+  </data>
+  <data name="AlignMayBeInAContainer" xml:space="preserve">
+    <value>Align s'appelle Dock dans RDForms. Si le contrôle est dans un Frame ou une PictureBox, Align ne déplace rien dans Visual Basic 6.0, et Dock l'y ancre. Écrivez Dock seulement pour les contrôles qui sont sur le formulaire même.</value>
+  </data>
+  <data name="OrderOfVisualBasic" xml:space="preserve">
+    <value>Dans Visual Basic 6.0, un Label, une Image, une Shape et une Line sont toujours sous les autres contrôles. Dans RDForms, ZOrder met un contrôle par-dessus ou par-dessous n'importe quel autre. Vérifiez lequel paraît là où ils se chevauchent.</value>
+  </data>
+  <data name="OrderOfMSForms" xml:space="preserve">
+    <value>Dans Microsoft Forms, un ListBox est toujours par-dessus les autres contrôles, et un Frame et un MultiPage par-dessus tous sauf un ListBox. Dans RDForms, ZOrder met un contrôle par-dessus ou par-dessous n'importe quel autre. Vérifiez lequel paraît là où ils se chevauchent.</value>
+  </data>
+  <data name="OverADockedControl" xml:space="preserve">
+    <value>{0} est par-dessus {1} dans RDForms, et par-dessous dans Visual Basic 6.0. Les contrôles ancrés sont empilés dans l'ordre où ils s'ancrent. Déplacez {0} pour qu'il ne chevauche pas {1}.</value>
+  </data>
+  <data name="UnderADockedControl" xml:space="preserve">
+    <value>{0} est par-dessous {1} dans RDForms, et par-dessus dans Visual Basic 6.0. Les contrôles ancrés sont empilés dans l'ordre où ils s'ancrent. Déplacez {0} pour qu'il ne chevauche pas {1}.</value>
+  </data>
   <data name="ScaleReset" xml:space="preserve">
     <value>Scale sans points met l'échelle en pixels dans RDForms, et en twips dans Visual Basic 6.0. Écrivez {0} à la place de Scale.</value>
   </data>

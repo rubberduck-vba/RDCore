@@ -240,7 +240,8 @@ public static class FormPorter
 
         var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
         var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, ScaleOf(form), modules, composition,
-            SuppressionsOf(form), request.TextOf, out var isUnnamed);
+            SuppressionsOf(form), request.TextOf, out var isUnnamed, out var changed);
+        var written = FormXaml.WritePorted(form, CodeOf(form, changed));
         var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
@@ -253,11 +254,17 @@ public static class FormPorter
             }),
             EditOf(rdform, [new TextEdit { Range = new LspRange(0, 0, moduleLine - 1, 0), NewText = string.Empty }, .. own]),
             new(new CreateFile { Uri = DocumentUri.From(xaml), Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = false } }),
-            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = FormXaml.Write(form) + "\n" }]),
+            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = written + "\n" }]),
         };
         changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
         var notices = kind == FormDesignerKind.MSForms ? findings.Select(WithAdvice).ToList() : findings.ToList();
+        if (kind == FormDesignerKind.VisualBasic6)
+        {
+            notices.AddRange(StackedOtherwise(form, FormXaml.Read(written).Form!).Select(pair => Note(pair.IsOver ? "OverADockedControl" : "UnderADockedControl",
+                pair.Control.ToString(), pair.Docked.ToString())));
+        }
+
         var notes = new List<RefactorNotice>();
         if (uses.Where(use => use.Edits.Count > 0).ToList() is { Count: > 0 } rewritten)
         {
@@ -377,6 +384,56 @@ public static class FormPorter
     internal static Func<string, EventSuppression, bool> SuppressionsOf(FormDefinition form)
         => (control, suppression) => form.Components.Any(component
             => string.Equals(component.Name, control, StringComparison.OrdinalIgnoreCase) && suppression.Holds(component));
+
+    // what the code sets on the components of the form, for its document. A control that the code does not show counts as each that it can be.
+    private static PortedFormCode CodeOf(FormDefinition form, IReadOnlyList<FormCodeChange> changes)
+    {
+        return new()
+        {
+            AlignedControls = [.. changes.Where(change => change.Property == Properties.Align.Name).SelectMany(Changed)
+                .Where(control => ReferenceEquals(control.Container, form.Root) && control.Class.Has(Properties.Align)).Distinct()],
+            AssignedProperties = [.. changes.Where(change => change.Property != Properties.Align.Name)
+                .SelectMany(change => Changed(change).Where(component => component.Class.IsContainer || component.Class.Kind == ComponentKind.Root)
+                    .Select(component => (component, component.Class.Property(change.Property)))).Where(each => each.Item2 is not null).Distinct()
+                .Select(each => (each.component, each.Item2!))],
+        };
+
+        IEnumerable<ComponentInstance> Changed(FormCodeChange change) => change switch
+        {
+            { IsOfAnyObject: true } => form.Components.Where(component => !ReferenceEquals(component, form.Root)
+                && (change.Class is null || string.Equals(component.Class.ClassName, change.Class.Split('.')[^1], StringComparison.OrdinalIgnoreCase))),
+            { Control: null } => [form.Root],
+            _ => form.Components.Where(component => !ReferenceEquals(component, form.Root)
+                && string.Equals(component.Name, change.Control, StringComparison.OrdinalIgnoreCase) && (change.Index is null || change.Index == component.Index)),
+        };
+    }
+
+    // the controls that Visual Basic shows over one docked control and under another, where no one order of the document keeps both: they are over, or under, a
+    // docked control that they were not. The ported form says where its docked controls are.
+    private static IEnumerable<(ComponentInstance Control, ComponentInstance Docked, bool IsOver)> StackedOtherwise(FormDefinition form, FormDefinition ported)
+    {
+        var (before, after) = (form.Root.Contents.Select(control => control.ToString()).ToList(), ported.Root.Contents.ToList());
+        foreach (var docked in after.Where(control => control.Class.Has(Properties.Dock) && control.Get(Properties.Dock) != DockSide.None))
+        {
+            foreach (var control in after.Where(control => control.Class is { Kind: ComponentKind.Control, HasExtent: true, IsWindowless: false }
+                && control.Get(Properties.Dock) == DockSide.None && Overlap(control, docked)))
+            {
+                // the file's first is on top, and the document's last.
+                var wasOver = before.IndexOf(control.ToString()) < before.IndexOf(docked.ToString());
+                var isOver = after.IndexOf(control) > after.IndexOf(docked);
+                if (wasOver != isOver)
+                {
+                    yield return (control, docked, isOver);
+                }
+            }
+        }
+
+        static bool Overlap(ComponentInstance one, ComponentInstance other)
+            => one.Get(Properties.Left) < other.Get(Properties.Left) + other.Get(Properties.Width)
+                && other.Get(Properties.Left) < one.Get(Properties.Left) + one.Get(Properties.Width)
+                && one.Get(Properties.Top) < other.Get(Properties.Top) + other.Get(Properties.Height)
+                && other.Get(Properties.Top) < one.Get(Properties.Top) + one.Get(Properties.Height);
+    }
 
     // the scale the form's file gives the lengths of its controls: twips where each form and PictureBox has the scale VB6 makes it with, and pixels where the
     // form and each container of a control are in pixels. A Frame has no scale: what it holds is in twips.

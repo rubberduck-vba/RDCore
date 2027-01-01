@@ -504,7 +504,8 @@ internal sealed partial class FormPortCode
     // a variable of a procedure of the form's module, or a private one of the module's, which is only ever given objects of the form: by each Set of it, by the
     // collection it goes through, and, for a parameter, by each call of a procedure that only this module calls. One declared As New makes its own object, and
     // a UserForm's own class WithEvents has events, such as QueryClose, that only the form's own handlers get: its handlers stay.
-    private bool IsGivenTheFormsObjects(string named, Symbol variable, MemberDeclarationNode? procedure)
+    // isOne says which objects count, in place of any of the form's.
+    private bool IsGivenTheFormsObjects(string named, Symbol variable, MemberDeclarationNode? procedure, Func<ExpressionNode, bool>? isOne = null)
     {
         var isTheModules = variable is VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol
             && variable is VBReturningMemberSymbol { AccessModifier: AccessModifier.Private or AccessModifier.Implicit };
@@ -523,8 +524,8 @@ internal sealed partial class FormPortCode
         try
         {
             return OccurrencesOf(named, procedure ?? (SyntaxNode)_module.Syntax)
-                    .All(name => SymbolOf(name)?.SemanticId == variable.SemanticId && KeepsTheFormsObjects(name))
-                && (variable is not VBParameterSymbol || IsCalledWithTheFormsObjects(procedure!, named));
+                    .All(name => SymbolOf(name)?.SemanticId == variable.SemanticId && KeepsTheFormsObjects(name, isOne))
+                && (variable is not VBParameterSymbol || IsCalledWithTheFormsObjects(procedure!, named, isOne));
         }
         finally
         {
@@ -533,9 +534,12 @@ internal sealed partial class FormPortCode
     }
 
     // whether the object is a variable of the form's module that holds no other form's controls, whatever its class: their scale is this form's.
-    private bool IsOnlyGivenTheFormsObjects(ExpressionNode? receiver)
+    private bool IsOnlyGivenTheFormsObjects(ExpressionNode? receiver) => IsOnlyGiven(receiver, isOne: null);
+
+    private bool IsOnlyGiven(ExpressionNode? receiver, Func<ExpressionNode, bool>? isOne)
         => _isForm && receiver is SimpleNameExpressionNode { IdentifierName: var named } && SymbolOf(receiver) is { } variable
-            && IsGivenTheFormsObjects(named, variable, variable is VBLocalVariableSymbol or VBParameterSymbol ? ProcedureOf(receiver) : null);
+            && !(isOne is not null && variable.GetProperty(SymbolProperties.DesignerControl))
+            && IsGivenTheFormsObjects(named, variable, variable is VBLocalVariableSymbol or VBParameterSymbol ? ProcedureOf(receiver) : null, isOne);
 
     // where a name is written, and not as a member's.
     private IEnumerable<SimpleNameExpressionNode> OccurrencesOf(string variable, SyntaxNode within)
@@ -543,13 +547,13 @@ internal sealed partial class FormPortCode
             .Where(name => string.Equals(name.IdentifierName, variable, StringComparison.OrdinalIgnoreCase) && !IsMemberName(name));
 
     // a use of the variable that gives it nothing, or gives it an object of the form.
-    private bool KeepsTheFormsObjects(SimpleNameExpressionNode name) => _parents[name] switch
+    private bool KeepsTheFormsObjects(SimpleNameExpressionNode name, Func<ExpressionNode, bool>? isOne) => _parents[name] switch
     {
         MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode or TypeOfIsExpressionNode => true,
         VBBinaryOperatorExpressionNode { Token: Tokens.CompareIsOp } => true,
         AssignmentStatementNode { Kind: AssignmentKind.Set } set => !ReferenceEquals(set.Target, name)
-            || set.Value is LiteralExpressionNode { StaticValue: VBNothingValue } || PlacedOf(set.Value) != Placed.Unknown,
-        ForEachStatementNode each => ReferenceEquals(each.NextExpression, name) || (ReferenceEquals(each.ControlExpression, name)
+            || set.Value is LiteralExpressionNode { StaticValue: VBNothingValue } || (isOne?.Invoke(set.Value) ?? PlacedOf(set.Value) != Placed.Unknown),
+        ForEachStatementNode each => ReferenceEquals(each.NextExpression, name) || (isOne is null && ReferenceEquals(each.ControlExpression, name)
             && IsControls(each.CollectionExpression) && IsOfControlsOfTheForm(each.CollectionExpression)),
         CallStatementNode call => IsGivenByValue(call.Callee, call.Arguments, name),
         IndexExpressionNode call => IsGivenByValue(call.Callee, call.Arguments, name),
@@ -578,7 +582,7 @@ internal sealed partial class FormPortCode
             _ => [],
         }).Where(parameter => !parameter.IsImplicitMe);
 
-    private bool IsCalledWithTheFormsObjects(MemberDeclarationNode procedure, string parameter)
+    private bool IsCalledWithTheFormsObjects(MemberDeclarationNode procedure, string parameter, Func<ExpressionNode, bool>? isOne)
     {
         var parameters = procedure.HeaderChildren.OfType<ParameterDeclarationNode>().ToList();
         var position = parameters.FindIndex(declared => string.Equals(declared.Name, parameter, StringComparison.OrdinalIgnoreCase));
@@ -598,7 +602,7 @@ internal sealed partial class FormPortCode
             _ => false,
         }).ToList();
         return calls.Count > 0 && calls.All(call => ArgumentsOf(call) is { } arguments && GivenTo(arguments, position, parameter) is { } given
-            && PlacedOf(given) != Placed.Unknown);
+            && (isOne?.Invoke(given) ?? PlacedOf(given) != Placed.Unknown));
     }
 
     private static ExpressionNode? GivenTo(ImmutableArray<ExpressionNode> arguments, int position, string parameter)
