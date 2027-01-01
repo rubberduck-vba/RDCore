@@ -141,9 +141,10 @@ public sealed class RunAgainTests
         await using var shell = await Shell.LoadedAsync();
         Assert.AreEqual(First, await shell.PrintedAsync(Program(), discards));
         var loaded = shell.Bodies.Single();
-        shell.Listen();
 
+        // the first discard lets go of a ship, whose Class_Terminate had not run until then.
         Assert.AreEqual(discards ? Cleared : Second, await shell.PrintedAsync(Program(), discards));
+        shell.Listen();
         Assert.AreEqual(discards ? "main 1 1 1 1 3 1 1 5 2" : "main 3 3 3 3 3 3 3 5 0", await shell.PrintedAsync(Program(), discards));
 
         Assert.AreSame(loaded, shell.Bodies.Single());
