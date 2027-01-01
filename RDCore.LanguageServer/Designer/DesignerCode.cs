@@ -274,7 +274,20 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
 
         var project = FolderOf(folder);
         var assets = fileSystem.Path.Combine(folder, AssetsFolder);
-        return new DesignerPictureFiles { ProjectFolder = project, CopyFolder = fileSystem.DirectoryInfo.New(assets).LinkTarget is null ? FolderOf(assets) : project };
+        return new DesignerPictureFiles { ProjectFolder = project, CopyFolder = IsLink(assets) ? project : FolderOf(assets) };
+
+        // one that cannot be read is no better.
+        bool IsLink(string path)
+        {
+            try
+            {
+                return fileSystem.DirectoryInfo.New(path).LinkTarget is not null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
 
         static Uri FolderOf(string path) => DocumentUri.FromFileSystemPath(path.TrimEnd('/', '\\') + "/").ToUri();
     }
