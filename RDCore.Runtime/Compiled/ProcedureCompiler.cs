@@ -22,8 +22,8 @@ namespace RDCore.Runtime.Compiled;
 /// </summary>
 /// <remarks>
 /// A body is compiled for the scopes the session binds its names in: a module defined again binds them anew, and the body is compiled again on its next
-/// call; the next run lets go of what was compiled for the scopes there were before (<see cref="LetGoOfOlderCode"/>). A procedure that is not compiled -
-/// <see cref="ProcedureAnalysis"/> says why - runs in the interpreter, and so does one whose compiled code the runtime refuses to run, and every one where
+/// call; the next run lets go of what was compiled for the scopes there were before (<see cref="LetGoOfOlderCode"/>). A procedure that is not compiled
+/// (<see cref="ProcedureAnalysis"/> says why) runs in the interpreter, and so does one whose compiled code the runtime refuses to run, and every one where
 /// values are held boxed (<see cref="IneligibilityKind.BoxedEvaluation"/>).
 /// <para>
 /// A compiler given a <see cref="PersistTarget"/> writes the procedures into the assembly a build saves instead, where nothing is run; one given the procedures
