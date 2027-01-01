@@ -213,7 +213,7 @@ public sealed class RDFormsLayoutTests
         Assert.AreEqual("cmdRenamed cmdB", $"{Get(host, form, "DefaultButtonName")} {Get(host, form, "CancelButtonName")}", "a refused name changes nothing");
 
         host.Show(form, modal: false);
-        // the focus is on a control that is no button: a button that has it is the one that Enter clicks.
+        // the focus is on a control that is not a button: a button that has it is the one that Enter clicks.
         _ = Call(host, Get(host, form, "Text1")!, "SetFocus");
         var window = ((RDFormsObject)form).Form.Window;
         RDFormsUI.Run(host.Server.Program, () =>

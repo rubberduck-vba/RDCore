@@ -125,7 +125,7 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 
 |Commande|Alias|Ce qu'elle fait|
 |---|---|---|
-|`rdc new <chemin>`|`n`|Fait d'un dossier un espace de travail : écrit un `.rdproj` qui nomme chaque fichier de module du dossier, et référence MSForms quand il contient un UserForm. `--name` fixe le nom du projet (celui du dossier par défaut), `--empty` écrit un projet sans fichiers, et `--force` remplace un `.rdproj` existant.|
+|`rdc new <chemin>`|`n`|Fait d'un dossier un espace de travail : écrit un `.rdproj` qui nomme chaque fichier de module du dossier, et référence MSForms quand il contient un UserForm. Crée aussi un dossier `assets`, pour les fichiers que nomment les formulaires du projet. `--name` fixe le nom du projet (celui du dossier par défaut), `--empty` écrit un projet sans fichiers, et `--force` remplace un `.rdproj` existant.|
 |`rdc import <chemin>`|`i`|Crée le `.rdproj` d'un projet VB6, à côté de son `.vbp` (voir [Projets VB6](vb6-projects.fr.md)). `--force` remplace un `.rdproj` existant.|
 |`rdc port <chemin>`|`p`|Porte un formulaire VB6 ou un UserForm vers RDForms : un formulaire, ou chaque formulaire du projet dans un dossier (ci-dessous).|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
@@ -213,6 +213,8 @@ Le programme affiche ses boîtes de dialogue comme `rdc run`, et son code de sor
 
 Un programme construit appelle le monde extérieur (une procédure déclarée par `Declare`, un objet d'un serveur d'automation) comme `rdc run`, par un
 second processus : son propre exécutable, relancé comme son hôte externe, qui se termine avec lui.
+
+Un programme construit ou composé emporte les images que ses formulaires RDForms nomment par le chemin d'un fichier (`Icon="assets/app.ico"`), relatif au dossier du projet. `rdc build` et `rdc compose` refusent un projet dont un formulaire nomme une image absente ou qui ne peut pas être affichée. `rdc run` montre un tel formulaire sans l'image, et journalise un avertissement.
 
 Un programme construit s'exécute selon la plus stricte de deux politiques d'exécution : celle que la plateforme lui donnait quand il a été construit,
 et celle que donne le fichier `platform-settings.json` de son propre dossier là où il s'exécute
