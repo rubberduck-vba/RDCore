@@ -41,7 +41,8 @@ internal sealed class InProcessPlatform : IAsyncDisposable
     /// <param name="project">The folder of the project the host runs.</param>
     /// <param name="runsOneProgram">Whether the platform is a debug adapter's, and not a language server's.</param>
     /// <param name="libraries">Where the libraries are found; there is none when <see langword="null"/>.</param>
-    public InProcessPlatform(MockFileSystem files, string project, bool runsOneProgram, ILibrarySource? libraries = null)
+    /// <param name="language">The language the host is started with; the default profile's when <see langword="null"/>.</param>
+    public InProcessPlatform(MockFileSystem files, string project, bool runsOneProgram, ILibrarySource? libraries = null, SupportedLanguage? language = null)
     {
         _files = files;
         _root = Path.Combine(Workspace, project);
@@ -49,7 +50,7 @@ internal sealed class InProcessPlatform : IAsyncDisposable
             new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = _root } });
         Projects = TestProjectFileLoader.Of(files);
         var source = libraries ?? new DirectoryLibrarySource(files, string.Empty);
-        var profile = RuntimeEnvironmentProfile.Default;
+        var profile = RuntimeEnvironmentProfile.Default with { Language = language ?? RuntimeEnvironmentProfile.Default.Language };
         var details = Substitute.For<IErrorDetailsRecorder>();
         Session = new EnvironmentSessionProvider(
             profile, files, NullLogger<EnvironmentSessionProvider>.Instance, source, sessionFileSystem: files, options: Options);
