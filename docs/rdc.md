@@ -115,7 +115,7 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 
 |Command|Alias|What it does|
 |---|---|---|
-|`rdc new <path>`|`n`|Makes a workspace of a folder: writes a `.rdproj` that names each module file the folder holds, and references MSForms when it holds a UserForm. `--name` sets the project's name (the folder's by default), `--empty` writes a project with no files, and `--force` replaces an existing `.rdproj`.|
+|`rdc new <path>`|`n`|Makes a workspace of a folder: writes a `.rdproj` that names each module file the folder holds, and references MSForms when it holds a UserForm. It also creates an `assets` folder, for the files that the project's forms name. `--name` sets the project's name (the folder's by default), `--empty` writes a project with no files, and `--force` replaces an existing `.rdproj`.|
 |`rdc import <path>`|`i`|Makes the `.rdproj` of a VB6 project, next to its `.vbp` (see [VB6 projects](vb6-projects.md)). `--force` replaces an existing `.rdproj`.|
 |`rdc port <path>`|`p`|Ports a VB6 form or a UserForm to RDForms: a form, or each form of the project in a folder (below).|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
@@ -201,6 +201,8 @@ The program shows its dialogs as `rdc run` does, and its exit code says how it r
 
 A built program calls the outside world (a `Declare`d procedure, an automation server's object) as `rdc run` does, through a second process: its own
 executable, started again as its external host, which ends with it.
+
+A built or composed program carries the pictures that its RDForms forms name by the path of a file (`Icon="assets/app.ico"`), relative to the project's folder. `rdc build` and `rdc compose` refuse a project with a form that names a picture that is missing or cannot be shown. `rdc run` shows such a form without the picture, and logs a warning.
 
 A built program runs under the stricter of two execution policies: the one the platform gave it when it was built, and the one the
 `platform-settings.json` file in its own folder gives where it runs ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)).
