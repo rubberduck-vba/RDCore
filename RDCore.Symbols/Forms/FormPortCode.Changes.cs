@@ -31,7 +31,7 @@ internal sealed partial class FormPortCode
 
     private static readonly string[] Inherited = [Properties.BackColor.Name, Properties.ForeColor.Name, Properties.RightToLeft.Name];
 
-    // the controls that no other kind of the library's goes under, by what a container shows over what: 0 is under all the others.
+    // the layer of a control, by what the library shows over what in a container: a control of a higher layer is always over one of a lower one.
     private int LayerOf(FormControlDescriptor control) => LayerOf(control.Class.Name);
 
     private int LayerOf(string? name) => (_map.Library == FormsPortMap.VB6.Library, name) switch

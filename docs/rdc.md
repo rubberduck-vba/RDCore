@@ -294,9 +294,9 @@ lists the lines it changed. In a VB6 form's code, where a pixel is 15 twips:
 |`(Screen.Width - Me.Width) / 2`|`(VB.Screen.Width - CSng(Me.Width * 15)) / 2`|
 |`Me.Scale`|`Me.ScaleMode = 1`|
 
-An RDForms form names its default and its cancel button, and no button has a `Default` or a `Cancel`. In a VB6 form and in a UserForm, the port writes the form's
-name for the button where the code shows which button it is: one the designer declares, or a variable that is only ever given such buttons of the form. `False`
-clears the name only where it is that button's:
+An RDForms form names its default and its cancel button, and no button has a `Default` or a `Cancel`. In a VB6 form and in a UserForm, the port writes the
+form's name for the button where the code shows which button it is: one the designer declares, or a variable that is only ever given such buttons of the form.
+`False` clears the name only where it is that button's:
 
 |Code|Rewritten|
 |---|---|
@@ -415,16 +415,16 @@ These lines are the ones to look for in a VB6 form:
 - The position and the size of a control stay as they are written when the form or its code sets a `ScaleMode` other than twips. They are right when every
   scale is in pixels and no code changes it, and have a warning otherwise.
 - `Default` and `Cancel`, where the port cannot tell which button of which form the line means, such as an element of an array that a variable holds. The same
-  goes for a form that a function gives, where the port would have to call the function again. Give the form's `DefaultButtonName` or `CancelButtonName` the
-  button's name instead.
-- `Align`, set on a variable, when the form has a PictureBox in a Frame or in another PictureBox. `Align` moves nothing there in VB6, and `Dock` docks the control. Where
-  the code names such a control, the port leaves the line, which goes on moving nothing.
-- `ZOrder`, in a container that has Labels, Images, Shapes or Lines and other controls too. VB6 always shows the first kind under the others. RDForms puts a control
-  over or under any other.
-- `Load` of an element of a control array, and `Controls.Add`. The new control is over the others in RDForms. In VB6, a new Label or Image is under the other Labels and Images.
-  The form has one warning for these and for `ZOrder`, which names each control.
-- A control that overlaps two docked ones, over the first and under the second. An RDForms form stacks its docked controls in the order they dock in, so it may not
-  show both as VB6 did. The warning names the two controls.
+  goes for a form that a function gives, where the port would have to call the function again, and for a form that a module's variable holds, in a `With` block
+  on the button. Give the form's `DefaultButtonName` or `CancelButtonName` the button's name instead.
+- `Align`, set on a variable, when a Frame or a PictureBox of the form holds a PictureBox or another control with an `Align`. `Align` moves nothing there in
+  VB6, and `Dock` docks the control. Where the code names such a control, the port leaves the line, which goes on moving nothing.
+- `ZOrder` that brings a Label, an Image, a Shape or a Line over the other controls of its container, or sends another control under them. VB6 always shows
+  those four under the others. RDForms puts a control over or under any other.
+- `Load` of an element of a control array, and `Controls.Add`. The new control is over the others in RDForms. In VB6, a new Label or Image is under the other
+  Labels and Images. The form has one warning for these and for `ZOrder`, which lists them.
+- A control that overlaps two docked ones, over the first and under the second. An RDForms form stacks its docked controls in the order they dock in, so it may
+  not show both as VB6 did. The warning names the control and the docked control that RDForms stacks the other way round.
 - A PictureBox that the code makes with `Controls.Add` is in pixels in RDForms, and in twips in VB6. The port sets its `ScaleMode` to 1 on the same line,
   where the PictureBox is given to a variable or has a name the port can write again. Any other has a warning.
 
@@ -530,9 +530,9 @@ port rewrites the ProgID, and the warning says what is left to do: `Me.Controls.
 RDForms form's `Controls` holds the controls in its frames and pages too. The lengths and the ProgIDs reached through the `Controls` of a `Frame` or a `Page`
 keep their warnings.
 
-It also warns, once for the form, about a `ZOrder` or a `Controls.Add` that reaches another kind of control, as Microsoft Forms always shows a ListBox over every other control, and a Frame or a MultiPage
-over all but a ListBox. It warns about the `InsideWidth` and `InsideHeight` of a Frame or a Page, which has neither in RDForms, about the `Scroll` handler of the form or of a
-Frame, and about any other member that RDForms does differently.
+It also warns, once for the form, about a `ZOrder` or a `Controls.Add` that reaches another kind of control, as Microsoft Forms always shows a ListBox over
+every other control, and a Frame or a MultiPage over all but a ListBox. It warns about the `InsideWidth` and `InsideHeight` of a Frame or a Page, which has
+neither in RDForms, about the `Scroll` handler of the form or of a Frame, and about any other member that RDForms does differently.
 
 A UserForm's `Show` waits until the form closes or hides, unless its `ShowModal` is False. An RDForms form's `Show` does not wait. So that the code still waits,
 the port writes `Board.Show` as `Board.Show vbModal`. A `Show` with an argument stays as it is, as does the `Show` of a UserForm whose `ShowModal` is False. A
