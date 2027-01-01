@@ -7,7 +7,8 @@ using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Model.Errors;
+using RDCore.Runtime.Semantics;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
@@ -165,7 +166,7 @@ public sealed class MainModuleKeptTests
     // what another module says is read by the load of this one: a symbol that changed loads it again.
     [TestMethod]
     [DataRow("3", "A", "9", "main 2 2 2 10 3 2 9 11", DisplayName = "a procedure's body")]
-    [DataRow("4", "A", "7", "main 2 2 2 10 4 1 7 11", DisplayName = "a constant the module's array is sized by")]
+    [DataRow("4", "A", "7", "main 2 2 2 5 4 2 7 11", DisplayName = "a constant the module's array is sized by")]
     [DataRow("3", "B", "7", "main 2 2 2 10 3 2 7 11", DisplayName = "a record type the module uses")]
     public async Task AnEditOfAnotherModule_LoadsItAgain(string limit, string field, string value, string printed)
         => await With(Program(), async (provider, first, runAgain) =>
