@@ -446,7 +446,7 @@ Voici les lignes à chercher dans un formulaire VB6 :
   le contrôle. Si le code nomme un tel contrôle, le portage laisse la ligne, qui continue de ne rien déplacer.
 - `ZOrder`, dans un conteneur qui a des Label, des Image, des Shape ou des Line, et d'autres contrôles aussi. VB6 montre toujours les premiers sous les autres.
   RDForms met un contrôle par-dessus ou par-dessous n'importe quel autre.
-- `Load` d'un élément d'un tableau de contrôles, et `Controls.Add`. Le nouveau contrôle est par-dessus les autres dans RDForms, et sous ceux de sa sorte dans VB6.
+- `Load` d'un élément d'un tableau de contrôles, et `Controls.Add`. Le nouveau contrôle est par-dessus les autres dans RDForms. Dans VB6, un nouveau Label ou une nouvelle Image est sous les autres Label et Image.
   Le formulaire a un seul avertissement pour ceux-ci et pour `ZOrder`, qui nomme chaque contrôle.
 - Un contrôle qui chevauche deux contrôles ancrés, par-dessus le premier et par-dessous le second. Un formulaire RDForms empile ses contrôles ancrés dans l'ordre
   où ils s'ancrent : il ne peut pas toujours montrer les deux comme VB6. L'avertissement nomme les deux contrôles.

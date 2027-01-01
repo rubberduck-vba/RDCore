@@ -421,8 +421,8 @@ These lines are the ones to look for in a VB6 form:
   the code names such a control, the port leaves the line, which goes on moving nothing.
 - `ZOrder`, in a container that has Labels, Images, Shapes or Lines and other controls too. VB6 always shows the first kind under the others. RDForms puts a control
   over or under any other.
-- `Load` of an element of a control array, and `Controls.Add`. The new control is over the others in RDForms, and under those of its kind in VB6. The form has one
-  warning for these and for `ZOrder`, which names each control.
+- `Load` of an element of a control array, and `Controls.Add`. The new control is over the others in RDForms. In VB6, a new Label or Image is under the other Labels and Images.
+  The form has one warning for these and for `ZOrder`, which names each control.
 - A control that overlaps two docked ones, over the first and under the second. An RDForms form stacks its docked controls in the order they dock in, so it may not
   show both as VB6 did. The warning names the two controls.
 - A PictureBox that the code makes with `Controls.Add` is in pixels in RDForms, and in twips in VB6. The port sets its `ScaleMode` to 1 on the same line,

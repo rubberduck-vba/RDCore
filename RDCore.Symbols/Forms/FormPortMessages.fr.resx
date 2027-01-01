@@ -259,7 +259,7 @@
     <value>Align s'appelle Dock dans RDForms. Si le contrôle est dans un Frame ou une PictureBox, Align ne déplace rien dans Visual Basic 6.0, et Dock l'y ancre. Écrivez Dock seulement pour les contrôles qui sont sur le formulaire même.</value>
   </data>
   <data name="OrderOfVisualBasic" xml:space="preserve">
-    <value>Dans RDForms, ZOrder met un contrôle par-dessus ou par-dessous n'importe quel autre, et un contrôle que le code ajoute va par-dessus les autres. Dans Visual Basic 6.0, un contrôle que le code ajoute va sous les autres de sa sorte, et un Label, une Image, une Shape et une Line sont toujours sous les autres contrôles. Vérifiez lequel paraît là où ils se chevauchent : {0}.</value>
+    <value>Dans RDForms, ZOrder met un contrôle par-dessus ou par-dessous n'importe quel autre, et un contrôle que le code ajoute va par-dessus les autres. Dans Visual Basic 6.0, un Label ou une Image que le code ajoute va sous les autres Label et Image, et un Label, une Image, une Shape et une Line sont toujours sous les autres contrôles. Vérifiez lequel paraît là où ils se chevauchent : {0}.</value>
   </data>
   <data name="OrderOfMSForms" xml:space="preserve">
     <value>Dans RDForms, ZOrder met un contrôle par-dessus ou par-dessous n'importe quel autre, et un contrôle que le code ajoute va par-dessus les autres. Dans Microsoft Forms, un ListBox est toujours par-dessus les autres contrôles, et un Frame et un MultiPage par-dessus tous sauf un ListBox. Vérifiez lequel paraît là où ils se chevauchent : {0}.</value>
