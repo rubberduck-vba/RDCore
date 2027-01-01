@@ -91,8 +91,8 @@ public sealed class PortCommandTests
         => FormPorter.Format("AtLine", Path.GetFileName(file),
             $"{Array.FindIndex(fileSystem.File.ReadAllLines(Path.Combine(Root, file)), line => line.Contains(text, StringComparison.Ordinal)) + 1}", string.Empty);
 
-    // what the port says of ExampleView's designer: a border and a back style that RDForms has no property for.
-    private const int ExampleViewWarnings = 4;
+    // what the port says of ExampleView's designer: the border of its Frame, which RDForms has no property for.
+    private const int ExampleViewWarnings = 1;
 
     private static string Done(int ported, int forms, int warnings) => string.Format(CLI.Resources.Port_Done, ported, forms, warnings);
 
