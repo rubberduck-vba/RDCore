@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -28,6 +29,7 @@ public sealed class KeptProjectsTests
             ProjectsOf(("Game", [], null, "Rules", Rules), ("Tests", ["Game"], null, "Checks", "Public Sub Check() | End Sub")), "Game", runsOneProgram: false);
         platform.State.OnInitialize();
         await platform.Services.GetRequiredService<IWorkspaceService>().LoadAsync(FolderOf("Game"), [FolderOf("Game"), FolderOf("Tests")]);
+        Documents(platform).Open(RulesUri, Module("Rules", Rules), 1);
 
         // what the parses of the first request change is another state to the second.
         _ = await PartAsync(platform, RulesUri);
@@ -62,11 +64,9 @@ public sealed class KeptProjectsTests
     public async Task AnEdit_IsReadByTheNextRequest_InItsProjectAndInTheOneThatReferencesIt()
     {
         await using var platform = await LoadedAsync();
-        var documents = platform.Services.GetRequiredService<IWorkspaceDocumentService>();
-        documents.Open(RulesUri, Module("Rules", Rules), 1);
         Assert.IsFalse(Knows(await PartAsync(platform, ChecksUri), "Hits"));
 
-        documents.Change(RulesUri, 2, [new TextDocumentContentChangeEvent { Text = Module("Rules", Rules.Replace("Shots", "Hits")) }]);
+        Documents(platform).Change(RulesUri, 2, [new TextDocumentContentChangeEvent { Text = Module("Rules", Rules.Replace("Shots", "Hits")) }]);
 
         Assert.IsTrue(Knows(await PartAsync(platform, RulesUri), "Hits"));
         Assert.IsTrue(Knows(await PartAsync(platform, ChecksUri), "Hits"));
@@ -99,6 +99,56 @@ public sealed class KeptProjectsTests
 
             Assert.AreNotSame(before, await PartAsync(platform, RulesUri));
         }
+    }
+
+    // a module, a project file or a folder that is another, by the way it comes to be: none is missed by what is kept.
+    public static IEnumerable<object[]> Changes =>
+    [
+        ["a module opened", (InProcessPlatform platform) => { Documents(platform).Open(ChecksUri, Module("Checks", ""), 1); return Task.CompletedTask; }],
+        ["a module closed", (InProcessPlatform platform) => Documents(platform).CloseAsync(RulesUri)],
+        ["a module renamed", (InProcessPlatform platform) =>
+        {
+            Assert.IsTrue(Documents(platform).Move(new(RulesUri), new(new Uri(RulesUri, "Moved.bas"))));
+            return Task.CompletedTask;
+        }],
+        ["a module removed", (InProcessPlatform platform) => { Documents(platform).Leave(new(RulesUri), FolderOf("Game")); return Task.CompletedTask; }],
+        ["a constant of conditional compilation", async (InProcessPlatform platform) =>
+        {
+            var files = platform.Services.GetRequiredService<IFileSystem>();
+            var path = Path.Combine(FolderOf("Game"), ProjectFile.FileName);
+            files.File.WriteAllText(path, files.File.ReadAllText(path).Replace("\"ProjectInfo\": {", "\"ProjectInfo\": { \"PrecompilerConstants\": { \"X\": \"1\" }, "));
+            await platform.Services.GetRequiredService<IProjectFileService>().LoadAsync(FolderOf("Game"));
+        }],
+        ["the workspace loaded again", (InProcessPlatform platform)
+            => platform.Services.GetRequiredService<IWorkspaceService>().LoadAsync(FolderOf("Game"), [FolderOf("Game"), FolderOf("Tests")])],
+    ];
+
+    private static IWorkspaceDocumentService Documents(InProcessPlatform platform) => platform.Services.GetRequiredService<IWorkspaceDocumentService>();
+
+    [TestMethod]
+    [DynamicData(nameof(Changes))]
+    public async Task AChange_IsReadByTheNextRequest(string what, Func<InProcessPlatform, Task> change)
+    {
+        await using var platform = await LoadedAsync();
+        var before = await PartAsync(platform, ChecksUri);
+
+        await change(platform);
+
+        Assert.AreNotSame(before, await PartAsync(platform, ChecksUri), what);
+    }
+
+    [TestMethod]
+    public async Task AFolderThatIsRemovedAndAdded_IsReadByTheNextRequest()
+    {
+        await using var platform = await LoadedAsync();
+        var workspace = platform.Services.GetRequiredService<IWorkspaceService>();
+        var before = await PartAsync(platform, ChecksUri);
+
+        await workspace.ChangeFoldersAsync([], [FolderOf("Tests")]);
+        Assert.IsNull((await platform.Services.GetRequiredService<RenameService>().ComposeAsync(CancellationToken.None))!.DocumentOf(ChecksUri));
+        await workspace.ChangeFoldersAsync([FolderOf("Tests")], []);
+
+        Assert.AreNotSame(before, await PartAsync(platform, ChecksUri));
     }
 
     // the state is read before the modules are: a parse that is replaced while they are read, such as by the choice of another #If branch, is another state.
