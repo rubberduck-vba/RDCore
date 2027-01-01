@@ -532,6 +532,8 @@ public sealed class FormPortCodeTests
         "Dim p As Object | If n > 0 Then Set p = Me.Controls.Add(\"RDForms.PictureBox\", s): p.ScaleMode = 1 Else Beep", "")]
     [DataRow("Me.Controls.Add \"VB.PictureBox\", \"pic\"", "Me.Controls.Add \"RDForms.PictureBox\", \"pic\": Me.Controls(\"pic\").ScaleMode = 1", "")]
     [DataRow("Call Controls.Add(\"VB.PictureBox\", s)", "Call Controls.Add(\"RDForms.PictureBox\", s): Controls(s).ScaleMode = 1", "")]
+    [DataRow("Const Named As String = \"pic\" | Controls.Add \"VB.PictureBox\", Named",
+        "Const Named As String = \"pic\" | Controls.Add \"RDForms.PictureBox\", Named: Controls(Named).ScaleMode = 1", "", DisplayName = "a constant")]
     [DataRow("Controls.Add \"VB.PictureBox\", \"pic\" & n", "Controls.Add \"RDForms.PictureBox\", \"pic\" & n",
         "AnotherResult AddedScale: Controls.Add \"RDForms.PictureBox\", \"pic\" & n")]
     [DataRow("With Controls.Add(\"VB.PictureBox\", \"pic\") | .Visible = True | End With",
