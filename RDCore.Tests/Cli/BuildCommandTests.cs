@@ -433,14 +433,14 @@ public sealed class BuildCommandTests
         CompiledExecutionTests.RequirePayloads();
         // rdc registers the reader of RDForms documents as it starts.
         RDCore.SDK.Workspace.Forms.FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
-        var picture = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Png(4, 4);
+        var picture = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Icon(1, 16);
         var fileSystem = WithTheFormsHost(Files(("Program.bas", Program), ("Form1.rdform", Module("Form1")), ("Form1.xaml",
-            "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\"><Image Name=\"imgLogo\" Picture=\"assets/logo.png\" /></Form>")), published: false);
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\" Icon=\"assets/app.ico\" />")), published: false);
         fileSystem.File.WriteAllText(Path.Combine(Root, ProjectFile.FileName),
-            """{ "Version": "1.1", "ProjectInfo": { "Name": "Hello", "Modules": [ "Program.bas", "Form1.rdform" ], "References": [ { "Name": "RDForms" } ] } }""");
+            """{ "Version": "1.1", "ProjectInfo": { "Name": "Hello", "Modules": [ "Program.bas", "Form1.rdform" ] } }""");
         if (isThere)
         {
-            fileSystem.AddFile(Path.Combine(Root, "assets", "logo.png"), new MockFileData(picture));
+            fileSystem.AddFile(Path.Combine(Root, "assets", "app.ico"), new MockFileData(picture));
         }
 
         var (command, messages) = Command(fileSystem);
@@ -451,7 +451,7 @@ public sealed class BuildCommandTests
         Assert.AreEqual(isThere ? 0 : 1, exit, said);
         if (!isThere)
         {
-            Assert.Contains("assets/logo.png", said);
+            Assert.Contains("assets/app.ico", said);
             Assert.IsFalse(fileSystem.File.Exists(Path.Combine(Output, "Hello.dll")));
             return;
         }
