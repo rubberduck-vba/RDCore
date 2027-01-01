@@ -1,5 +1,6 @@
 using RDCore.Forms.Model;
 using RDCore.Forms.Porting;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;

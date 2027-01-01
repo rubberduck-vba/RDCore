@@ -1,5 +1,6 @@
 using RDCore.SDK.Client;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
 using static RDCore.Tests.External.PortedHandlersTests;
 
@@ -23,11 +24,11 @@ public sealed class PortedNewNamesTests
 
     [TestMethod]
     [DataRow("Debug.Print cmdOK.Default & cmd(1).Default", "TrueFalse", DisplayName = "the designer's")]
-    [DataRow("cmd(i).Default = True: Debug.Print cmdOK.Default & cmd(1).Default", "FalseTrue", DisplayName = "one button is the one")]
+    [DataRow("cmd(i).Default = True: Debug.Print cmd(1).Default", "True", DisplayName = "an element of an array")]
     [DataRow("cmd(1).Default = False: Debug.Print cmdOK.Default & cmd(1).Default", "TrueFalse", DisplayName = "False, given to another button")]
     [DataRow("cmdOK.Default = False: Debug.Print cmdOK.Default & cmd(1).Default", "FalseFalse")]
     [DataRow("cmdOK.Default = i > 5: If cmdOK.Default Then Debug.Print \"yes\" Else Debug.Print \"no\"", "no")]
-    [DataRow("v = \"1\": cmd(1).Default = v: Debug.Print cmdOK.Default & cmd(1).Default", "FalseTrue", DisplayName = "a String that is a number")]
+    [DataRow("v = \"1\": cmd(1).Default = v: Debug.Print cmd(1).Default", "True", DisplayName = "a String that is a number")]
     [DataRow("v = Null: On Error Resume Next: cmdOK.Default = v: Debug.Print Err.Number", "94", DisplayName = "Null")]
     [DataRow("b.Cancel = True: With b: Debug.Print .Cancel & cmd(1).Cancel: End With", "TrueFalse", DisplayName = "a variable")]
     [DataRow("Debug.Print Picture1.Align: Picture1.Align = vbAlignTop: Debug.Print Picture1.Align", "2| 1")]

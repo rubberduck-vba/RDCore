@@ -400,8 +400,9 @@ public static class FormPorter
 
         IEnumerable<ComponentInstance> Changed(FormCodeChange change) => change switch
         {
-            { IsOfAnyObject: true } => form.Components.Where(component => !ReferenceEquals(component, form.Root)
-                && (change.Class is null || string.Equals(component.Class.ClassName, change.Class.Split('.')[^1], StringComparison.OrdinalIgnoreCase))),
+            // the form is one of them: a variable As Object holds it as well as a control of it.
+            { IsOfAnyObject: true } => form.Components.Where(component => change.Class is null
+                || string.Equals(component.Class.ClassName, change.Class.Split('.')[^1], StringComparison.OrdinalIgnoreCase)),
             { Control: null } => [form.Root],
             _ => form.Components.Where(component => !ReferenceEquals(component, form.Root)
                 && string.Equals(component.Name, change.Control, StringComparison.OrdinalIgnoreCase) && (change.Index is null || change.Index == component.Index)),

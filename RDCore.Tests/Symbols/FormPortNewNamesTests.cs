@@ -117,7 +117,7 @@ public sealed class FormPortNewNamesTests
     [DataRow("Dim t As Ticket | Set t = New Ticket | t.Default = True", DisplayName = "a class of the project")]
     public async Task ANameThatIsNoButtonsProperty_Stands(string statements)
     {
-        Companioned[] files = [Order(statements), ("Ticket.cls", Lines("Attribute VB_Name = \"Ticket\"", "Option Explicit", "Public Default As Boolean"), default)];
+        Companioned[] files = [Order(statements), ("Ticket.cls", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Ticket\"", "Option Explicit", "Public Default As Boolean"), default)];
 
         Assert.AreEqual($"{Header} | {statements} | End Sub", await CodeAfterPort("Order", "Order.rdform", files));
         Assert.AreEqual(string.Empty, await WarnedFor("Order", files));

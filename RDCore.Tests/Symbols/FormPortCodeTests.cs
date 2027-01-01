@@ -722,7 +722,7 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub Text1_DblClick() ' twice | End Sub", "Private Sub Text1_DblClick(Cancel As Boolean) ' twice | End Sub")]
     [DataRow("Private Sub Cell_DblClick(Index As Integer) | End Sub", "Private Sub Cell_DblClick(Index As Integer, Cancel As Boolean) | End Sub")]
     [DataRow("Private Sub Form_DblClick() |     cmdOK.Cancel = True | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub",
-        "Private Sub Form_DblClick(Cancel As Boolean) |     cmdOK.Cancel = True | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub")]
+        "Private Sub Form_DblClick(Cancel As Boolean) |     Me.CancelButtonName = \"cmdOK\" | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub")]
     public async Task ADblClickHandler_TakesCancel(string code, string written)
     {
         Assert.AreEqual(written, await BoardAfterPort(code));
