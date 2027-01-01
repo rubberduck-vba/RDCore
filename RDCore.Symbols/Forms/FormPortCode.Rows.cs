@@ -43,7 +43,7 @@ internal sealed partial class FormPortCode
         if (isList && of is not null && IsShownToBeTheForms(receiver))
         {
             return Use(access.Member, name, [new(access.Member.SourceLocation.Uri, access.Member.SourceLocation.Range, "", "", RowsMember)],
-                _parents[access] is AssignmentStatementNode { Kind: not AssignmentKind.Set } given && ReferenceEquals(given.Target, access) && !IsAnArray(given.Value)
+                _parents[access] is AssignmentStatementNode { Kind: not AssignmentKind.Set } filled && ReferenceEquals(filled.Target, access) && !IsAnArray(filled.Value)
                     ? new(FormCodeEffect.Fails, "RowsGiven", RowsMember) { Unknown = "UnknownArray" } : null);
         }
 
