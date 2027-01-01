@@ -108,7 +108,7 @@ public sealed class DesignerPanelTests
             Kind = DesignerActionKind.Add, ClassName = "TextBox", Container = Named("grdFields"), Slot = slot.Slot, Left = 124, Top = 218, Width = 64, Height = 24,
         });
         var added = lines.Single(line => line.StartsWith("<TextBox"));
-        foreach (var written in new[] { "Row=\"1\"", "Column=\"1\"", "Left=\"8\"", "Top=\"8\"", "Width=\"64\"", "Height=\"24\"" })
+        foreach (var written in new[] { " GridRow=\"1\"", " GridColumn=\"1\"", "Left=\"8\"", "Top=\"8\"", "Width=\"64\"", "Height=\"24\"" })
         {
             StringAssert.Contains(added, written);
         }
