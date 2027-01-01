@@ -71,6 +71,7 @@ public static class FormDrawingServer
         private DesignerShowResult Show(DesignerShowParams request)
         {
             var (form, read) = Open(request.Uri, request.Text, request.Pages);
+            form.IsDark = request.IsDark;
             return read.Form is null
                 ? ResultOf(read, request.Text, [], null)
                 : ResultOf(read, request.Text, form.Places, form.Draw(request.Scale));
@@ -105,6 +106,8 @@ public static class FormDrawingServer
                 DesignerActionKind.Add => form.Add(text, action.ClassName ?? string.Empty, Named(action.Container), action.Page, action.Slot,
                     action.Left, action.Top, action.Width, action.Height, culture),
                 DesignerActionKind.Move => form.Move(text, ControlsOf(action), Named(action.Container), action.Page, action.Slot, action.Left, action.Top, culture),
+                DesignerActionKind.Arrange => form.Arrange(text, ControlsOf(action), ArrangementOf(action.Arrangement), culture),
+                DesignerActionKind.Set when FormDesign.SetsWithPicture(action.Property) => form.SetAnchor(text, ControlsOf(action), action.Value, culture),
                 DesignerActionKind.Step => form.Step(text, ControlsOf(action), SideOf(action.Direction), culture),
                 _ => throw new InvalidOperationException($"'{action.Kind}' is not an edit that needs the picture."),
             };
@@ -157,6 +160,22 @@ public static class FormDrawingServer
         DesignerSide.Right => DockSide.Right,
         DesignerSide.Bottom => DockSide.Bottom,
         _ => DockSide.None,
+    };
+
+    private static DesignArrangement ArrangementOf(DesignerArrangement arrangement) => arrangement switch
+    {
+        DesignerArrangement.Lefts => DesignArrangement.Lefts,
+        DesignerArrangement.Centers => DesignArrangement.Centers,
+        DesignerArrangement.Rights => DesignArrangement.Rights,
+        DesignerArrangement.Tops => DesignArrangement.Tops,
+        DesignerArrangement.Middles => DesignArrangement.Middles,
+        DesignerArrangement.Bottoms => DesignArrangement.Bottoms,
+        DesignerArrangement.Widths => DesignArrangement.Widths,
+        DesignerArrangement.Heights => DesignArrangement.Heights,
+        DesignerArrangement.Sizes => DesignArrangement.Sizes,
+        DesignerArrangement.SpaceAcross => DesignArrangement.SpaceAcross,
+        DesignerArrangement.SpaceDown => DesignArrangement.SpaceDown,
+        _ => DesignArrangement.None,
     };
 
     private static DesignerDropSlot SlotOf(DesignSlot slot) => new()
@@ -217,6 +236,7 @@ public static class FormDrawingServer
             Handles = HandlesOf(place.Dock),
             Pages = place.Pages,
             SelectedPage = place.SelectedPage,
+            Tabs = [.. place.Tabs.Select(BoundsOf)],
             StandIn = place.Failure,
         };
     }

@@ -5,12 +5,15 @@ using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.External.Client;
 using RDCore.Forms.Design;
 using RDCore.LanguageServer.Designer;
+using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
+using RDCore.SDK.Workspace;
 using System.Globalization;
+using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 
 namespace RDCore.Tests.LanguageServer;
@@ -387,8 +390,7 @@ public sealed class FormDrawingTests
 
     // a view newer than the platform asks for what this server does not do.
     [TestMethod]
-    [DataRow("order", DisplayName = "an action the protocol has")]
-    [DataRow("upgrade", DisplayName = "another")]
+    [DataRow("upgrade", DisplayName = "an action the protocol has")]
     [DataRow("spin", DisplayName = "one it does not have")]
     [DataRow(99, DisplayName = "a number it does not have")]
     public async Task AnActionTheServerDoesNotDo_IsRefused(object kind)
@@ -455,7 +457,7 @@ public sealed class FormDrawingTests
     }
 
     // nothing here asks of the code: DesignerCodeTests does.
-    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, null!, null!, null!), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance);
+    private static DesignerRequests Requests(FormDrawing drawing) => new(drawing, new DesignerCode(null!, Substitute.For<IWorkspaceProjects>(), new MockFileSystem(), () => SupportedLanguages.VB6), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance);
 
     [TestMethod]
     public async Task ShowSaysTheTabOrder_AndAFontIsReadAndSetByItsWeight()

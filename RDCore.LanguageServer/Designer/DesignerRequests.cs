@@ -28,6 +28,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         AnswerAlone<DesignerToolboxParams, DesignerToolboxResult>(RDCorePlatformProtocol.DesignerToolbox, (request, _) => Task.FromResult(Toolbox(request)));
         AnswerAlone<DesignerDropParams, DesignerDropResult>(RDCorePlatformProtocol.DesignerDrop, DropAsync);
         AnswerAlone<DesignerEditParams, DesignerEditResult>(RDCorePlatformProtocol.DesignerEdit, EditAsync);
+        AnswerAlone<DesignerCopyParams, DesignerCopyResult>(RDCorePlatformProtocol.DesignerCopy, (request, token) => Task.Run(() => CopyOf(request), token));
         Answer<DesignerHandlerParams, DesignerHandlerResult>(RDCorePlatformProtocol.DesignerHandler, code.HandlerAsync);
         Answer<DesignerEventsParams, DesignerEventsResult>(RDCorePlatformProtocol.DesignerEvents, code.EventsAsync);
         Answer<DesignerRenameParams, DesignerRenameResult>(RDCorePlatformProtocol.DesignerRename, code.RenameAsync);
@@ -78,6 +79,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
         var controls = request.DesignerVersion < DesignerServerCapability.Layout ? WithoutUnnamedPanels(shown.Controls) : shown.Controls;
         return shown with
         {
+            IsOutsideProject = code.IsOutsideProject(request.Uri),
             Controls = [.. controls.Select(control => elements[control.Control is { } name ? Named(name) : null].FirstOrDefault() is { } element
                 ? control with
                 {
@@ -113,7 +115,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
 
     // in the order a list shows them: the groups by the name they are shown under, in the user's language, and the properties of each by theirs.
     public static DesignerPropertiesResult PropertiesOf(DesignerPropertiesParams request)
-        => FormDesign.PropertiesOf(request.Text, [.. request.Controls.Select(Named)], CultureInfo.CurrentUICulture) is not { } properties
+        => FormDesign.PropertiesOf(request.Text, [.. request.Controls.Select(Named)], request.IsDark, CultureInfo.CurrentUICulture) is not { } properties
             ? new DesignerPropertiesResult { Problem = UnknownClassOf(request.Text, request.Controls) ?? DesignerMessages.NoProperties }
             : new DesignerPropertiesResult
             {
@@ -133,6 +135,7 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             DesignEditor.Color => DesignerEditor.Color,
             DesignEditor.Font => DesignerEditor.Font,
             DesignEditor.Items => DesignerEditor.Items,
+            DesignEditor.Sides => DesignerEditor.Sides,
             _ => DesignerEditor.None,
         });
         return new DesignerProperty
@@ -143,8 +146,10 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             Value = property.Value,
             Display = property.Display,
             IsDefault = property.IsDefault,
+            IsInherited = property.IsInherited,
             Editor = editor,
-            Choices = [.. property.Choices.Select(choice => new DesignerChoice { Value = choice.Value, Label = choice.Label })],
+            // a text has none, and neither have the sides for a client that types them.
+            Choices = editor == DesignerEditor.Text ? [] : [.. property.Choices.Select(choice => new DesignerChoice { Value = choice.Value, Label = choice.Label, Color = choice.Color })],
             IsReadOnly = property.IsReadOnly || editor == DesignerEditor.None,
             Font = property.Font is { } font
                 ? new DesignerFont
@@ -207,10 +212,17 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
                 edit = await Task.Run(() => FormDesign.SetItems(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty,
                     [.. items.Select(item => new DesignItem(item.From, item.Values))], culture), token);
                 break;
-            case DesignerActionKind.Set:
+            case DesignerActionKind.Set when !FormDesign.SetsWithPicture(action.Property):
                 edit = await Task.Run(() => FormDesign.Set(text, [.. action.Controls.Select(Named)], action.Property ?? string.Empty, action.Value, FontOf(action.Font), culture), token);
                 break;
-            case DesignerActionKind.Add or DesignerActionKind.Place or DesignerActionKind.Move or DesignerActionKind.Step:
+            case DesignerActionKind.Order:
+                edit = await Task.Run(() => FormDesign.Order(text, [.. action.Controls.Select(Named)], action.ToFront, culture), token);
+                break;
+            case DesignerActionKind.Paste:
+                edit = await Task.Run(() => FormDesign.Paste(text, action.Elements ?? string.Empty, action.Container is { } into ? Named(into) : null, action.Page, culture), token);
+                break;
+            case DesignerActionKind.Add or DesignerActionKind.Place or DesignerActionKind.Move or DesignerActionKind.Step or DesignerActionKind.Arrange:
+            case DesignerActionKind.Set when FormDesign.SetsWithPicture(action.Property):
                 if (await drawing.EditAsync(request, token) is not { } drawn)
                 {
                     return new DesignerEditResult { Problem = DesignerMessages.CannotDraw };
@@ -234,6 +246,12 @@ internal sealed class DesignerRequests(FormDrawing drawing, DesignerCode code, D
             Problem = edit.Problem is null ? null
                 : UnknownClassOf(text, action.Controls.Concat(action.Moves.Select(move => move.Control).OfType<DesignerControlName>())) ?? edit.Problem,
         };
+    }
+
+    public static DesignerCopyResult CopyOf(DesignerCopyParams request)
+    {
+        var copy = FormDesign.Copy(request.Text, [.. request.Controls.Select(Named)], CultureInfo.CurrentUICulture);
+        return new DesignerCopyResult { Elements = copy.Elements, Problem = copy.Problem is null ? null : UnknownClassOf(request.Text, request.Controls) ?? copy.Problem };
     }
 
     // the weight says whether it is bold. No message says the character set: 0 keeps the document's.

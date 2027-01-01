@@ -1,8 +1,12 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using RDCore.LanguageServer.Designer;
+using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics.Refactoring;
+using RDCore.SDK.Workspace;
+using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 
 namespace RDCore.Tests.LanguageServer;
@@ -43,7 +47,7 @@ public sealed class DesignerPanelTests
     private static async Task<T> AskAsync<T>(Func<DesignerRequests, Task<T>> ask)
     {
         using var drawing = new FormDrawing(() => new FormDrawingInProcess(), NullLogger<FormDrawing>.Instance);
-        return await ask(new DesignerRequests(drawing, new DesignerCode(null!, null!, null!, null!), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance));
+        return await ask(new DesignerRequests(drawing, new DesignerCode(null!, Substitute.For<IWorkspaceProjects>(), new MockFileSystem(), () => SupportedLanguages.VB6), new DesignerFiles(null!, null!), NullLogger<DesignerRequests>.Instance));
     }
 
     private static Task<DesignerDropResult> DropAsync(DesignerControlName? container, string? control, string? className = null)
@@ -134,6 +138,103 @@ public sealed class DesignerPanelTests
         var lines = await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Step, Controls = [Named("lstPlaces")], Direction = direction });
 
         StringAssert.Contains(lines.Single(line => line.Contains("lstPlaces")), $"Dock=\"{dock}\"");
+    }
+
+    [TestMethod]
+    [DataRow(DesignerArrangement.Lefts, "Left=\"8\"")]
+    [DataRow(DesignerArrangement.Tops, "Top=\"40\"")]
+    [DataRow(DesignerArrangement.Widths, "Width=\"200\"")]
+    public async Task Controls_AreArranged_AsTheLastOneIs(DesignerArrangement arrangement, string written)
+    {
+        var text = Form.Replace("</Form>", "  <TextBox Name=\"txtLast\" Left=\"8\" Top=\"40\" Width=\"200\" Height=\"24\" />\n</Form>");
+        var edited = await AskAsync(sut => sut.EditAsync(new DesignerEditParams
+        {
+            Uri = Document, Text = text, Action = new DesignerAction { Kind = DesignerActionKind.Arrange, Controls = [Named("cmdFree"), Named("txtLast")], Arrangement = arrangement },
+        }, CancellationToken.None));
+
+        Assert.IsNull(edited.Problem);
+        StringAssert.Contains(RefactorTextEdit.Apply(text, edited.Edits).Split('\n').Single(line => line.Contains("cmdFree")), written);
+    }
+
+    [TestMethod]
+    public async Task AControlHeldToAnotherSide_IsWrittenWhereItIs()
+    {
+        var lines = await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Set, Controls = [Named("cmdFree")], Property = "anchor", Value = "Top, Right" });
+
+        var held = lines.Single(line => line.Contains("cmdFree"));
+        StringAssert.Contains(held, "Anchor=\"Top, Right\"");
+        StringAssert.Contains(held, "Margin=\"0, 0, 368, 0\"");
+    }
+
+    [TestMethod]
+    public async Task ACopy_IsPasted_InFront_AndTheOrderCanBeTurned()
+    {
+        var copy = DesignerRequests.CopyOf(new DesignerCopyParams { Uri = Document, Text = Form, Controls = [Named("cmdFree")] });
+        Assert.IsNull(copy.Problem);
+
+        var pasted = await EditAsync(new DesignerAction { Kind = DesignerActionKind.Paste, Elements = copy.Elements, Container = Named("grdFields") });
+        Assert.AreEqual(Named("cmdFree1"), pasted.Select.Single());
+        StringAssert.Contains(RefactorTextEdit.Apply(Form, pasted.Edits), "cmdFree1");
+
+        var front = await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Order, Controls = [Named("cmdFree")], ToFront = true });
+        StringAssert.Contains(front[^3] + front[^2], "cmdFree");
+        StringAssert.Contains((await LinesAsync(new DesignerAction { Kind = DesignerActionKind.Order, Controls = [Named("dckSides")] }))[1], "dckSides");
+    }
+
+    // what this server has no answer for yet does nothing: no offer is made, and what is asked all the same is refused with a sentence.
+    [TestMethod]
+    public async Task WhatIsNotAnswered_DoesNoHarm_ToAClientThatKnowsIt()
+    {
+        var shown = await ShowAsync(DesignerServerCapability.Layout);
+        Assert.IsNull(shown.Upgrade);
+        var upgrade = await EditAsync(new DesignerAction { Kind = DesignerActionKind.Upgrade });
+        Assert.IsFalse(string.IsNullOrEmpty(upgrade.Problem));
+        Assert.AreEqual(0, upgrade.Edits.Count);
+
+        var image = Form.Replace("<DockPanel", "<Image Name=\"imgLogo\" />\n  <DockPanel");
+        var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = image, Controls = [Named("imgLogo")], DesignerVersion = DesignerServerCapability.Layout });
+        var picture = properties.Properties.Single(each => each.Name == "Picture");
+        Assert.AreEqual((DesignerEditor.None, true), (picture.Editor, picture.IsReadOnly));
+    }
+
+    [TestMethod]
+    public async Task TheTabsOfAMultiPage_AreWithItsPicture()
+    {
+        var text = Form.Replace("</Form>", "  <MultiPage Name=\"mpgAll\" Left=\"8\" Top=\"8\"><Page Name=\"one\" /><Page Name=\"two\" /></MultiPage>\n</Form>");
+        var shown = await AskAsync(sut => sut.ShowAsync(new DesignerShowParams { Uri = Document, Text = text, DesignerVersion = DesignerServerCapability.Layout }, CancellationToken.None));
+
+        var tabs = shown.Controls.Single(each => each.Control == Named("mpgAll")).Tabs;
+        Assert.AreEqual(2, tabs.Count);
+        Assert.IsGreaterThan(tabs[0].Left, tabs[1].Left);
+        Assert.IsTrue(shown.Controls.Where(each => each.Control != Named("mpgAll")).All(each => each.Tabs.Count == 0));
+    }
+
+    [TestMethod]
+    public async Task ADarkEditor_HasADarkPicture_AndDarkColors()
+    {
+        var text = Form.Replace("Name=\"Form1\"", "Name=\"Form1\" Theme=\"System\"");
+        var (light, dark) = (await ShowAsync(false), await ShowAsync(true));
+        Assert.AreNotEqual(light.Picture, dark.Picture);
+        Assert.AreNotEqual(Window(false), Window(true));
+
+        Task<DesignerShowResult> ShowAsync(bool isDark) => AskAsync(sut => sut.ShowAsync(new DesignerShowParams { Uri = Document, Text = text, IsDark = isDark }, CancellationToken.None));
+
+        string? Window(bool isDark) => DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = text, IsDark = isDark }).Properties
+            .Single(each => each.Name == "BackColor").Choices.Single(choice => choice.Value == "Window").Color;
+    }
+
+    [TestMethod]
+    [DataRow(DesignerServerCapability.Layout, DesignerEditor.Sides, 4)]
+    [DataRow(DesignerServerCapability.Code, DesignerEditor.Text, 0)]
+    public void TheSidesOfAnAnchor_AreTicked_OrTypedInAnOlderView(int version, DesignerEditor editor, int sides)
+    {
+        var text = Form.Replace("Height=\"320\"", "Height=\"320\" BackColor=\"#102030\"").Replace("<Label", "<Label BackStyle=\"Opaque\"");
+        var properties = DesignerRequests.PropertiesOf(new DesignerPropertiesParams { Uri = Document, Text = text, Controls = [Named("lblName")], DesignerVersion = version }).Properties;
+
+        var anchor = properties.Single(each => each.Name == "Anchor");
+        Assert.AreEqual((editor, sides, false), (anchor.Editor, anchor.Choices.Count, anchor.IsReadOnly));
+        Assert.IsTrue(properties.Single(each => each.Name == "BackColor").IsInherited);
+        Assert.IsFalse(properties.Single(each => each.Name == "Caption").IsInherited);
     }
 
     [TestMethod]
