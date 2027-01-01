@@ -94,6 +94,54 @@ public sealed class DesignerPanelTests
         }, lines.Where(line => line.Contains("CommandButton")).ToArray());
     }
 
+    // the controls of a container slide over its picture where it makes room for the dragged ones, in the scale and the theme of the form's picture.
+    [TestMethod]
+    [DataRow("the stack", null, null, true)]
+    [DataRow("dckSides", null, null, true)]
+    [DataRow("grdFields", null, null, false, DisplayName = "cells, where nothing makes room")]
+    [DataRow(null, null, null, false, DisplayName = "the form, where nothing makes room")]
+    [DataRow("the stack", "Line", null, false, DisplayName = "a stack that cannot hold the control")]
+    [DataRow("mltPages", null, 1, true, DisplayName = "a panel on the page that the request shows")]
+    public async Task AContainerThatMakesRoom_ComesWithItsPicture_WithoutItsControls(string? container, string? className, int? page, bool hasPicture)
+    {
+        const double scale = 1.5;
+        var text = Form.Replace("</Form>", """
+            <MultiPage Name="mltPages" Left="310" Top="16" Width="160" Height="120"><Page Name="pgOne" /><Page Name="pgTwo"><StackPanel Name="stkOnPage" Width="100" Height="60"><CommandButton Name="cmdOnPage" Width="40" Height="24" /></StackPanel></Page></MultiPage></Form>
+            """).Replace("Name=\"Form1\"", "Name=\"Form1\" Theme=\"System\"");
+        var into = container switch { null => null, "the stack" => Stack, "mltPages" => Named("stkOnPage"), _ => Named(container) };
+        IReadOnlyList<DesignerPage> pages = page is { } shown ? [new DesignerPage { Control = Named("mltPages"), Page = shown }] : [];
+        var request = new DesignerDropParams
+        {
+            Uri = Document, Text = text, Container = into, Controls = className is null ? [Named("cmdFree")] : [], ClassName = className, Scale = scale, IsDark = true, Pages = pages,
+        };
+
+        var drop = await AskAsync(sut => sut.DropAsync(request, CancellationToken.None));
+
+        Assert.AreEqual(className is not null, drop.Problem is not null);
+        Assert.AreEqual(hasPicture, drop.Backdrop is not null);
+        if (drop.Backdrop is not { } backdrop)
+        {
+            return;
+        }
+
+        var form = await AskAsync(sut => sut.ShowAsync(new DesignerShowParams
+        {
+            Uri = Document, Text = text, Scale = scale, IsDark = true, Pages = pages, DesignerVersion = DesignerServerCapability.Layout,
+        }, CancellationToken.None));
+        var client = form.Controls.Single(control => control.Control == into).Client!;
+        Assert.AreEqual((client.Width * scale, client.Height * scale, scale), (backdrop.Width, backdrop.Height, backdrop.Scale));
+
+        using var whole = SkiaSharp.SKBitmap.Decode(form.Picture!.Png);
+        using var alone = SkiaSharp.SKBitmap.Decode(backdrop.Png);
+        // the far corner has no control in it: the two pictures are the same there. The right edge of the first control, which has another colour, shows what is behind it.
+        var corner = (X: alone.Width - 6, Y: alone.Height - 6);
+        Assert.AreEqual(whole.GetPixel((int)(client.Left * scale) + corner.X, (int)(client.Top * scale) + corner.Y), alone.GetPixel(corner.X, corner.Y));
+        var held = form.Controls.First(control => control.Parent == into).Bounds;
+        var (x, y) = ((int)((held.Left + held.Width - client.Left) * scale) - 1, (int)((held.Top + (held.Height / 2) - client.Top) * scale));
+        Assert.AreEqual(alone.GetPixel(corner.X, corner.Y), alone.GetPixel(x, y));
+        Assert.AreNotEqual(alone.GetPixel(x, y), whole.GetPixel((int)(client.Left * scale) + x, (int)(client.Top * scale) + y));
+    }
+
     [TestMethod]
     public async Task AToolDroppedInACell_IsPlacedFromTheCorner_OfTheCell()
     {
