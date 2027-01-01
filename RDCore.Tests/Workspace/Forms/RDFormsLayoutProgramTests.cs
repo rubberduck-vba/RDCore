@@ -40,6 +40,7 @@ public sealed class RDFormsLayoutProgramTests
           <StackPanel Name="StackPanel1" Left="0" Top="0" Width="100" Height="100"><CommandButton Name="cmdInside" /></StackPanel>
           <GridPanel Left="0" Top="100" Width="200" Height="100" ColumnWidths="50, *" RowHeights="20, *"><TextBox Name="txtCity" /></GridPanel>
           <StatusBar Name="StatusBar1" Height="24" />
+          <MultiPage Name="MultiPage1" Left="0" Top="200" Width="100" Height="60"><Page Name="Page1" /></MultiPage>
         </Form>
         """;
 
@@ -180,6 +181,9 @@ public sealed class RDFormsLayoutProgramTests
     [DataRow("cmdOK.|", "Anchor Dock Margin GridRow GridColumn", "MinWidth")]
     [DataRow("cmdOK.Margin.|", "Left Top Right Bottom Text", "Width")]
     [DataRow("StackPanel1.|", "Controls Orientation Padding Spacing", "RowHeights")]
+    [DataRow("StackPanel1.Controls.|", "Count Item Add Remove", "Orientation")]
+    [DataRow("MultiPage1.Pages.|", "Count Item Add Remove Clear", "SelectedItem")]
+    [DataRow("MultiPage1.SelectedItem.|", "Caption Index Controls", "Pages")]
     [DataRow("Me.|", "MinWidth MinHeight MaxWidth MaxHeight DefaultButtonName CancelButtonName", "Anchor")]
     public async Task Completion_OffersTheMembersOfTheLayout(string line, string offered, string notOffered)
     {
