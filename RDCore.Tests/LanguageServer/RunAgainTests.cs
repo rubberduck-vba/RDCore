@@ -214,20 +214,25 @@ public sealed class RunAgainTests
         Assert.AreEqual("SyntaxError 0", await shell.PrintedAsync(program, discards: false));
     }
 
-    // an edit of the constant another module has sizes the array again, in a program that was discarded and put back as in any other.
+    // the symbols of a module that was put back are defined in any order, an array before the constant it is sized by; an edit of the constant another module
+    // has sizes the array again, in a program that was discarded and put back as in any other.
     [TestMethod]
     public async Task AnArraySizedByAConstant_HasItsBoundsEachTime()
     {
         await using var shell = await Shell.LoadedAsync();
-        var program = Module("Program", "Private Const Size As Long = Limit | Private Fixed(1 To Size) As Long | "
-            + "Public Sub Main() | Fixed(1) = Fixed(1) + 1 | Debug.Print UBound(Fixed); Fixed(1) | End Sub");
-        Assert.AreEqual("3 1", await shell.PrintedAsync(program, discards: true));
-        Assert.AreEqual("3 1", await shell.PrintedAsync(program, discards: true));
-        Assert.AreEqual("3 2", await shell.PrintedAsync(program, discards: false));
+        var program = Module("Program", "Private Const Size As Long = Limit | Private Fixed(1 To Size) As Long | Private Const More As Long = Size + 1 | "
+            + "Private Longer(1 To More) As Long | Public Widest(1 To More, 1 To Size) As Long | "
+            + "Public Sub Main() | Fixed(1) = Fixed(1) + 1 | Debug.Print UBound(Fixed); UBound(Longer); UBound(Widest, 2); Fixed(1) | End Sub");
+        foreach (var _ in Enumerable.Range(0, 4))
+        {
+            Assert.AreEqual("3 4 3 1", await shell.PrintedAsync(program, discards: true));
+        }
+
+        Assert.AreEqual("3 4 3 2", await shell.PrintedAsync(program, discards: false));
 
         await shell.EditRulesAsync(Rules(limit: "4"));
 
-        Assert.AreEqual("4 1", await shell.PrintedAsync(program, discards: false));
+        Assert.AreEqual("4 5 4 1", await shell.PrintedAsync(program, discards: false));
     }
 
     // a program defined over another has the other's names until it is discarded, and not after.
