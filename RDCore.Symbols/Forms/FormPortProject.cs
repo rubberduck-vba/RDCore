@@ -15,6 +15,11 @@ namespace RDCore.Symbols;
 public sealed partial record FormPortProject(string Name, FormPortUnit Unit, IReadOnlyList<Uri> Modules, Func<Uri, string> TextOf)
 {
     /// <summary>
+    /// The names of the projects it references.
+    /// </summary>
+    public IReadOnlyList<string> References { get; init; } = [];
+
+    /// <summary>
     /// A project as it is before the port.
     /// </summary>
     /// <param name="project">The project.</param>
@@ -27,7 +32,23 @@ public sealed partial record FormPortProject(string Name, FormPortUnit Unit, IRe
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(modules);
         return new(project.Name, modules.Any(module => IsOneFile(module, form)) ? FormPortUnit.Of(project, language)
-            : new(project.ScreenUnitIn(SupportedLanguages.OfProject(project) ?? language)), modules, textOf);
+            : new(project.ScreenUnitIn(SupportedLanguages.OfProject(project) ?? language)), modules, textOf)
+        {
+            References = [.. project.ProjectReferences.Select(reference => reference.Name)],
+        };
+    }
+
+    // the projects of a workspace that run the code of a project of it: they reference it, or one that does.
+    internal static IReadOnlyList<FormPortProject> ThatRun(string project, IReadOnlyList<FormPortProject> others)
+    {
+        var (running, names) = (new List<FormPortProject>(), new HashSet<string>([project], StringComparer.OrdinalIgnoreCase));
+        while (others.FirstOrDefault(other => !running.Contains(other) && other.References.Any(names.Contains)) is { } found)
+        {
+            running.Add(found);
+            names.Add(found.Name);
+        }
+
+        return running;
     }
 
     internal static bool IsOneFile(Uri one, Uri other) => WorkspacePaths.Same(one.LocalPath, other.LocalPath);
@@ -42,6 +63,10 @@ public sealed partial record FormPortProject(string Name, FormPortUnit Unit, IRe
         => Unit.Unit == ProjectScreenUnit.Pixels
             ? Modules.Any(module => IsAnFrm(module) && !IsOneFile(module, form) && FormDesigner.KindOf(TextOf(module)) != FormDesignerKind.MSForms)
             : Lists(form) || Modules.Any(module => ProjectModuleKinds.IsRDFormsModule(module.LocalPath));
+
+    // whether it lists a form of the kind that is ported, and is left as it is.
+    internal bool KeepsAFormOf(FormDesignerKind? kind, Uri ported)
+        => Modules.Any(module => IsAnFrm(module) && !IsOneFile(module, ported) && FormDesigner.KindOf(TextOf(module)) == kind);
 
     // the files of its own modules that name Screen: the port of a form in another project does not write them again.
     internal IReadOnlyList<string> FilesWithScreen(IReadOnlyList<Uri> shared)

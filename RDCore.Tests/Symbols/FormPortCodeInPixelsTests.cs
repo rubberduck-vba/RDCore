@@ -40,6 +40,7 @@ public sealed class FormPortCodeInPixelsTests
     [DataRow("If Me.Width <= Screen.Width / 2 Then n = 1")]
     [DataRow("n = Me.Width / Screen.TwipsPerPixelX")]
     [DataRow("n = Screen.Width / Screen.TwipsPerPixelX")]
+    [DataRow("n = Screen.Width \\ Screen.TwipsPerPixelX")]
     [DataRow("n = (Screen.Width - Me.Width) / Screen.TwipsPerPixelX + 1")]
     [DataRow("n = Me.Width / Me.Height * 100", DisplayName = "the ratio of two lengths is no length")]
     [DataRow("If Me.Left < 0 Then n = 1")]

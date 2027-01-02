@@ -49,7 +49,18 @@ internal sealed partial class FormPortCode
             return null;
         }
 
-        var (name, written) = (access.Member, $"{Screen}.{access.Member.IdentifierName}");
+        // Screen alone is RDForms' in the code of the ported form, which is in pixels in every project.
+        var name = access.Member;
+        var isOfTheRun = !IsNotPorted && IsALengthOfAScreen(access, isVBs: true) && StandsIn(access, Lengths.OfTheScreen) is null
+            && !(_isForm && access.Owner is SimpleNameExpressionNode { IdentifierName: var screen } && string.Equals(screen, Screen, StringComparison.OrdinalIgnoreCase));
+        return (ScreenLengthUse(access, name) ?? (isOfTheRun ? Use(name, name.IdentifierName, []) : null)) is { } used
+            ? used with { Reach = FormCodeReach.TheScreen, IsInTheUnitOfTheRun = isOfTheRun }
+            : null;
+    }
+
+    private FormCodeUse? ScreenLengthUse(MemberAccessExpressionNode access, SimpleNameExpressionNode name)
+    {
+        var written = $"{Screen}.{name.IdentifierName}";
         if (WithAnyFormIn(access) is { } mixed)
         {
             return Use(name, name.IdentifierName, [], _mixedBy(_module.Document) is { } by && IsToldFirst(access)
@@ -156,13 +167,14 @@ internal sealed partial class FormPortCode
     {
         if (!IsInPixels || FormLengths.InPixels(number) is not { } written || _parents[number] is not VBBinaryOperatorExpressionNode beside
             || !(beside.Token is Tokens.AdditionOp or Tokens.SubtractionOp || IsAComparison(beside))
-            || written == "0" || DegreeOf(ReferenceEquals(beside.Left, number) ? beside.Right : beside.Left) != 1 || !Stands(number))
+            || (ReferenceEquals(beside.Left, number) ? beside.Right : beside.Left) is var length && (written == "0" || DegreeOf(length) != 1 || !Stands(number)))
         {
             return null;
         }
 
         var (place, range) = (number.SourceLocation.Uri, number.SourceLocation.Range);
-        return Use(number, number.StaticValue.ToString() ?? string.Empty, [new(place, range, "", "", written)]);
+        return Use(number, number.StaticValue.ToString() ?? string.Empty, [new(place, range, "", "", written)])
+            with { Reach = DegreeOf(length, Lengths.OfTheScreen) == 1 ? FormCodeReach.TheScreen : FormCodeReach.AnyForm };
     }
 
     // whether the largest sum, difference, product or quotient the node is a part of has the value it had, in the unit it is now read in: one that is a
@@ -192,8 +204,8 @@ internal sealed partial class FormPortCode
                     break;
 
                 // whole numbers of pixels: in twips, each is the same one times 15.
-                case VBBinaryOperatorExpressionNode { Token: Tokens.IntegerDivisionOp } quotient when counted == Lengths.OfTheScreen
-                    && IsAWholeLengthOfTheScreen(quotient.Left) && IsAWholeLengthOfTheScreen(quotient.Right):
+                case VBBinaryOperatorExpressionNode { Token: Tokens.IntegerDivisionOp } quotient when IsAWholeLengthOfTheScreen(quotient.Left)
+                    && IsAWholeLengthOfTheScreen(quotient.Right):
                     return quotient;
 
                 case VBBinaryOperatorExpressionNode comparison when IsAComparison(comparison):

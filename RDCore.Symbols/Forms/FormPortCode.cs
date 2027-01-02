@@ -21,7 +21,22 @@ namespace RDCore.Symbols;
 
 // where the code of a project names what RDForms may do differently once a form is ported: the place, the name as it is written there, and the edits that
 // change it; none when what is written stands, with a warning where RDForms does it differently.
-internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit> Edits, FormCodeWarning? Warning = null);
+internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit> Edits, FormCodeWarning? Warning = null)
+{
+    public FormCodeReach Reach { get; init; }
+
+    // a length of VB's Screen that is right only where the project that is run is in the unit of the port.
+    public bool IsInTheUnitOfTheRun { get; init; }
+}
+
+// where the code that a use is rewritten to is right: in each project that has the ported form, in one whose forms are all ported, and in one whose Screen is
+// in the same unit.
+internal enum FormCodeReach
+{
+    TheForm,
+    AnyForm,
+    TheScreen,
+}
 
 // what a line the port leaves does with RDForms.
 internal enum FormCodeEffect
@@ -266,7 +281,7 @@ internal sealed partial class FormPortCode
             switch (node)
             {
                 case MemberDeclarationNode procedure when moves.Procedures.TryGetValue(procedure, out var moved):
-                    yield return moved;
+                    yield return moved with { Reach = FormCodeReach.AnyForm };
                     break;
 
                 // the declaration of a handler's parameter, which the handler's own use writes again or warns about, or the port of its own form does.
@@ -278,14 +293,14 @@ internal sealed partial class FormPortCode
                     || (IsOfRDForms && IsTheLibrary(type.QualifierName)):
                     if (TypeUse(node, type.TypeName, type.QualifierName, FormCodeEffect.Fails, !_project.IsWhole && IsOfItsOwnForm(type)) is { } clause)
                     {
-                        yield return clause;
+                        yield return clause with { Reach = FormCodeReach.AnyForm };
                     }
 
                     break;
 
                 case NewExpressionNode { TypeExpression: var made } when TypeNameOf(made) is var (name, library) && IsPortedType(name, library, node)
                     && TypeUse(made, name, library, FormCodeEffect.Fails, isOfItsOwnForm: false) is { } created:
-                    yield return created;
+                    yield return created with { Reach = FormCodeReach.AnyForm };
                     break;
 
                 case AsTypeExpressionNode { QualifierName: null } type when ScreenUse(type, type.TypeName, isType: true) is { } screen:
@@ -297,7 +312,7 @@ internal sealed partial class FormPortCode
                     var isOfItsOwnForm = !_project.IsWhole && _own?.PlacedOf(operand) is Placed.Form or Placed.Control;
                     if (TypeUse(tested, name, library, FormCodeEffect.AnotherResult, isOfItsOwnForm) is { } test)
                     {
-                        yield return test;
+                        yield return test with { Reach = FormCodeReach.AnyForm };
                     }
 
                     break;
@@ -310,7 +325,7 @@ internal sealed partial class FormPortCode
                 case SimpleNameExpressionNode name when !IsMemberName(name):
                     if ((ScreenUse(name) ?? NameUse(name) ?? RenamedUse(name, name, receiver: null, moves) ?? MemberUse(name, name, receiver: null)) is { } own)
                     {
-                        yield return own;
+                        yield return own with { Reach = ReachOf(name) };
                     }
 
                     break;
@@ -319,7 +334,7 @@ internal sealed partial class FormPortCode
                     if ((ScreenLengthUse(access) ?? RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access) ?? ButtonUse(access) ?? OrderUse(access) ?? AddUse(access) ?? AlignUse(access)
                         ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? RowsUse(access) ?? LibraryUse(access)) is { } used)
                     {
-                        yield return used;
+                        yield return used.Reach == FormCodeReach.TheScreen ? used : used with { Reach = ReachOf(ReceiverOf(access)) };
                     }
 
                     break;
@@ -395,6 +410,8 @@ internal sealed partial class FormPortCode
             }
         }
     }
+
+    private FormCodeReach ReachOf(ExpressionNode? read) => IsOfAClassWrittenAgain(read) ? FormCodeReach.AnyForm : FormCodeReach.TheForm;
 
     // shlwapi exports the function by its ordinal alone, so a Declare has the ordinal as its Alias, and any name.
     private bool ConnectsEvents(ExternalMemberDeclarationNode declared)

@@ -741,6 +741,59 @@ public sealed class PortCommandTests
         Assert.AreEqual("", string.Join(" || ", Of(written, MessageKind.Warning)));
     }
 
+    // the module has one text, which the port writes for forms of RDForms. Another project's own forms are VB6's still.
+    [TestMethod]
+    [DataRow("f.Left = 120", "One/Board.frm", "\"Other.frm\"", "twips", true, DisplayName = "any form, in twips")]
+    [DataRow("f.Left = 120", "One", "\"Other.frm\"", "pixels", true, DisplayName = "any form, in pixels, by the port of the last one")]
+    [DataRow("Board.Left = 120: Options.Left = 120", "One", "\"Other.frm\"", "twips", true, DisplayName = "written again by each port")]
+    [DataRow("f.Left = 120", "One/Board.frm", "\"Other.frm\", \"../One/Board.frm\"", "twips", true, DisplayName = "any form, and both list the ported one")]
+    [DataRow("Board.Left = 120", "One", "\"Other.frm\", \"../One/Board.frm\"", "twips", false, DisplayName = "the ported form, which both list")]
+    [DataRow("n = Screen.Width", "One/Board.frm", "\"Other.frm\", \"../One/Board.frm\"", "pixels", false, DisplayName = "the screen, in pixels in both")]
+    [DataRow("f.Left = 120", "One/Board.frm", "\"Ported.rdform\"", "twips", false, DisplayName = "its forms are ported")]
+    [DataRow("n = 120", "One/Board.frm", "\"Other.frm\"", "twips", false, DisplayName = "not written again")]
+    public async Task AModuleWrittenAgain_HasOneWarning_ThatNamesTheProjectWhoseFormsAreNotPorted(
+        string line, string path, string two, string unit, bool isWarned)
+    {
+        var (isOfAnyForm, isOfOptions) = (line.Contains("f."), path == "One");
+        var fileSystem = OneAndTwo(VB6Project("One", $"\"../Shared.bas\", \"Board.frm\"{(isOfOptions ? ", \"Options.frm\"" : "")}"),
+            VB6Project("Two", $"\"../Shared.bas\", {two}"),
+            $"Public Sub Place({(isOfAnyForm ? "f As Form, " : "")}n As Double)\r\n    {line}\r\nEnd Sub");
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, path, unit: unit);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var message = FormPorter.Format("RewrittenInAnotherProject", "Shared.bas", "Two");
+        Assert.AreEqual(isWarned ? 1 : 0, Of(written, MessageKind.Warning).Count(warning => warning.EndsWith(message, StringComparison.Ordinal)),
+            string.Join(" || ", Of(written, MessageKind.Warning)));
+    }
+
+    // the unit is that of the project that is run: what reads VB's Screen in the ported one is in twips when App is. Screen alone in the code of a ported form is
+    // RDForms', in pixels in every project.
+    [TestMethod]
+    [DataRow("n = Screen.Width", "One", "", "App", "Shared.bas", DisplayName = "a module, and App references the project")]
+    [DataRow("f.Left = (Screen.Width - f.Width) / 2", "One", "", "App", "Shared.bas", DisplayName = "a line that stands")]
+    [DataRow("n = Screen.Width", "Two", "", "Two, App", "Shared.bas", DisplayName = "App references a project that references it")]
+    [DataRow("n = Screen.Width", "One", ", \"ScreenUnit\": \"Pixels\"", null, null, DisplayName = "App is in pixels")]
+    [DataRow("n = Screen.Width", "None", "", null, null, DisplayName = "App references another")]
+    [DataRow("n = Screen.Width \\ Screen.TwipsPerPixelX", "One", "", null, null, DisplayName = "a number of pixels in either unit")]
+    [DataRow("", "One", "", null, null, DisplayName = "the forms alone read the screen")]
+    public async Task AProjectPortedInPixels_HasOneWarning_WhereAProjectInTwipsRunsItsLinesOfTheScreen(
+        string line, string referenced, string more, string? running, string? reading)
+    {
+        static string References(string name) => $", \"References\": [ {{ \"Name\": \"{name}\", \"IsProject\": true }} ]";
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\", \"Options.frm\""),
+            VB6Project("Two", "\"Other.frm\"", referenced == "Two" ? References("One") : ""),
+            $"Public Sub Place(f As Form, n As Double)\r\n    {line}\r\nEnd Sub");
+        AddTo(fileSystem, (".rdworkspace", """{ "Folders": [ "One", "Two", "App" ] }"""), ("App/.rdproj", VB6Project("App", "\"Ported.rdform\"", more + References(referenced))));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "One", unit: "pixels");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var warnings = string.Join(" || ", Of(written, MessageKind.Warning));
+        Assert.AreEqual(running is null ? "" : At(fileSystem, "Shared.bas", line.Contains('f') ? line : "n = CSng(Screen.Width * 15)")
+            + FormPorter.Format("ScreenOfTheRun", running, reading!), warnings);
+    }
+
     // the module has one text, written again for the project whose unit changes.
     [TestMethod]
     [DataRow("\"../Shared.bas\"", "", false, DisplayName = "the other project stays in twips")]

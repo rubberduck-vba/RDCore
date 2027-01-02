@@ -211,10 +211,16 @@
     <value>Le projet « {0} » contient aussi ce formulaire, et Screen y est dans une autre unité. Donnez le même ScreenUnit aux deux projets dans leurs fichiers de projet, ou portez le formulaire avec rdc port --unit pixels.</value>
   </data>
   <data name="UnitOfASharedModule" xml:space="preserve">
-    <value>Le projet « {1} » contient aussi {0}, et ce portage ne change pas l'unité de son Screen. Les lignes de {0} qui lisent Screen seraient justes dans un projet et fausses dans l'autre. Portez le formulaire en twips, ou donnez à chaque projet sa propre copie de {0}.</value>
+    <value>Le projet « {1} » contient aussi {0}, et ce portage ne change pas l'unité de son Screen. Ce que le portage écrit dans {0} serait juste dans un projet et faux dans l'autre. Donnez à chaque projet sa propre copie de {0}, ou portez le formulaire en twips si seules les lignes qui lisent Screen changent.</value>
   </data>
   <data name="ScreenOfAnotherProject" xml:space="preserve">
     <value>Le projet « {0} » contient aussi ce formulaire : son Screen est donc désormais en pixels. Le portage ne réécrit pas les modules propres à ce projet, dont les lignes qui lisent Screen attendent des twips : {1}</value>
+  </data>
+  <data name="ScreenOfTheRun" xml:space="preserve">
+    <value>Un programme a le Screen du projet qui est exécuté. Quand {0} est exécuté, Screen est en twips dans le code de ce projet aussi, et les lignes qui l'attendent en pixels donnent un autre résultat : voyez {1}. Screen.Width / Screen.TwipsPerPixelX est en pixels dans les deux.</value>
+  </data>
+  <data name="RewrittenInAnotherProject" xml:space="preserve">
+    <value>{0} appartient aussi à un projet dont les formulaires ne sont pas tous portés : {1}. Le portage a réécrit {0} pour les formulaires RDForms, et les autres formulaires de ce projet en ont besoin tel qu'il était. Donnez à ce projet sa propre copie de {0}, tel qu'il était avant le portage.</value>
   </data>
   <data name="NotDeclared" xml:space="preserve">
     <value>{0} n'est pas déclaré, et le formulaire porté a son propre {0}. Pour garder la variable, écrivez Dim {0} dans la procédure.</value>

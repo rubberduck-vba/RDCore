@@ -37,7 +37,12 @@ public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Uns
     Exception? CompanionProblem, FormPortUnit Unit, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage, Func<Uri, string?>? TextOf = null)
 {
     /// <summary>
-    /// The other projects of the workspace, which may list the form or a module that the port writes again.
+    /// The name of the project the form is ported in.
+    /// </summary>
+    public string Project { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The other projects of the workspace, which may list the form or a module that the port writes again, or reference the project.
     /// </summary>
     public IReadOnlyList<FormPortProject> Others { get; init; } = [];
 }
@@ -92,11 +97,17 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
             return finding;
         }
 
+        // the port of each form of a folder says it of a module that it writes again.
+        if (finding.Code == FormPorter.Code(FormPorter.RewrittenInAnotherProject))
+        {
+            return Findings.Any(found => found.Code == finding.Code && found.Message == finding.Message) ? null : finding with { Location = LocationAfter(place) };
+        }
+
         // what an object of this form's module is, this port knows better: it has its own finding where it does not.
         var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
         var isSettled = Judged.Any(use => use.Start == place.Range.Start && use.Document.AbsoluteUri == place.Uri.AbsoluteUri
             && (use.Warning is not { } warning || (warning.Code == finding.Code && warning.Message != finding.Message)));
-        var isFoundAgain = IsOfVisualBasic && finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen);
+        var isFoundAgain = IsOfVisualBasic && (finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen) || finding.Code == FormPorter.Code(FormPorter.ScreenOfTheRun));
         return isJudgedAgain || isSettled || isFoundAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
             ? null
             : finding with { Location = LocationAfter(place) };
@@ -168,6 +179,12 @@ public static class FormPorter
     /// The share of the <c>.frm</c> a <c>.rdform</c> must keep for git to follow the rename with its default similarity (50%), with a margin: 60%.
     /// </summary>
     internal const double HistoryThreshold = 0.6;
+
+    // another project runs the code of this one, and has its Screen in another unit: each port says it of the whole project.
+    internal const string ScreenOfTheRun = "ScreenOfTheRun";
+
+    // another project lists a module that is written again, and has forms that are not ported.
+    internal const string RewrittenInAnotherProject = "RewrittenInAnotherProject";
 
     private static readonly ResourceManager Messages = new("RDCore.Symbols.Forms.FormPortMessages", typeof(FormPorter).Assembly);
 
@@ -351,6 +368,25 @@ public static class FormPorter
             Judged = [.. uses.Select(use => (use.Document, use.Range.Start, use.Warning))],
             IsOfVisualBasic = kind == FormDesignerKind.VisualBasic6,
         };
+        foreach (var file in uses.Where(use => use.Edits.Count > 0 && use.Document.AbsoluteUri != request.Form.AbsoluteUri).GroupBy(use => use.Document.AbsoluteUri))
+        {
+            var notRight = request.Others.Where(other => file.Any(use => use.Reach == FormCodeReach.AnyForm || (use.Reach == FormCodeReach.TheForm && !other.Lists(request.Form)))
+                && other.Lists(file.First().Document) && other.KeepsAFormOf(kind, request.Form)).Select(other => other.Name).ToList();
+            if (notRight.Count > 0)
+            {
+                notices.Add(Note(RewrittenInAnotherProject, Path.GetFileName(file.First().Document.LocalPath), string.Join(", ", notRight))
+                    with { Location = port.LocationAfter(new(file.First().Document, file.First().Range)) });
+            }
+        }
+
+        if (uses.Where(use => use.IsInTheUnitOfTheRun).ToList() is [var first, ..] ofTheRun
+            && FormPortProject.ThatRun(request.Project, request.Others).Where(other => other.Unit.Unit != request.Unit.Unit).ToList() is { Count: > 0 } running)
+        {
+            var of = ofTheRun.Select(use => Path.GetFileName(port.LocationAfter(new(use.Document, use.Range)).Uri.LocalPath)).Distinct();
+            notices.Add(Note(ScreenOfTheRun, string.Join(", ", running.Select(other => other.Name)), string.Join(", ", of))
+                with { Location = port.LocationAfter(new(first.Document, first.Range)) });
+        }
+
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
             Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,

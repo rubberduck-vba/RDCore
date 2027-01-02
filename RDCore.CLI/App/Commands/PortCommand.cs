@@ -151,6 +151,7 @@ internal sealed class PortCommand(
                 form.Companion.IsEmpty ? null : form.Companion.ToArray(), form.CompanionProblem, unit, runner.Environment.AnsiCodePage,
                 uri => workspace.Modules.FirstOrDefault(module => workspace.DocumentOf(module).AbsoluteUri == uri.AbsoluteUri)?.Source)
             {
+                Project = workspace.Project.Name,
                 Others = [.. listing.Skip(1).Select(other => FormPortProject.Of(other.Chosen, language, [.. FilesOf(other)], workspace.DocumentOf(form), TextOf))],
             },
             composed.Composition, composed.Own);

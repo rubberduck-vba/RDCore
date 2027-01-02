@@ -123,6 +123,7 @@ internal sealed class PortFormCommand(
                 FormPortUnit.Of(part.ProjectInfo, language), options.Value.Environment.AnsiCodePage,
                 uri => part.Modules.FirstOrDefault(module => module.WrittenIn.AbsoluteUri == uri.AbsoluteUri)?.Document.Text)
             {
+                Project = part.ProjectInfo.Name,
                 Others = [.. workspace.Parts.Where(other => !ReferenceEquals(other, part) && other.Root.Length > 0).Select(Other)],
             },
             composed.Composition, composed.Modules);
