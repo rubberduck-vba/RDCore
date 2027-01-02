@@ -849,8 +849,8 @@ Compiled code evaluates an expression exactly as the interpreter evaluates it on
 - `PayloadOperations`: the integer operations, the comparisons, the logical operators and the exact conversions. Each returns a status: `Ok`, `Overflow`,
   `DivisionByZero` or `Decline`.
 - `Extended`: an arithmetic operation of a `Single`, a `Double` or a `Date`, which MS-VBA computes in the x87's 80-bit format and rounds where the value is
-  stored (MS-VBAL §5.6.9.3). Compiled code computes the operation in `Double` when the result is exact; that is the value the 80-bit format would compute.
-  Otherwise it computes in the 80-bit format.
+  stored (MS-VBAL §5.6.9.3). Compiled code holds a value of the 80-bit format as the sum of two `Double`s, and rounds each result to 64 bits as the x87
+  does. Where that is not certain, or the value is out of range for two `Double`s, it computes the operation in the 80-bit format. The result is the same.
 - `VariantOperations`: a `Variant` read and written where its frame keeps it, and an operation with a `Variant` operand, worked out for the types of the
   values its operands hold. Each calls the interpreter's own code for it. A `Variant` read as the type it is guessed to hold fails when it holds another,
   and a `Variant` written as one fails when it holds an object.
@@ -916,6 +916,6 @@ The rest of the activation runs in the interpreter instead when any of these hol
 |`VariantOperations`|What compiled code does with a `Variant`: reads and writes it in the frame, and runs its operations through the interpreter's own code.|
 |`ObjectOperations`|What compiled code does with an object variable: reads the reference it holds, and compares references with `Is`.|
 |`StringOperations`|What compiled code does with a `String`: reads and writes its text where it is kept, joins two texts, and writes a whole number as text.|
-|`Extended`|The floating-point arithmetic of compiled code: in `Double` where the result is exact, and in the 80-bit format otherwise. The interpreter computes the same operations with `ExtendedIntermediates`.|
+|`Extended`|The floating-point arithmetic of compiled code: each 80-bit value as the sum of two `Double`s where it can be, and in the 80-bit format otherwise. The interpreter computes the same operations with `ExtendedIntermediates`.|
 
 The IL calls only members of `RDCore.Runtime.Compiled`, and a test checks it.

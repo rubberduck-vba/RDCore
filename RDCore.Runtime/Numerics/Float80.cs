@@ -61,7 +61,8 @@ public readonly struct Float80 : IEquatable<Float80>
     private static readonly Format DoubleFormat = new(53, -1022, 1023);
     private static readonly Format SingleFormat = new(24, -126, 127);
 
-    private Float80(ushort signAndExponent, ulong significand)
+    // the value an encoding is: the two properties, as they give it.
+    internal Float80(ushort signAndExponent, ulong significand)
     {
         SignAndExponent = signAndExponent;
         Significand = significand;

@@ -133,6 +133,42 @@ public sealed class ExtendedTests
     }
 
     [TestMethod]
+    public void AnOperationOfTwoValuesPastADoublesPrecision_IsWhatTheExtendedFormatGives()
+    {
+        // each a Double and a little: on either side of a whole number, of a half, of a midpoint between two Singles, of a ten-thousandth and a half.
+        double[] doubles = [0.5, 2.5, 3, -3, -2.5, 1 + 1.0 / (1 << 24), 0.00015, 0.1, -1.0 / 3, 12345.678, 1e300, 1e-300];
+        double[] littles = [0, 1e-19, -1e-19, 1.0 / (1L << 62)];
+        var values = doubles.SelectMany(value => littles.Select(little => (Extended.Add(Extended.OfFloating(value), Extended.OfFloating(little * value)),
+            Operated(Tokens.AdditionOp, Widened(value), Widened(little * value)), $"{value:R} + {little * value:R}"))).ToArray();
+        foreach (var (left, wideLeft, leftText) in values)
+        {
+            foreach (var function in new[] { ExtendedIntermediates.AbsFunction, ExtendedIntermediates.IntFunction, ExtendedIntermediates.FixFunction,
+                ExtendedIntermediates.CDblFunction, ExtendedIntermediates.CSngFunction })
+            {
+                AssertTheSame(Extended.Apply(function, left), ExtendedIntermediates.Apply(function, wideLeft)!.Value, $"{function} ({leftText})");
+            }
+
+            foreach (var (right, wideRight, rightText) in values)
+            {
+                foreach (var (token, compiled) in Operations)
+                {
+                    AssertTheSame(compiled(left, right), Operated(token, wideLeft, wideRight), $"({leftText}) {token} ({rightText})");
+                }
+            }
+        }
+
+        static void AssertTheSame(Extended result, WideValue expected, string what)
+        {
+            Assert.AreEqual(expected.Value, result.AsWide(ScalarKind.Double).Value, what);
+            AssertOperatedAlike(result, expected, what);
+            var currency = ExtendedIntermediates.Convert(expected, VBCurrencyType.TypeInfo, out _);
+            var status = Extended.ToIntegral(result, ScalarKind.Currency, out var scaled);
+            Assert.AreEqual(currency is null, status is not PayloadStatus.Ok, $"{what} as Currency");
+            Assert.AreEqual(currency?.Integral ?? 0, scaled, $"{what} as Currency");
+        }
+    }
+
+    [TestMethod]
     public void ASumOrADifferenceTakenAsStored_IsWhatTheExtendedFormatStores()
     {
         // taken as stored: a Double the 80-bit value is (an exact result), or one it is not (an inexact result stored as its nearest Double); refused: a
