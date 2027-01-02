@@ -121,6 +121,33 @@ another container of the same form. It keeps its place in pixels, and its `Left`
 holds no others (a TextBox), the control itself, a control it holds, and another form or its controls raise 425. A Timer has no `Container` (438),
 and an assignment without `Set` raises 438.
 
+### The unit of `Screen`
+
+`Screen.Width` and `Screen.Height` are in twips in a VB6 project, and `Screen.TwipsPerPixelX` is 15. They are in pixels in an RD-VBA project, where
+`TwipsPerPixelX` is 1.
+
+A VB6 project with forms ported to RDForms may have them in pixels too, as those forms' own `Left` and `Width` are. To choose it, port the project with
+`rdc port --unit pixels` ([Porting a form to RDForms](rdc.md#porting-a-form-to-rdforms)), which writes this in the `ProjectInfo` of the `.rdproj`:
+
+```json
+"ScreenUnit": "Pixels"
+```
+
+Without it, or with `"Twips"`, the project stays in twips. A program of several projects has the unit of the project you run.
+
+With that choice, `Screen` is in pixels for the whole project, and a VB6 form that is not ported stays in twips: `(Screen.Width - Me.Width) / 2` is then wrong in that form. The
+port has a warning for each such line.
+
+Changing `ScreenUnit` by hand in a project whose forms are ported changes no code. Going from twips to pixels, rewrite the lines that read `Screen`:
+
+|Code|Rewritten|
+|---|---|
+|`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|`Me.Left = (Screen.Width - Me.Width) / 2`|
+|`VB.Screen.Width` or `VB.Screen.Height`, in any other line|`(VB.Screen.Width / VB.Screen.TwipsPerPixelX * 15)`, which is in twips in either unit|
+|`VB.Screen.TwipsPerPixelX` that the code reads before these changes|`15`|
+
+An RD-VBA project whose code reads `VB.Screen` in twips needs the same changes.
+
 > [!NOTE]
 > **Not implemented.**
 > - A form or a PictureBox that is not shown draws nothing, and its `Point` reads -1, whatever its `AutoRedraw`. VB6 draws on one whose `AutoRedraw`

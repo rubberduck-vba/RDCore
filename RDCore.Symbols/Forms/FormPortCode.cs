@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 
@@ -35,9 +36,12 @@ internal enum FormCodeEffect
 internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reason, params string[] Arguments)
 {
     // what the code of a warning ends with where it holds only if an object, which the port of the form does not know, is the form's, and the port of the form
-    // the code is in finds the line again: not one of a control's name, which only the port of the control's own form knows, nor one of Show, which the port
-    // of a form whose ShowModal is False does not look for.
+    // the code is in finds the line again, or writes it again as it does one that reads the screen: not one of a control's name, which only the port of the
+    // control's own form knows, nor one of Show, which the port of a form whose ShowModal is False does not look for.
     public const string UnknownObject = ".unknownObject";
+
+    // a line of lengths of the screen and of a form the code does not name: each port finds it again, until every form is ported.
+    public const string MixedWithTheScreen = "MixedWithTheScreen";
 
     public bool IsOfAnUnknownObject { get; init; }
 
@@ -151,10 +155,11 @@ internal sealed partial class FormPortCode
 
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
         RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses,
-        PortedProject project, Func<Uri, string?>? textOf)
+        PortedProject project, Func<Uri, string?>? textOf, FormPortUnit unit, Func<Uri, string?> mixedBy)
     {
         _project = project;
         (_map, _described, _context, _module, _form, _designer, _scale, _suppresses) = (map, described, context, module, form, designer, scale, suppresses);
+        (_unit, _mixedBy) = (unit, mixedBy);
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
         _newLine = new(() => (_isForm ? null : textOf?.Invoke(module.Document)) is var own && (own ?? text) is var written && written.Contains('\n')
@@ -175,7 +180,8 @@ internal sealed partial class FormPortCode
             .ToLookup(name => name.IdentifierName, StringComparer.OrdinalIgnoreCase));
         _held = new(() => [.. HeldObjects()]);
         _own = !_isForm && module.Designer is { } its
-            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false, PortedProject.Mixed, textOf)
+            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false, PortedProject.Mixed, textOf,
+                unit, mixedBy)
             : null;
     }
 
@@ -184,13 +190,17 @@ internal sealed partial class FormPortCode
     // their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none does where it is not given.
     // textOf gives the text of another module by its document. isUnnamed: the library is MSForms, and no code of the project names it once the edits are made.
     // changes: what the code sets that the form's document allows for.
+    // unit is what the project's Screen is in once the form is ported: twips where it is not given. mixedBy names what is not in that unit then, for the
+    // projects that list a document, and gives none where all of them are.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
-        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null)
-        => UsesOf(map, form, designer, text, designed, modules, composition, suppresses, textOf: null, out _, out _);
+        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null,
+        FormPortUnit? unit = null, Func<Uri, string?>? mixedBy = null)
+        => UsesOf(map, form, designer, text, designed, modules, composition, suppresses, textOf: null, unit, mixedBy, out _, out _);
 
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
         IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses,
-        Func<Uri, string?>? textOf, out bool isUnnamed, out IReadOnlyList<FormCodeChange> changes)
+        Func<Uri, string?>? textOf, FormPortUnit? unit, Func<Uri, string?>? mixedBy,
+        out bool isUnnamed, out IReadOnlyList<FormCodeChange> changes)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -209,7 +219,8 @@ internal sealed partial class FormPortCode
             new(() => readers.SelectMany(reader => reader.VariablesNamedForAValue()).ToHashSet(StringComparer.OrdinalIgnoreCase)),
             new(() => readers));
         readers = [.. context.Modules.Select(module
-            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false), project, textOf)
+            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false), project, textOf,
+                unit ?? new(ProjectScreenUnit.Twips), mixedBy ?? (_ => null))
             {
                 Trivia = modules.SelectMany(each => each.Parse.Trivia),
             })];
@@ -249,6 +260,7 @@ internal sealed partial class FormPortCode
 
     private IEnumerable<FormCodeUse> Uses(HandlerMoves moves)
     {
+        _positions = moves.Reads;
         foreach (var node in _module.Syntax.WrittenDescendants())
         {
             switch (node)
@@ -292,7 +304,7 @@ internal sealed partial class FormPortCode
 
                 // X or Y of a mouse handler, which RDForms gives in pixels.
                 case SimpleNameExpressionNode position when moves.Reads.TryGetValue(position, out var converted):
-                    yield return Use(position, position.IdentifierName, [converted]);
+                    yield return Use(position, position.IdentifierName, Stands(position) ? [] : [converted]);
                     break;
 
                 case SimpleNameExpressionNode name when !IsMemberName(name):
@@ -304,7 +316,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case MemberAccessExpressionNode access:
-                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access) ?? ButtonUse(access) ?? OrderUse(access) ?? AddUse(access) ?? AlignUse(access)
+                    if ((ScreenLengthUse(access) ?? RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? ParentUse(access) ?? ButtonUse(access) ?? OrderUse(access) ?? AddUse(access) ?? AlignUse(access)
                         ?? MemberUse(access, access.Member, ReceiverOf(access)) ?? RowsUse(access) ?? LibraryUse(access)) is { } used)
                     {
                         yield return used;
@@ -363,6 +375,10 @@ internal sealed partial class FormPortCode
 
                 case ExternalMemberDeclarationNode connecting when IsOfRDForms && ConnectsEvents(connecting):
                     yield return Use(node, connecting.Name, [], new(FormCodeEffect.NeverRuns, ConnectedEvents, connecting.Name));
+                    break;
+
+                case LiteralExpressionNode number when NumberUse(number) is { } length:
+                    yield return length;
                     break;
 
                 case GraphicsMethodStatementNode drawn when ScaleUse(drawn) is { } reset:

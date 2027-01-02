@@ -371,6 +371,8 @@ internal sealed class RenameService(
         {
             Root = root,
             Project = referencedProjects.NameOf(root),
+            ProjectInfo = root.Length == 0 ? new()
+                : workspaceProjects.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new(),
             References = [.. referencedProjects.ProjectsReferencedBy(root).Select(each => each.Name)],
             Composed = new(composition, [.. assembled, .. unread]),
             WithoutTree = withoutTree,
@@ -407,6 +409,11 @@ internal sealed class RenameWorkspace
         /// The project's name, as its project file gives it; none when no file gives one.
         /// </summary>
         public string? Project { get; init; }
+
+        /// <summary>
+        /// The project, as its project file describes it; an empty one for a document of no project.
+        /// </summary>
+        public RDCoreProject ProjectInfo { get; init; } = new();
 
         /// <summary>
         /// The names of the projects of the workspace it references (<see cref="IReferencedProjectService.ProjectsReferencedBy"/>).
@@ -525,6 +532,9 @@ internal sealed class RenameWorkspace
     // the projects of the workspace, the primary one first; a document is asked of the first that has it, which is the project that loaded it first. A file that
     // several projects list is a module of each, and each project's copy of it resolves in that project.
     private readonly IReadOnlyList<ProjectPart> _parts;
+
+    // the project the server runs, where there is a workspace, then the others, then the documents of no project, each a project of its own.
+    internal IReadOnlyList<ProjectPart> Parts => _parts;
 
     internal RenameWorkspace(RenameContext context, IReadOnlyList<DocumentModule> modules) : this([new ProjectPart(context, modules)])
     {

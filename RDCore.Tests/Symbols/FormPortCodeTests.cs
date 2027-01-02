@@ -133,7 +133,7 @@ public sealed class FormPortCodeTests
         "Option Explicit",
         .. code]);
 
-    private static string UserForm(params string[] code) => Lines([
+    internal static string UserForm(params string[] code) => Lines([
         "VERSION 5.00",
         "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog ",
         "   Caption         =   \"Dialog\"",
@@ -168,7 +168,7 @@ public sealed class FormPortCodeTests
 
     private static readonly string Widget = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Left As Long");
 
-    private static string[] Procedure(string statements)
+    internal static string[] Procedure(string statements)
         => ["Public Sub Run(ByVal ctl As Object, ByRef n As Long, ByVal s As String)", .. statements.Split(" | "), "End Sub"];
 
     private static FormPort Port(string form, params (string File, string Source)[] files) => Port(form, libraries: null, files);
@@ -178,22 +178,25 @@ public sealed class FormPortCodeTests
         var (composition, modules) = Compose(WithoutCompanions(files), libraries: libraries);
         var file = new Uri(Path.Combine(Path.GetTempPath(), "rdcore-form-porter", $"{form}.frm"));
         return FormPorter.Port(
-            new FormPortRequest(ModuleOf(form), file, files.Single(each => each.File == $"{form}.frm").Source, false, _ => false, null, null),
+            new FormPortRequest(ModuleOf(form), file, files.Single(each => each.File == $"{form}.frm").Source, false, _ => false, null, null,
+                new(ProjectScreenUnit.Twips)),
             composition, modules);
     }
 
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
 
-    private static IReadOnlyList<Companioned> WithoutCompanions(IEnumerable<(string File, string Source)> files)
+    internal static IReadOnlyList<Companioned> WithoutCompanions(IEnumerable<(string File, string Source)> files)
         => [.. files.Select(file => (file.File, file.Source, ReadOnlyMemory<byte>.Empty))];
 
     // the port of a form that is not refused, and the files it leaves.
-    private static async Task<(FormPort Port, MockFileSystem Files)> Ported(string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null)
+    // unit is what the project's Screen is in once it is ported, twips unless a test says otherwise.
+    internal static async Task<(FormPort Port, MockFileSystem Files)> Ported(
+        string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null, FormPortUnit? unit = null)
     {
         var (composition, modules) = Compose(files, libraries: libraries);
         var frm = files.Single(each => each.File == $"{form}.frm");
         var port = FormPorter.Port(new FormPortRequest(ModuleOf(form), new Uri(Path.Combine(Folder, frm.File)), frm.Source, false, _ => false,
-            frm.Companion.IsEmpty ? null : frm.Companion.ToArray(), null), composition, modules);
+            frm.Companion.IsEmpty ? null : frm.Companion.ToArray(), null, unit ?? new(ProjectScreenUnit.Twips)), composition, modules);
         Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
         var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(Folder, file.File), file => new MockFileData(file.Source)));
         foreach (var companion in files.Where(file => !file.Companion.IsEmpty))
@@ -218,9 +221,10 @@ public sealed class FormPortCodeTests
             .Select(effect => (FormCodeEffect?)effect).SingleOrDefault();
 
     // each warning about the code, in order: what the line does, the reason, and the line the warning is at, as the port leaves it.
-    internal static async Task<string> WarnedFor(string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null)
+    internal static async Task<string> WarnedFor(
+        string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null, FormPortUnit? unit = null)
     {
-        var (port, ported) = await Ported(form, files, libraries);
+        var (port, ported) = await Ported(form, files, libraries, unit);
         return string.Join(", ", port.Findings.Where(finding => EffectOf(finding) is not null).Select(warning =>
         {
             var at = warning.Location!.Value;
@@ -233,9 +237,13 @@ public sealed class FormPortCodeTests
     private static Task<string> WarnedFor(string form, params (string File, string Source)[] files) => WarnedFor(form, WithoutCompanions(files));
 
     // the statements between the header of Run and its end, in the files the port leaves.
-    private static async Task<string> Rewritten(string form, string module, params (string File, string Source)[] files)
+    private static Task<string> Rewritten(string form, string module, params (string File, string Source)[] files)
+        => Rewritten(form, module, files, null, null);
+
+    internal static async Task<string> Rewritten(
+        string form, string module, (string File, string Source)[] files, IReadOnlyList<Symbol>? libraries, FormPortUnit? unit)
     {
-        var (_, fileSystem) = await Ported(form, WithoutCompanions(files));
+        var (_, fileSystem) = await Ported(form, WithoutCompanions(files), libraries, unit);
         var lines = fileSystem.File.ReadAllText(Path.Combine(Folder, module)).Split("\r\n").ToList();
         var start = lines.FindIndex(line => line.StartsWith("Public Sub Run(", StringComparison.Ordinal)) + 1;
         return string.Join(" | ", lines.Skip(start).TakeWhile(line => line != "End Sub"));
@@ -396,20 +404,24 @@ public sealed class FormPortCodeTests
         Assert.AreEqual("Dim VB As Long | n = Screen.Width", await Rewritten("Board", "Board.rdform", form));
     }
 
-    // an RD-VBA project references VB only where it says so: with no VB, the ported form's Screen is RDForms', and no name gives one in twips.
+    // an RD-VBA project references VB only where it says so: with no VB, the ported form's Screen is RDForms', in pixels as the project is.
     [TestMethod]
-    [DataRow(false, "n = Screen.Width", "AnotherResult ScreenWithoutVB: n = Screen.Width")]
-    [DataRow(true, "n = Screen.Width", "AnotherResult ScreenWithoutVB: n = Screen.Width", DisplayName = "the project references RDForms")]
-    [DataRow(false, "With Screen | n = .Width | End With", "AnotherResult ScreenWithoutVB: With Screen", DisplayName = "in a With block, one warning")]
-    [DataRow(false, "n = Me.Width / Screen.TwipsPerPixelX", "AnotherResult ScreenWithoutVB: n = CSng(Me.Width * 15) / Screen.TwipsPerPixelX")]
-    [DataRow(false, "Screen.MousePointer = 11", "", DisplayName = "the pointer has no unit")]
-    public async Task ALengthOfTheScreen_InAProjectWithNoVB_HasAWarning(bool referencesRDForms, string statement, string warned)
+    [DataRow(false, "n = Screen.Width", "n = CSng(Screen.Width * 15)")]
+    [DataRow(true, "n = Screen.Width", "n = CSng(Screen.Width * 15)", DisplayName = "the project references RDForms")]
+    [DataRow(false, "With Screen | n = .Width | End With", "With Screen | n = CSng(.Width * 15) | End With")]
+    [DataRow(false, "n = Me.Width / Screen.TwipsPerPixelX", "n = Me.Width / Screen.TwipsPerPixelX")]
+    [DataRow(false, "Me.Left = (Screen.Width - Me.Width) / 2", "Me.Left = (Screen.Width - Me.Width) / 2")]
+    [DataRow(false, "Screen.MousePointer = 11", "Screen.MousePointer = 11", DisplayName = "the pointer has no unit")]
+    public async Task ALengthOfTheScreen_InAProjectWithNoVB_IsConverted_WithNoWarning(bool referencesRDForms, string statement, string written)
     {
         RDCoreReference[] references = referencesRDForms ? [new() { Name = "RDForms" }] : [];
         IReadOnlyList<Symbol> libraries = [.. new LibrarySymbolProvider(
             Root, LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, references, SupportedLanguages.RDVBA), true).ProvideSymbols()];
+        (string, string)[] files = [("Board.frm", Board(Procedure(statement)))];
+        var pixels = new FormPortUnit(ProjectScreenUnit.Pixels);
 
-        Assert.AreEqual(warned, await WarnedFor("Board", WithoutCompanions([("Board.frm", Board(Procedure(statement)))]), libraries));
+        Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", files, libraries, pixels));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), libraries, pixels));
     }
 
     // a string names a member as the code does, and has the member's own warning; a computed one may name any.

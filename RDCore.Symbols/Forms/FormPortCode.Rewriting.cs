@@ -70,6 +70,12 @@ internal sealed partial class FormPortCode
         var edits = placed == Placed.Unknown || !IsALength(node, name.IdentifierName, receiver) ? null : LengthEdits(node, name.IdentifierName, placed);
         if (edits is null)
         {
+            // what is made of it and of the screen alone has its one warning at the screen.
+            if (placed == Placed.Unknown && WithAnyFormIn(node) is not null)
+            {
+                return null;
+            }
+
             return Use(name, name.IdentifierName, [], WarningOf(node, name.IdentifierName, receiver, ReadOf(node, name.IdentifierName)));
         }
 
@@ -379,7 +385,7 @@ internal sealed partial class FormPortCode
             AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Target, node)
                 => Given(let.Value, member, of),
             AssignmentStatementNode assignment when ReferenceEquals(assignment.Target, node) => null,
-            _ => _copied.Contains(node) ? [] : [FormLengths.Read(_map.LegacyUnit, node.SourceLocation)],
+            _ => _copied.Contains(node) || Stands(node) ? [] : [FormLengths.Read(_map.LegacyUnit, node.SourceLocation)],
         };
     }
 
@@ -397,7 +403,7 @@ internal sealed partial class FormPortCode
             return [];
         }
 
-        return FormLengths.Given(_map.LegacyUnit, value);
+        return Stands(value) ? [] : FormLengths.Given(_map.LegacyUnit, value);
     }
 
     // the arguments of a call whose callee the node is, written after it or in parentheses; none when it is not a call's.
@@ -817,6 +823,10 @@ internal static class FormLengths
                     : Edit(value, "", $" / {Written(perPixel)}")];
         }
     }
+
+    // a whole number of twips, in pixels, where a short literal writes that exactly; none for any other.
+    public static string? InPixels(ExpressionNode value)
+        => WholeOf(value) is { } twips && twips % 3 == 0 ? Written(twips / PerPixel(LegacyUnit.Twips)) : null;
 
     private static bool IsOperation(ExpressionNode value) => value is VBOperatorExpression or TypeOfIsExpressionNode or NewExpressionNode;
 

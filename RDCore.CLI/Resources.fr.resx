@@ -268,6 +268,18 @@
   <data name="Port_PathHelp" xml:space="preserve">
     <value>Le formulaire (.frm) à porter, ou un dossier : chaque formulaire du projet dans le dossier est porté.</value>
   </data>
+  <data name="Port_UnitHelp" xml:space="preserve">
+    <value>L'unité de Screen dans un projet VB6 : twips ou pixels. Le choix des pixels est écrit dans le fichier de projet. Par défaut, l'unité du projet.</value>
+  </data>
+  <data name="Port_UnknownUnit" xml:space="preserve">
+    <value>« {0} » n'est pas une unité : écrivez --unit twips ou --unit pixels.</value>
+  </data>
+  <data name="Port_UnitIsPixels" xml:space="preserve">
+    <value>Screen est en pixels dans le projet « {0} », dont les formulaires sont portés en pixels. Omettez --unit, ou écrivez --unit pixels.</value>
+  </data>
+  <data name="Port_UnitIsTwips" xml:space="preserve">
+    <value>Screen est en twips dans le projet « {0} », dont le code porté attend des twips. Omettez --unit, ou écrivez --unit twips.</value>
+  </data>
   <data name="Port_NotFound" xml:space="preserve">
     <value>« {0} » est introuvable.</value>
   </data>

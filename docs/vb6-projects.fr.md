@@ -123,6 +123,35 @@ détient, dans un autre conteneur de la même feuille. Il garde sa place en pixe
 `Nothing`, un contrôle qui n'en détient pas d'autres (un TextBox), le contrôle lui-même, un contrôle qu'il détient, et une autre feuille ou ses
 contrôles lèvent 425. Un Timer n'a pas de `Container` (438), et une affectation sans `Set` lève 438.
 
+### L'unité de `Screen`
+
+`Screen.Width` et `Screen.Height` sont en twips dans un projet VB6, et `Screen.TwipsPerPixelX` vaut 15. Ils sont en pixels dans un projet RD-VBA, où
+`TwipsPerPixelX` vaut 1.
+
+Un projet VB6 dont des feuilles sont portées vers RDForms peut les avoir en pixels aussi, comme le sont les `Left` et `Width` de ces feuilles. Pour le
+choisir, portez le projet avec `rdc port --unit pixels` ([Porter un formulaire vers RDForms](rdc.fr.md#porter-un-formulaire-vers-rdforms)), qui écrit ceci dans
+le `ProjectInfo` du `.rdproj` :
+
+```json
+"ScreenUnit": "Pixels"
+```
+
+Sans cela, ou avec `"Twips"`, le projet reste en twips. Un programme de plusieurs projets a l'unité du projet que vous exécutez.
+
+Avec ce choix, `Screen` est en pixels pour tout le projet, et une feuille VB6 qui n'est pas portée reste en twips : `(Screen.Width - Me.Width) / 2` est alors faux dans cette
+feuille. Le portage donne un avertissement pour chaque ligne semblable.
+
+Changer `ScreenUnit` à la main dans un projet dont les feuilles sont portées ne change aucun code. Pour passer des twips aux pixels, réécrivez les lignes qui
+lisent `Screen` :
+
+|Code|Réécrit|
+|---|---|
+|`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|`Me.Left = (Screen.Width - Me.Width) / 2`|
+|`VB.Screen.Width` ou `VB.Screen.Height`, dans toute autre ligne|`(VB.Screen.Width / VB.Screen.TwipsPerPixelX * 15)`, en twips dans les deux unités|
+|`VB.Screen.TwipsPerPixelX` que le code lit avant ces changements|`15`|
+
+Un projet RD-VBA dont le code lit `VB.Screen` en twips demande les mêmes changements.
+
 > [!NOTE]
 > **Non implémenté.**
 > - Une feuille ou un PictureBox qui n'est pas affiché ne dessine rien, et son `Point` donne -1, quel que soit son `AutoRedraw`. VB6 dessine sur

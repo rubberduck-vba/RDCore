@@ -41,7 +41,7 @@ public sealed class FormPorterTests
         var text = Windows1252.GetString(files.File.ReadAllBytes(PathOf(name + ".frm")));
         var frx = PathOf(name + ".frx");
         return new FormPortRequest(FormPortCodeTests.ModuleOf(name), new Uri(PathOf(name + ".frm")), text, unsaved,
-            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null, null);
+            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null, null, new(ProjectScreenUnit.Twips));
     }
 
     // the port of the form on the files, as they are.

@@ -198,8 +198,20 @@
   <data name="ScreenInPixels" xml:space="preserve">
     <value>Dans un formulaire RDForms, {0} est celui de RDForms, dont Width et Height sont en pixels, et ce code attend des twips. Écrivez VB.{0}. Si le projet a déjà un nom VB, renommez-le d'abord.</value>
   </data>
-  <data name="ScreenWithoutVB" xml:space="preserve">
-    <value>Dans un formulaire RDForms, {0} est celui de RDForms, dont Width et Height sont en pixels, et ce code attend des twips. Utilisez {0}.Width * 15 et {0}.Height * 15, et écrivez 15 pour {0}.TwipsPerPixelX et {0}.TwipsPerPixelY, qui valent 1.</value>
+  <data name="MixedWithTheScreen" xml:space="preserve">
+    <value>{0} est en pixels, et {1} ne l'est que pour un formulaire porté, ce que ne sont pas tous les formulaires : voyez {2}. La ligne est juste telle quelle une fois que tous les formulaires de chaque projet qui a ce module sont portés et que chacun de ces projets est en pixels.</value>
+  </data>
+  <data name="ScreenOfAFormNotPorted" xml:space="preserve">
+    <value>{0} est désormais en pixels, et le code de ce formulaire, qui n'est pas porté, attend des twips. Portez aussi le formulaire. S'il ne peut pas être porté, écrivez {1}.</value>
+  </data>
+  <data name="UnitOfAnotherProject" xml:space="preserve">
+    <value>Le projet « {0} » contient aussi ce formulaire, et Screen y est dans une autre unité. Donnez le même ScreenUnit aux deux projets dans leurs fichiers de projet, ou portez le formulaire avec rdc port --unit pixels.</value>
+  </data>
+  <data name="UnitOfASharedModule" xml:space="preserve">
+    <value>Le projet « {1} » contient aussi {0}, et ce portage ne change pas l'unité de son Screen. Les lignes de {0} qui lisent Screen seraient justes dans un projet et fausses dans l'autre. Portez le formulaire en twips, ou donnez à chaque projet sa propre copie de {0}.</value>
+  </data>
+  <data name="ScreenOfAnotherProject" xml:space="preserve">
+    <value>Le projet « {0} » contient aussi ce formulaire : son Screen est donc désormais en pixels. Le portage ne réécrit pas les modules propres à ce projet, dont les lignes qui lisent Screen attendent des twips : {1}</value>
   </data>
   <data name="NotDeclared" xml:space="preserve">
     <value>{0} n'est pas déclaré, et le formulaire porté a son propre {0}. Pour garder la variable, écrivez Dim {0} dans la procédure.</value>

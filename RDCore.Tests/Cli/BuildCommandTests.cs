@@ -1278,6 +1278,29 @@ public sealed class BuildCommandTests
         CollectionAssert.AreEqual(new[] { "ran" }, built.Output, built.Error);
     }
 
+    // the unit of VB.Screen is in the project the program was built of, which it has with it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Pixels", "1")]
+    [DataRow("Twips", "15")]
+    public async Task TheBuiltProgram_ReadsTheScreenInTheUnitOfItsProject(string unit, string twipsPerPixel)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print Screen.TwipsPerPixelX", "End Sub")),
+            ("Form2.rdform", "Attribute VB_Name = \"Form2\"\r\n"),
+            ("Form2.xaml", "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form2\" Caption=\"Ported\" />\n"));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), $$"""
+            { "Version": "1.5", "ProjectInfo": { "Name": "Probe", "SourceProject": "Probe.vbp", "ScreenUnit": "{{unit}}",
+                "Modules": [ { "RelativeUri": "Program.bas" }, { "RelativeUri": "Form2.rdform" } ] } }
+            """);
+        var shipped = RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform;
+
+        var built = await BuildAndRunAsync(fileSystem, shipped, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
+
+        Assert.AreEqual(0, built.Exit, built.Error);
+        CollectionAssert.AreEqual(new[] { twipsPerPixel }, built.Output, built.Error);
+    }
+
     // RDForms' Units is the platform's to compute: a program with no form calls it.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]

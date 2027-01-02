@@ -293,7 +293,6 @@ lists the lines it changed. In a VB6 form's code, where a pixel is 15 twips:
 |`If cmdOK.Cancel Then`|`If Me.CancelButtonName = "cmdOK" Then`|
 |`Picture1.Align = vbAlignTop`|`Picture1.Dock = vbAlignTop`|
 |`startX = X`, in `Text1_MouseDown`|`startX = X * 15`|
-|`(Screen.Width - Me.Width) / 2`|`(VB.Screen.Width - CSng(Me.Width * 15)) / 2`|
 |`Me.Scale`|`Me.ScaleMode = 1`|
 
 An RDForms form names its default and its cancel button, and no button has a `Default` or a `Cancel`. In a VB6 form and in a UserForm, the port writes the
@@ -310,9 +309,32 @@ A ported VB6 form and its PictureBoxes keep their `ScaleMode`, twips where the f
 handlers of the form and of a PictureBox are in that scale, as in VB6, so that code stands. The mouse handlers of any other control get `X` and `Y` in
 pixels from RDForms, and in twips from VB6. A Frame has no scale: the ends of a Line in one are in pixels in RDForms, and the port converts them.
 
-`Screen` in an RDForms form's code is RDForms' own, whose `Width` and `Height` are in pixels. The port writes `VB.Screen`, where they are in twips.
-In a VB6 project's other modules, `Screen` is still VB's. `TwipsPerPixelX` and `TwipsPerPixelY` are `15` in `VB.Screen` and `1` in RDForms' own. In a project
-that does not reference VB, there is no `VB.Screen`: a line that reads any of these four members of `Screen` has a warning.
+The port writes the lines that read `Screen` for the project's unit ([VB6 projects](vb6-projects.md#the-unit-of-screen)). An RD-VBA project is in pixels. A VB6
+project is in twips, unless its project file says pixels or you port it with `--unit pixels`, which writes that in the project file:
+
+|Code of a VB6 form|In twips|In pixels|
+|---|---|---|
+|`Me.Left = (Screen.Width - Me.Width) / 2`|`Me.Left = (VB.Screen.Width - CSng(Me.Width * 15)) / 30`|As written.|
+|`If Me.Width > Screen.Width Then`|`If CSng(Me.Width * 15) > VB.Screen.Width Then`|As written.|
+|`cmdOK.Left = Text1.Left + Text1.Width + 120`|`cmdOK.Left = (CSng(Text1.Left * 15) + CSng(Text1.Width * 15) + 120) / 15`|`cmdOK.Left = Text1.Left + Text1.Width + 8`|
+|`n = Screen.Width`|`n = VB.Screen.Width`|`n = CSng(Screen.Width * 15)`|
+
+In pixels, a line whose lengths are all the form's, its controls' or the screen's needs no conversion. A variable keeps the twips it held before the port,
+so a line that reads or sets one is converted in both units, and so is a line that reads the form's `ScaleWidth`, which stays in its scale.
+
+The port that changes a VB6 project to pixels changes `Screen` for the whole project. Port all its VB6 forms at once, by giving `rdc port` the project's
+folder. In a project that keeps some of them:
+
+|Code|What the port does|
+|---|---|
+|A line of a module that reads `Screen`, such as `n = Screen.Width`|Rewrites it: `n = CSng(Screen.Width * 15)`.|
+|A line of a form that is not ported, such as `Me.Left = (Screen.Width - Me.Width) / 2`|Leaves it, with a warning: the form's lengths are still in twips.|
+|A line that uses `Screen` to place a form held in a variable, such as `f.Left = (Screen.Width - f.Width) / 2`|Leaves it, with a warning. It is right once every VB6 form is ported, and then it has no warning.|
+
+A module that another project of the workspace lists too has one text for both. When the port would rewrite its lines about `Screen`, and the unit of the
+other project does not change, the port is refused and no file changes.
+
+`--unit` is refused in an RD-VBA project for twips, and in a project that already has an RDForms form for the other unit.
 
 A value is rewritten where the code gives a member a number, True, False or a constant of the form's library. A line of a VB6 form that
 reads such a member stays as it is, with a warning, and so does a line that gives one the value of a variable.
