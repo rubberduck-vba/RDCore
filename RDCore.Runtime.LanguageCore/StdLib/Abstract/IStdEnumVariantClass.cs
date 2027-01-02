@@ -16,7 +16,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// 👉 Every member is hidden: it is no part of what VBA source is meant to call, and it is not creatable.
 /// </para>
 /// </remarks>
-[StdLibClass("IEnumVARIANT", IsCreatable = false)]
+[StdLibClass("IEnumVARIANT", IsCreatable = false, IsExtensible = true)]
 public interface IStdEnumVariantClass
 {
     /// <summary>

@@ -23,7 +23,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// (<see cref="StdLibClassAttribute.Unregistered"/>).
 /// </para>
 /// </remarks>
-[StdLibClass("ErrObject", Unregistered = true)]
+[StdLibClass("ErrObject", Unregistered = true, IsExtensible = true)]
 public interface IStdErrClass
 {
     #region 6.1.3.2.1 Public Procedures

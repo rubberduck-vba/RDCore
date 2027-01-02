@@ -53,13 +53,13 @@ public sealed class StdLibClassAttribute(string? name = null) : Attribute
 
     /// <summary>
     /// Whether an object of this class can have members that its declaration does not have (<see cref="SymbolProperties.Extensible"/>). It is what MS-VBA's type
-    /// library says of the class's interface: one it flags <c>TYPEFLAG_FNONEXTENSIBLE</c>, as those of <c>RegExp</c> and of what it finds, sets this to
-    /// <see langword="false"/>, and code that names any other member of it does not compile.
+    /// library says of the class's interface: one it does not flag <c>TYPEFLAG_FNONEXTENSIBLE</c>, as those of <c>Collection</c> and <c>ErrObject</c>, sets
+    /// this to <see langword="true"/>, and <c>Err.Nope</c> compiles and raises error 438 at run time.
     /// </summary>
     /// <remarks>
-    /// <see langword="true"/> by default: <c>Err.Nope</c>, and <c>c.Nope</c> of a <c>Collection</c>, compile and raise error 438 at run time.
+    /// <see langword="false"/> by default: code that names any other member of a class that does not say, such as <c>RegExp</c>, does not compile.
     /// </remarks>
-    public bool IsExtensible { get; init; } = true;
+    public bool IsExtensible { get; init; }
 
     /// <summary>
     /// The programmatic identifier the class answers to in <c>CreateObject</c> (<c>VBScript.RegExp</c>), if it has one: the name of a COM class the platform

@@ -91,7 +91,7 @@ public interface IStdGlobalClass
 /// Its class is one MS-VBA names nothing - <c>TypeName(UserForms)</c> is <c>Object</c> - and nothing can declare a variable of it: it is reached late-bound, through
 /// <see cref="IStdGlobalClass.UserForms"/>. A member it does not have (<c>Remove</c>) is error 438, as any late-bound member that is not there is.
 /// </remarks>
-[StdLibClass("_UserForms", IsCreatable = false, TypeName = "Object")]
+[StdLibClass("_UserForms", IsCreatable = false, IsExtensible = true, TypeName = "Object")]
 public interface IStdUserFormsClass
 {
     /// <summary>The number of forms that are loaded.</summary>
