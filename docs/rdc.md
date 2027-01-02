@@ -270,7 +270,11 @@ A property RDForms does not have does not stop the port: it is kept in the `.xam
 form. It writes none for a property that changes nothing, such as `_ExtentX` (used only by Visual Basic's designer), a form's `LinkTopic` or a UserForm's
 property left at its default value. What such a property has in the `.frx` is not in the `.xaml`, so the `.frx` stays.
 
-The port writes places and sizes in whole pixels, each rounded on its own to the nearest one, a half down: buttons of one size stay one size, and no size above 0 becomes 0. So are the area that a form or a Frame scrolls, a tab's size, the widths of columns, the width of a ComboBox's list, and the ends of a Line where they are in pixels. A scale, such as `ScaleWidth`, and a font's size in points stay as they are. A length that was between two pixels is then another one: a UserForm's button 85 points wide is 113 pixels, which the code reads as 84.75 points, so a line that compares its width with 85 does not find them equal. What the code computes is not rounded.
+The port writes places and sizes in whole pixels, each rounded on its own to the nearest one, a half down: buttons of one size stay one size, and no size above
+0 becomes 0. So are the area that a form or a Frame scrolls, a tab's size, the widths of columns, the width of a ComboBox's list, and the ends of a Line where
+they are in pixels. A scale, such as `ScaleWidth`, and a font's size in points stay as they are. A length that was between two pixels is then another one: a
+UserForm's button 85 points wide is 113 pixels, which the code reads as 84.75 points, so a line that compares its width with 85 does not find them equal. What
+the code computes is not rounded.
 
 An RDForms form's classes are RDForms' own, some of their members have another name or other values, and its code reads positions and sizes in pixels, where
 a VB6 form's reads twips and a UserForm's reads points. The port rewrites the code for all of these, in the form's module and in the others that use it, and
@@ -295,6 +299,9 @@ lists the lines it changed. In a VB6 form's code, where a pixel is 15 twips:
 |`startX = X`, in `Text1_MouseDown`|`startX = X * 15`|
 |`Me.Scale`|`Me.ScaleMode = 1`|
 
+A value is rewritten where the code gives a member a number, True, False or a constant of the form's library. A line of a VB6 form that
+reads such a member stays as it is, with a warning, and so does a line that gives one the value of a variable.
+
 An RDForms form names its default and its cancel button, and no button has a `Default` or a `Cancel`. In a VB6 form and in a UserForm, the port writes the
 form's name for the button where the code shows which button it is: one the designer declares, or a variable that is only ever given such buttons of the form.
 `False` clears the name only where it is that button's:
@@ -308,6 +315,8 @@ form's name for the button where the code shows which button it is: one the desi
 A ported VB6 form and its PictureBoxes keep their `ScaleMode`, twips where the file gives none. Drawing, the ends of a Line, and `X` and `Y` in the mouse
 handlers of the form and of a PictureBox are in that scale, as in VB6, so that code stands. The mouse handlers of any other control get `X` and `Y` in
 pixels from RDForms, and in twips from VB6. A Frame has no scale: the ends of a Line in one are in pixels in RDForms, and the port converts them.
+
+#### The unit of `Screen`
 
 The port writes the lines that read `Screen` for the project's unit ([VB6 projects](vb6-projects.md#the-unit-of-screen)). An RD-VBA project is in pixels. A VB6
 project is in twips, unless its project file says pixels or you port it with `--unit pixels`, which writes that in the project file:
@@ -331,17 +340,17 @@ folder. In a project that keeps some of them:
 |A line of a form that is not ported, such as `Me.Left = (Screen.Width - Me.Width) / 2`|Leaves it, with a warning that says what to write: the form's lengths are still in twips. `Screen.Width / Screen.TwipsPerPixelX` is right in both units, and has no warning.|
 |A line that uses `Screen` to place a form held in a variable, such as `f.Left = (Screen.Width - f.Width) / 2`|Leaves it, with a warning. It is right once every VB6 form is ported, and then it has no warning.|
 
-A module that another project of the workspace lists too has one text for both. When the port that changes a project to pixels would rewrite it, and
-the unit of the other project does not change, the port is refused and no file changes. Any other port rewrites the module. If the other project has forms of its
-own that are not ported, a warning names the project and the module: give that project its own copy of the module, as it was before the port.
+A module that another project of the workspace lists too has one text for both. When the port that changes a project to pixels would rewrite it, and the other
+project stays in twips, the port is refused and no file changes. Any other port rewrites the module. If the other project has forms of its own that are not
+ported, and what the port writes does not suit them, a warning names the project and the module: give that project its own copy of the module, as it was before
+the port.
 
 A program has the `Screen` of the project that is run. When a project in twips references the one you port in pixels, a warning names it, with the files whose
 lines about `Screen` give another result when it is run. `Screen` in the code of an RDForms form is in pixels in both, unless it is written `VB.Screen`.
 
 `--unit` is refused in an RD-VBA project for twips, and in a project that already has an RDForms form for the other unit.
 
-A value is rewritten where the code gives a member a number, True, False or a constant of the form's library. A line of a VB6 form that
-reads such a member stays as it is, with a warning, and so does a line that gives one the value of a variable.
+#### Event handlers
 
 An RDForms control raises `Changed` when its value changes, `SelectionChanged` when a list's selected item changes, and `Validate` and `Validated` as the
 focus leaves it. The port moves the handlers of Change and Click, and a UserForm's BeforeUpdate, AfterUpdate, Enter and Exit, to the event RDForms raises in
@@ -402,10 +411,12 @@ A handler of an event that RDForms does not raise also stays as it is, with a wa
 events, a Frame's key events, and the `Click` of a MultiPage or a TabStrip. So does the `Scroll` handler of the form or of a Frame: RDForms names the event
 `ViewScroll`, and gives its distances in pixels.
 
-Three things differ once these handlers run in RDForms. Setting `KeyCode` to 0 in a control's `KeyDown` handler does not stop the key: the control still gets
-it, unless it is a ScrollBar. A `KeyAscii` of 0 in its `KeyPress` handler still types nothing. `Form_Activate` does not run again when a hidden form is shown
-again. `Unload` does not end an instance of the form: `Form_Terminate` runs when no variable refers to it any more, and `Form_Initialize` runs once for each
-instance. A form shown from an explicit instance, `With New Board`, runs both each time.
+Two things differ once these handlers run in RDForms. Setting `KeyCode` to 0 in a control's `KeyDown` handler does not stop the key: the control still gets it,
+unless it is a ScrollBar. A `KeyAscii` of 0 in its `KeyPress` handler still types nothing. `Unload` does not end an instance of the form: `Form_Terminate` runs
+when no variable refers to it any more, and `Form_Initialize` runs once for each instance. A form shown from an explicit instance, `With New Board`, runs both
+each time.
+
+#### Lines with a warning
 
 The port rewrites the use of a member only where it knows that the object is a form or a control that RDForms has: the ported form, one of its controls, or a
 variable whose class is RDForms' after the port (below). It leaves any other line that RDForms does differently as it is, and writes a warning with the file,
@@ -455,6 +466,8 @@ These lines are the ones to look for in a VB6 form:
   not show both as VB6 did. The warning names the control and the docked control that RDForms stacks the other way round.
 - A PictureBox that the code makes with `Controls.Add` is in pixels in RDForms, and in twips in VB6. The port sets its `ScaleMode` to 1 on the same line,
   where the PictureBox is given to a variable or has a name the port can write again. Any other has a warning.
+
+#### The members of a UserForm
 
 In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers, the form's own and the key, mouse and double-click handlers
 as described above, and gives the members of the form and of its controls RDForms' names and values. A pixel is 0.75 points:
@@ -553,19 +566,23 @@ A `WithEvents` variable whose class is rewritten has its handlers rewritten too,
 is not ported yet, a class module keeps its handlers too. Each one that RDForms treats differently has a warning, with the header to write for a control of a
 ported form.
 
+#### Added controls and `Show`
+
 RDForms adds a control hidden and does not name it, and its `Controls.Add` takes the container as the third argument, where a UserForm's takes `Visible`. The
 port rewrites the ProgID, and the warning says what is left to do: `Me.Controls.Add("Forms.Label.1")` needs a name, and then `Visible = True` on the control. An
 RDForms form's `Controls` holds the controls in its frames and pages too. The lengths and the ProgIDs reached through the `Controls` of a `Frame` or a `Page`
 keep their warnings.
 
-It also warns, once for the form, about a `ZOrder` or a `Controls.Add` that reaches another kind of control, as Microsoft Forms always shows a ListBox over
-every other control, and a Frame or a MultiPage over all but a ListBox. It warns about the `InsideWidth` and `InsideHeight` of a Frame or a Page, which has
-neither in RDForms, about the `Scroll` handler of the form or of a Frame, and about any other member that RDForms does differently.
+In a UserForm, the port also warns, once for the form, about a `ZOrder` or a `Controls.Add` that reaches another kind of control, as Microsoft Forms always
+shows a ListBox over every other control, and a Frame or a MultiPage over all but a ListBox. It warns about the `InsideWidth` and `InsideHeight` of a Frame or a
+Page, which has neither in RDForms, and about any other member that RDForms does differently.
 
 A UserForm's `Show` waits until the form closes or hides, unless its `ShowModal` is False. An RDForms form's `Show` does not wait. So that the code still waits,
 the port writes `Board.Show` as `Board.Show vbModal`. A `Show` with an argument stays as it is, as does the `Show` of a UserForm whose `ShowModal` is False. A
 `Show` with no argument, of an object that may be the form, has a warning. In new code, show a form from an explicit instance: `With New Board`, then
 `.Show vbModal`.
+
+#### What is not ported
 
 A handler the port cannot move, for example because the module already uses its new name, stays as it is, with a warning. A string that names a renamed
 handler, as in `CallByName Me, "Check1_Click", VbMethod`, also stays, with a warning.

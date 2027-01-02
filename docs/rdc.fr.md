@@ -286,7 +286,12 @@ avec sa ligne dans un formulaire VB6. Il n'en écrit aucun pour une propriété 
 Visual Basic), le `LinkTopic` d'un formulaire ou une propriété d'un UserForm laissée à sa valeur par défaut. Les données qu'une telle propriété a dans le
 `.frx` ne sont pas dans le `.xaml` : le `.frx` reste donc.
 
-Le portage écrit les positions et les tailles en pixels entiers, chacune arrondie séparément au pixel le plus proche, un demi vers le bas : des boutons de même taille le restent, et aucune taille supérieure à 0 ne devient 0. Il en va de même de la zone que fait défiler un formulaire ou un Frame, de la taille des onglets, de la largeur des colonnes, de la largeur de la liste d'une ComboBox, et des extrémités d'une Line là où elles sont en pixels. Une échelle, comme `ScaleWidth`, et la taille d'une police en points restent telles quelles. Une longueur qui tombait entre deux pixels devient donc une autre : un bouton de UserForm large de 85 points fait 113 pixels, ce que le code lit comme 84,75 points, et une ligne qui compare sa largeur à 85 ne les trouve pas égales. Ce que le code calcule n'est pas arrondi.
+Le portage écrit les positions et les tailles en pixels entiers, chacune arrondie séparément au pixel le plus proche, un demi vers le bas : des boutons de même
+taille le restent, et aucune taille supérieure à 0 ne devient 0. Il en va de même de la zone que fait défiler un formulaire ou un Frame, de la taille des
+onglets, de la largeur des colonnes, de la largeur de la liste d'une ComboBox, et des extrémités d'une Line là où elles sont en pixels. Une échelle, comme
+`ScaleWidth`, et la taille d'une police en points restent telles quelles. Une longueur qui tombait entre deux pixels devient donc une autre : un bouton de
+UserForm large de 85 points fait 113 pixels, ce que le code lit comme 84,75 points, et une ligne qui compare sa largeur à 85 ne les trouve pas égales. Ce que le
+code calcule n'est pas arrondi.
 
 Les classes d'un formulaire RDForms sont celles de RDForms, certains de leurs membres ont un autre nom ou d'autres valeurs, et son code lit les positions et les
 tailles en pixels, celui d'un formulaire VB6 en twips et celui d'un UserForm en points. Le portage réécrit le code pour tout cela, dans le module du formulaire
@@ -311,6 +316,9 @@ et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées. Dans
 |`startX = X`, dans `Text1_MouseDown`|`startX = X * 15`|
 |`Me.Scale`|`Me.ScaleMode = 1`|
 
+Une valeur est réécrite là où le code donne à un membre un nombre, True, False ou une constante de la bibliothèque du formulaire. Une ligne d'un
+formulaire VB6 qui lit un tel membre reste telle quelle, avec un avertissement, tout comme une ligne qui lui donne la valeur d'une variable.
+
 Un formulaire RDForms nomme son bouton par défaut et son bouton d'annulation, et aucun bouton n'a de `Default` ni de `Cancel`. Dans un formulaire VB6 et dans un
 UserForm, le portage écrit le nom du bouton dans le formulaire là où le code montre de quel bouton il s'agit : un bouton que le concepteur déclare, ou une
 variable qui ne reçoit que de tels boutons du formulaire. `False` n'efface le nom que si c'est celui de ce bouton :
@@ -325,6 +333,8 @@ Un formulaire VB6 porté et ses PictureBox gardent leur `ScaleMode`, les twips l
 `Y` dans les gestionnaires de la souris du formulaire et d'une PictureBox sont dans cette échelle, comme dans VB6 : ce code reste donc tel quel. Les
 gestionnaires de la souris de tout autre contrôle reçoivent `X` et `Y` en pixels de RDForms, et en twips de VB6. Un Frame n'a pas d'échelle : les extrémités
 d'une Line qu'il contient sont en pixels dans RDForms, et le portage les convertit.
+
+#### L'unité de `Screen`
 
 Le portage écrit les lignes qui lisent `Screen` pour l'unité du projet ([Projets VB6](vb6-projects.fr.md#lunité-de-screen)). Un projet RD-VBA est en pixels. Un
 projet VB6 est en twips, à moins que son fichier de projet dise pixels ou que vous le portiez avec `--unit pixels`, qui l'écrit dans le fichier de projet :
@@ -349,10 +359,10 @@ le dossier du projet. Dans un projet qui en garde quelques-uns :
 |Une ligne d'un formulaire qui n'est pas porté, comme `Me.Left = (Screen.Width - Me.Width) / 2`|Il la laisse, avec un avertissement qui dit quoi écrire : les longueurs du formulaire sont encore en twips. `Screen.Width / Screen.TwipsPerPixelX` est juste dans les deux unités, et n'a pas d'avertissement.|
 |Une ligne qui place avec `Screen` un formulaire tenu par une variable, comme `f.Left = (Screen.Width - f.Width) / 2`|Il la laisse, avec un avertissement. Elle est juste une fois tous les formulaires VB6 portés, et n'a alors pas d'avertissement.|
 
-Un module que liste aussi un autre projet de l'espace de travail n'a qu'un texte pour les deux. Quand le portage qui fait passer un projet en
-pixels devrait le réécrire, et que l'unité de l'autre projet ne change pas, le portage est refusé et aucun fichier ne change. Tout autre portage réécrit le module. Si
-l'autre projet a des formulaires à lui qui ne sont pas portés, un avertissement nomme le projet et le module : donnez à ce projet sa propre copie du module, tel
-qu'il était avant le portage.
+Un module que liste aussi un autre projet de l'espace de travail n'a qu'un texte pour les deux. Quand le portage qui fait passer un projet en pixels devrait le
+réécrire, et que l'autre projet reste en twips, le portage est refusé et aucun fichier ne change. Tout autre portage réécrit le module. Si l'autre projet a des
+formulaires à lui qui ne sont pas portés, et que ce que le portage écrit ne leur convient pas, un avertissement nomme le projet et le module : donnez à ce
+projet sa propre copie du module, tel qu'il était avant le portage.
 
 Un programme a le `Screen` du projet qui est exécuté. Quand un projet en twips référence celui que vous portez en pixels, un avertissement le nomme, avec les
 fichiers dont les lignes qui lisent `Screen` donnent un autre résultat quand il est exécuté. `Screen` dans le code d'un formulaire RDForms est en pixels dans les
@@ -360,8 +370,7 @@ deux, à moins d'être écrit `VB.Screen`.
 
 `--unit` est refusé pour les twips dans un projet RD-VBA, et pour l'autre unité dans un projet qui a déjà un formulaire RDForms.
 
-Une valeur est réécrite là où le code donne à un membre un nombre, True, False ou une constante de la bibliothèque du formulaire. Une ligne d'un
-formulaire VB6 qui lit un tel membre reste telle quelle, avec un avertissement, tout comme une ligne qui lui donne la valeur d'une variable.
+#### Les gestionnaires d'événements
 
 Un contrôle RDForms déclenche `Changed` quand sa valeur change, `SelectionChanged` quand l'élément choisi d'une liste change, et `Validate` et `Validated`
 quand le focus le quitte. Le portage déplace les gestionnaires de Change et de Click, et ceux de BeforeUpdate, AfterUpdate, Enter et Exit d'un UserForm, vers
@@ -427,11 +436,12 @@ Le gestionnaire d'un événement que RDForms ne déclenche pas reste aussi tel q
 CheckBox, les événements de la souris d'une ComboBox, les événements du clavier d'un Frame, et `Click` d'un MultiPage ou d'un TabStrip. Il en va de même du
 gestionnaire `Scroll` du formulaire ou d'un Frame : RDForms nomme l'événement `ViewScroll`, et donne ses distances en pixels.
 
-Trois choses diffèrent quand ces gestionnaires s'exécutent dans RDForms. Mettre `KeyCode` à 0 dans le gestionnaire `KeyDown` d'un contrôle n'arrête pas la
-touche : le contrôle la reçoit quand même, sauf une ScrollBar. Un `KeyAscii` de 0 dans son gestionnaire `KeyPress` n'écrit toujours rien.
-`Form_Activate` ne s'exécute pas de nouveau quand un formulaire masqué est affiché de nouveau. `Unload` ne met pas fin à une instance du formulaire :
-`Form_Terminate` s'exécute quand aucune variable n'y fait plus référence, et `Form_Initialize` s'exécute une fois par instance. Un formulaire affiché à partir
-d'une instance explicite, `With New Board`, exécute les deux chaque fois.
+Deux choses diffèrent quand ces gestionnaires s'exécutent dans RDForms. Mettre `KeyCode` à 0 dans le gestionnaire `KeyDown` d'un contrôle n'arrête pas la touche
+: le contrôle la reçoit quand même, sauf une ScrollBar. Un `KeyAscii` de 0 dans son gestionnaire `KeyPress` n'écrit toujours rien. `Unload` ne met pas fin à une
+instance du formulaire : `Form_Terminate` s'exécute quand aucune variable n'y fait plus référence, et `Form_Initialize` s'exécute une fois par instance. Un
+formulaire affiché à partir d'une instance explicite, `With New Board`, exécute les deux chaque fois.
+
+#### Les lignes avec un avertissement
 
 Le portage ne réécrit l'utilisation d'un membre que là où il sait que l'objet est un formulaire ou un contrôle de RDForms : le formulaire porté, l'un de ses
 contrôles, ou une variable dont la classe est celle de RDForms après le portage (ci-dessous). Il laisse telle quelle toute autre ligne que RDForms traite
@@ -484,6 +494,8 @@ Voici les lignes à chercher dans un formulaire VB6 :
   l'autre sens.
 - Une PictureBox que le code crée avec `Controls.Add` est en pixels dans RDForms, et en twips dans VB6. Le portage donne la valeur 1 à son `ScaleMode` sur la
   même ligne, là où la PictureBox est donnée à une variable ou a un nom que le portage peut écrire de nouveau. Toute autre a un avertissement.
+
+#### Les membres d'un UserForm
 
 Dans un UserForm, le portage déplace les gestionnaires de Change, Click, BeforeUpdate, AfterUpdate, Enter et Exit, ceux du formulaire lui-même et ceux du
 clavier, de la souris et du double-clic comme décrit plus haut, et donne aux membres du formulaire et de ses contrôles les noms et les valeurs de RDForms.
@@ -585,20 +597,24 @@ Une variable `WithEvents` dont la classe est réécrite a aussi ses gestionnaire
 autre formulaire n'est pas encore porté, un module de classe garde aussi ses gestionnaires. Chacun de ceux que RDForms traite autrement a un avertissement, avec
 l'en-tête à écrire pour un contrôle d'un formulaire porté.
 
+#### Les contrôles ajoutés et `Show`
+
 RDForms ajoute un contrôle masqué et ne lui donne pas de nom, et son `Controls.Add` prend le conteneur comme troisième argument, là où celui d'un UserForm prend
 `Visible`. Le portage réécrit le ProgID, et l'avertissement dit ce qui reste à faire : `Me.Controls.Add("Forms.Label.1")` a besoin d'un nom, puis de
 `Visible = True` sur le contrôle. Le `Controls` d'un formulaire RDForms contient aussi les contrôles de ses cadres et de ses pages. Les longueurs et les ProgID
 qui passent par le `Controls` d'un `Frame` ou d'une `Page` gardent leurs avertissements.
 
-Il avertit aussi, une seule fois pour le formulaire, pour un `ZOrder` ou un `Controls.Add` qui atteint une autre sorte de contrôle, car Microsoft Forms montre
-toujours un ListBox par-dessus tous les autres contrôles, et un Frame ou un MultiPage par-dessus tous sauf un ListBox. Il avertit pour l'`InsideWidth` et
-l'`InsideHeight` d'un Frame ou d'une Page, qui n'a ni l'un ni l'autre dans RDForms, pour le gestionnaire `Scroll` du formulaire ou d'un Frame, et pour tout
-autre membre que RDForms traite autrement.
+Dans un UserForm, le portage avertit aussi, une seule fois pour le formulaire, pour un `ZOrder` ou un `Controls.Add` qui atteint une autre sorte de contrôle,
+car Microsoft Forms montre toujours un ListBox par-dessus tous les autres contrôles, et un Frame ou un MultiPage par-dessus tous sauf un ListBox. Il avertit
+pour l'`InsideWidth` et l'`InsideHeight` d'un Frame ou d'une Page, qui n'a ni l'un ni l'autre dans RDForms, et pour tout autre membre que RDForms traite
+autrement.
 
 Le `Show` d'un UserForm attend que le formulaire soit fermé ou masqué, sauf si son `ShowModal` est à False. Le `Show` d'un formulaire RDForms n'attend pas. Pour
 que le code attende encore, le portage écrit `Board.Show` sous la forme `Board.Show vbModal`. Un `Show` avec un argument reste tel quel, comme le `Show` d'un
 UserForm dont le `ShowModal` est à False. Un `Show` sans argument, d'un objet qui peut être le formulaire, a un avertissement. Dans du
 nouveau code, affichez un formulaire à partir d'une instance explicite : `With New Board`, puis `.Show vbModal`.
+
+#### Ce qui n'est pas porté
 
 Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
 Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
