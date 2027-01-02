@@ -102,13 +102,25 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
             : finding with { Location = LocationAfter(place) };
     }
 
-    // where a place is once the edit is made: on its line of the .rdform, for a place of the .frm, with the characters it had.
+    // where a place is once the edit is made: on its line of the .rdform, for a place of the .frm, and after what is
+    // written before it on that line: the port of another form finds it by its place.
     internal SourceLocation LocationAfter(SourceLocation place)
     {
         var (start, end) = (place.Range.Start, place.Range.End);
-        var added = EditsOf(place.Uri).Where(edit => RangeOf(edit).End <= start)
-            .Sum(edit => edit.NewText.Count(character => character == '\n') - (edit.Range.End.Line - edit.Range.Start.Line));
-        return new SourceLocation(Renamed(place.Uri), new SourceRange(start.Line + added, start.Character, end.Line + added, end.Character));
+        var (lines, characters) = (0, 0);
+        foreach (var edit in EditsOf(place.Uri).Where(edit => RangeOf(edit).End <= start).OrderBy(edit => RangeOf(edit).Start).ThenBy(edit => RangeOf(edit).End))
+        {
+            var (from, to) = (RangeOf(edit).Start, RangeOf(edit).End);
+            lines += edit.NewText.Count(character => character == '\n') - (to.Line - from.Line);
+            if (to.Line == start.Line)
+            {
+                var written = edit.NewText.Length - (edit.NewText.LastIndexOf('\n') + 1);
+                characters = written - to.Character + (edit.NewText.Contains('\n') ? 0 : from.Character + (from.Line == start.Line ? characters : 0));
+            }
+        }
+
+        return new SourceLocation(Renamed(place.Uri), new SourceRange(start.Line + lines, start.Character + characters,
+            end.Line + lines, end.Character + (end.Line == start.Line ? characters : 0)));
     }
 
     private IEnumerable<TextEdit> EditsOf(Uri document)
