@@ -216,6 +216,7 @@ public sealed partial class CompiledActivation : ILightActivation
         _frame = null;
         Array.Clear(_cells);
         LetGoOfMe();
+        LetGoOfBareMembers();
     }
 
     // how many accesses of the frame the activation makes before the one it fails, under the random failed accesses (CompiledExecution.FailsReloadsAtRandom):

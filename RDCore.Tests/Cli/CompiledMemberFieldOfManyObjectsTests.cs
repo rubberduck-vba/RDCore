@@ -109,11 +109,13 @@ public sealed class CompiledMemberFieldOfManyObjectsTests
             "    Next",
             "End Function"]);
 
+        // the program is run twice, and what it is compiled to, which counts, is kept from one run to the next: each run looks a variable up once.
+        const int Runs = 2;
         // under the random walk-back any activation may be handed to the interpreter, which looks every member up.
         if (!CompiledExecution.HandsOverAtRandom)
         {
-            Assert.IsGreaterThanOrEqualTo((long)accesses, walked.MembersLookedUp, "each access is compiled code's");
-            Assert.IsLessThanOrEqualTo((long)walked.MemberFields.Count, walked.MembersLookedUp, "each access looks its variable up once");
+            Assert.IsGreaterThanOrEqualTo((long)accesses * Runs, walked.MembersLookedUp, "each access is compiled code's");
+            Assert.IsLessThanOrEqualTo((long)walked.MemberFields.Count * Runs, walked.MembersLookedUp, "each access looks its variable up once a run");
         }
     }
 

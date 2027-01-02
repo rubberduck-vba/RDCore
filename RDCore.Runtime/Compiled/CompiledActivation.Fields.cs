@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Memory;
 using RDCore.SDK.Model.Values.Bindings;
+using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -45,16 +46,8 @@ public sealed partial class CompiledActivation
 
         // the field by its index in the fields the object holds, found once for the list it indexes (CompiledBody.ObjectFieldIndices); a Static local, which
         // no such list holds, by its symbol.
-        var fields = instance.Fields;
-        var known = _body.ObjectFieldIndices;
-        if (known is null || !ReferenceEquals(known.Fields, fields))
-        {
-            known = new FieldIndices(fields, IndicesIn(fields));
-            _body.ObjectFieldIndices = known;
-        }
-
         // a record's bytes, or the cell the object's slot holds: read there, as the binding would find it, without asking for the binding.
-        var index = known.Indices[number];
+        var index = IndicesOn(_body, instance)[number];
         if (index >= 0 && instance is ObjectInstance live && live.HeldCellOf(index) is { } held)
         {
             var cell = held is IBindingHandle binding ? CellOfKind(field, binding) : held;
@@ -74,14 +67,28 @@ public sealed partial class CompiledActivation
 
     private readonly record struct FieldCell(int Index, object Held, object? Cell);
 
-    // the index of each field of Me the body reaches in fields, by the number the body knows it by; -1 for any other.
-    private int[] IndicesIn(IReadOnlyList<SDK.Model.Symbols.Abstract.Symbol> fields)
+    // the index of each field of Me body reaches in the fields instance holds (IndicesIn), found once for each list of them.
+    private static int[] IndicesOn(CompiledBody body, IObjectInstance instance)
     {
-        var indices = new int[_body.Fields.Count];
+        var fields = instance.Fields;
+        var known = body.ObjectFieldIndices;
+        if (known is null || !ReferenceEquals(known.Fields, fields))
+        {
+            known = new FieldIndices(fields, IndicesIn(body, fields));
+            body.ObjectFieldIndices = known;
+        }
+
+        return known.Indices;
+    }
+
+    // the index of each field of Me the body reaches in fields, by the number the body knows it by; -1 for any other.
+    private static int[] IndicesIn(CompiledBody body, IReadOnlyList<SDK.Model.Symbols.Abstract.Symbol> fields)
+    {
+        var indices = new int[body.Fields.Count];
         for (var number = 0; number < indices.Length; number++)
         {
             indices[number] = -1;
-            if (_body.Fields[number] is { Scope: FieldScope.Object, Symbol: var symbol })
+            if (body.Fields[number] is { Scope: FieldScope.Object, Symbol: var symbol })
             {
                 for (var index = 0; index < fields.Count; index++)
                 {

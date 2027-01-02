@@ -108,7 +108,8 @@ internal sealed class DefineSymbolsHandler(
         var loadsCode = !request.DeclareTypesOnly && request.ParseResultJson.Length > 0;
         // what is wrong with the code of a referenced project's module refuses a run as a module of the project does, named after its project.
         var result = HeldDefinitions.Define(session, key, request.Library is null ? request.ModuleName : string.Empty,
-            loadsCode ? defined => [.. defined.CodeErrors] : null, () => Define(target, request), () => [.. Define(target, request).CodeErrors],
+            loadsCode ? defined => [.. defined.CodeErrors] : null,
+            () => RepeatedDefinitions.Define(session, target.Image, request, () => Define(target, request)), () => [.. Define(target, request).CodeErrors],
             loadedAs: request.Library is { } library ? $"{library}.{request.ModuleName}" : null);
         runs?.Defined(session, key, request);
 

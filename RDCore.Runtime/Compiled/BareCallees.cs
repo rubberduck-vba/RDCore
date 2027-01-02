@@ -5,8 +5,9 @@ using System.Reflection;
 namespace RDCore.Runtime.Compiled;
 
 /// <summary>
-/// The second compiled form of a small procedure, called with no activation: a method that works on its arguments and its variables alone, and gives up
-/// wherever the typed entry would leave compiled code (<see cref="BareCallees"/>). The call that gave up is made again, from its start, as any call is.
+/// The second compiled form of a small procedure, called with no activation: a method that works on its arguments and its variables alone (of a member of a
+/// class, on the cells of its scalar fields too), and gives up wherever the typed entry would leave compiled code (<see cref="BareCallees"/>). The call that
+/// gave up is made again, from its start, as any call is.
 /// </summary>
 /// <param name="procedure">The procedure.</param>
 /// <param name="list">The body it is compiled from.</param>
@@ -37,8 +38,9 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// The method; <see langword="null"/> until it is written, which it is when a call is first made of it (<see cref="ProcedureCompiler.Prepares"/>).
     /// </summary>
     /// <remarks>
-    /// It takes the activation that makes the call, the places left for it on the call stack (<see cref="CompiledActivation.TryBare"/>), the arguments as the
-    /// typed entry takes them, and where its answer goes. It returns whether the call was made.
+    /// It takes the activation that makes the call, the places left for it on the call stack (<see cref="CompiledActivation.TryBare"/>), of a member of a class
+    /// the cells of the fields of <c>Me</c> it reaches (<see cref="ProcedureAnalysis.Fields"/>, in their order), the arguments as the typed entry takes them,
+    /// and where its answer goes. It returns whether the call was made.
     /// </remarks>
     public MethodInfo? Method { get; set; }
 
@@ -57,6 +59,12 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// Whether a call may write a variable of its caller, given by reference: nothing after it may then give up (<see cref="BareCallees.IsBare"/>).
     /// </summary>
     public bool Writes { get; set; }
+
+    /// <summary>
+    /// Of a member of a class, whether compiled code called it before on an object: the first time, it is called as any other is, as
+    /// <see cref="DirectCall.WasMade"/> says of a procedure. A call of a member finds its callee as it is made, so the form keeps it.
+    /// </summary>
+    public bool WasCalledOnAnObject { get; set; }
 
     /// <summary>
     /// Whether calls are still made this way.
@@ -80,8 +88,9 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
 /// <remarks>
 /// An activation is there for what looks at it: an error, a debugger, the interpreter. A procedure of scalars that calls nothing but
 /// procedures like it has none of these unless an operation of it fails, and then its bare form gives up before anything it did can be seen. What it does that
-/// can be seen is to write a variable given to it by reference, itself or by a procedure it calls: from there to its end, on every path, nothing it runs can
-/// fail.
+/// can be seen is to write a variable given to it by reference, itself or by a procedure it calls, or a field of <c>Me</c>: from there to its end, on every
+/// path, nothing it runs can fail. A member of a class has one too, when the object itself is nothing to it but where its scalar fields are: it holds, sets and
+/// lets go of no object, so <c>Me</c> is neither given to it nor counted.
 /// </remarks>
 internal static class BareCallees
 {
@@ -123,15 +132,16 @@ internal static class BareCallees
     /// Whether the procedure may have a bare form, which <see cref="IsBare"/> decides: it is short, and holds scalars alone.
     /// </summary>
     /// <param name="analysis">The procedure.</param>
-    // a variable in a cell is one a parameter passed by reference is another name for, or one the procedure gives by reference in turn: only the first is held
-    // where the form finds it.
+    // a variable in a cell is one a parameter passed by reference is another name for, a field of Me, or one the procedure gives by reference in turn: only the
+    // first two are held where the form finds them. A variable of a module is not.
     public static bool MayBeBare(ProcedureAnalysis analysis)
-        => !analysis.NeedsFrame && !analysis.HandlesErrors && analysis.Loops.Count == 0 && analysis.Selects.Count == 0
-            && analysis.Fields.Count == 0 && analysis.VariantSlots.Count == 0 && analysis.ObjectSlots.Count == 0 && analysis.TextSlots.Count == 0
+        => (!analysis.NeedsFrame || analysis.EntersWithoutFrame) && !analysis.HandlesErrors && analysis.Loops.Count == 0 && analysis.Selects.Count == 0
+            && analysis.Fields.All(field => field.Scope is FieldScope.Object && analysis.CellSlots.Contains(field.Slot))
+            && analysis.VariantSlots.Count == 0 && analysis.ObjectSlots.All(slot => slot == analysis.MeSlot) && analysis.TextSlots.Count == 0
             && analysis.RecordSlots.Count == 0 && analysis.AliasSlots.Count == 0
             && !analysis.ResultIsObject && !analysis.ResultIsText && !analysis.ResultIsVariant
             && analysis.Steps.Count <= MostNodes
-            && analysis.CellSlots.All(slot => analysis.Parameters.Any(parameter => parameter.Slot == slot && parameter.ByReference));
+            && analysis.CellSlots.All(slot => analysis.FieldSlots.Contains(slot) || analysis.Parameters.Any(parameter => parameter.Slot == slot && parameter.ByReference));
 
     /// <summary>
     /// Whether the procedure, which may have a bare form (<see cref="MayBeBare"/>), has one.
@@ -222,6 +232,18 @@ internal static class BareCallees
     public static bool IsAttempted(CallStep call, CompiledCallee callee, DirectCall? direct)
         => (direct is { Bare.Exists: not false } || direct is { Body: null, MayTurnBare: true } && !callee.Parameters.Contains(null)) && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
             && callee is { HoldsWhatItReturns: false, Use: CallUse.Read or CallUse.Statement }
+            && !call.Arguments.Any(static argument => argument is ElementReferenceNode);
+
+    /// <summary>
+    /// Whether <paramref name="call"/>, of a member of an object, is tried with no activation (<see cref="CompiledActivation.TryBareMember"/>): one given
+    /// nothing but scalars, whose answer is let go of or read as the payload it is. Which member it calls, and whether that one has a bare form, is the
+    /// object's class's to say as the call is made. Not one of a member of what another call returned, an object the statement holds.
+    /// </summary>
+    /// <param name="call">The call.</param>
+    /// <param name="callee">What it was bound to.</param>
+    public static bool IsAttemptedOnAnObject(CallStep call, CompiledCallee callee)
+        => call is { IsOfAMember: true, ReceiverCall: null, VariantTarget: null, TextTarget: null }
+            && callee is { HoldsWhatItReturns: false, Raise: null, Use: CallUse.Read or CallUse.Statement } && !callee.Parameters.Contains(null)
             && !call.Arguments.Any(static argument => argument is ElementReferenceNode);
 
     private static bool TakesNode(object node, IReadOnlyList<DirectCall?> directs) => node switch

@@ -851,6 +851,17 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             return true;
         }
 
+        if (!TryDeclare(symbol, scope))
+        {
+            return false;
+        }
+
+        AllocateStorageOf(symbol, scope);
+        return true;
+    }
+
+    private bool TryDeclare(Symbol symbol, ScopeKind scope)
+    {
         if (!table.TryAdd(symbol, scope))
         {
             return false;
@@ -861,8 +872,31 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             _ = Interlocked.Increment(ref _instanceFieldsDefined);
         }
 
-        AllocateStorageOf(symbol, scope);
         return true;
+    }
+
+    /// <summary>
+    /// Defines again symbols that were undefined, with nothing else changed since: all of them are declared, in the scopes they were in, before any is given its
+    /// storage.
+    /// </summary>
+    /// <remarks>
+    /// A variable's storage is laid out by what its declaration names, a <c>Type</c> or a constant: with every name there, and bound as it was, the order of the
+    /// symbols doesn't matter.
+    /// </remarks>
+    /// <param name="symbols">The symbols, in any order.</param>
+    /// <param name="scopes">The scopes of the session when it had them.</param>
+    internal void DefineAgain(IReadOnlyList<Symbol> symbols, ScopeTree scopes)
+    {
+        foreach (var symbol in symbols)
+        {
+            _ = TryDeclare(symbol, symbol.ScopeKind);
+        }
+
+        table.Restore(scopes);
+        foreach (var symbol in symbols)
+        {
+            AllocateStorageOf(symbol, symbol.ScopeKind);
+        }
     }
 
     // instance fields need a live object to allocate into (a later, separate concern); an

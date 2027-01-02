@@ -72,7 +72,8 @@ internal sealed class HostExecuteHandler(
 
         // every procedure of the module, lowered and loaded into the session's code under the symbol it belongs to, so a
         // call from one to another - or from one module to another - resolves through the invoker like any other.
-        var errors = new ModuleLoader(session, sessionProvider.Image, errorDetails).Load(module, payload.ParseResult);
+        // a module sent as it was last run, among symbols that did not change since, keeps its code, and what was compiled for it.
+        var errors = new ModuleLoader(session, sessionProvider.Image, errorDetails).LoadUnlessLoaded(module, payload.ParseResult, request.Json);
         if (errors.Length == 0)
         {
             HeldDefinitions.Loaded(session, request.ModuleName);

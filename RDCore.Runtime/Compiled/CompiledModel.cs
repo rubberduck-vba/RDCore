@@ -942,6 +942,12 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     /// The compiled member the call last entered directly (<see cref="CompiledActivation.EnterMemberDirectly"/>).
     /// </summary>
     public MemberEntry? Entered { get; set; }
+
+    /// <summary>
+    /// How many times in a row the call found a member that can't be called with no activation (<see cref="CompiledActivation.TryBareMember"/>): it stops
+    /// looking for one after a few.
+    /// </summary>
+    public int BareRefusals { get; set; }
 }
 
 /// <summary>
