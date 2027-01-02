@@ -77,8 +77,8 @@ public sealed class CompiledErrClearTests
         Assert.IsEmpty(result.Stepped.Concat(result.SupportCalls), "the interpreter runs a statement");
     }
 
-    // in a handler, the handler goes on handling: Resume resumes at the statement that raised the error (MS-VBAL §5.4.4.2). The Resume is the one
-    // statement the interpreter runs.
+    // in a handler, the handler goes on handling: Resume resumes at the statement that raised the error (MS-VBAL §5.4.4.2). The Resume is the
+    // interpreter's always, and no reason is given for it: what is asserted is the rest.
     [TestMethod]
     public async Task ErrClear_InAHandler_LeavesTheHandlerToResume()
     {
@@ -97,7 +97,7 @@ public sealed class CompiledErrClearTests
             "End Function"), expected: "| 3 |");
         var ratio = compiled["Ratio"];
         Assert.IsNotNull(ratio.Body, "Ratio is not compiled");
-        Assert.HasCount(1, ratio.Stepped.Concat(ratio.SupportCalls), "the interpreter runs more than the Resume");
+        Assert.IsEmpty(ratio.Stepped.Concat(ratio.SupportCalls), "the interpreter runs more than the Resume");
     }
 
     // a function of the workspace named Err, whose object has a Clear of its own.
