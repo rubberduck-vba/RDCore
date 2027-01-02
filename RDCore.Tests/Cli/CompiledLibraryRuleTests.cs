@@ -141,6 +141,34 @@ public sealed class CompiledLibraryRuleTests
         Assert.AreEqual(string.Empty, SteppedIn(compiled["Replaced"]));
     }
 
+    // InStr and Replace with Compare left out, in a module that compares Text, where they have no typed form, and in one that compares Binary: compiled code
+    // makes each call, under the module's own comparison.
+    [TestMethod]
+    [DataRow("Text", "xxbBxxbB3132")]
+    [DataRow("Binary", "axbBaxbB4242")]
+    public async Task InStrAndReplace_GoByTheModulesComparison_InCompiledCode(string compare, string expected)
+    {
+        var (observed, compiled) = await AssertAlikeAsync(Program(
+            $"Option Compare {compare}",
+            "Public Sub Main()",
+            "    Debug.Print Work(\"aAbB\")",
+            "End Sub",
+            "Private Function Work(ByVal S As String) As String",
+            "    Dim I As Long, N As Long, R As String",
+            "    For I = 1 To 2",
+            "        N = N * 100 + InStr(S, \"B\") * 10 + InStr(I, S, \"A\")",
+            "        R = R & Replace(S, \"A\", \"x\")",
+            "    Next",
+            "    Work = R & N",
+            "End Function"));
+        StringAssert.Contains(observed, $"| {expected} |");
+        Assert.AreEqual(string.Empty, SteppedIn(compiled["Work"]));
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual((0L, 0L), (compiled["Work"].Body!.WalkBacks, compiled["Work"].Body!.Recoveries));
+        }
+    }
+
     // an object given to a function, past the third argument too, is read for its default member, which is called once; IsObject does not read it.
     [TestMethod]
     public async Task AnObjectGivenToAFunction_IsReadOnce()
