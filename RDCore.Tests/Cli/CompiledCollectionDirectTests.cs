@@ -519,7 +519,7 @@ public sealed class CompiledCollectionDirectTests
         AssertNoneStepped(compiled, "Reach");
     }
 
-    // a For Each goes on through the members as they are when one is added or removed in its body.
+    // a For Each goes through the members there were when it began, whatever its body adds or removes.
     [TestMethod]
     public async Task AForEach_OverACollectionItsBodyChanges_GoesOnAsInTheInterpreter()
         => await AssertAlikeAsync(Program(
