@@ -77,8 +77,8 @@ internal sealed partial class FormPortCode
         var written = $"{Screen}.{name.IdentifierName}";
         if (WithAnyFormIn(access) is { } mixed)
         {
-            return Use(name, name.IdentifierName, [], _mixedBy(_module.Document) is { } by && IsToldFirst(access)
-                ? new(FormCodeEffect.AnotherResult, FormCodeWarning.MixedWithTheScreen, written, WrittenAs(LengthsOfAnyFormIn(mixed).First()), by)
+            return Use(name, name.IdentifierName, [], LengthsOfAnyFormIn(mixed).FirstOrDefault() is { } length && _mixedBy(_module.Document) is { } by && IsToldFirst(access)
+                ? new(FormCodeEffect.AnotherResult, FormCodeWarning.MixedWithTheScreen, written, WrittenAs(length), by)
                 : null);
         }
 
@@ -171,7 +171,8 @@ internal sealed partial class FormPortCode
         var target = _parents[length] is AssignmentStatementNode let && ReferenceEquals(let.Target, length) || ArgumentsOf(length) is not null ? _parents[length] : null;
         var values = target is AssignmentStatementNode given ? [given.Value] : ArgumentsOf(length) is { } arguments ? arguments.Select(GivenBy) : [length];
         return values.Select(value => StandsIn(value, Lengths.OfAnyForm)).FirstOrDefault(found => found is not null && (target is null || found == target)) is { } holder
-            && holder.WrittenDescendants().OfType<ExpressionNode>().Any(node => IsALengthOfAScreen(node)) && LengthsOfAnyFormIn(holder).Any()
+            && holder.WrittenDescendants().OfType<ExpressionNode>().Any(node => IsALengthOfAScreen(node))
+            && holder.WrittenDescendants().OfType<MemberAccessExpressionNode>().Any(node => IsALengthOfAnyForm(node) || IsALengthOfAPortedForm(node))
             ? holder
             : null;
     }

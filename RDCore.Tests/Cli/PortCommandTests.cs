@@ -812,7 +812,8 @@ public sealed class PortCommandTests
         var fileSystem = OneAndTwo(VB6Project("One", $"\"../Shared.bas\"{forms}", more),
             VB6Project("Two", "\"Other.frm\", \"Second.frm\"", ", \"References\": [ { \"Name\": \"One\", \"IsProject\": true } ]"),
             $"Public Sub Place(n As Double)\r\n    {line}\r\nEnd Sub");
-        AddTo(fileSystem, ("Two/Second.frm", Form("Second", Centre)));
+        AddTo(fileSystem, ("Two/Second.frm", Form("Second", Centre)), ("One/Ported.rdform", $"Attribute VB_Name = \"Ported\"\r\nPublic Sub Place()\r\n    {Centre}\r\nEnd Sub\r\n"),
+            ("One/Ported.xaml", "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Ported\" />\n"));
 
         var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Two", unit: unit);
 
@@ -829,7 +830,7 @@ public sealed class PortCommandTests
     [DataRow("Two", "One", "pixels")]
     public async Task AModuleThatThePortOfAnotherProjectWrote_StandsWithNoWarning(string first, string second, string unit)
     {
-        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\""), VB6Project("Two", "\"../Shared.bas\", \"Other.frm\", \"Second.frm\""), """
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\", \"Options.frm\""), VB6Project("Two", "\"../Shared.bas\", \"Other.frm\", \"Second.frm\""), """
             Public Sub Place(f As Form, n As Double)
                 f.Left = (Screen.Width - f.Width) / 2
                 n = f.Width + 150
