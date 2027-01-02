@@ -117,6 +117,9 @@ public sealed class RunAgainTests
             await Service<ISymbolSyncService>().SyncDocumentAsync(uri, CancellationToken.None);
         }
 
+        // what follows an edit that changes what a module declares: the other modules are defined again, and those it can change are loaded again.
+        public Task<bool> SyncWorkspaceAsync() => Service<ISymbolSyncService>().SyncWorkspaceAsync(CancellationToken.None, progress: null, replace: true, onlyAffected: true);
+
         public ValueTask DisposeAsync() => platform.DisposeAsync();
     }
 
@@ -248,6 +251,7 @@ public sealed class RunAgainTests
         Assert.AreEqual("4 44", await shell.PrintedAsync(program, discards));
 
         await shell.EditRulesAsync(Rules(limit: "5"));
+        Assert.IsTrue(await shell.SyncWorkspaceAsync());
 
         Assert.AreEqual("6 66", await shell.PrintedAsync(program, discards));
     }
