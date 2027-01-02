@@ -100,8 +100,7 @@ them, with the matcher the interpreter uses ([**RD-VBAL §5.6.9.6**](rd-vbal.5.6
 A `String` constant is the text it holds (MS-VBAL §5.2.3.2). `vbNullString` reads as the zero-length string, and a copy of it is still `vbNullString`.
 Compiled code also reads, as such `String`s, `Err.Description` and `Err.Source` (MS-VBAL §6.1.3.2.2.1, §6.1.3.2.2.6), where the session keeps the
 error, a `String` public variable of an object (see Objects, below), and an element of an array of `String`s (see Arrays, below). A `String` that ends
-with a lone byte (`ChrB(65)`) is the interpreter's to join and compare: compiled code hands it each statement that reads one. So is a call of a
-library function that takes or returns a `String`, except those that have a typed form and `TypeName` (below).
+with a lone byte (`ChrB(65)`) is the interpreter's to join and compare: compiled code hands it each statement that reads one.
 
 These functions of the library (MS-VBAL §6.1.2.11.1, §6.1.2.3.1.21) have a typed form, which compiled code calls with no call of the library when each
 argument is a `String` it reads, as above, or a whole number where the function takes a number:
@@ -113,13 +112,14 @@ argument is a `String` it reads, as above, or a whole number where the function 
 - `InStr` with no `Compare`, from the first character or from a start, in a module that compares `Binary`.
 - `Asc` of a text whose first character is ASCII, and `AscW`.
 - `Val`.
-- `Replace` of three `String`s, in a module that compares `Binary` (below).
+- `Replace` of three `String`s, in a module that compares `Binary`.
 - `Chr$` of a whole number (below), and `CStr` of one, which is its digits.
 - `Format` and `Format$` of a `Double`, a `Long` or a `Date` and a format, with `FirstDayOfWeek` and `FirstWeekOfYear` left out, in the session's
   regional settings and calendar.
 
 An argument the function refuses (a start below 1, a negative length, the zero-length text of `Asc`, a `Val` that overflows), a non-ASCII first character
-of `Asc`, a zero-length format, and `InStr` or `Replace` in a module that compares `Text` are the interpreter's at that statement.
+of `Asc` and a zero-length format are the interpreter's at that statement. `InStr` and `Replace` in a module that compares `Text` are called as any other
+function is (see Functions of the standard library, below).
 
 A `Byte`, an `Integer`, a `Long` or a `LongLong` joined to a `String`, or assigned to one, is its digits, after a minus sign when it is negative
 (MS-VBAL §5.5.1.2.4): `"(" & X & "," & Y & ")"`. Regional settings do not change how a whole number is written. A `Single` or a `Double` is written
