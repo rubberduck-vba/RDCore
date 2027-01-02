@@ -1,5 +1,7 @@
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Reflection.Emit;
@@ -63,6 +65,87 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryStatement))!);
         _il.Emit(OpCodes.Brfalse, CallFailedAt(step.Offset));
         EmitReadBack(step.Offset + 1, spilled: false);
+    }
+
+    // the object and the arguments evaluated, then the call (CompiledActivation.AddToCollection, RemoveFromCollection). Nothing is changed by an argument, nor by
+    // a call that is not made: the interpreter then runs the statement alone, which raises its error if it has one, and compiled code goes on after it. A call
+    // that is made runs no code of the program, so nothing is read back after it.
+    private void EmitCollectionCall(CollectionCallStep step)
+    {
+        var failure = RecoverAt(step.Offset);
+        var receiver = _il.DeclareLocal(typeof(IObjectInstance));
+        var held = step.ReceiverField is { } path ? EmitObjectFieldCell(path, failure) : null;
+        _il.Emit(OpCodes.Ldarg_0);
+        var ofWith = EmitReceiver(step.WithAt, held, step.Receiver);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
+        _il.Emit(OpCodes.Stloc, receiver);
+
+        var given = step.Arguments.Select((argument, i) => argument is null ? null : EmitGivenValue(step.Library, i, argument, failure)).ToArray();
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, step.Library);
+        _il.Emit(OpCodes.Ldloc, receiver);
+        foreach (var value in given)
+        {
+            if (value is null)
+            {
+                _il.Emit(OpCodes.Ldnull);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Ldloc, value);
+            }
+        }
+
+        var adds = _analysis.Libraries[step.Library].Function.GetProperty(SymbolProperties.ExternalTarget) == StdCollection.AddKey;
+        _il.Emit(OpCodes.Call, Activation.GetMethod(adds ? nameof(CompiledActivation.AddToCollection) : nameof(CompiledActivation.RemoveFromCollection))!);
+        _il.Emit(OpCodes.Brfalse, failure);
+    }
+
+    // the value an argument gives a Variant parameter, in a local: what the Variant holds.
+    private LocalBuilder EmitGivenValue(int library, int i, VariantNode argument, Label failure)
+    {
+        var value = _il.DeclareLocal(typeof(VBTypedValue));
+        switch (argument)
+        {
+            case VariantObjectNode { Object: var held }:
+                if (held is null)
+                {
+                    _il.Emit(OpCodes.Call, typeof(VBObjectValue).GetProperty(nameof(VBObjectValue.Nothing))!.GetMethod!);
+                    _il.Emit(OpCodes.Stloc, value);
+                    return value;
+                }
+
+                _il.Emit(OpCodes.Ldloc, EmitObjectOperand(held, failure));
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GivenObject))!);
+                break;
+
+            case VariantTextNode { Text: var text }:
+                _il.Emit(OpCodes.Ldloc, EmitTextInto(text, failure));
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GivenText))!);
+                _il.Emit(OpCodes.Stloc, value);
+                return value;
+
+            default:
+                var payloads = new LocalBuilder[i + 1];
+                var values = new LocalBuilder?[i + 1];
+                EmitLibraryArgument(library, i, argument, payloads, values, failure);
+                if (values[i] is { } variant)
+                {
+                    _il.Emit(OpCodes.Ldloc, variant);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GivenVariant))!);
+                    break;
+                }
+
+                _il.Emit(OpCodes.Ldloc, payloads[i]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GivenPayload))!);
+                _il.Emit(OpCodes.Stloc, value);
+                return value;
+        }
+
+        _il.Emit(OpCodes.Stloc, value);
+        _il.Emit(OpCodes.Ldloc, value);
+        _il.Emit(OpCodes.Brfalse, failure);
+        return value;
     }
 
     // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Null, a String) gives

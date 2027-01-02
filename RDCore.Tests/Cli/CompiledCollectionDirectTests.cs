@@ -297,8 +297,8 @@ public sealed class CompiledCollectionDirectTests
     }
 
     // a read of a collection by compiled code leaves the implementation's Receiver, which only a dispatched member sets, as the last dispatched member set
-    // it: the Adds are dispatched, and the reads are not. Compiled code that dispatched the reads would leave it on the collection it read, A, where the
-    // last Add was to B.
+    // it: the Add of an object New makes is dispatched, and the reads are not. Compiled code that dispatched the reads would leave it on the collection it
+    // read, A, where that Add was to B.
     [TestMethod]
     public async Task ACollectionRead_IsNotDispatched()
     {
@@ -312,7 +312,7 @@ public sealed class CompiledCollectionDirectTests
             "    Set A = New Collection",
             "    Set B = New Collection",
             "    A.Add 1.5, \"k\"",
-            "    B.Add 2, \"z\"",
+            "    B.Add New Holder, \"z\"",
             "    Debug.Print Reads(A)",
             "End Sub",
             "Private Function Reads(ByVal C As Collection) As Double",
@@ -334,5 +334,219 @@ public sealed class CompiledCollectionDirectTests
 
             return Task.CompletedTask;
         }, engine: VBExecutionEngine.Compiled);
+    }
+
+    private static readonly (string Name, string Source)[] ChangedClasses =
+    [
+        .. Classes,
+        ("Ending", ModuleWorkspace.ClassModule("Ending", "Option Explicit",
+            "Public Name As String",
+            "Public Other As Collection",
+            "Private Sub Class_Terminate()",
+            "    Debug.Print \"<\" & Name & \">\";",
+            "    If Not Other Is Nothing Then Other.Add Name",
+            "End Sub")),
+        ("Bag", ModuleWorkspace.ClassModule("Bag", "Option Explicit",
+            "Public Items As Collection",
+            "Private Kept As New Collection",
+            "Public Sub Put(ByVal Value As Variant, ByVal Key As String)",
+            "    Items.Add Value, Key",
+            "    Kept.Add Value",
+            "End Sub",
+            "Public Function Total() As Long",
+            "    Total = Items.Count * 10 + Kept.Count",
+            "End Function")),
+    ];
+
+    private static void AssertNoSupportCalls(IReadOnlyDictionary<string, CompilationResult> compiled, string procedure, long recoveries = 0)
+    {
+        AssertNoneStepped(compiled, procedure);
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(0L, compiled[procedure].Body!.SupportCallsMade, $"{procedure}'s support calls");
+            Assert.AreEqual(recoveries, compiled[procedure].Body!.Recoveries, $"{procedure}'s recoveries");
+        }
+    }
+
+    // what is added is what the argument is, of its own type, and a copy of an array; a key, a position before or after, named or left out.
+    [TestMethod]
+    public async Task AnAdd_OfAnyValue_BesideAnyMember_IsMadeByCompiledCode()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As Collection, V As Variant",
+            "    Set C = New Collection",
+            "    Fill C, 7, 8, 1.5, \"s\", New Holder",
+            "    For Each V In C",
+            "        Debug.Print TypeName(V) & \",\";",
+            "    Next",
+            "    Debug.Print C.Count & \" \" & C(\"k\") & \" \" & C(\"KS\") & \" \" & C(C.Count)(1)",
+            "End Sub",
+            "Private Sub Fill(ByVal C As Collection, ByVal B As Byte, ByVal L As Long, ByVal D As Double, ByVal S As String, ByVal O As Holder)",
+            "    Dim V As Variant, None As Holder, A As Variant",
+            "    C.Add B",
+            "    C.Add L, \"k\"",
+            "    C.Add D, Before:=1",
+            "    C.Add S, \"k\" & S, , \"k\"",
+            "    C.Add O",
+            "    C.Add None",
+            "    C.Add Nothing",
+            "    C.Add True, After:=L - 7",
+            "    C.Add V",
+            "    V = Null",
+            "    C.Add V",
+            "    Set V = O",
+            "    C.Add V",
+            "    C.Add #1/2/2000#",
+            "    A = Array(1, 2)",
+            "    C.Add A",
+            "    A(1) = 5",
+            "End Sub"), ChangedClasses,
+            expected: "Double,Boolean,Byte,Long,String,Holder,Nothing,Nothing,Empty,Null,Holder,Date,Variant(),13 8 s 2");
+        AssertNoSupportCalls(compiled, "Fill");
+    }
+
+    // an Add and a Remove that fail raise their error and change nothing, whether it is handled or not; of two errors, the one the interpreter meets first.
+    private static readonly (string Row, int Error)[] Failures =
+    [
+        ("C.Add 9, \"K\"", 457), ("C.Add 9, V", 13), ("C.Add 9, 5", 13), ("C.Add 9, Null", 13), ("C.Add 9, , 1, 1", 5), ("C.Add 9, , 7", 9),
+        ("C.Add 9, , , \"none\"", 5), ("C.Add 9, \"k\", 7", 457), ("C.Add 9, , Null", 13), ("C.Add 9, , V", 9), ("C.Remove 7", 9), ("C.Remove 0", 9),
+        ("C.Remove \"none\"", 5), ("C.Remove V", 9), ("C.Remove Null", 13), ("E.Remove 1", 9), ("N.Add 1", 91), ("N.Remove 1", 91), ("C.Add L \\ Z", 11),
+        ("C.Add L \\ Z, CStr(M * M)", 6), ("C.Remove L \\ Z", 11),
+    ];
+
+    [TestMethod]
+    public async Task AnAddOrARemoveThatFails_RaisesItsError_AndChangesNothing()
+    {
+        const string Variables = "    Dim V As Variant, L As Long, Z As Long, M As Long, E As New Collection, N As Collection: L = 1: M = 2000000000";
+        var compiled = await AssertAlikeAsync(Program([
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As New Collection",
+            "    C.Add 1, \"k\"",
+            "    C.Add 2",
+            .. Failures.SelectMany((_, i) => new[] { $"    Past{i} C", $"    Debug.Print Caught{i}(C) & \" \" & C.Count & \";\";" }),
+            "End Sub",
+            .. Failures.SelectMany((each, i) => new[]
+            {
+                $"Private Sub Past{i}(ByVal C As Collection)", "    On Error Resume Next", Variables, $"    {each.Row}", "    Debug.Print Err.Number & \" \";", "End Sub",
+                $"Private Function Caught{i}(ByVal C As Collection) As Long", "    On Error GoTo Failed", Variables, $"    {each.Row}", "    Exit Function",
+                "Failed:", $"    Caught{i} = Err.Number", "End Function",
+            })]), ChangedClasses, expected: string.Concat(Failures.Select(each => $"{each.Error} {each.Error} 2;")));
+        AssertNoneStepped(compiled, "Past0");
+    }
+
+    // the collection is reached as any object is: a With, a variable of an object and of a module, one As New, one late bound, and a class of the workspace that has an Add.
+    [TestMethod]
+    public async Task AnAddAndARemove_ReachTheCollection_WhereverItIsHeld()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Held As New Collection",
+            "Public Sub Main()",
+            "    Dim B As New Bag, O As Object",
+            "    Set B.Items = New Collection",
+            "    B.Put 1, \"a\"",
+            "    B.Put New Holder, \"b\"",
+            "    Debug.Print B.Total() & \" \";",
+            "    Reach B",
+            "    Set O = B.Items",
+            "    O.Add 4",
+            "    O.Remove 1",
+            "    Debug.Print B.Total() & \" \" & Held.Count & \" \" & B.Items(1) & \" \" & B.Items(2)",
+            "End Sub",
+            "Private Sub Reach(ByVal B As Bag)",
+            "    Dim Fresh As New Collection",
+            "    With B.Items",
+            "        .Add 3",
+            "        .Remove \"a\"",
+            "    End With",
+            "    B.Items.Add 5",
+            "    B.Items.Remove B.Items.Count",
+            "    Held.Add 1",
+            "    Held.Add 2",
+            "    Held.Remove 1",
+            "    Fresh.Add 1",
+            "    Debug.Print Fresh.Count & \" \";",
+            "End Sub"), ChangedClasses, expected: "22 1 22 1 3 4");
+        // the interpreter makes the collection of the variable declared As New, once.
+        AssertNoSupportCalls(compiled, "Put", recoveries: 1);
+        AssertNoneStepped(compiled, "Reach");
+    }
+
+    // a For Each goes on through the members as they are when one is added or removed in its body.
+    [TestMethod]
+    public async Task AForEach_OverACollectionItsBodyChanges_GoesOnAsInTheInterpreter()
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Walk 1: Walk 2: Walk 3: Walk 4",
+            "    Debug.Print",
+            "End Sub",
+            "Private Sub Walk(ByVal How As Long)",
+            "    Dim C As New Collection, V As Variant, I As Long",
+            "    For I = 1 To 4",
+            "        C.Add I, \"k\" & I",
+            "    Next",
+            "    For Each V In C",
+            "        Debug.Print V;",
+            "        If V = 2 Then",
+            "            If How = 1 Then C.Remove 1",
+            "            If How = 2 Then C.Remove \"k3\"",
+            "            If How = 3 Then C.Add 9",
+            "            If How = 4 Then C.Add 9, , 1",
+            "        End If",
+            "    Next",
+            "    Debug.Print \"/\" & C.Count & \";\";",
+            "End Sub"), ChangedClasses);
+
+    // an object lives for as long as a collection holds it, and ends where the last member that holds it is removed: before the next statement runs, with its
+    // Terminate, which can change the collection it was removed from. One that something else holds, or that two members hold, does not end.
+    [TestMethod]
+    public async Task AnObject_EndsWhereItsLastMemberIsRemoved()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As New Collection, T As Ending",
+            "    Hold C, \"a\"",
+            "    Hold C, \"b\"",
+            "    C.Add C(1)",
+            "    Drop C",
+            "    Drop C",
+            "    Drop C",
+            "    Hold C, \"c\"",
+            "    Set T = C(1)",
+            "    Set T.Other = C",
+            "    Drop C",
+            "    Set T = Nothing",
+            "    Debug.Print C.Count & C(1);",
+            "    Hold C, \"d\"",
+            "    C.Add Array(C(2), C(2))",
+            "    C.Remove 2",
+            "    Debug.Print \".\";",
+            "    C.Remove 2",
+            "    Debug.Print \".\";",
+            "    Hold C, \"e\"",
+            "    Set C(2).Other = C",
+            "    C.Remove 2",
+            "    Debug.Print C.Count & C(2);",
+            "    Hold C, \"f\"",
+            "    Set C = Nothing",
+            "    Debug.Print \"end\"",
+            "End Sub",
+            "Private Sub Hold(ByVal C As Collection, ByVal Name As String)",
+            "    Dim T As Ending",
+            "    Set T = New Ending",
+            "    T.Name = Name",
+            "    C.Add T",
+            "End Sub",
+            "Private Sub Drop(ByVal C As Collection)",
+            "    C.Remove 1",
+            "    Debug.Print C.Count;",
+            "End Sub"), ChangedClasses, expected: "2 <b> 1 <a> 0  0 <c>1c.<d>.<e>2e<f>end");
+        AssertNoneStepped(compiled, "Hold");
+        AssertNoneStepped(compiled, "Drop");
     }
 }

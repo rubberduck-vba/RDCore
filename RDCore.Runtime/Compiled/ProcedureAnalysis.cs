@@ -397,7 +397,7 @@ internal sealed partial class ProcedureAnalysis
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep or ErrClearStep
+            or PrintStep or LibraryCallStep or CollectionCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep or ErrClearStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var stepping = loops.Where(loop => AnyIn(loop, step => step is SteppedStep)).ToList();
         var left = stepping.Where(loop => !AnyIn(loop, Gains)).ToList();
@@ -656,6 +656,7 @@ internal sealed partial class ProcedureAnalysis
                     var declared when NativeCallOf(instruction.Offset, declared, CallStep.NoResult, resultKind: null) is { } native => native,
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
                     BoundMember member when IsErrClear(member) => new ErrClearStep(instruction.Offset),
+                    BoundMember collection when CollectionCallOf(instruction.Offset, collection) is { } changed => changed,
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
                         when BareCallOf(named, instruction.Offset, CallUse.Statement, resultKind: null, call.Callee) is { } bare => bare,

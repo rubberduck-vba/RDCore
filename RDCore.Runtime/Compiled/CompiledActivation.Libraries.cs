@@ -562,6 +562,74 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
+    /// Adds <paramref name="item"/> to the <c>Collection</c> <paramref name="receiver"/> is (MS-VBAL §6.1.3.1.2.1), as the call numbered
+    /// <paramref name="library"/> among the body's libraries does: when nothing needs to see the call, and it runs no code of the program.
+    /// </summary>
+    /// <param name="library">The number of the call among the body's libraries.</param>
+    /// <param name="receiver">The object the member is called on (<see cref="LibraryReceiverIn"/>, <see cref="LibraryReceiverOfWith"/>).</param>
+    /// <param name="item">The member to add.</param>
+    /// <param name="key">Its key; <see langword="null"/> when none is given.</param>
+    /// <param name="before">The position or the key of the member it is added before; <see langword="null"/> when none is given.</param>
+    /// <param name="after">The position or the key of the member it is added after; <see langword="null"/> when none is given.</param>
+    /// <returns>
+    /// Whether the member was added. When not, nothing was changed, and the interpreter runs the statement: it raises the error the call has (5, 9, 13, 91 or
+    /// 457), or makes the call as it always does.
+    /// </returns>
+    public bool AddToCollection(int library, IObjectInstance? receiver, VBTypedValue item, VBTypedValue? key, VBTypedValue? before, VBTypedValue? after)
+        => ChangesDirectly(library, receiver) && Collections.TryAdd(receiver, item, key, before, after);
+
+    /// <summary>
+    /// Removes a member from the <c>Collection</c> <paramref name="receiver"/> is (MS-VBAL §6.1.3.1.2.2), as <see cref="AddToCollection"/> adds one. A member
+    /// whose object would run its <c>Terminate</c> as it is let go of is the interpreter's to remove (MS-VBAL §5.3.1.10).
+    /// </summary>
+    /// <param name="library">The number of the call among the body's libraries.</param>
+    /// <param name="receiver">The object the member is called on.</param>
+    /// <param name="index">The position or the key of the member.</param>
+    /// <returns>Whether the member was removed, as <see cref="AddToCollection"/> returns it.</returns>
+    public bool RemoveFromCollection(int library, IObjectInstance? receiver, VBTypedValue index)
+        => ChangesDirectly(library, receiver) && Collections.TryRemove(receiver, index, _runsCode ??= RunsCode);
+
+    private Func<ObjectReferences.Held, bool>? _runsCode;
+
+    // whether letting go of what a member of a collection holds may run code: one that holds several objects, an array's, is taken to, since one of them can
+    // be held by two of its elements and by nothing else.
+    private bool RunsCode(ObjectReferences.Held held) => held.Count > 1 || Destroys(held);
+
+    // whether the call of a member that changes a Collection is made here, as one that reads it is (CollectionMemberDirectly).
+    private bool ChangesDirectly(int library, [NotNullWhen(true)] IObjectInstance? receiver)
+    {
+        var called = _body.Libraries[library];
+        if (FailsAccessAtRandom() || MemberOn(called, receiver) is null || !IsGivenToTheLibrary(called, receiver!))
+        {
+            return false;
+        }
+
+        _body.CountLibraryCall();
+        return true;
+    }
+
+    /// <summary>What a <c>Variant</c> given the object held in <paramref name="cell"/> holds: the reference to it, as it is now.</summary>
+    /// <param name="cell">The cell of the object (<see cref="ObjectOperations"/>).</param>
+    /// <returns><see langword="null"/> when the cell holds no reference compiled code reads.</returns>
+    public static VBTypedValue? GivenObject(object? cell) => ObjectOperations.ReferenceIn(cell) is { } reference ? ObjectOperations.ValueOf(reference) : null;
+
+    /// <summary>What a <c>Variant</c> given a <c>String</c> holds.</summary>
+    /// <param name="text">The text; <see langword="null"/> for a null String.</param>
+    /// <returns>The String.</returns>
+    public static VBTypedValue GivenText(string? text) => text is null ? VBStringValue.VBNullString : new VBStringValue(text);
+
+    /// <summary>What <paramref name="variant"/>, the value of a <c>Variant</c> (<see cref="VariantOperations.ValueOf"/>), holds.</summary>
+    /// <param name="variant">The value of the <c>Variant</c>.</param>
+    /// <returns><see langword="null"/> when it is no <c>Variant</c>'s, or holds a value that is not known.</returns>
+    public static VBTypedValue? GivenVariant(IRuntimeValue variant)
+        => variant is VBRuntimeVariantValue { WrappedValue: { IsIndeterminate: false } held } ? held : null;
+
+    /// <summary>What a <c>Variant</c> given <paramref name="payload"/> holds, of the payload's own type.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The value.</returns>
+    public static VBTypedValue GivenPayload(VariantPayload payload) => VariantCell.Holding(payload.Value.Type, payload.Value.Box()).WrappedValue;
+
+    /// <summary>
     /// Calls the member of a class of the standard library numbered <paramref name="library"/> of the body on <paramref name="receiver"/>, as
     /// <see cref="CallLibraryMember"/> calls it, for the <c>Let</c> of a <c>Variant</c> the call is the whole value of (MS-VBAL §5.4.3.8): what it returns,
     /// when it is a value of a scalar type, is given back for compiled code to write; an array, a <c>String</c>, <c>Empty</c> or <c>Null</c> is assigned as

@@ -29,6 +29,7 @@ internal sealed partial class ProcedureAnalysis
         MemberLetStep let => [let.Value],
         CallStep call => [call.ReceiverCall, .. call.Arguments],
         NativeCallStep native => native.Arguments,
+        CollectionCallStep call => call.Arguments,
         SetStep set => [set.Source],
         WithStep with => [with.Source, with.SourceCall, with.SourceNew],
         BranchStep branch => [branch.Condition],
@@ -91,6 +92,7 @@ internal sealed partial class ProcedureAnalysis
         ElementTypeOfNode typeOf => [typeOf.Element],
 
         VariantOfNode of => [of.Value],
+        VariantObjectNode of => [of.Object],
         VariantBinaryNode binary => [binary.Left, binary.Right],
         VariantUnaryNode unary => [unary.Operand],
         VariantTextNode text => [text.Text],

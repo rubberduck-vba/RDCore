@@ -272,6 +272,10 @@ internal sealed record class VariantTextNode(TextNode Text) : VariantNode;
 // (CompiledActivation.StringArgument). Only a library call's argument is one.
 internal sealed record class StringArgumentNode(TextNode Text) : VariantNode;
 
+// an object given by value to a Variant parameter of a member of the standard library: a Variant holding the reference (MS-VBAL §5.5.1.2.12), or Nothing when
+// it is none. Only the item a Collection is given is one (CollectionCallStep).
+internal sealed record class VariantObjectNode(ObjectOperand? Object) : VariantNode;
+
 // a payload of a kind known before, as a Variant holds it: of its own subtype (MS-VBAL §5.5.1.2.12).
 internal sealed record class VariantOfNode(PayloadNode Value) : VariantNode;
 
@@ -671,6 +675,11 @@ internal sealed record class LibraryMemberLetStep(int Offset, int? Slot, Library
     public int? Array { get; init; }
 }
 
+// a call statement of the Add or the Remove of a Collection (MS-VBAL §6.1.3.1.2), numbered Library among the body's libraries, on the object a
+// LibraryMemberNode is called on: Receiver, WithAt or ReceiverField. Arguments has each parameter's, null for one left out; none of them calls anything.
+internal sealed record class CollectionCallStep(int Offset, int Library, IReadOnlyList<VariantNode?> Arguments, int? Receiver, int? WithAt, FieldPath? ReceiverField)
+    : CompiledStep(Offset);
+
 /// <summary>
 /// A function of the standard library a compiled body calls inside an expression (<see cref="LibraryCallNode"/>, <see cref="LibraryVariantNode"/>,
 /// <see cref="LibraryMemberNode"/>, <see cref="TypeNameTextNode"/>, <see cref="LibraryVariantTextNode"/>).
@@ -705,9 +714,10 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// <summary>
     /// Whether the call reads the default member of an object a <c>Variant</c> it is given holds (MS-VBAL §5.5.1.2.13), which is code of the workspace: a
     /// function of the standard library does, but for those that look at the object itself. Compiled code makes no such call of an object: the interpreter
-    /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
+    /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it. The Add and the
+    /// Remove of a <c>Collection</c> say themselves what they make no call of (<see cref="CompiledActivation.AddToCollection"/>).
     /// </summary>
-    public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.LooksAtTheObject(Function);
+    public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.ChangesACollection(Function) && !ProcedureAnalysis.LooksAtTheObject(Function);
 
     /// <summary>
     /// The order the arguments are evaluated in, as the interpreter evaluates them, when one of them calls the workspace; of no argument when none does, and
