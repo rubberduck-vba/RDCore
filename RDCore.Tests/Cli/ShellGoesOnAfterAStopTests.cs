@@ -4,6 +4,7 @@ using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -71,7 +72,7 @@ public sealed class ShellGoesOnAfterAStopTests
         _ = await shell.AnalyzeAsync(With(5, "Dim X As Integer"));
         var edits = shell.Provider.Execution.EditStatus().Edits;
 
-        Assert.AreEqual(Runtime.Support.Resources.Host_Edit_LocalOfAnActiveProcedure, edits.Single().Reason);
+        Assert.AreEqual(RDCore.Runtime.Support.Resources.Host_Edit_LocalOfAnActiveProcedure, edits.Single().Reason);
         Assert.AreEqual(ExecutionOutcome.Refused, (await ContinueAsync(shell)).Outcome);
     }
 
