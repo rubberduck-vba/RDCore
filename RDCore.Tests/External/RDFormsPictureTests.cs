@@ -139,7 +139,7 @@ public sealed class RDFormsPictureTests
 
     private static void OnForm(FormDesignerKind kind, Action<RDFormsFormHost, object> test)
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(Definition(kind));
         try
         {
@@ -197,6 +197,36 @@ public sealed class RDFormsPictureTests
         Assert.AreEqual(TextOf(file.Height), TextOf(Get(host, picture, "Height")));
         Assert.AreNotEqual("0", TextOf(Get(host, picture, "Handle")));
     });
+
+    // a form whose picture is not there is made all the same, and the property reads as one that was not set.
+    [TestMethod]
+    public void APictureNamedByItsPath_IsTheOneTheDefinitionGives_AndOneItDoesNotGiveIsNothing()
+    {
+        var document =
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"200\" Height=\"200\" Icon=\"assets/none.ico\">\n" +
+            "  <Image Name=\"Image1\" Picture=\"assets/logo.gif\" />\n" +
+            "  <Image Name=\"Image2\" Picture=\"assets/none.gif\" />\n" +
+            "</Form>\n";
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
+        var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
+        {
+            Kind = FormDesignerKind.RDForms,
+            DesignerText = document,
+            Pictures = [new FormPicture("assets/logo.gif", Gif)],
+        });
+        try
+        {
+            _ = StdPictureObject.TryLoad(Gif, 0, 0, () => 1, out var file);
+
+            Assert.AreEqual(TextOf(file!.Width), TextOf(Get(host, PictureOf(host, form, "Image1"), "Width")));
+            Assert.IsTrue(IsNothing(PictureOf(host, form, "Image2")));
+            Assert.IsTrue(IsNothing(PictureOf(host, form, "", "Icon")));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
 
     [TestMethod]
     [DataRow(FormDesignerKind.VisualBasic6)]

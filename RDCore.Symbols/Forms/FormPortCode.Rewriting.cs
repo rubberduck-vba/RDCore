@@ -15,7 +15,6 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using ComponentClasses = RDCore.Forms.Model.ComponentClasses;
 using MemberDeclarationNode = RDCore.SDK.Model.AST.Declarations.MemberDeclarationNode;
 using Units = RDCore.Forms.Model.Units;
@@ -48,9 +47,6 @@ internal sealed partial class FormPortCode
     // the reads that stand as they are written, the value of another length: a.Left = b.Left.
     private readonly HashSet<SyntaxNode> _copied = new(ReferenceEqualityComparer.Instance);
 
-    // whether the module is the form's that is ported: its classes are written again.
-    private bool _isPorted => _isForm && _lines.Length > 0;
-
     // the variables whose values are being asked for: one that is given itself, through a call that recurs, is given nothing else by it.
     private readonly HashSet<string> _asked = new(StringComparer.OrdinalIgnoreCase);
 
@@ -60,8 +56,9 @@ internal sealed partial class FormPortCode
         if (!IsPortedMember(node, name.IdentifierName, receiver))
         {
             return IsPortedValue(node, name.IdentifierName, receiver)
-                ? ValueUse(node, name, name.IdentifierName, isKnown: SymbolOf(node) is not null || (node is MemberAccessExpressionNode && IsTheForm(receiver)))
-                : null;
+                ? ValueUse(node, name, name.IdentifierName, _valued[name.IdentifierName], receiver,
+                    isKnown: SymbolOf(node) is not null || (node is MemberAccessExpressionNode && IsTheForm(receiver)))
+                : ValueUseOfAVariable(node, name);
         }
 
         if (PortEdits(node, name, receiver) is { } ported)
@@ -73,15 +70,22 @@ internal sealed partial class FormPortCode
         var edits = placed == Placed.Unknown || !IsALength(node, name.IdentifierName, receiver) ? null : LengthEdits(node, name.IdentifierName, placed);
         if (edits is null)
         {
+            // what is made of it and of the screen alone has its one warning at the screen.
+            if (placed == Placed.Unknown && WithAnyFormIn(node) is not null)
+            {
+                return null;
+            }
+
             return Use(name, name.IdentifierName, [], WarningOf(node, name.IdentifierName, receiver, ReadOf(node, name.IdentifierName)));
         }
 
         // the form's own lengths are in the library's unit in every scale, as the ends of a Line in a Frame are, and one that is copied from another in the
         // same scale stands. A control's in pixels are RDForms'.
-        return placed == Placed.Form || edits.Count == 0 || _ends.Contains(name.IdentifierName) || _scale.Value == FormScale.Twips
+        var scale = IsOfAClassWrittenAgain(receiver) && !IsOnlyGivenTheFormsObjects(receiver) ? _project.Scale.Value : _scale.Value;
+        return placed == Placed.Form || edits.Count == 0 || _ends.Contains(name.IdentifierName) || scale == FormScale.Twips
             ? Use(name, name.IdentifierName, edits)
             : Use(name, name.IdentifierName, [],
-                _scale.Value == FormScale.Pixels ? null : new FormCodeWarning(FormCodeEffect.AnotherResult, "Scale", name.IdentifierName));
+                scale == FormScale.Pixels ? null : new FormCodeWarning(FormCodeEffect.AnotherResult, "Scale", name.IdentifierName));
     }
 
     // the new name of a member, and the values the code gives it or compares it with where its values are others: what else the code does with them is not
@@ -124,12 +128,32 @@ internal sealed partial class FormPortCode
         var binding = _bindings.Value(node);
         var isTheFormsOwn = binding is { } own && !_described.Contains(own);
         string?[] classes = binding is null && PlacedOf(receiver) != Placed.Control ? [] : ClassesOf(node, name, receiver);
-        return classes is not [{ } first, ..] || _map.MemberOf(first, name) is not { Unit: PortUnit.None or PortUnit.ScaleLength, Diagnostic: null } row
-            || classes.Any(of => _map.MemberOf(of!, name)?.RDFormsName != row.RDFormsName || IsMissing(row, of!))
+        return (classes is [null] ? RowOfEachClass(name) : classes is [{ } first, ..] ? _map.MemberOf(first, name) : null)
+                is not { Unit: PortUnit.None or PortUnit.ScaleLength, Diagnostic: null } row
+            || classes.Any(of => of is not null && (_map.MemberOf(of, name)?.RDFormsName != row.RDFormsName || IsMissing(row, of)))
             || (isTheFormsOwn ? row.IsRenamed && IsHiddenInTheForm(row.RDFormsName, node) : !IsShownToBeTheForms(receiver))
             ? null
             : row;
     }
+
+    // the row of a member of a control whose class nothing says, as one declared As Control: each class of the library that has the member ports it so.
+    private MemberPort? RowOfEachClass(string name)
+    {
+        var rows = _map.Members.Where(port => string.Equals(port.LegacyName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return rows is [var first, ..]
+            && rows.All(port => port.RDFormsName == first.RDFormsName && port.Unit == first.Unit && port.Diagnostic is null
+                && HasTheSameValues(port.Value, first.Value) && !IsMissing(port, port.LegacyClass))
+            && RDFormsLibraries.Instance.TryGet(_map.Library, out var library)
+            && library.Classes.Where(declared => _map.TypeOf(declared.Name) is { Kind: TypePortKind.Class }
+                    && declared.Members.Any(member => !member.IsAddition && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)))
+                .All(declared => _map.MemberOf(declared.Name, name) is not null)
+            ? first : null;
+    }
+
+    private static bool HasTheSameValues(ValuePort? one, ValuePort? other)
+        => one is null || other is null ? one is null && other is null
+            : one.Values.Count == other.Values.Count
+                && one.Values.All(value => other.Convert(value.Key) is { IsConvertible: true, Value: var same } && Equals(same, value.Value));
 
     // the classes a member may be of; null for one that nothing says. A member that a control has of the extender, such as ControlTipText, is bound to nothing:
     // the class of its object says what it is.
@@ -160,7 +184,8 @@ internal sealed partial class FormPortCode
         return IsAParentOfAControl(node) && FormEdit(node, receiver) is { } edit
             ? Use(node.Member, node.Member.IdentifierName, [edit])
             : Use(node.Member, node.Member.IdentifierName, [],
-                new(FormCodeEffect.AnotherResult, "Parent") { IsOfAnUnknownObject = PlacedOf(receiver) == Placed.Unknown });
+                OfAnObject(new(FormCodeEffect.AnotherResult, "Parent") { IsOfAnUnknownObject = PlacedOf(receiver) == Placed.Unknown }, receiver,
+                    isKnown: PlacedOf(receiver) != Placed.Unknown));
     }
 
     private bool IsAParentOfAControl(MemberAccessExpressionNode node)
@@ -309,7 +334,8 @@ internal sealed partial class FormPortCode
         var style = ModalStyle(ScopeOf(call));
         if (_bindings.Value(callee) is null)
         {
-            return MayBeOfTheForm(receiver) ? Use(name, name.IdentifierName, [], new(FormCodeEffect.AnotherResult, "ModalShow", style)) : null;
+            return MayBeOfTheForm(receiver)
+                ? Use(name, name.IdentifierName, [], OfAnObject(new(FormCodeEffect.AnotherResult, "ModalShow", style), receiver, isKnown: false)) : null;
         }
 
         // a Show the form's own code declares is not the form object's.
@@ -359,7 +385,7 @@ internal sealed partial class FormPortCode
             AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Target, node)
                 => Given(let.Value, member, of),
             AssignmentStatementNode assignment when ReferenceEquals(assignment.Target, node) => null,
-            _ => _copied.Contains(node) ? [] : [FormLengths.Read(_map.LegacyUnit, node.SourceLocation)],
+            _ => _copied.Contains(node) || Stands(node) ? [] : [FormLengths.Read(_map.LegacyUnit, node.SourceLocation)],
         };
     }
 
@@ -377,7 +403,7 @@ internal sealed partial class FormPortCode
             return [];
         }
 
-        return FormLengths.Given(_map.LegacyUnit, value);
+        return Stands(value) ? [] : FormLengths.Given(_map.LegacyUnit, value);
     }
 
     // the arguments of a call whose callee the node is, written after it or in parentheses; none when it is not a call's.
@@ -385,6 +411,7 @@ internal sealed partial class FormPortCode
     {
         CallStatementNode call when ReferenceEquals(call.Callee, node) => call.Arguments,
         IndexExpressionNode call when ReferenceEquals(call.Callee, node) => call.Arguments,
+        KeywordStatementNode raise when RaisedBy(raise) is var (raised, given) && ReferenceEquals(raised, node) => given,
         _ => null,
     };
 
@@ -444,13 +471,9 @@ internal sealed partial class FormPortCode
         return (symbol as ITypedSymbol)?.ResolvedType switch
         {
             VBClassType { Symbol: var type } when type.Uri.AbsoluteUri == _form.AbsoluteUri => Placed.Form,
-            // the port declares it as RDForms' class in the form's module, which takes no object of another library. One of MSForms may hold a worksheet's
-            // control, or one of a UserForm that is not ported: it is declared so where it is only ever given the form's.
-            VBClassType { Symbol: var type } when _isPorted && PortedClassOf(type) is not null
-                && (_map.Library == FormsPortMap.VB6.Library || (receiver is SimpleNameExpressionNode declared && IsGivenTheFormsObjects(declared, symbol!)))
-                => type.Name == FormClass ? Placed.Form : Placed.Control,
+            _ when IsWrittenAgain(symbol) => ClassTypeOf(symbol)!.Symbol.Name == FormClass ? Placed.Form : Placed.Control,
             _ when _isForm && receiver is SimpleNameExpressionNode variable && symbol is VBLocalVariableSymbol or VBParameterSymbol
-                && IsGivenTheFormsObjects(variable, symbol) => Placed.Control,
+                && IsGivenTheFormsObjects(variable.IdentifierName, symbol, ProcedureOf(variable)) => Placed.Control,
             _ => Placed.Unknown,
         };
     }
@@ -475,7 +498,9 @@ internal sealed partial class FormPortCode
     private bool IsTheForm(ExpressionNode? owner) => PlacedOf(owner) == Placed.Form;
 
     // the Controls of the form itself: a Frame or a Page of MSForms has one too, which RDForms' host does not answer.
-    private bool IsOfControlsOfTheForm(ExpressionNode controls) => IsTheForm(OwnerOf(controls));
+    private bool IsOfControlsOfTheForm(ExpressionNode controls) => IsAVariableOfControls(controls) || IsTheForm(OwnerOf(controls));
+
+    private bool MayBeControlsOfTheForm(ExpressionNode controls) => IsAVariableOfControls(controls) || MayBeOfTheForm(OwnerOf(controls));
 
     private bool IsControlName(string name)
         => ControlsNamed(name).Any();
@@ -485,9 +510,9 @@ internal sealed partial class FormPortCode
     // a variable of a procedure of the form's module, or a private one of the module's, which is only ever given objects of the form: by each Set of it, by the
     // collection it goes through, and, for a parameter, by each call of a procedure that only this module calls. One declared As New makes its own object, and
     // a UserForm's own class WithEvents has events, such as QueryClose, that only the form's own handlers get: its handlers stay.
-    private bool IsGivenTheFormsObjects(SimpleNameExpressionNode use, Symbol variable)
+    // isOne says which objects count, in place of any of the form's.
+    private bool IsGivenTheFormsObjects(string named, Symbol variable, MemberDeclarationNode? procedure, Func<ExpressionNode, bool>? isOne = null)
     {
-        var procedure = variable is VBLocalVariableSymbol or VBParameterSymbol ? ProcedureOf(use) : null;
         var isTheModules = variable is VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol
             && variable is VBReturningMemberSymbol { AccessModifier: AccessModifier.Private or AccessModifier.Implicit };
         if ((procedure is null && !isTheModules) || variable.GetProperty(SymbolProperties.AutoInstantiated)
@@ -504,9 +529,9 @@ internal sealed partial class FormPortCode
 
         try
         {
-            return OccurrencesOf(use.IdentifierName, procedure ?? (SyntaxNode)_module.Syntax)
-                    .All(name => SymbolOf(name)?.SemanticId == variable.SemanticId && KeepsTheFormsObjects(name))
-                && (variable is not VBParameterSymbol || IsCalledWithTheFormsObjects(procedure!, use.IdentifierName));
+            return OccurrencesOf(named, procedure ?? (SyntaxNode)_module.Syntax)
+                    .All(name => SymbolOf(name)?.SemanticId == variable.SemanticId && KeepsTheFormsObjects(name, isOne))
+                && (variable is not VBParameterSymbol || IsCalledWithTheFormsObjects(procedure!, named, isOne));
         }
         finally
         {
@@ -514,19 +539,27 @@ internal sealed partial class FormPortCode
         }
     }
 
+    // whether the object is a variable of the form's module that holds no other form's controls, whatever its class: their scale is this form's.
+    private bool IsOnlyGivenTheFormsObjects(ExpressionNode? receiver) => IsOnlyGiven(receiver, isOne: null);
+
+    private bool IsOnlyGiven(ExpressionNode? receiver, Func<ExpressionNode, bool>? isOne)
+        => _isForm && receiver is SimpleNameExpressionNode { IdentifierName: var named } && SymbolOf(receiver) is { } variable
+            && !(isOne is not null && variable.GetProperty(SymbolProperties.DesignerControl))
+            && IsGivenTheFormsObjects(named, variable, variable is VBLocalVariableSymbol or VBParameterSymbol ? ProcedureOf(receiver) : null, isOne);
+
     // where a name is written, and not as a member's.
     private IEnumerable<SimpleNameExpressionNode> OccurrencesOf(string variable, SyntaxNode within)
         => within.WrittenDescendants().OfType<SimpleNameExpressionNode>()
             .Where(name => string.Equals(name.IdentifierName, variable, StringComparison.OrdinalIgnoreCase) && !IsMemberName(name));
 
     // a use of the variable that gives it nothing, or gives it an object of the form.
-    private bool KeepsTheFormsObjects(SimpleNameExpressionNode name) => _parents[name] switch
+    private bool KeepsTheFormsObjects(SimpleNameExpressionNode name, Func<ExpressionNode, bool>? isOne) => _parents[name] switch
     {
         MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode or TypeOfIsExpressionNode => true,
         VBBinaryOperatorExpressionNode { Token: Tokens.CompareIsOp } => true,
         AssignmentStatementNode { Kind: AssignmentKind.Set } set => !ReferenceEquals(set.Target, name)
-            || set.Value is LiteralExpressionNode { StaticValue: VBNothingValue } || PlacedOf(set.Value) != Placed.Unknown,
-        ForEachStatementNode each => ReferenceEquals(each.NextExpression, name) || (ReferenceEquals(each.ControlExpression, name)
+            || set.Value is LiteralExpressionNode { StaticValue: VBNothingValue } || (isOne?.Invoke(set.Value) ?? PlacedOf(set.Value) != Placed.Unknown),
+        ForEachStatementNode each => ReferenceEquals(each.NextExpression, name) || (isOne is null && ReferenceEquals(each.ControlExpression, name)
             && IsControls(each.CollectionExpression) && IsOfControlsOfTheForm(each.CollectionExpression)),
         CallStatementNode call => IsGivenByValue(call.Callee, call.Arguments, name),
         IndexExpressionNode call => IsGivenByValue(call.Callee, call.Arguments, name),
@@ -537,21 +570,25 @@ internal sealed partial class FormPortCode
     private bool IsGivenByValue(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, SimpleNameExpressionNode name)
         => ParameterOf(callee, arguments, name)?.ParameterKind == ParameterKind.ExplicitByVal;
 
-    // the parameter an argument is given to by its place; none where the callee is not known.
+    // the parameter an argument is given to by its place, a ParamArray for each from its own on; none where the callee is not known.
     private VBParameterSymbol? ParameterOf(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, SyntaxNode given)
     {
         var at = arguments.ToList().FindIndex(argument => ReferenceEquals(argument, given));
-        ImmutableArray<VBParameterSymbol> parameters = SymbolOf(callee) switch
-        {
-            VBProcedureMemberSymbol called => called.Parameters,
-            VBReturningMemberSymbol called => called.Parameters,
-            _ => [],
-        };
-        // a class's member starts with its implicit Me, which no call writes.
-        return at < 0 ? null : parameters.Where(parameter => !parameter.IsImplicitMe).ElementAtOrDefault(at);
+        var parameters = ParametersOf(SymbolOf(callee)).ToList();
+        return at < 0 ? null : parameters.ElementAtOrDefault(at) ?? parameters.LastOrDefault() as ParamArrayParameterSymbol;
     }
 
-    private bool IsCalledWithTheFormsObjects(MemberDeclarationNode procedure, string parameter)
+    // a class's member starts with its implicit Me, which no call writes.
+    private static IEnumerable<VBParameterSymbol> ParametersOf(Symbol? called)
+        => (called switch
+        {
+            VBProcedureMemberSymbol procedure => procedure.Parameters,
+            VBReturningMemberSymbol returning => returning.Parameters,
+            VBEventMemberSymbol raised => raised.Parameters,
+            _ => [],
+        }).Where(parameter => !parameter.IsImplicitMe);
+
+    private bool IsCalledWithTheFormsObjects(MemberDeclarationNode procedure, string parameter, Func<ExpressionNode, bool>? isOne)
     {
         var parameters = procedure.HeaderChildren.OfType<ParameterDeclarationNode>().ToList();
         var position = parameters.FindIndex(declared => string.Equals(declared.Name, parameter, StringComparison.OrdinalIgnoreCase));
@@ -571,7 +608,7 @@ internal sealed partial class FormPortCode
             _ => false,
         }).ToList();
         return calls.Count > 0 && calls.All(call => ArgumentsOf(call) is { } arguments && GivenTo(arguments, position, parameter) is { } given
-            && PlacedOf(given) != Placed.Unknown);
+            && (isOne?.Invoke(given) ?? PlacedOf(given) != Placed.Unknown));
     }
 
     private static ExpressionNode? GivenTo(ImmutableArray<ExpressionNode> arguments, int position, string parameter)
@@ -618,10 +655,9 @@ internal sealed partial class FormPortCode
             : (SymbolOf(node) is not { } member || IsOfLibrary(member)) && (_isForm || !IsOfAnotherForm(receiver));
     }
 
-    // the literal is the ProgID of a control that Controls.Add makes: on what, and with which arguments.
-    private bool IsAdded(LiteralExpressionNode progId, out ExpressionNode? owner, out ImmutableArray<ExpressionNode> arguments)
+    // the Controls that a control is added to whose ProgID the literal is, and the arguments of the call; none where it is given to anything else.
+    private ExpressionNode? CollectionAddedTo(LiteralExpressionNode progId, out ImmutableArray<ExpressionNode> arguments)
     {
-        owner = null;
         var argument = _parents[progId] is NamedArgumentNode named ? named : (ExpressionNode)progId;
         (var callee, arguments) = _parents[argument] switch
         {
@@ -629,15 +665,9 @@ internal sealed partial class FormPortCode
             IndexExpressionNode call => (call.Callee, call.Arguments),
             _ => default,
         };
-        if (callee is MemberAccessExpressionNode added && ReferenceEquals(arguments[0], argument)
+        return callee is MemberAccessExpressionNode added && ReferenceEquals(arguments[0], argument)
             && string.Equals(added.Member.IdentifierName, AddMethod, StringComparison.OrdinalIgnoreCase)
-            && ReceiverOf(added) is { } collection && IsControls(collection))
-        {
-            owner = OwnerOf(collection);
-            return true;
-        }
-
-        return false;
+            && ReceiverOf(added) is { } collection && IsControls(collection) ? collection : null;
     }
 
     // a class of RDForms with a scale of its own, a PictureBox: it is in pixels where the code makes one, and in twips in VB6.
@@ -651,16 +681,34 @@ internal sealed partial class FormPortCode
         var statement = call is IndexExpressionNode ? _parents[call] : call;
         var made = statement switch
         {
-            AssignmentStatementNode { Kind: AssignmentKind.Set, Target: var target } set when ReferenceEquals(set.Value, call)
-                && target is SimpleNameExpressionNode or MemberAccessExpressionNode { Owner: InstanceExpressionNode } => TextOfLine(target),
+            AssignmentStatementNode { Kind: AssignmentKind.Set, Target: var target } set when ReferenceEquals(set.Value, call) && IsTheSameAgain(target)
+                => TextOfLine(target),
             CallStatementNode { Callee: var callee } when (callee is IndexExpressionNode index ? index.Callee : callee) is MemberAccessExpressionNode added
-                && IndexExpressionNode.ArgumentFor(arguments, 1, "Name") is LiteralExpressionNode or SimpleNameExpressionNode
-                => added.Owner is { } controls && TextOfLine(controls) is { } collection
-                    && TextOfLine(IndexExpressionNode.ArgumentFor(arguments, 1, "Name")!) is { } name ? $"{collection}({name})" : null,
+                && IndexExpressionNode.ArgumentFor(arguments, 1, "Name") is { } given && IsTheSameAgain(given)
+                => added.Owner is { } controls && IsTheSameAgain(controls) && TextOfLine(controls) is { } collection
+                    && TextOfLine(given) is { } name ? $"{collection}({name})" : null,
             _ => null,
         };
         return made is null ? null : new(statement.SourceLocation.Uri, statement.SourceLocation.Range, "", $": {made}.{ScaleModeMember} = {VB6ScaleMode}");
     }
+
+    // an expression that the port may write a second time: it gives the same object or value, and runs no code. A function and a property, which the code names
+    // without parentheses too, may give another one each time.
+    private bool IsTheSameAgain(ExpressionNode expression) => expression switch
+    {
+        InstanceExpressionNode or LiteralExpressionNode => true,
+        SimpleNameExpressionNode name => SymbolOf(name) is var symbol && (symbol is null or VBClassModuleSymbol or VBPredeclaredInstanceSymbol
+            or VBLocalConstantSymbol or VBConstantMemberSymbol || IsAVariable(symbol) || IsTheResultOfItsProcedure(name) || IsTheFormsControls(name, symbol)),
+        MemberAccessExpressionNode access => (access.Owner is null || IsTheSameAgain(access.Owner))
+            && SymbolOf(access) is var symbol && (IsAVariable(symbol) || IsTheFormsControls(access, symbol)),
+        _ => false,
+    };
+
+    private static bool IsAVariable(Symbol? symbol)
+        => symbol is VBLocalVariableSymbol or VBParameterSymbol or VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol;
+
+    private bool IsTheFormsControls(ExpressionNode expression, Symbol? symbol)
+        => IsControls(expression) && (symbol is null || IsAFormsMember(symbol) || IsOfLibrary(symbol));
 
     // what is written on one line of the form's file.
     private string? TextOfLine(SyntaxNode node)
@@ -685,7 +733,8 @@ internal sealed partial class FormPortCode
 
         var end = drawn.SourceLocation.Range.End;
         return PlacedOf(target) == Placed.Unknown
-            ? Use(drawn, ScaleMethod, [], new(FormCodeEffect.AnotherResult, "ScaleReset", $"{ScaleModeMember} = {VB6ScaleMode}") { IsOfAnUnknownObject = true })
+            ? Use(drawn, ScaleMethod, [], OfAnObject(
+                new(FormCodeEffect.AnotherResult, "ScaleReset", $"{ScaleModeMember} = {VB6ScaleMode}") { IsOfAnUnknownObject = true }, target, isKnown: false))
             : Use(drawn, ScaleMethod,
                 [new(drawn.SourceLocation.Uri, new SourceRange(end, end), "", $"{ScaleModeMember[ScaleMethod.Length..]} = {VB6ScaleMode}")]);
     }
@@ -702,45 +751,19 @@ internal sealed partial class FormPortCode
         };
     }
 
-    // a class of MSForms that is written for objects of the form alone, by what declares a variable or by a test of an object. A worksheet's control, or one of a
-    // UserForm that is not ported, is of the class too, and DataObject is of no form.
-    private bool IsOfTheFormsObjects(SyntaxNode written, TypePort type, string? library)
-        => _map.Library == FormsPortMap.VB6.Library || (!IsRightAsItIs(type, library) && _parents[written] switch
-        {
-            TypeOfIsExpressionNode { Operand: var tested } => PlacedOf(tested) != Placed.Unknown,
-            _ when written is AsTypeExpressionNode { AsAutoObject: true } => false,
-            VariableDeclarationNode variable when ProcedureOf(variable) is { } procedure => HoldsTheFormsObjects(variable.Name, procedure),
-            VariableDeclarationNode { AccessModifier: AccessModifier.Private or AccessModifier.Implicit } variable
-                when !(variable.IsWithEvents && type.LegacyName == FormClass) => HoldsTheFormsObjects(variable.Name, _module.Syntax),
-            ParameterDeclarationNode parameter when ProcedureOf(parameter) is { } procedure
-                => IsCalledWithTheFormsObjects(procedure, parameter.Name) && HoldsTheFormsObjects(parameter.Name, procedure),
-            _ => false,
-        });
-
-    // the class's name in RDForms, where the form's file writes it on one line; elsewhere a class may be another form's control's.
+    // the type's name in RDForms, where the names of the library are RDForms'.
     private IReadOnlyList<FormCodeEdit>? TypeEdits(SyntaxNode written, string name, string? library)
-        => _isForm && TypeOf(name, library) is { Kind: TypePortKind.Class } type && IsOfTheFormsObjects(written, type, library)
-            && TypeRange(written, name, type.LegacyLibrary) is { } range
-                ? [new(written.SourceLocation.Uri, range, "", "", type.RDFormsName)]
-                : null;
+        => IsOfRDForms && TypeOf(name, library) is { Kind: TypePortKind.Class or TypePortKind.Enum } type && TypeRange(written) is { } range
+            ? [new(written.SourceLocation.Uri, range, "", "", type.RDFormsName)]
+            : null;
 
-    // where a class's name is written, with its library where that is written before it: the last in what names it, such as an As clause. None where the form's
-    // file does not write it on one line. The parser does not say (AsTypeExpressionNode.NameRange).
-    private SourceRange? TypeRange(SyntaxNode written, string name, string? library = null)
+    // where a class's name is written, with its library where that is written before it; none where the parser does not say.
+    private static SourceRange? TypeRange(SyntaxNode written) => written switch
     {
-        var range = written.SourceLocation.Range;
-        if (range.Start.Line != range.End.Line || range.Start.Line >= _lines.Length)
-        {
-            return null;
-        }
-
-        var line = _lines[range.Start.Line];
-        var qualifier = library is null ? "" : $@"(?:{Regex.Escape(library)}\s*\.\s*)?";
-        var found = Regex.Match(line[range.Start.Character..Math.Min(range.End.Character, line.Length)], $@"\b{qualifier}{Regex.Escape(name)}\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft);
-        var start = range.Start.Character + found.Index;
-        return found.Success ? new SourceRange(range.Start.Line, start, range.Start.Line, start + found.Length) : null;
-    }
+        AsTypeExpressionNode { NameRange: { } name } type => type.QualifierRanges is [var library, ..] ? new SourceRange(library.Start, name.End) : name,
+        AsTypeExpressionNode => null,
+        _ => written.SourceLocation.Range,
+    };
 }
 
 // how a length in twips or in points is written for RDForms, whose lengths are Doubles, in pixels: the one place that says so.
@@ -800,6 +823,10 @@ internal static class FormLengths
                     : Edit(value, "", $" / {Written(perPixel)}")];
         }
     }
+
+    // a whole number of twips, in pixels, where a short literal writes that exactly; none for any other.
+    public static string? InPixels(ExpressionNode value)
+        => WholeOf(value) is { } twips && twips % 3 == 0 ? Written(twips / PerPixel(LegacyUnit.Twips)) : null;
 
     private static bool IsOperation(ExpressionNode value) => value is VBOperatorExpression or TypeOfIsExpressionNode or NewExpressionNode;
 

@@ -91,6 +91,31 @@ public static partial class ValueConversions
     };
 
     /// <summary>
+    /// Whether <paramref name="error"/> is that of a number no <c>Date</c> holds (<strong>MS-VBAL §5.5.1.2.3</strong>), which is a type mismatch when a
+    /// <c>Variant</c> holds the number, and an overflow when it is of a declared type, as MS-VBA has it.
+    /// </summary>
+    internal static bool IsNumberPastTheDates(VBTypedValue source, VBType declared, VBRuntimeErrorId? error)
+        => error is VBRuntimeErrorId.Overflow && source is VBNumericTypedValue && declared is VBDateType;
+
+    /// <summary>
+    /// Converts what a <c>Variant</c> holds to a declared type, as <see cref="ToDeclared"/> does but for the error of a number that no <c>Date</c> holds
+    /// (<see cref="IsNumberPastTheDates"/>).
+    /// </summary>
+    /// <param name="held">The value the <c>Variant</c> holds.</param>
+    /// <param name="declared">The declared type to convert to; there is no conversion to any other type than those of <see cref="ToDeclared"/>.</param>
+    /// <param name="regional">The regional settings a <c>String</c> is read by, and a number or a date is written in.</param>
+    internal static ValueConversionResult VariantToDeclared(VBTypedValue held, VBType declared, RegionalSettings regional)
+    {
+        if (held.TypeInfo.Equals(declared))
+        {
+            return ValueConversionResult.Success(held);
+        }
+
+        var converted = ToDeclared(held, declared, regional);
+        return IsNumberPastTheDates(held, declared, converted.Error) ? ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch) : converted;
+    }
+
+    /// <summary>
     /// Converts <paramref name="source"/> to the numeric type <paramref name="destination"/>
     /// (<strong>MS-VBAL §5.5.1.2.1</strong>), and from a <c>String</c>, <c>Boolean</c>, <c>Date</c> or
     /// <c>Empty</c> (<strong>§5.5.1.2.2</strong>, <strong>§5.5.1.2.3</strong>, <strong>§5.5.1.2.4</strong>,
@@ -135,7 +160,7 @@ public static partial class ValueConversions
             => ValueConversionResult.Success(destination.CreateValue(((VBNumericTypedValue)source).AsDouble)),
 
         // a Single made a Decimal is its value to 7 significant digits, ties to even, as MS-VBA has it: CDec(CSng(0.1)) is 0.1, and a Single of 16777217
-        // is 16777220. A Double keeps 15 digits, as the type's own conversion below does (observed in Excel).
+        // is 16777220. A Double keeps 15 digits, as the type's own conversion below does (observed in MS-VBA).
         VBSingleType when destination is VBDecimalType
             => Ranged(((VBSingleValue)source).Value, destination)
                 ? ValueConversionResult.Success(new VBDecimalValue(VBDecimalType.FromSingle(((VBSingleValue)source).Value)))

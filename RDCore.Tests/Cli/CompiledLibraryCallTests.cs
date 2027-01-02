@@ -386,7 +386,7 @@ public sealed class CompiledLibraryCallTests
             "    Dim I As Long, L As Long, D As Double, K As Integer, E As String",
             "    For I = 1 To N",
             "        L = Len(S) + Len(\"hello\") * 10 + Len(S & \"de\") * 100 + LenB(S) * 1000 + Len(E) + Len(vbNullString)",
-            "        Measured = Measured + L + Len(L) * 10000 + LenB(D) * 100000 + Len(K) * 1000000",
+            "        Measured = Measured + L + Len(L) * 10000& + LenB(D) * 100000 + Len(K) * 1000000",
             "    Next",
             "End Function"), [("Measured", 0)]);
         StringAssert.Contains(observed, "| 5693106 |");

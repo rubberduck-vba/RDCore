@@ -46,7 +46,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     // the activations that last left each place of the stack an activation without a frame can be put in, a few a place (SparesAPlace), each of which the
     // next one put there that runs the same code may be made of again (TakeSpare): procedures called in turn at one place, the members a factory calls, are
     // each made again in their own. As many places as the stack was ever deep in them, whatever many calls were made, not one for each call of a recursion.
-    // Let go of when the program ends (OnFramePopped).
+    // Let go of when the program ends (LetGoOfSparesAtTheEnd).
     private SpareActivation[] _spares = [];
 
     // where among _spares the activation TakeSpare took last was, for the one pushed next, which goes back there when it returns: nothing else uses a place
@@ -337,6 +337,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
 
         light.Activation = null!;
         UnlockAbove(Depth);
+        LetGoOfSparesAtTheEnd();
     }
 
     /// <summary>
@@ -392,6 +393,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         {
             _ = _floors.RemoveAll(begun => begun.Depth > depth);
         }
+
+        LetGoOfSparesAtTheEnd();
     }
 
     /// <summary>
@@ -566,8 +569,13 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     {
         frame?.ReleaseAll();
         UnlockAbove(Depth);
+        LetGoOfSparesAtTheEnd();
+    }
 
-        // the program ended: what it made of its compiled code is let go of with it, which a body loaded again since would otherwise keep.
+    // the program ended when its last activation left the stack, with a frame or without one: what it made of its compiled code is let go of with it. A session
+    // that runs other programs, or a body loaded again since, would otherwise keep it, and all the run was composed of.
+    private void LetGoOfSparesAtTheEnd()
+    {
         if (base.Depth == 0 && _lightCount == 0)
         {
             Array.Clear(_spares);

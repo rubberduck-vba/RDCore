@@ -20,6 +20,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics.Abstract;
+using RDCore.Runtime.Semantics.Conversion;
 
 namespace RDCore.Runtime.Semantics.LetCoercion;
 
@@ -395,9 +396,7 @@ public class LetCoercionRuntimeSemanticsProvider(
                 return LetCoercionResult.Error(OnLetCoercionStackCorruptionInternalError(expression, frame));
             }
 
-            // a number no Date holds is an overflow, unless a Variant holds it: MS-VBA then raises a type mismatch (observed in Excel).
-            if (isVariant && result.ErrorInfo?.ErrorId == (int)VBRuntimeErrorId.Overflow
-                && frame is { SourceValue: VBNumericTypedValue, DestinationTypeDesc.Target: VBDateType })
+            if (isVariant && ValueConversions.IsNumberPastTheDates(frame.SourceValue, frame.DestinationTypeDesc.Target, (VBRuntimeErrorId?)result.ErrorInfo?.ErrorId))
             {
                 return LetCoercionResult.Error(OnLetCoercionTypeMismatch(expression, frame), [.. _stack.Frames]);
             }

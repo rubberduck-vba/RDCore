@@ -1,7 +1,7 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Model;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Stdole;
-using System.Globalization;
 
 namespace RDCore.External.Forms.RDForms;
 
@@ -196,7 +196,7 @@ internal sealed class RDFormsPicture(byte[] bytes)
     private static int NextHandle() => Interlocked.Increment(ref _lastHandle);
 
     // Handle (the default member), Type, Width, Height and hPal.
-    public object? Invoke(string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
+    public object? Invoke(string member, AutomationInvocation invocation, object?[] arguments, ILetCoercion coercion)
     {
         var name = member is "_Default" or RDFormsArrayMembers.DefaultMember ? "Handle" : member;
         var assigns = invocation is AutomationInvocation.Let or AutomationInvocation.Set;
@@ -213,7 +213,7 @@ internal sealed class RDFormsPicture(byte[] bytes)
                 throw new AutomationException(UnknownName, $"Picture has no member named {member} that is assigned.");
             }
 
-            picture.Palette = picture.HasPalette ? (int)RDFormsValues.LetCoerced(arguments[0], typeof(int), culture)! : throw NoPalette();
+            picture.Palette = picture.HasPalette ? RDFormsValues.LongOf(arguments[0], coercion) : throw NoPalette();
             return null;
         }
 

@@ -19,7 +19,7 @@ public sealed class StartUpPositionHostingTests
     public void TheRoutingHost_PassesStartUpPosition_ToTheHostOfTheForm()
     {
         var userForms = Substitute.For<IFormHost>();
-        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, new FormsOptions { Headless = true });
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, ProgramCoercion.Of, new FormsOptions { Headless = true });
         var form = new object();
 
         forms.SetStartUpPosition(form, FormStartUpPosition.CenterScreen);

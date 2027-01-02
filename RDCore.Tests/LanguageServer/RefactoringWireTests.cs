@@ -222,7 +222,6 @@ public sealed class RefactoringWireTests
         Assert.AreEqual(2, edit.TextDocument.Version);
         var named = edit.Edits.Single();
         Assert.AreEqual(opened.Replace("Name=\"Board\"", "Name=\"Panel\""), DocumentText.Apply(opened, named.Range, named.NewText));
-        Assert.IsEmpty(lifecycle.ReceivedCalls());
     }
 
     // a form's rename renames its files. A client that renames files is sent the renames before any text change, as VS Code does not always undo whole

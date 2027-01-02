@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
+using System.Text.RegularExpressions;
 using RDCore.Parsing;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Client;
@@ -43,8 +44,13 @@ public sealed class FormPortCodeTests
     // the VB library a VB6 project sees, and the one a VBA project's UserForm reference gives it.
     private static readonly Lazy<IReadOnlyList<Symbol>> Libraries = new(() => LibrariesOf(new RDCoreReference { Name = "MSForms" }));
 
-    private static IReadOnlyList<Symbol> LibrariesOf(params RDCoreReference[] references) => [.. new LibrarySymbolProvider(Root,
-        LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, references, SupportedLanguages.VB6), true).ProvideSymbols()];
+    // what a project of UserForms sees, which has no VB: a class named alone is MSForms'.
+    internal static readonly Lazy<IReadOnlyList<Symbol>> UserFormLibraries = new(() => LibrariesOf(SupportedLanguages.RDVBA, new RDCoreReference { Name = "MSForms" }));
+
+    private static IReadOnlyList<Symbol> LibrariesOf(params RDCoreReference[] references) => LibrariesOf(SupportedLanguages.VB6, references);
+
+    internal static IReadOnlyList<Symbol> LibrariesOf(SupportedLanguage language, params RDCoreReference[] references) => [.. new LibrarySymbolProvider(Root,
+        LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, references, language), true).ProvideSymbols()];
 
     // the modules of a project, by their file names, and what their names are bound to.
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(params (string File, string Source)[] files)
@@ -71,7 +77,7 @@ public sealed class FormPortCodeTests
             true, project, libraries: libraries ?? Libraries.Value), modules);
     }
 
-    private static string Board(params string[] code) => Lines([
+    internal static string Board(params string[] code) => Lines([
         "VERSION 5.00",
         "Begin VB.Form Board ",
         "   Caption         =   \"Board\"",
@@ -127,7 +133,7 @@ public sealed class FormPortCodeTests
         "Option Explicit",
         .. code]);
 
-    private static string UserForm(params string[] code) => Lines([
+    internal static string UserForm(params string[] code) => Lines([
         "VERSION 5.00",
         "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog ",
         "   Caption         =   \"Dialog\"",
@@ -162,30 +168,35 @@ public sealed class FormPortCodeTests
 
     private static readonly string Widget = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Left As Long");
 
-    private static string[] Procedure(string statements)
+    internal static string[] Procedure(string statements)
         => ["Public Sub Run(ByVal ctl As Object, ByRef n As Long, ByVal s As String)", .. statements.Split(" | "), "End Sub"];
 
-    private static FormPort Port(string form, params (string File, string Source)[] files)
+    private static FormPort Port(string form, params (string File, string Source)[] files) => Port(form, libraries: null, files);
+
+    private static FormPort Port(string form, IReadOnlyList<Symbol>? libraries, params (string File, string Source)[] files)
     {
-        var (composition, modules) = Compose(files);
+        var (composition, modules) = Compose(WithoutCompanions(files), libraries: libraries);
         var file = new Uri(Path.Combine(Path.GetTempPath(), "rdcore-form-porter", $"{form}.frm"));
         return FormPorter.Port(
-            new FormPortRequest(ModuleOf(form), file, files.Single(each => each.File == $"{form}.frm").Source, false, _ => false, null, null),
+            new FormPortRequest(ModuleOf(form), file, files.Single(each => each.File == $"{form}.frm").Source, false, _ => false, null, null,
+                new(ProjectScreenUnit.Twips)),
             composition, modules);
     }
 
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
 
-    private static IReadOnlyList<Companioned> WithoutCompanions(IEnumerable<(string File, string Source)> files)
+    internal static IReadOnlyList<Companioned> WithoutCompanions(IEnumerable<(string File, string Source)> files)
         => [.. files.Select(file => (file.File, file.Source, ReadOnlyMemory<byte>.Empty))];
 
     // the port of a form that is not refused, and the files it leaves.
-    private static async Task<(FormPort Port, MockFileSystem Files)> Ported(string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null)
+    // unit is what the project's Screen is in once it is ported, twips unless a test says otherwise.
+    internal static async Task<(FormPort Port, MockFileSystem Files)> Ported(
+        string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null, FormPortUnit? unit = null)
     {
         var (composition, modules) = Compose(files, libraries: libraries);
         var frm = files.Single(each => each.File == $"{form}.frm");
         var port = FormPorter.Port(new FormPortRequest(ModuleOf(form), new Uri(Path.Combine(Folder, frm.File)), frm.Source, false, _ => false,
-            frm.Companion.IsEmpty ? null : frm.Companion.ToArray(), null), composition, modules);
+            frm.Companion.IsEmpty ? null : frm.Companion.ToArray(), null, unit ?? new(ProjectScreenUnit.Twips)), composition, modules);
         Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
         var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(Folder, file.File), file => new MockFileData(file.Source)));
         foreach (var companion in files.Where(file => !file.Companion.IsEmpty))
@@ -210,9 +221,10 @@ public sealed class FormPortCodeTests
             .Select(effect => (FormCodeEffect?)effect).SingleOrDefault();
 
     // each warning about the code, in order: what the line does, the reason, and the line the warning is at, as the port leaves it.
-    private static async Task<string> WarnedFor(string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null)
+    internal static async Task<string> WarnedFor(
+        string form, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null, FormPortUnit? unit = null)
     {
-        var (port, ported) = await Ported(form, files, libraries);
+        var (port, ported) = await Ported(form, files, libraries, unit);
         return string.Join(", ", port.Findings.Where(finding => EffectOf(finding) is not null).Select(warning =>
         {
             var at = warning.Location!.Value;
@@ -225,9 +237,13 @@ public sealed class FormPortCodeTests
     private static Task<string> WarnedFor(string form, params (string File, string Source)[] files) => WarnedFor(form, WithoutCompanions(files));
 
     // the statements between the header of Run and its end, in the files the port leaves.
-    private static async Task<string> Rewritten(string form, string module, params (string File, string Source)[] files)
+    private static Task<string> Rewritten(string form, string module, params (string File, string Source)[] files)
+        => Rewritten(form, module, files, null, null);
+
+    internal static async Task<string> Rewritten(
+        string form, string module, (string File, string Source)[] files, IReadOnlyList<Symbol>? libraries, FormPortUnit? unit)
     {
-        var (_, fileSystem) = await Ported(form, WithoutCompanions(files));
+        var (_, fileSystem) = await Ported(form, WithoutCompanions(files), libraries, unit);
         var lines = fileSystem.File.ReadAllText(Path.Combine(Folder, module)).Split("\r\n").ToList();
         var start = lines.FindIndex(line => line.StartsWith("Public Sub Run(", StringComparison.Ordinal)) + 1;
         return string.Join(" | ", lines.Skip(start).TakeWhile(line => line != "End Sub"));
@@ -388,20 +404,24 @@ public sealed class FormPortCodeTests
         Assert.AreEqual("Dim VB As Long | n = Screen.Width", await Rewritten("Board", "Board.rdform", form));
     }
 
-    // an RD-VBA project references VB only where it says so: with no VB, the ported form's Screen is RDForms', and no name gives one in twips.
+    // an RD-VBA project references VB only where it says so: with no VB, the ported form's Screen is RDForms', in pixels as the project is.
     [TestMethod]
-    [DataRow(false, "n = Screen.Width", "AnotherResult ScreenWithoutVB: n = Screen.Width")]
-    [DataRow(true, "n = Screen.Width", "AnotherResult ScreenWithoutVB: n = Screen.Width", DisplayName = "the project references RDForms")]
-    [DataRow(false, "With Screen | n = .Width | End With", "AnotherResult ScreenWithoutVB: With Screen", DisplayName = "in a With block, one warning")]
-    [DataRow(false, "n = Me.Width / Screen.TwipsPerPixelX", "AnotherResult ScreenWithoutVB: n = CSng(Me.Width * 15) / Screen.TwipsPerPixelX")]
-    [DataRow(false, "Screen.MousePointer = 11", "", DisplayName = "the pointer has no unit")]
-    public async Task ALengthOfTheScreen_InAProjectWithNoVB_HasAWarning(bool referencesRDForms, string statement, string warned)
+    [DataRow(false, "n = Screen.Width", "n = CSng(Screen.Width * 15)")]
+    [DataRow(true, "n = Screen.Width", "n = CSng(Screen.Width * 15)", DisplayName = "the project references RDForms")]
+    [DataRow(false, "With Screen | n = .Width | End With", "With Screen | n = CSng(.Width * 15) | End With")]
+    [DataRow(false, "n = Me.Width / Screen.TwipsPerPixelX", "n = Me.Width / Screen.TwipsPerPixelX")]
+    [DataRow(false, "Me.Left = (Screen.Width - Me.Width) / 2", "Me.Left = (Screen.Width - Me.Width) / 2")]
+    [DataRow(false, "Screen.MousePointer = 11", "Screen.MousePointer = 11", DisplayName = "the pointer has no unit")]
+    public async Task ALengthOfTheScreen_InAProjectWithNoVB_IsConverted_WithNoWarning(bool referencesRDForms, string statement, string written)
     {
         RDCoreReference[] references = referencesRDForms ? [new() { Name = "RDForms" }] : [];
         IReadOnlyList<Symbol> libraries = [.. new LibrarySymbolProvider(
             Root, LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, references, SupportedLanguages.RDVBA), true).ProvideSymbols()];
+        (string, string)[] files = [("Board.frm", Board(Procedure(statement)))];
+        var pixels = new FormPortUnit(ProjectScreenUnit.Pixels);
 
-        Assert.AreEqual(warned, await WarnedFor("Board", WithoutCompanions([("Board.frm", Board(Procedure(statement)))]), libraries));
+        Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", files, libraries, pixels));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), libraries, pixels));
     }
 
     // a string names a member as the code does, and has the member's own warning; a computed one may name any.
@@ -524,6 +544,8 @@ public sealed class FormPortCodeTests
         "Dim p As Object | If n > 0 Then Set p = Me.Controls.Add(\"RDForms.PictureBox\", s): p.ScaleMode = 1 Else Beep", "")]
     [DataRow("Me.Controls.Add \"VB.PictureBox\", \"pic\"", "Me.Controls.Add \"RDForms.PictureBox\", \"pic\": Me.Controls(\"pic\").ScaleMode = 1", "")]
     [DataRow("Call Controls.Add(\"VB.PictureBox\", s)", "Call Controls.Add(\"RDForms.PictureBox\", s): Controls(s).ScaleMode = 1", "")]
+    [DataRow("Const Named As String = \"pic\" | Controls.Add \"VB.PictureBox\", Named",
+        "Const Named As String = \"pic\" | Controls.Add \"RDForms.PictureBox\", Named: Controls(Named).ScaleMode = 1", "", DisplayName = "a constant")]
     [DataRow("Controls.Add \"VB.PictureBox\", \"pic\" & n", "Controls.Add \"RDForms.PictureBox\", \"pic\" & n",
         "AnotherResult AddedScale: Controls.Add \"RDForms.PictureBox\", \"pic\" & n")]
     [DataRow("With Controls.Add(\"VB.PictureBox\", \"pic\") | .Visible = True | End With",
@@ -535,9 +557,24 @@ public sealed class FormPortCodeTests
     public async Task APictureBoxTheCodeMakes_IsInTwips(string statements, string written, string warned)
     {
         (string, string) form = ("Board.frm", Board(Procedure(statements)));
+        var order = $"AnotherResult OrderOfVisualBasic: {written.Split(" | ").First(line => line.Contains("Controls.Add", StringComparison.Ordinal))}";
 
         Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", form));
-        Assert.AreEqual(warned, await WarnedFor("Board", form));
+        Assert.AreEqual(warned.Length == 0 ? order : $"{order}, {warned}", await WarnedFor("Board", form));
+    }
+
+    // the scale is set on the line of the call, with what it names written again: not where that runs code, which may give another form or another name.
+    [TestMethod]
+    [DataRow("Again.Controls.Add \"VB.PictureBox\", \"pic\"", "Again.Controls.Add \"RDForms.PictureBox\", \"pic\"")]
+    [DataRow("Controls.Add \"VB.PictureBox\", NextName", "Controls.Add \"RDForms.PictureBox\", NextName")]
+    [DataRow("Set Kept = Controls.Add(\"VB.PictureBox\", \"pic\")", "Set Kept = Controls.Add(\"RDForms.PictureBox\", \"pic\")")]
+    public async Task APictureBoxTheCodeMakes_HasAWarning_WhereNamingItAgainRunsCode(string statement, string written)
+    {
+        (string, string) form = ("Board.frm", Board([.. Procedure(statement), "Private Function Again() As Board", "End Function", "Private Function NextName() As String", "End Function",
+            "Private Property Get Kept() As Object", "End Property", "Private Property Set Kept(ByVal o As Object)", "End Property"]));
+
+        Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", form));
+        StringAssert.Contains(await WarnedFor("Board", form), $"AnotherResult AddedScale: {written}");
     }
 
     // a member RDForms has under another name takes it wherever the code reaches it by the form or one of its controls, and what is around it stays as written.
@@ -549,6 +586,8 @@ public sealed class FormPortCodeTests
     [DataRow("Opt(0).Alignment = n", "Opt(0).CheckAlign = n", DisplayName = "an element of a control array")]
     [DataRow("Run ctl, List1.ListIndex, s", "Run ctl, List1.SelectedIndex, s", DisplayName = "a ByRef argument")]
     [DataRow("Dim t As VB.TextBox | Set t = Text1 | t.Text = s", "Dim t As RDForms.TextBox | Set t = Text1 | t.Value = s")]
+    [DataRow("Dim c As Object | Set c = Text1 | c.Text = s", "Dim c As Object | Set c = Text1 | c.Value = s", DisplayName = "a control whose class nothing says")]
+    [DataRow("Me.Controls(\"Text1\").Text = s", "Me.Controls(\"Text1\").Value = s", DisplayName = "a control of the form by its name in a string")]
     [DataRow("DrawWidth = n | Me.DrawWidth = n | Board.DrawWidth = n", "LineWidth = n | Me.LineWidth = n | Board.LineWidth = n", DisplayName = "the form's own")]
     [DataRow("text1.text   =  s  ' Text1.Text", "text1.Value   =  s  ' Text1.Text", DisplayName = "the layout and a comment")]
     [DataRow("s = \"Text1.Text\" & Text1.Text", "s = \"Text1.Text\" & Text1.Value", DisplayName = "a string")]
@@ -575,8 +614,6 @@ public sealed class FormPortCodeTests
     // what may be of another form or of another class, and a new name that the code already has: the line stays, with a warning.
     [TestMethod]
     [DataRow("ctl.Text = s", FormCodeEffect.Fails)]
-    [DataRow("Dim c As Object | Set c = Text1 | c.Text = s", FormCodeEffect.Fails)]
-    [DataRow("Me.Controls(\"Text1\").Text = s", FormCodeEffect.Fails)]
     [DataRow("CallByName Text1, \"Text\", VbLet, s", FormCodeEffect.Fails)]
     [DataRow("Screen.ActiveForm.DrawWidth = n", FormCodeEffect.Fails)]
     [DataRow("Dim LineWidth As Long | DrawWidth = n", FormCodeEffect.DoesNotCompile)]
@@ -714,7 +751,7 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub Text1_DblClick() ' twice | End Sub", "Private Sub Text1_DblClick(Cancel As Boolean) ' twice | End Sub")]
     [DataRow("Private Sub Cell_DblClick(Index As Integer) | End Sub", "Private Sub Cell_DblClick(Index As Integer, Cancel As Boolean) | End Sub")]
     [DataRow("Private Sub Form_DblClick() |     cmdOK.Cancel = True | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub",
-        "Private Sub Form_DblClick(Cancel As Boolean) |     cmdOK.Cancel = True | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub")]
+        "Private Sub Form_DblClick(Cancel As Boolean) |     Me.CancelButtonName = \"cmdOK\" | End Sub | Private Sub Form_Unload(Cancel As Integer) |     Cancel = 1 | End Sub")]
     public async Task ADblClickHandler_TakesCancel(string code, string written)
     {
         Assert.AreEqual(written, await BoardAfterPort(code));
@@ -792,9 +829,9 @@ public sealed class FormPortCodeTests
 
     [TestMethod]
     [DataRow("n = Board.Check1", "AnotherResult Values: n = Board.Check1")]
-    [DataRow("Dim t As VB.TextBox | t.Text = s", "Fails ClassOfAControl: Dim t As VB.TextBox, Fails OfAClass: t.Text = s")]
+    [DataRow("Dim t As VB.TextBox | t.Text = s", "Fails ClassNotPorted: Dim t As VB.TextBox, Fails OfAClass: t.Text = s")]
     [DataRow("Other.Text2.Text = s", "")]
-    [DataRow("Dim t As VB.TextBox", "Fails ClassOfAControl: Dim t As VB.TextBox")]
+    [DataRow("Dim t As VB.TextBox", "Fails ClassNotPorted: Dim t As VB.TextBox")]
     [DataRow("Dim f As VB.Form", "Fails ClassOfTheForm: Dim f As VB.Form")]
     [DataRow("If TypeOf ctl Is VB.TextBox Then n = 1", "AnotherResult ClassOfAControl: If TypeOf ctl Is VB.TextBox Then n = 1")]
     [DataRow("Other.Left = 5", "")]
@@ -822,9 +859,9 @@ public sealed class FormPortCodeTests
 
     [TestMethod]
     [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5",
-        "Fails ClassOfAControl: Dim t As VB.TextBox, AnotherResult LengthGiven: t.Left = 5")]
+        "Fails ClassNotPorted: Dim t As VB.TextBox, AnotherResult LengthGiven: t.Left = 5")]
     [DataRow("Dim t As VB.CommandButton | Set t = Board.cmdOK | t.Left = 5",
-        "Fails ClassOfAControl: Dim t As VB.CommandButton, AnotherResult LengthGiven: t.Left = 5")]
+        "Fails ClassNotPorted: Dim t As VB.CommandButton, AnotherResult LengthGiven: t.Left = 5")]
     public async Task CodeOfAnotherForm_StaysAsItIs_WithAWarning_WhereItMayHoldAControlOfTheForm(string statements, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
 
@@ -870,10 +907,10 @@ public sealed class FormPortCodeTests
     [TestMethod]
     public async Task AUserFormsOwnHandler_NamedByAString_HasNoWarning_InAModuleWithOneOfThatName()
     {
-        const string logged = "Debug.Print \"UserForm_Initialize\"";
-        string[] handler = ["Private Sub UserForm_Initialize()", logged, "End Sub"];
+        const string named = "CallByName Me, \"UserForm_Initialize\", VbMethod";
+        string[] handler = ["Private Sub UserForm_Initialize()", "End Sub", "Public Sub Run()", named, "End Sub"];
 
-        Assert.AreEqual($"Fails HandlerRenamed: {logged}", await WarnedFor("Dialog", ("Dialog.frm", UserForm(handler)),
+        Assert.AreEqual($"Fails HandlerRenamed: {named}", await WarnedFor("Dialog", ("Dialog.frm", UserForm(handler)),
             ("Second.frm", UserForm(handler).Replace("Dialog", "Second"))));
     }
 
@@ -956,7 +993,7 @@ public sealed class FormPortCodeTests
 
     // a UserForm's lengths are in points, and its classes, ProgIDs and members are MSForms'. What names no control of the form stands.
     [TestMethod]
-    [DataRow("Set x = New MSForms.DataObject", "")]
+    [DataRow("Set x = New MSForms.DataObject", "Fails DataObjectMadeByNew: Set x = New RDForms.DataObject")]
     [DataRow("Dim d As MSForms.DataObject", "")]
     [DataRow("Dim t As TextBox", "")]
     [DataRow("Dim e As MSForms.fmBorderStyle", "")]
@@ -965,12 +1002,16 @@ public sealed class FormPortCodeTests
     [DataRow("x.Width = 100", "AnotherResult LengthGiven: x.Width = 100")]
     [DataRow("Me.Width = Me.Height", "")]
     [DataRow("x.InsideWidth = 5", "Fails OfAClass: x.InsideWidth = 5")]
-    [DataRow("x.ControlTipText = \"x\"", "Fails RenamedIf: x.ControlTipText = \"x\"")]
+    [DataRow("x.ControlTipText = \"x\"", "Fails Renamed: x.ControlTipText = \"x\"")]
     [DataRow("x.Value = 1", "Fails OfAClass: x.Value = 1")]
     [DataRow("x.Accelerator = \"O\"", "Fails OfAClass: x.Accelerator = \"O\"")]
     [DataRow("Dim l As MSForms.Label", "")]
-    [DataRow("Dim f As New MSForms.NewFont", "Fails ClassOfAControl: Dim f As New MSForms.NewFont")]
-    [DataRow("If TypeOf x Is MSForms.Label Then Beep", "AnotherResult ClassOfAControl: If TypeOf x Is MSForms.Label Then Beep")]
+    [DataRow("Dim f As New MSForms.NewFont", "Fails NotMadeByNew: Dim f As New RDForms.Font")]
+    [DataRow("Set x = New MSForms.NewFont", "Fails NotMadeByNew: Set x = New RDForms.Font")]
+    [DataRow("Dim b As MSForms.IReturnBoolean", "Fails NotOfRDForms: Dim b As MSForms.IReturnBoolean")]
+    [DataRow("If TypeOf x Is MSForms.IReturnBoolean Then Beep", "Fails NotOfRDForms: If TypeOf x Is MSForms.IReturnBoolean Then Beep")]
+    [DataRow("Debug.Print MSForms.fmPicPosition", "Fails NotOfRDForms: Debug.Print MSForms.fmPicPosition")]
+    [DataRow("If TypeOf x Is MSForms.Label Then Beep", "")]
     [DataRow("Me.Controls.Add \"Forms.Label.1\", \"box\"", "AnotherResult AddedHidden: Me.Controls.Add \"RDForms.Label\", \"box\"")]
     [DataRow("Me.Controls.Add \"Forms.Label.1\", \"box\", True", "Fails AddedVisible: Me.Controls.Add \"RDForms.Label\", \"box\", True")]
     [DataRow("Me.Controls.Add \"Forms.Label.1\", Visible:=True, Name:=\"box\"",
@@ -1100,7 +1141,7 @@ public sealed class FormPortCodeTests
     [DataRow("Dim f As MSForms.UserForm | Set f = Me | f.Width = 120", "Dim f As RDForms.Form | Set f = Me | f.Width = 160")]
     [DataRow("Dim l As MSForms.Label | Set l = Me.Controls.Add(\"Forms.Label.1\", \"box\") | l.Left = 6",
         "Dim l As RDForms.Label | Set l = Me.Controls.Add(\"RDForms.Label\", \"box\") | l.Left = 8",
-        "AnotherResult AddedHidden: Set l = Me.Controls.Add(\"RDForms.Label\", \"box\")")]
+        "AnotherResult OrderOfMSForms: Set l = Me.Controls.Add(\"RDForms.Label\", \"box\"), AnotherResult AddedHidden: Set l = Me.Controls.Add(\"RDForms.Label\", \"box\")")]
     [DataRow("Dim c As MSForms.Control | For Each c In Me.Controls | If TypeOf c Is MSForms.TextBox Then c.Top = n | Next",
         "Dim c As RDForms.Control | For Each c In Me.Controls | If TypeOf c Is RDForms.TextBox Then c.Top = n / 0.75 | Next")]
     [DataRow("Place TextBox1 | End Sub | Private Sub Place(ByVal t As MSForms.TextBox) | t.Left = 6",
@@ -1108,21 +1149,203 @@ public sealed class FormPortCodeTests
     public Task AClassOfMSForms_IsRDForms_WhereItsObjectsAreTheForms(string statements, string written, string warned = "")
         => AssertRewritten(statements, written, warned);
 
-    // a variable of the form's module: every procedure of it may give it an object.
+    // a variable of the form's module: the project has no MSForms once it is ported, so what the variable is given changes nothing.
     [TestMethod]
-    [DataRow("Private box As MSForms.TextBox", "Set box = TextBox1", "")]
-    [DataRow("Private box As MSForms.TextBox", "Set box = Sheet1.TextBox1", "Fails ClassOfAControl: Private box As MSForms.TextBox, AnotherResult LengthGiven: box.Left = 6")]
-    [DataRow("Public box As MSForms.TextBox", "Set box = TextBox1", "Fails ClassOfAControl: Public box As MSForms.TextBox, AnotherResult LengthGiven: box.Left = 6")]
-    [DataRow("Private WithEvents box As MSForms.TextBox", "Set box = TextBox1", "")]
-    public async Task AVariableOfTheUserFormsModule_IsRDForms_WhereItIsOnlyGivenTheFormsObjects(string declaration, string given, string warned)
+    [DataRow("Private box As MSForms.TextBox", "Set box = TextBox1")]
+    [DataRow("Private box As MSForms.TextBox", "Set box = Sheet1.TextBox1")]
+    [DataRow("Public box As MSForms.TextBox", "Set box = TextBox1")]
+    [DataRow("Private WithEvents box As MSForms.TextBox", "Set box = TextBox1")]
+    public async Task AVariableOfTheUserFormsModule_IsRDForms(string declaration, string given)
     {
         var form = ExampleView($"{declaration} | Public Sub Fill() | {given} | End Sub | Public Sub Run() | box.Left = 6 | End Sub");
-        var written = warned.Length > 0 ? $"{declaration} | box.Left = 6" : $"{declaration.Replace("MSForms", "RDForms")} | box.Left = 8";
+        var written = $"{declaration.Replace("MSForms", "RDForms")} | box.Left = 8";
 
-        Assert.AreEqual(warned, await WarnedFor("ExampleView", [form]));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", [form, Sheet1]));
         Assert.AreEqual(written.Replace(" | ", $" | Public Sub Fill() | {given} | End Sub | Public Sub Run() | ") + " | End Sub",
-            await CodeAfterPort("ExampleView", "ExampleView.rdform", [form]));
+            await CodeAfterPort("ExampleView", "ExampleView.rdform", [form, Sheet1]));
     }
+
+    // the module of a worksheet with a control, as Rubberduck exports it: the project does not say that it is a document's.
+    private static readonly Companioned Sheet1 = ("Sheet1.doccls", Lines("Option Explicit"), default);
+
+    internal static Companioned Helpers(string code)
+        => ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. code.Split(" | ")]), default);
+
+    // the code of a module that is not a form's, once the only form of the project that uses its library is ported: its classes are RDForms' there too, and so
+    // are the members of what is declared as one.
+    [TestMethod]
+    [DataRow("Public Box As MSForms.TextBox | Public Sub Fill() | Box.Text = \"x\" | Box.Left = 120 | End Sub",
+        "Public Box As RDForms.TextBox | Public Sub Fill() | Box.Value = \"x\" | Box.Left = 160 | End Sub", DisplayName = "a public variable")]
+    [DataRow("Public Sub Place(ByVal t As MSForms.TextBox, c As MSForms.Control) | t.Left = 6 | With c | .Top = 6 | .ControlTipText = \"x\" | End With | End Sub",
+        "Public Sub Place(ByVal t As RDForms.TextBox, c As RDForms.Control) | t.Left = 8 | With c | .Top = 8 | .ToolTipText = \"x\" | End With | End Sub",
+        DisplayName = "parameters")]
+    [DataRow("Public Function Made() As MSForms.TextBox | End Function | Public Sub Run() | Made.Left = 6 | End Sub",
+        "Public Function Made() As RDForms.TextBox | End Function | Public Sub Run() | Made.Left = 8 | End Sub", DisplayName = "a function")]
+    [DataRow("Private held(1 To 2) As MSForms.TextBox | Public Sub Run() | held(1).Left = 6 | End Sub",
+        "Private held(1 To 2) As RDForms.TextBox | Public Sub Run() | held(1).Left = 8 | End Sub", DisplayName = "an array")]
+    [DataRow("Private Type Pair | Box As MSForms.TextBox | End Type | Public Sub Run() | Dim p As Pair | p.Box.Left = 6 | End Sub",
+        "Private Type Pair | Box As RDForms.TextBox | End Type | Public Sub Run() | Dim p As Pair | p.Box.Left = 8 | End Sub", DisplayName = "a field of a record")]
+    [DataRow("Public Sub Fill(ByVal all As MSForms.Controls) | Dim c As MSForms.Control | For Each c In all | If TypeOf c Is MSForms.TextBox Then c.Text = \"\" | Next | End Sub",
+        "Public Sub Fill(ByVal all As RDForms.Controls) | Dim c As RDForms.Control | For Each c In all | If TypeOf c Is RDForms.TextBox Then c.Value = \"\" | Next | End Sub",
+        DisplayName = "the Controls of a form")]
+    [DataRow("Public Sub Fill(ByVal f As MSForms.UserForm) | f.Width = 120 | Debug.Print f.InsideWidth | End Sub",
+        "Public Sub Fill(ByVal f As RDForms.Form) | f.Width = 160 | Debug.Print CSng(f.ScaleWidth * 0.75) | End Sub", DisplayName = "a form")]
+    [DataRow("Public Sub Fill(ByVal t As MSForms.TextBox) | t.TextAlign = fmTextAlignRight | End Sub",
+        "Public Sub Fill(ByVal t As RDForms.TextBox) | t.Alignment = 1 | End Sub", DisplayName = "a value")]
+    [DataRow("Public Sub Fill(ByVal l As MSForms.ListBox) | Debug.Print l; l.ListIndex | End Sub",
+        "Public Sub Fill(ByVal l As RDForms.ListBox) | Debug.Print l.SelectedValue; l.SelectedIndex | End Sub", DisplayName = "a variable named for its value")]
+    [DataRow("Public Sub Fill() | Dim d As MSForms.DataObject | Dim e As MSForms.fmBorderStyle | End Sub",
+        "Public Sub Fill() | Dim d As RDForms.DataObject | Dim e As RDForms.fmBorderStyle | End Sub", DisplayName = "the clipboard's object and an enumeration")]
+    [DataRow("Public Sub Fill(ByVal t As MSForms.TextBox) | t.TextAlign = MSForms.fmTextAlignRight | End Sub",
+        "Public Sub Fill(ByVal t As RDForms.TextBox) | t.Alignment = 1 | End Sub", DisplayName = "a constant that is a value of RDForms'")]
+    [DataRow("Public Sub Fill(n As Long) | n = MSForms.fmBorderStyleSingle + msforms.fmBorderStyle.fmBorderStyleNone | End Sub",
+        "Public Sub Fill(n As Long) | n = RDForms.fmBorderStyleSingle + RDForms.fmBorderStyle.fmBorderStyleNone | End Sub", DisplayName = "constants")]
+    [DataRow("Public Sub Fill(ByVal x As Object) | If TypeOf x Is MSForms.CheckBox Or TypeOf x Is TextBox Then Beep | End Sub",
+        "Public Sub Fill(ByVal x As Object) | If TypeOf x Is RDForms.CheckBox Or TypeOf x Is RDForms.TextBox Then Beep | End Sub", DisplayName = "a test of an Object")]
+    [DataRow("Public Sub Fill(ByVal t As TextBox) | t.Text = \"x\" | t.Left = 6 | End Sub",
+        "Public Sub Fill(ByVal t As RDForms.TextBox) | t.Value = \"x\" | t.Left = 8 | End Sub", DisplayName = "a name alone")]
+    public async Task AClassOfMSForms_IsRDForms_InEachModule_OnceNoFormOfItIsLeft(string code, string written)
+    {
+        IReadOnlyList<Companioned> files = [ExampleView("Public Sub Run() | End Sub"), Helpers(code)];
+
+        Assert.AreEqual(written, await CodeAfterPort("ExampleView", "Helpers.bas", files, UserFormLibraries.Value));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+    }
+
+    // the project has no MSForms once its last form is ported: what the code shows of a worksheet's controls changes nothing.
+    [TestMethod]
+    [DataRow("Dim o As MSForms.TextBox | Set o = Sheet1.TextBox1")]
+    [DataRow("Dim o As Object | For Each o In ws.OLEObjects | If TypeOf o.Object Is MSForms.CheckBox Then Beep | Next")]
+    public async Task AClassOfMSForms_IsRDForms_WhateverObjectTheCodeGivesIt(string statements)
+    {
+        var helpers = $"Public Sub Run(ByVal ws As Excel.Worksheet) | {statements} | End Sub";
+        IReadOnlyList<Companioned> files = [ExampleView("Public Sub Run() | End Sub"), Sheet1, Helpers(helpers)];
+        var libraries = LibrariesOf(SupportedLanguages.RDVBA, new RDCoreReference { Name = "MSForms" }, new RDCoreReference { Name = "Excel" });
+
+        Assert.AreEqual(helpers.Replace("MSForms.", "RDForms."), await CodeAfterPort("ExampleView", "Helpers.bas", files, libraries));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", files, libraries));
+    }
+
+    // a class of the program's own is not the library's, whatever its name.
+    [TestMethod]
+    public async Task AClassOfTheProject_StaysAsItIsNamed()
+    {
+        const string code = "Public Sub Run(ByVal x As Object) | Dim w As Label | Set w = New Label | If TypeOf x Is Label Then Beep | End Sub";
+
+        Assert.AreEqual(code, await CodeAfterPort("ExampleView", "Helpers.bas", [ExampleView("Public Sub Run() | End Sub"), Helpers(code),
+            ("Label.cls", Widget.Replace("Widget", "Label"), default)], UserFormLibraries.Value));
+    }
+
+    // the project needs no reference to MSForms when no form of it is left and no code names it.
+    [TestMethod]
+    [DataRow("Dim t As MSForms.TextBox, d As DataObject, n As Long | n = MSForms.fmBorderStyleSingle", false, "MSForms")]
+    [DataRow("Dim b As MSForms.IReturnBoolean", false, null, DisplayName = "a class that RDForms does not have")]
+    [DataRow("Dim b As ReturnBoolean", false, null, DisplayName = "one named alone")]
+    [DataRow("Debug.Print MSForms.fmPicPosition", false, null, DisplayName = "an enumeration that RDForms does not have")]
+    [DataRow("Beep", true, null, DisplayName = "another UserForm is left")]
+    public void TheLibrary_IsUnused_OnceNothingNamesIt(string statements, bool isAnotherLeft, string? unused)
+    {
+        var helpers = Helpers($"Public Sub Run() | {statements} | End Sub");
+        (string, string)[] files = [("Dialog.frm", UserForm()), (helpers.File, helpers.Source),
+            .. isAnotherLeft ? new[] { ("Popup.frm", UserForm().Replace("Dialog", "Popup")) } : []];
+
+        Assert.AreEqual(unused, Port("Dialog", UserFormLibraries.Value, files).UnusedLibrary);
+    }
+
+    // shlwapi's function connects events by the identifier of an interface of MSForms: the calls stay, and one warning says so for the project.
+    [TestMethod]
+    public async Task EventsConnectedByAnInterfacesIdentifier_HaveOneWarning()
+    {
+        const string connect = "Private Declare PtrSafe Function Connect Lib \"shlwapi\" Alias \"#168\" (ByVal o As LongPtr) As Long";
+
+        Assert.AreEqual($"NeverRuns ConnectedEvents: {connect}", await WarnedFor("ExampleView",
+            [ExampleView("Public Sub Run() | End Sub"), Helpers($"{connect} | {connect.Replace("Connect ", "Again ")}")], UserFormLibraries.Value));
+    }
+
+    // while a form of the library is left, what is declared in another module may hold a control of it. A class named alone would be RDForms' as soon as the
+    // project has a ported form, which its library comes before MSForms for.
+    [TestMethod]
+    [DataRow("Public Sub Place(ByVal t As MSForms.TextBox)", "Public Sub Place(ByVal t As MSForms.TextBox)")]
+    [DataRow("Public Sub Place(ByVal t As TextBox)", "Public Sub Place(ByVal t As MSForms.TextBox)", DisplayName = "a name alone")]
+    public async Task AClassOfMSForms_StaysInAnotherModule_WhileAFormOfItIsLeft(string header, string written)
+    {
+        IReadOnlyList<Companioned> files = [ExampleView("Public Sub Run() | End Sub"), ("Dialog.frm", UserForm(), default),
+            Helpers($"{header} | t.Left = 6 | End Sub")];
+
+        Assert.AreEqual($"{written} | t.Left = 6 | End Sub", await CodeAfterPort("ExampleView", "Helpers.bas", files, UserFormLibraries.Value));
+        Assert.AreEqual($"Fails ClassNotPorted: {written}, AnotherResult LengthGiven: t.Left = 6", await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+    }
+
+    // the ported form's own file has RDForms' names at once, whatever objects the other forms' code may give it.
+    [TestMethod]
+    [DataRow("Public Box As MSForms.TextBox | Public Function Made(c As MSForms.Control) As MSForms.Label | Box.Left = 6 | c.Left = 6 | End Function",
+        "Public Box As RDForms.TextBox | Public Function Made(c As RDForms.Control) As RDForms.Label | Box.Left = 8 | c.Left = 8 | End Function", "")]
+    [DataRow("Public Sub Run(ByVal x As Object, n As Long) | If TypeOf x Is MSForms.CheckBox Then n = MSForms.fmBorderStyleSingle | End Sub",
+        "Public Sub Run(ByVal x As Object, n As Long) | If TypeOf x Is RDForms.CheckBox Then n = RDForms.fmBorderStyleSingle | End Sub", "")]
+    [DataRow("Private made As MSForms.IReturnBoolean", "Private made As MSForms.IReturnBoolean", "Fails NotOfRDForms: Private made As MSForms.IReturnBoolean")]
+    public async Task EachNameOfMSForms_IsRDForms_InThePortedFormsFile_WhileAnotherFormIsLeft(string code, string written, string warned)
+    {
+        IReadOnlyList<Companioned> files = [ExampleView(code), ("Dialog.frm", UserForm(), default)];
+
+        Assert.AreEqual(written, await CodeAfterPort("ExampleView", "ExampleView.rdform", files, UserFormLibraries.Value));
+        Assert.AreEqual(warned, await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+    }
+
+    // the controls a form that is not ported writes for itself are MSForms': their classes keep that meaning, and nothing is said of them.
+    [TestMethod]
+    [DataRow("Dim c As Control | Set c = TextBox1", "Dim c As MSForms.Control | Set c = TextBox1")]
+    [DataRow("Dim c As MSForms.Control | Set c = TextBox1", "Dim c As MSForms.Control | Set c = TextBox1")]
+    [DataRow("If TypeOf TextBox1 Is TextBox Then Beep", "If TypeOf TextBox1 Is MSForms.TextBox Then Beep", DisplayName = "a test")]
+    [DataRow("Dim w As Label | Set w = New Label", "Dim w As Label | Set w = New Label", DisplayName = "a class of the project, which comes first")]
+    public async Task AClassNamedAloneInAFormThatIsNotPorted_GoesOnMeaningMSForms(string statements, string written)
+    {
+        var form = ExampleView($"Public Sub Run() | {statements} | End Sub");
+        IReadOnlyList<Companioned> files = statements.Contains("Label", StringComparison.Ordinal)
+            ? [("Dialog.frm", UserForm(), default), form, ("Label.cls", Widget.Replace("Widget", "Label"), default)] : [("Dialog.frm", UserForm(), default), form];
+
+        Assert.AreEqual($"Public Sub Run() | {written} | End Sub", await CodeAfterPort("Dialog", "ExampleView.frm", files, UserFormLibraries.Value));
+        Assert.AreEqual(string.Empty, await WarnedFor("Dialog", files, UserFormLibraries.Value));
+    }
+
+    // a VB6 form's classes, whose name alone goes on meaning VB's. A variable of one has no form that says its scale: its lengths are in twips where every
+    // ported form's are.
+    [TestMethod]
+    [DataRow("Public Sub Place(ByVal t As TextBox) | t.Text = \"x\" | t.Left = 150 | End Sub",
+        "Public Sub Place(ByVal t As RDForms.TextBox) | t.Value = \"x\" | t.Left = 10 | End Sub", DisplayName = "a name alone")]
+    [DataRow("Public Sub Tick(ByVal c As VB.CheckBox) | c = 1 | c.Value = vbChecked | End Sub",
+        "Public Sub Tick(ByVal c As RDForms.CheckBox) | c = True | c.Value = True | End Sub", DisplayName = "a CheckBox named for its value")]
+    public async Task AClassOfVB6sForms_IsRDForms_InEachModule_OnceNoFormOfItIsLeft(string code, string written)
+    {
+        IReadOnlyList<Companioned> files = [("Board.frm", Board(), default), Helpers(code)];
+
+        Assert.AreEqual(written, await CodeAfterPort("Board", "Helpers.bas", files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", files));
+    }
+
+    // what the port of one form says of a line, the port of the last one settles: it writes the line again, or finds that it is right.
+    [TestMethod]
+    [DataRow("Public Sub Place(ByVal t As MSForms.TextBox) | t.Left = 6 | End Sub")]
+    [DataRow("Public Sub Place(ByVal t As TextBox) | t.Text = \"x\" | End Sub")]
+    [DataRow("Public WithEvents Box As MSForms.TextBox | Public Sub Fill() | Box.Move 6, 6 | End Sub")]
+    public void AWarningOfAnEarlierPort_IsGone_OnceTheLastFormIsPorted(string code)
+    {
+        var (dialog, helpers) = (("Dialog.frm", UserForm()), (Helpers(code).File, Helpers(code).Source));
+        var warnings = Port("Dialog", UserFormLibraries.Value, dialog, ("Popup.frm", UserForm().Replace("Dialog", "Popup")), helpers).Findings
+            .Where(finding => EffectOf(finding) is not null).ToList();
+
+        Assert.IsNotEmpty(warnings);
+        Assert.IsEmpty(warnings.Select(Port("Dialog", UserFormLibraries.Value, dialog, helpers).After).OfType<RefactorNotice>());
+    }
+
+    // a warning says why the port cannot write the line: which object it does not know.
+    [TestMethod]
+    [DataRow("x.Left = 6", "The port cannot tell what x is. If it is the ported form or one of its controls: Left is in pixels")]
+    [DataRow("With x | .ControlTipText = \"y\" | End With", "The port cannot tell what x is. If it is the ported form or one of its controls: ControlTipText is ToolTipText")]
+    [DataRow("CStr(x).Left = 6", "The port cannot tell what this object is.")]
+    [DataRow("Dim c As MSForms.Control | c.Value = 1", "The port cannot tell the class of c. For the class ")]
+    public void AWarningOfAnObject_SaysThatThePortCannotTellWhatItIs(string statements, string said)
+        => StringAssert.Contains(Port("Dialog", ("Dialog.frm", UserForm(["Public Sub Run(ByVal x As Object)", .. statements.Split(" | "), "End Sub"]))).Findings
+            .Single(finding => EffectOf(finding) is not null).Message, said);
 
     // the statements of a procedure of ExampleView, which the port writes so, and warns about so.
     private static async Task AssertRewritten(string statements, string written, string warned = "")
@@ -1198,6 +1421,7 @@ public sealed class FormPortCodeTests
     [DataRow("TextBox1.TextAlign = 3", "TextBox1.Alignment = 1")]
     [DataRow("TextBox1.TextAlign = fmTextAlignRight", "TextBox1.Alignment = 1")]
     [DataRow("OptionButton1.Alignment = 0", "OptionButton1.CheckAlign = 1")]
+    [DataRow("ComboBox1.ListWidth = 90", "ComboBox1.ListWidth = 120", DisplayName = "a length, in points")]
     [DataRow("Debug.Print ComboBox1.ListIndex; ComboBox1.Value", "Debug.Print ComboBox1.SelectedIndex; ComboBox1.Value")]
     public Task AMemberOfAUserFormsControl_TakesItsNameAndValue(string statement, string written) => AssertRewritten(statement, written);
 
@@ -1213,6 +1437,9 @@ public sealed class FormPortCodeTests
     [DataRow("If OptionButton1.Alignment = OptionButton2.Alignment Then n = 1", "If OptionButton1.CheckAlign = OptionButton2.CheckAlign Then n = 1")]
     [DataRow("If OptionButton1.SpecialEffect = fmButtonEffectSunken Then n = 1", "If OptionButton1.Appearance = 1 Then n = 1")]
     [DataRow("TextBox1.SpecialEffect = fmSpecialEffectFlat", "TextBox1.Appearance = 0")]
+    [DataRow("TextBox1.SpecialEffect = fmSpecialEffectRaised", "TextBox1.Appearance = 2")]
+    [DataRow("If TextBox1.SpecialEffect = fmSpecialEffectSunken Then n = 1", "If TextBox1.Appearance = 1 Then n = 1")]
+    [DataRow("TextBox1.SpecialEffect = InstructionsLabel.SpecialEffect", "TextBox1.Appearance = InstructionsLabel.Appearance")]
     public Task AValueAUserFormReads_IsComparedWithRDFormsOwn(string statements, string written) => AssertRewritten(statements, written);
 
     [TestMethod]
@@ -1224,16 +1451,13 @@ public sealed class FormPortCodeTests
         StringAssert.Contains(PortedHandlersTests.PortedUserForm(multiSelect: false, form), written);
     }
 
-    // what a member is compared with, or what is done with it, is not known, or RDForms has no value for each it may have: a control designed raised or etched
-    // reads as sunken there.
+    // what a member is compared with, or what is done with it, is not known, or the two members have not the same values: an OptionButton's edge is flat or sunken
+    // alone.
     [TestMethod]
-    [DataRow("If TextBox1.SpecialEffect = 0 Then n = 1", 1)]
-    [DataRow("TextBox1.SpecialEffect = InstructionsLabel.SpecialEffect", 2)]
     [DataRow("OptionButton1.SpecialEffect = TextBox1.SpecialEffect", 2, DisplayName = "the values of one of two members are all known")]
     [DataRow("TextBox1.SpecialEffect = OptionButton1.SpecialEffect", 2)]
     [DataRow("If OptionButton1.SpecialEffect = TextBox1.SpecialEffect Then n = 1", 2)]
     [DataRow("If TextBox1.SpecialEffect = OptionButton1.SpecialEffect Then n = 1", 2)]
-    [DataRow("TextBox1.SpecialEffect = fmSpecialEffectRaised", 1)]
     [DataRow("If TextBox1.TextAlign > 1 Then n = 1", 1)]
     [DataRow("If TextBox1.TextAlign = n Then n = 1", 1)]
     [DataRow("If TextBox1.TextAlign = OptionButton1.Alignment Then n = 1", 2, DisplayName = "two members of other values")]
@@ -1251,22 +1475,17 @@ public sealed class FormPortCodeTests
         await AssertRewritten(statements, statements, string.Join(", ", Enumerable.Repeat($"Fails RenamedValues: {line}", warnings)));
     }
 
-    // a member of a control the form names: the library declares it, and RDForms' class has another, or none. A variable of a class of MSForms stays one where it
-    // may hold a worksheet's control, or has the handlers of its class's events.
+    // a member of a control the form names: the library declares it, and RDForms' class has another, or none.
     [TestMethod]
     [DataRow("TextBox1.Value = \"x\"", "")]
     [DataRow("ComboBox1.Value = \"x\"", "")]
     [DataRow("Debug.Print TextBox1.Parent.Name", "", DisplayName = "MSForms' Parent is what holds the control too")]
     [DataRow("TextBox1.TextAlign = 4", "Fails RenamedValues: TextBox1.TextAlign = 4")]
-    [DataRow("Dim t As MSForms.TextBox | Set t = TextBox1 | Set t = Sheet1.TextBox1 | t.Left = 6",
-        "Fails ClassOfAControl: Dim t As MSForms.TextBox, AnotherResult LengthGiven: t.Left = 6")]
-    [DataRow("Place TextBox1 | End Sub | Public Sub Place(ByVal t As MSForms.TextBox) | t.Left = 6",
-        "Fails ClassOfAControl: Public Sub Place(ByVal t As MSForms.TextBox), AnotherResult LengthGiven: t.Left = 6", DisplayName = "a parameter others may give")]
+    [DataRow("Place TextBox1 | End Sub | Public Sub Place(ByVal t As MSForms.TextBox) | t.Left = 6", "", DisplayName = "a parameter that other modules may give")]
     [DataRow("OptionButton1.Accelerator = \"O\"", "Fails Accelerator: OptionButton1.Accelerator = \"O\"")]
     [DataRow("OptionButton1.Value = True", "")]
-    [DataRow("ComboBox1.ListWidth = 90", "Fails NotInRDForms: ComboBox1.ListWidth = 90")]
     public async Task AMemberOfAUserFormsControl_StaysAsItIs_WithAWarning(string statement, string warned)
-        => Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView($"Public Sub Run() | {statement} | End Sub")]));
+        => Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView($"Public Sub Run() | {statement} | End Sub"), Sheet1]));
 
     // a ProgressBar is a control of the form whichever of its two libraries it is of, and whether or not the project has a description of it.
     [TestMethod]
@@ -1317,7 +1536,7 @@ public sealed class FormPortCodeTests
     [DataRow("If TypeOf ctl Is VB.VScrollBar Then n = 1", null, "AnotherResult ScrollBarClass: If TypeOf ctl Is VB.VScrollBar Then n = 1")]
     [DataRow("If TypeName(ctl) = \"VScrollBar\" Then n = 1", null, "AnotherResult ScrollBarName: If TypeName(ctl) = \"VScrollBar\" Then n = 1")]
     [DataRow("s = \"TextBox\"", null, "")]
-    [DataRow("Me.Controls.Add \"VB.HScrollBar\", \"x\"", null, "", DisplayName = "the ProgID says which way the bar goes")]
+    [DataRow("Me.Controls.Add \"VB.HScrollBar\", \"x\"", null, "AnotherResult OrderOfVisualBasic: Me.Controls.Add \"VB.HScrollBar\", \"x\"", DisplayName = "the ProgID says which way the bar goes")]
     public async Task CodeThatTellsTheTwoScrollBarsApart_HasAWarning(string statement, string? written, string warned)
     {
         (string, string) form = ("Meters.frm", Meters("MSComctlLib", Procedure(statement)));
@@ -1395,18 +1614,24 @@ public sealed class FormPortCodeTests
     }
 
     // the code after Option Explicit in the module the port leaves, its lines joined with " | ".
-    private static async Task<string> CodeAfterPort(string form, string module, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null)
+    internal static async Task<string> CodeAfterPort(string form, string module, IReadOnlyList<Companioned> files, IReadOnlyList<Symbol>? libraries = null)
     {
         var (_, fileSystem) = await Ported(form, files, libraries);
         var lines = fileSystem.File.ReadAllText(Path.Combine(Folder, module)).Split("\r\n").ToList();
         return string.Join(" | ", lines.Skip(lines.IndexOf("Option Explicit") + 1).TakeWhile(line => line.Length > 0));
     }
 
+    // a file the port leaves, whole, and what it reports.
+    internal static async Task<string> TextAfterPort(string form, string file, IReadOnlyList<Companioned> files)
+        => (await Ported(form, files)).Files.File.ReadAllText(Path.Combine(Folder, file));
+
+    internal static async Task<IReadOnlyList<RefactorNotice>> FindingsOf(string form, params Companioned[] files) => (await Ported(form, files)).Port.Findings;
+
     private static Task<string> BoardAfterPort(string code, params (string File, string Source)[] others)
         => CodeAfterPort("Board", "Board.rdform", [("Board.frm", Board(code.Split(" | ")), default), .. others.Select(other => (other.File, other.Source, ReadOnlyMemory<byte>.Empty))]);
 
     // MVVM's ExampleView, a UserForm with TextBox1, ComboBox1 and OptionButton1 among its controls, and its .frx.
-    private static (string File, string Source, ReadOnlyMemory<byte> Companion) ExampleView(string code)
+    internal static (string File, string Source, ReadOnlyMemory<byte> Companion) ExampleView(string code)
         => ("ExampleView.frm", UnattendedRunTests.ExampleView(string.Join("\r\n", code.Split(" | ")) + "\r\n").Source, UnattendedRunTests.Fixture("ExampleView.frx"));
 
     // a VB6 handler whose event RDForms raises under another name: one that every raise stands for is renamed; one that a condition tells apart is kept,
@@ -1485,6 +1710,11 @@ public sealed class FormPortCodeTests
         var warning = Port("Board", ("Board.frm", Board(code.Split(" | ")))).Findings.Single(finding => EffectOf(finding) is not null);
         StringAssert.EndsWith(warning.Message, $" {renamed}.");
     }
+
+    // what the program prints is its text, whatever it says.
+    [TestMethod]
+    public async Task ARenamedHandlersName_ThatIsPrinted_Stands()
+        => Assert.AreEqual(string.Empty, await WarnedFor("Board", ("Board.frm", Board("Private Sub Check1_Click()", "Debug.Print \"Check1_Click\"; 1", "End Sub"))));
 
     [TestMethod]
     [DataRow("Dim f As Object | Set f = Board | f.Check1_Click", "Fails HandlerRenamed: f.Check1_Click")]
@@ -1693,18 +1923,164 @@ public sealed class FormPortCodeTests
         "Private WithEvents box As RDForms.TextBox | Public Sub Fill() | Set box = TextBox1 | End Sub | Private Sub box_MouseMove" + RDFormsMouseParameters
             + " | Debug.Print X * 0.75! | End Sub | Private Sub box_KeyDown(KeyCode As Integer, Shift As Integer) | Debug.Print KeyCode | End Sub",
         "", DisplayName = "a control's mouse and keys")]
-    [DataRow("Private WithEvents box As MSForms.TextBox | Public Sub Fill() | Set box = Sheet1.TextBox1 | End Sub | Private Sub box_MouseMove" + MouseParameters
-            + " | Debug.Print X | End Sub", null,
-        "Fails ClassOfAControl: Private WithEvents box As MSForms.TextBox", DisplayName = "a worksheet's control: the handler is MSForms' still")]
     [DataRow("Private WithEvents box As MSForms.TextBox | Private Sub box_AfterUpdate() | Beep | End Sub",
         "Private WithEvents box As RDForms.TextBox | Private Sub box_AfterUpdate() | Beep | End Sub", "", DisplayName = "an event of the form's alone")]
     [DataRow("Private WithEvents list As MSForms.ListBox | Private Sub list_Click() | Beep | End Sub",
         "Private WithEvents list As RDForms.ListBox | Private Sub list_Click() | Beep | End Sub",
         "AnotherResult HandlerNotMoved: Private Sub list_Click()", DisplayName = "a ListBox's Click")]
-    public async Task AUserFormsVariableWithEvents_HandlesItsControl_AsTheFormHandlesItsOwn(string code, string? ported, string warned)
+    public async Task AUserFormsVariableWithEvents_HandlesItsControl_AsTheFormHandlesItsOwn(string code, string ported, string warned)
     {
-        Assert.AreEqual(ported ?? code, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
-        Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView(code)]));
+        Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code), Sheet1]));
+        Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView(code), Sheet1]));
+    }
+
+    internal static Companioned ClassModule(string name, string code) => ($"{name}.cls", Lines(
+        ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", $"Attribute VB_Name = \"{name}\"", "Option Explicit", .. code.Split(" | ")]), default);
+
+    private const string KeyPress = "_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)";
+    private const string RDFormsKeyPress = "_KeyPress(KeyAscii As Integer)";
+
+    // the handlers of a control that a class module's variable holds, once no form of its library is left: the variable is RDForms', and they are written as
+    // the form's own are, in the module they are in.
+    [TestMethod]
+    [DataRow("Private Sub Box" + KeyPress + " | If Not Chr$(KeyAscii.Value) Like \"[0-9]\" Then KeyAscii.Value = 0 | End Sub",
+        "Private Sub Box" + RDFormsKeyPress + " | If Not Chr$(KeyAscii) Like \"[0-9]\" Then KeyAscii = 0 | End Sub", DisplayName = "a filter of keys")]
+    [DataRow("Private Sub Box_MouseUp" + MouseParameters + " | If Button = 1 Then Beep | End Sub",
+        "Private Sub Box_MouseUp" + RDFormsMouseParameters + " | If Button = 1 Then Beep | End Sub", DisplayName = "a mouse handler that reads no position")]
+    [DataRow("Public Event Moved(ByVal X As Single) | Private Sub Box_MouseMove" + MouseParameters + " | Debug.Print Y | RaiseEvent Moved(X) | End Sub",
+        "Public Event Moved(ByVal X As Single) | Private Sub Box_MouseMove" + RDFormsMouseParameters + " | Debug.Print Y * 0.75! | RaiseEvent Moved(X * 0.75!) | End Sub",
+        DisplayName = "a mouse handler that raises an event of the class")]
+    [DataRow("Private Sub Box_Change() | Beep | End Sub | Public Sub Run() | Box_Change | Me.Box_Change | End Sub",
+        "Private Sub Box_Changed() | Beep | End Sub | Public Sub Run() | Box_Changed | Me.Box_Changed | End Sub", DisplayName = "a Change, and its calls")]
+    public async Task AClassModulesHandlers_ArePorted_OnceNoFormOfTheLibraryIsLeft(string code, string ported)
+    {
+        const string held = "Public WithEvents Box As MSForms.TextBox | ";
+        IReadOnlyList<Companioned> files = [ExampleView("Public Sub Run() | End Sub"), ClassModule("Watcher", held + code),
+            ClassModule("Other", "Public Sub Box_Change() | End Sub | Public Sub Run() | Box_Change | End Sub")];
+
+        Assert.AreEqual(held.Replace("MSForms", "RDForms") + ported, await CodeAfterPort("ExampleView", "Watcher.cls", files, UserFormLibraries.Value));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+        Assert.AreEqual("Public Sub Box_Change() | End Sub | Public Sub Run() | Box_Change | End Sub",
+            await CodeAfterPort("ExampleView", "Other.cls", files, UserFormLibraries.Value));
+    }
+
+    // two events of a control that are one of RDForms': the class gets the handler that calls both.
+    [TestMethod]
+    public async Task AClassModulesTwoHandlersOfOneEvent_AreCalledFromAHandlerTheClassGets()
+    {
+        const string code = "Public WithEvents Check As MSForms.CheckBox | Private Sub Check_Click() | Beep | End Sub | Private Sub Check_Change() | Beep | End Sub";
+        IReadOnlyList<Companioned> files = [ExampleView("Public Sub Run() | End Sub"), ClassModule("Watcher", code)];
+
+        Assert.AreEqual("Public WithEvents Check As RDForms.CheckBox | Private Sub Check_Click_Legacy() | Beep | End Sub | Private Sub Check_Change_Legacy() | Beep"
+            + " | End Sub | Private Sub Check_Changed() |     Check_Change_Legacy |     Check_Click_Legacy | End Sub",
+            await CodeAfterPort("ExampleView", "Watcher.cls", files, UserFormLibraries.Value));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+    }
+
+    [TestMethod]
+    public async Task AClassModulesHandlersOfAVB6Control_ArePorted_OnceNoVB6FormIsLeft()
+    {
+        IReadOnlyList<Companioned> files = [("Board.frm", Board(), default), ClassModule("Watcher", "Public WithEvents Box As VB.TextBox | Private Sub Box_MouseMove"
+            + VB6MouseParameters + " | Debug.Print X | End Sub | Private Sub Box_Change() | Beep | End Sub | Private Sub Box_DblClick() | Beep | End Sub")];
+
+        Assert.AreEqual("Public WithEvents Box As RDForms.TextBox | Private Sub Box_MouseMove" + VB6MouseParameters + " | Debug.Print X * 15 | End Sub"
+            + " | Private Sub Box_Changed() | Beep | End Sub | Private Sub Box_DblClick(Cancel As Boolean) | Beep | End Sub",
+            await CodeAfterPort("Board", "Watcher.cls", files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", files));
+    }
+
+    // no object of MSForms is left once the last form is ported, a worksheet's control included.
+    [TestMethod]
+    public async Task AClassModulesHandlers_ArePorted_WhereTheVariableIsGivenAWorksheetsControl()
+    {
+        const string code = "Public WithEvents Box As MSForms.TextBox | Public Sub Fill() | Set Box = Sheet1.TextBox1 | End Sub | Private Sub Box" + KeyPress
+            + " | KeyAscii.Value = 0 | End Sub";
+        IReadOnlyList<Companioned> files = [ExampleView("Public Sub Run() | End Sub"), Sheet1, ClassModule("Watcher", code)];
+
+        Assert.AreEqual("Public WithEvents Box As RDForms.TextBox | Public Sub Fill() | Set Box = Sheet1.TextBox1 | End Sub | Private Sub Box" + RDFormsKeyPress
+            + " | KeyAscii = 0 | End Sub", await CodeAfterPort("ExampleView", "Watcher.cls", files, UserFormLibraries.Value));
+        Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+    }
+
+    // a procedure of another module that a handler gives its KeyAscii to takes the value, by reference, as the handler does.
+    [TestMethod]
+    [DataRow("Digits KeyAscii", "Public Sub Digits(ByVal key As MSForms.ReturnInteger) | If key.Value < 48 Then key.Value = 0 | End Sub",
+        "Public Sub Digits(key As Integer) | If key < 48 Then key = 0 | End Sub", DisplayName = "a filter")]
+    [DataRow("Digits limit:=48, key:=KeyAscii", "Public Sub Digits(ByRef key As MSForms.ReturnInteger, ByVal limit As Long) | If key < limit Then key = 0 | End Sub",
+        "Public Sub Digits(ByRef key As Integer, ByVal limit As Long) | If key < limit Then key = 0 | End Sub", DisplayName = "by name, and ByRef")]
+    [DataRow("If Not IsDigit(KeyAscii) Then KeyAscii = 0", "Public Function IsDigit(ByVal key As MSForms.ReturnInteger) As Boolean | IsDigit = key.Value > 47 | End Function",
+        "Public Function IsDigit(key As Integer) As Boolean | IsDigit = key > 47 | End Function", DisplayName = "a function, which gives its result")]
+    [DataRow("Digits KeyAscii", "Public Sub Digits(ByVal key As MSForms.ReturnInteger) | Deeper key | End Sub"
+        + " | Private Sub Deeper(ByVal key As MSForms.ReturnInteger) | key = 0 | End Sub",
+        "Public Sub Digits(key As Integer) | Deeper key | End Sub | Private Sub Deeper(key As Integer) | key = 0 | End Sub", DisplayName = "one that passes it on")]
+    public async Task AProcedureThatAHandlerGivesItsKeyTo_TakesTheValue(string call, string code, string ported)
+    {
+        var form = $"Private Sub TextBox1{KeyPress} | {call} | End Sub";
+        // while another UserForm is left, the handler alone calls it.
+        foreach (Companioned[] others in new Companioned[][] { [], [("Dialog.frm", UserForm(), default)] })
+        {
+            IReadOnlyList<Companioned> files = [ExampleView(form), Helpers(code), .. others];
+
+            Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "Helpers.bas", files, UserFormLibraries.Value));
+            Assert.AreEqual(form.Replace(KeyPress, RDFormsKeyPress), await CodeAfterPort("ExampleView", "ExampleView.rdform", files, UserFormLibraries.Value));
+            Assert.AreEqual(string.Empty, await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+        }
+    }
+
+    // while another UserForm is left, its handlers may call what nothing is seen to call, and its own procedures: the code may name one in a String.
+    [TestMethod]
+    [DataRow("Beep", "Helpers.bas", DisplayName = "a procedure that nothing is seen to call")]
+    [DataRow("Dialog.Digits KeyAscii", "Dialog.frm", DisplayName = "one of that form's, which the ported form calls")]
+    public async Task AProcedureThatAFormThatIsLeftMayCall_KeepsTheObject(string statement, string module)
+    {
+        const string digits = "Public Sub Digits(ByVal key As MSForms.ReturnInteger) | key.Value = 0 | End Sub";
+        const string caller = "Private Sub CommandButton1" + KeyPress + " | CallByName Me, \"Digits\", VbMethod, KeyAscii | End Sub";
+        var form = $"Private Sub TextBox1{KeyPress} | {statement} | End Sub";
+        IReadOnlyList<Companioned> files = module == "Dialog.frm"
+            ? [ExampleView(form), ("Dialog.frm", UserForm([.. caller.Split(" | "), .. digits.Split(" | ")]), default)]
+            : [ExampleView(form), ("Dialog.frm", UserForm(), default), Helpers(digits)];
+
+        StringAssert.EndsWith(await CodeAfterPort("ExampleView", module, files, UserFormLibraries.Value), digits);
+    }
+
+    // what uses the object itself, or is given anything but a handler's parameter, keeps the object, and the handler that gives it stays with it.
+    [TestMethod]
+    [DataRow("Public Sub Digits(ByVal key As MSForms.ReturnInteger) | Debug.Print TypeName(key) | End Sub", DisplayName = "it uses the object")]
+    [DataRow("Public Sub Digits(ByVal key As MSForms.ReturnInteger) | key.Value = 0 | End Sub | Public Sub Run() | Digits Nothing | End Sub",
+        DisplayName = "the code gives it no object")]
+    [DataRow("Public Sub Digits(Optional ByVal key As MSForms.ReturnInteger) | key.Value = 0 | End Sub", DisplayName = "it can be left out")]
+    public async Task AProcedureThatNeedsTheObject_Stays_WithTheHandlerThatGivesIt(string code)
+    {
+        const string form = "Private Sub TextBox1" + KeyPress + " | Digits KeyAscii | End Sub";
+        IReadOnlyList<Companioned> files = [ExampleView(form), Helpers(code)];
+
+        Assert.AreEqual(code, await CodeAfterPort("ExampleView", "Helpers.bas", files, UserFormLibraries.Value));
+        Assert.AreEqual(form, await CodeAfterPort("ExampleView", "ExampleView.rdform", files, UserFormLibraries.Value));
+        Assert.AreEqual($"DoesNotCompile HandlerParameters: Private Sub TextBox1{KeyPress}, Fails Renamed: {code.Split(" | ")[0]}",
+            await WarnedFor("ExampleView", files, UserFormLibraries.Value));
+    }
+
+    // a member of an interface and what implements it are of one header, and so are an event and its handlers: all move, or none does.
+    [TestMethod]
+    [DataRow("key.Value = 0", "key = 0")]
+    [DataRow("Debug.Print TypeName(key)", null, DisplayName = "one that uses the object")]
+    public async Task AnInterfacesMember_AndAnEvent_MoveWithWhatImplementsAndHandlesThem(string statement, string? written)
+    {
+        const string taken = "(ByVal key As MSForms.ReturnInteger)";
+        const string view = "Private filter As IFilter | Private Sub TextBox1" + KeyPress + " | filter.Check KeyAscii | End Sub";
+        const string reader = "Implements IFilter | Public Event Pressed" + taken + " | Private Sub IFilter_Check" + taken + " | RaiseEvent Pressed(key) | End Sub";
+        IReadOnlyList<Companioned> files = [ExampleView(view), ClassModule("IFilter", $"Public Sub Check{taken} | End Sub"),
+            ClassModule("Silent", $"Implements IFilter | Private Sub IFilter_Check{taken} | key = 0 | End Sub"), ClassModule("Reader", reader),
+            ClassModule("Listener", $"Private WithEvents source As Reader | Private Sub source_Pressed{taken} | {statement} | End Sub")];
+        string Ported(string code) => written is null ? code : code.Replace(taken, "(key As Integer)").Replace(KeyPress, RDFormsKeyPress).Replace(statement, written);
+
+        Assert.AreEqual(Ported(view), await CodeAfterPort("ExampleView", "ExampleView.rdform", files, UserFormLibraries.Value));
+        foreach (var (file, source, _) in files.Skip(1))
+        {
+            Assert.AreEqual(Ported(string.Join(" | ", source.Split("\r\n").Skip(6).SkipLast(1))), await CodeAfterPort("ExampleView", file, files, UserFormLibraries.Value));
+        }
+
+        Assert.AreEqual(written is not null, (await WarnedFor("ExampleView", files, UserFormLibraries.Value)).Length == 0);
     }
 
     // a class module that holds a control may serve a form that is not ported too: its handlers stay, each with what the ported form's control needs.
@@ -1715,9 +2091,9 @@ public sealed class FormPortCodeTests
             + " | Private Sub Box_Change() | Beep | End Sub | Private Sub Box_DblClick() | Beep | End Sub | Private Sub Box_LostFocus() | Beep | End Sub";
         var source = Lines(
             ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Watcher\"", "Option Explicit", .. code.Split(" | ")]);
-        (string, string)[] files = [("Board.frm", Board()), ("Watcher.cls", source)];
+        (string, string)[] files = [("Board.frm", Board()), ("Other.frm", Other()), ("Watcher.cls", source)];
 
-        Assert.AreEqual("Fails ClassOfAControl: Public WithEvents Box As VB.TextBox, "
+        Assert.AreEqual("Fails ClassNotPorted: Public WithEvents Box As VB.TextBox, "
             + "OfAPortedFormOnly AnotherResult HandlerCoordinates: Private Sub Box_MouseMove" + VB6MouseParameters + ", "
             + "OfAPortedFormOnly NeverRuns HandlerNotMoved: Private Sub Box_Change(), "
             + "OfAPortedFormOnly NeverRuns HandlerParameters: Private Sub Box_DblClick()", await WarnedFor("Board", files));
@@ -1740,7 +2116,7 @@ public sealed class FormPortCodeTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
 
-            var warning = Port("Board", ("Board.frm", Board()), ("Watcher.cls", watcher)).Findings
+            var warning = Port("Board", ("Board.frm", Board()), ("Other.frm", Other()), ("Watcher.cls", watcher)).Findings
                 .Single(finding => finding.Code == "portForm.handlerNotMoved");
 
             Assert.AreEqual(said, warning.Message);
@@ -1983,15 +2359,13 @@ public sealed class FormPortCodeTests
     // a module whose names are members of an RDForms form, and not of a VB6 form.
     private static readonly (string File, string Source) Module1 = ("Module1.bas", Lines("Attribute VB_Name = \"Module1\"", "Option Explicit",
         "Public Zoom As Long", "Public Copy() As Long", "Public Const CanUndo As Long = 3", "Public Enum Action", "    Cut", "End Enum",
-        "Public Sub Paste()", "End Sub", "Public Sub Scroll(ByVal x As Long, ByVal y As Long)", "End Sub",
-        "Public Function Repaint(ByVal x As Long) As Long", "End Function"));
+        "Public Sub Paste()", "End Sub", "Public Sub Scroll(ByVal x As Long, ByVal y As Long)", "End Sub"));
 
     // the form's members are found before the project's: a name of the project that the ported form has a member of is written after its module's.
     [TestMethod]
     [DataRow("Paste", "Module1.Paste")]
     [DataRow("Call Paste", "Call Module1.Paste")]
     [DataRow("Scroll n, 2", "Module1.Scroll n, 2")]
-    [DataRow("n = Repaint(n)", "n = Module1.Repaint(n)")]
     [DataRow("Zoom = n", "Module1.Zoom = n")]
     [DataRow("n = Zoom", "n = Module1.Zoom")]
     [DataRow("Const c As Long = CanUndo + 1", "Const c As Long = Module1.CanUndo + 1")]
@@ -2037,6 +2411,28 @@ public sealed class FormPortCodeTests
             .Select(use => use.Warning is { } warning
                 ? $"{warning.Effect} {warning.Reason}: {use.Written}"
                 : string.Concat(use.Edits.Select(edit => edit.Before)) + use.Written));
+    }
+
+    // a form that is ported already may be in pixels: a variable that holds the controls of this form alone is in this form's scale, whether or not another
+    // form is left to port.
+    [TestMethod]
+    [DataRow("Set t = Text1", false, "")]
+    [DataRow("Set t = Text1", true, "")]
+    [DataRow("Set t = ctl", false, "Scale")]
+    [DataRow("Set t = ctl", true, "Scale")]
+    public void AVariableOfThisFormsControls_IsInItsScale_WhateverThatOfAPortedForm(string given, bool isAnotherLeft, string warned)
+    {
+        var board = Board(Procedure($"Dim t As VB.TextBox | {given} | t.Left = 150"));
+        var grid = new FormDescriptor("Grid", FormDesignerKind.RDForms, new FormControlClass("RDForms", "Form"), new Dictionary<string, string>(), []);
+        IReadOnlyList<(string, string)> files = [("Board.frm", board), ("Grid.rdform", Lines("Attribute VB_Name = \"Grid\"")),
+            .. isAnotherLeft ? new[] { ("Left.frm", Board().Replace("Board", "Left")) } : []];
+        var (composition, modules) = Compose(WithoutCompanions(files), file => file == "Grid.rdform" ? grid : null);
+
+        var use = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.VB6, ModuleOf("Board"), FormDesigner.Read(board)!, board, FormScale.Twips, modules, composition)
+            .Single(use => use.Written == "Left" && use.Document.AbsolutePath.EndsWith("Board.frm", StringComparison.Ordinal));
+
+        Assert.AreEqual(warned, use.Warning?.Reason ?? string.Empty);
+        Assert.AreEqual(warned.Length == 0, use.Edits.Count > 0);
     }
 
     private static (string File, string Source) ModuleNamed(string name)

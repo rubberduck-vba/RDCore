@@ -94,6 +94,9 @@ internal sealed record class BuiltProgramImage(
 
     // the libraries the project references that those extensions provide, by their names: a program that finds one of them missing is refused.
     public IReadOnlyList<string> ExtensionLibraries { get; init; } = [];
+
+    // the pictures the program's forms name by the path of their files, which the program carries. An image that does not say has none.
+    public IReadOnlyList<ProgramPicture> Pictures { get; init; } = [];
 }
 
 // what Program.Main of a built program's assembly calls, with that assembly. Public: the built assembly can only call public members.
@@ -210,7 +213,7 @@ public static class BuiltProgram
                     : MachineExternal.World) with { Notices = error };
             using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
                 libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
-                loaded.Count > 0 ? world with { ExtensionLibraries = loaded } : world);
+                loaded.Count > 0 ? world with { ExtensionLibraries = loaded } : world) { Pictures = image.Pictures };
             provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
             // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its
             // name.

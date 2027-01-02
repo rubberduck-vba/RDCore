@@ -254,6 +254,67 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
         return relative != "." && (relative.Split('/', '\\').Any(segment => segment.StartsWith('.')) || ProjectFilePaths.LeavesTheMachine(fileSystem, root, relative));
     }
 
+    // the folder of the project a form's document is in, which is the one it runs and is built with: the project that lists the form, or, for a form that none
+    // has yet, the one whose folder holds it. Null for the document of no project.
+    public string? ProjectFolderOf(Uri? document)
+        => PathOf(document) is not { } path ? null
+            : (projects.Listing(fileSystem.Path.ChangeExtension(path, ProjectModuleKinds.RDFormsModuleExtension)).FirstOrDefault() ?? projects.ClosestTo(path))?.Root;
+
+    // the folder of a project where its pictures are recommended to be, next to its sources.
+    private const string AssetsFolder = "assets";
+
+    // the project's folder a form's pictures are named from, and the one a client copies a file to; null for a form of no project, which has neither. A link
+    // named assets may come with the project and lead out of it: the copy goes in the project's folder itself then.
+    public DesignerPictureFiles? PictureFilesOf(Uri? document)
+    {
+        if (ProjectFolderOf(document) is not { } folder)
+        {
+            return null;
+        }
+
+        var project = FolderOf(folder);
+        var assets = fileSystem.Path.Combine(folder, AssetsFolder);
+        return new DesignerPictureFiles { ProjectFolder = project, CopyFolder = IsLink(assets) ? project : FolderOf(assets) };
+
+        // one that cannot be read counts as a link.
+        bool IsLink(string path)
+        {
+            try
+            {
+                return fileSystem.DirectoryInfo.New(path).LinkTarget is not null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+
+        static Uri FolderOf(string path) => DocumentUri.FromFileSystemPath(path.TrimEnd('/', '\\') + "/").ToUri();
+    }
+
+    // why a form's picture cannot be the file of a path: it is asked as the picture is drawn, and the file is not opened. Null where it can, and for a form of no
+    // project, whose pictures are not read.
+    public string? WhyNoPicture(Uri? document, string path)
+        => ProjectFolderOf(document) is { } folder && ProjectFilePaths.FileOf(fileSystem, folder, path, out var problem) is null && problem is { } why
+            ? ProjectFilePaths.MessageOf(why, folder, path)
+            : null;
+
+    // whether a project of the workspace could have the form, and none has it. Asked with the picture, it reads the projects as they are and composes nothing.
+    public bool IsOutsideProject(Uri? document)
+    {
+        if (PathOf(document) is not { } path)
+        {
+            return false;
+        }
+
+        var module = fileSystem.Path.ChangeExtension(path, ProjectModuleKinds.RDFormsModuleExtension);
+        var folder = fileSystem.Path.GetDirectoryName(module) ?? string.Empty;
+        return projects.ClosestTo(folder) is { } closest && !IsLeftOut(closest.Root, folder) && language().IsModuleFile(module)
+            && ProjectFilePaths.FileOf(fileSystem, closest.Root, fileSystem.Path.GetRelativePath(closest.Root, module), out _) is not null
+            && !projects.Projects.Any(project => project.Project.ProjectInfo.Modules.Any(each => string.Equals(
+                fileSystem.Path.GetFullPath(fileSystem.Path.Combine(project.Root, each.RelativeUri)), fileSystem.Path.GetFullPath(module), StringComparison.OrdinalIgnoreCase)));
+    }
+
     // ---- the module ----
 
     private async Task<FormCode> CodeOfAsync(Uri? uri, string text, CancellationToken token)
@@ -277,7 +338,7 @@ internal sealed class DesignerCode(RenameService rename, IWorkspaceProjects proj
     private static string? PathOf(Uri? uri) => uri is { IsAbsoluteUri: true, IsFile: true } ? DocumentUri.From(uri).GetFileSystemPath() : null;
 
     private static IReadOnlyList<DesignEvent>? EventsIn(string text, DesignerControlName? control)
-        => FormDesign.EventsOf(text, control is null ? null : new DesignControl(control.Name, control.Index), CultureInfo.CurrentUICulture);
+        => FormDesign.EventsOf(text, control is null ? null : DesignerRequests.Named(control), CultureInfo.CurrentUICulture);
 
     // the members of the form's class as it compiles (MS-VBAL §3.4): one that is only in branches of #If blocks that are not live is none of them.
     private static IReadOnlyList<VBTypeMemberSymbol> MembersOf(RenameWorkspace.ProjectPart part, RenameWorkspace.DocumentModule module, VBClassModuleSymbol form)

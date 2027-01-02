@@ -114,6 +114,8 @@ public sealed class AutomationMarshallerTests
             (70000, VBIntegerType.TypeInfo, Overflow),
             (1E+39, VBSingleType.TypeInfo, Overflow),
             (3000000000u, VBLongType.TypeInfo, Overflow),
+            // a Variant's number that no Date holds, as a server's answer is (VariantNumberPastTheDatesTests).
+            (2958466d, VBDateType.TypeInfo, TypeMismatch),
         ];
 
         foreach (var (sent, declared, error) in rows)

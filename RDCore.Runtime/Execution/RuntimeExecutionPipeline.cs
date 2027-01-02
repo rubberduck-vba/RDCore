@@ -431,7 +431,10 @@ public sealed class RuntimeExecutionPipeline
         // with a value that is not known. What the library does depends on state the analysis does not have, which the observation is told of.
         var world = outside ?? ExternalWorld.None;
         var servers = new AutomationCallProvider(session, world.Automation);
-        var forms = new FormCallProvider(session, world, servers, bodies is ProgramImage image ? image.Forms : NoForms);
+        var forms = new FormCallProvider(session, world, servers, bodies is ProgramImage image ? image.Forms : NoForms)
+        {
+            Pictures = (bodies as ProgramImage)?.FormPictures,
+        };
         var pictures = new PictureCallProvider(session);
         var fonts = new FontCallProvider(session);
         var app = new AppCallProvider(session) { Forms = world.Forms };

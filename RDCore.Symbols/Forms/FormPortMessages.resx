@@ -63,17 +63,29 @@
   <data name="AValue" xml:space="preserve">
     <value>(value)</value>
   </data>
+  <data name="AnObject" xml:space="preserve">
+    <value>this object</value>
+  </data>
+  <data name="UnknownObject" xml:space="preserve">
+    <value>The port cannot tell what {0} is. If it is the ported form or one of its controls: {1}</value>
+  </data>
+  <data name="UnknownClass" xml:space="preserve">
+    <value>The port cannot tell the class of {0}. {1}</value>
+  </data>
+  <data name="UnknownUse" xml:space="preserve">
+    <value>{0} stays, as the port cannot tell whether the code that gets this object reads its value. If it does: {1}</value>
+  </data>
   <data name="LengthGiven" xml:space="preserve">
-    <value>{0} is in pixels in RDForms, and this value is in {1}. If the object is the ported form or one of its controls, write {2}.</value>
+    <value>{0} is in pixels in RDForms, and this value is in {1}. Write {2}.</value>
   </data>
   <data name="LengthRead" xml:space="preserve">
-    <value>{0} is in pixels in RDForms, and this code expects {1}. If the object is the ported form or one of its controls, write {2}.</value>
+    <value>{0} is in pixels in RDForms, and this code expects {1}. Write {2}.</value>
   </data>
   <data name="LengthInAScale" xml:space="preserve">
-    <value>{0} is in pixels in RDForms. If the object is the ported form, write {1}. If it is one of its controls, convert this value from the scale of the form.</value>
+    <value>{0} is in pixels in RDForms. For the form, write {1}. For a control, convert this value from the scale of the form.</value>
   </data>
   <data name="ModalShow" xml:space="preserve">
-    <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. If the object is the ported form, write Show {0}.</value>
+    <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. Write Show {0}.</value>
   </data>
   <data name="AddedHidden" xml:space="preserve">
     <value>RDForms adds a control hidden. After this call, set its Visible to True.</value>
@@ -90,11 +102,17 @@
   <data name="Values" xml:space="preserve">
     <value>{0} has other values in RDForms (old = new): {1}.</value>
   </data>
+  <data name="DefaultMember" xml:space="preserve">
+    <value>{0} alone is {0}.{1} in MSForms, and {0}.{2} in RDForms. Write {0}.{1}.</value>
+  </data>
+  <data name="RowsOfAList" xml:space="preserve">
+    <value>List with no index is every row of the list, which is {0} in RDForms. Write {0}.</value>
+  </data>
+  <data name="ColumnsOfAList" xml:space="preserve">
+    <value>Column with no index is every row of the list, in an array whose first index is the column. RDForms has no Column. Use {0}, whose first index is the row.</value>
+  </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} is {1} in RDForms. Write {1}.</value>
-  </data>
-  <data name="RenamedIf" xml:space="preserve">
-    <value>{0} is {1} in RDForms. If the object is the ported form or one of its controls, write {1}.</value>
   </data>
   <data name="RenamedValues" xml:space="preserve">
     <value>{0} is {1} in RDForms, with other values (old = new): {2}.</value>
@@ -106,7 +124,7 @@
     <value>RDForms has no Accelerator. Put &amp; before the letter in the Caption, such as "&amp;OK".</value>
   </data>
   <data name="OfAClass" xml:space="preserve">
-    <value>If the object is the ported form or one of its controls, of the class {0}: {1}</value>
+    <value>For the class {0}: {1}</value>
   </data>
   <data name="ClassOfAControl" xml:space="preserve">
     <value>A control of the ported form is not a {0}. For one, write {1}.</value>
@@ -114,8 +132,26 @@
   <data name="ClassOfTheForm" xml:space="preserve">
     <value>The ported form is not a {0}. For it, write {1}.</value>
   </data>
+  <data name="ClassNotPorted" xml:space="preserve">
+    <value>{0} stays, as another form of the project is not ported yet, and the variable may hold a control of it. For a control of the ported form, write {1}.</value>
+  </data>
+  <data name="NotOfRDForms" xml:space="preserve">
+    <value>RDForms has no {0}. Write the line another way.</value>
+  </data>
+  <data name="NotMadeByNew" xml:space="preserve">
+    <value>Code cannot make an {0} with New. Set the members of the Font that a control has instead, such as its Name and its Size.</value>
+  </data>
+  <data name="DataObjectMadeByNew" xml:space="preserve">
+    <value>Code cannot make an {0} with New. For the text of the clipboard, call SetText and GetText of RDForms' Clipboard instead.</value>
+  </data>
+  <data name="ConnectedEvents" xml:space="preserve">
+    <value>{0} connects the events of a control by the identifier of an interface, which the controls of RDForms do not have. Declare a variable WithEvents for each control instead.</value>
+  </data>
+  <data name="NameOfTheLibrary" xml:space="preserve">
+    <value>{0} means the class of RDForms once a form is ported, and this code uses the one of {1}. Write {1}.{0}. If the project has something else named {1}, rename that first.</value>
+  </data>
   <data name="Parent" xml:space="preserve">
-    <value>The Parent of a control is the form in Visual Basic 6.0, and what holds the control directly in RDForms, such as a Frame. If the object is a control of the ported form, write the form instead, as in Me.</value>
+    <value>The Parent of a control is the form in Visual Basic 6.0, and what holds the control directly in RDForms, such as a Frame. Write the form instead, as in Me.</value>
   </data>
   <data name="ScrollBarClass" xml:space="preserve">
     <value>RDForms has one class for horizontal and vertical scroll bars, so no object is a {0}. Test for {1}, then for its Orientation, which is {2} for this one.</value>
@@ -162,8 +198,29 @@
   <data name="ScreenInPixels" xml:space="preserve">
     <value>In an RDForms form, {0} is RDForms' own, whose Width and Height are in pixels, and this code expects twips. Write VB.{0}. If the project has something named VB, rename that first.</value>
   </data>
-  <data name="ScreenWithoutVB" xml:space="preserve">
-    <value>In an RDForms form, {0} is RDForms' own, whose Width and Height are in pixels, and this code expects twips. Use {0}.Width * 15 and {0}.Height * 15, and write 15 for {0}.TwipsPerPixelX and {0}.TwipsPerPixelY, which are 1.</value>
+  <data name="MixedWithTheScreen" xml:space="preserve">
+    <value>{0} is in pixels, and {1} is in pixels only for a ported form, which not every form is: see {2}. The line is right as it is written once every form of each project that has this module is ported and each of those projects is in pixels.</value>
+  </data>
+  <data name="ScreenOfAFormNotPorted" xml:space="preserve">
+    <value>{0} is in pixels from now on, and the code of this form, which is not ported, expects twips. Port the form too. If it cannot be ported, write here {1}.</value>
+  </data>
+  <data name="InPlaceOf" xml:space="preserve">
+    <value>{0} in place of {1}</value>
+  </data>
+  <data name="UnitOfAnotherProject" xml:space="preserve">
+    <value>The project '{0}' has this form too, and Screen is in another unit there. Give both projects the same ScreenUnit in their project files, or port the form with rdc port --unit pixels.</value>
+  </data>
+  <data name="UnitOfASharedModule" xml:space="preserve">
+    <value>The project '{1}' lists {0} too, and the unit of its Screen does not change with this port. What the port writes in {0} would be right in one project and wrong in the other. Give each project its own copy of {0}, or port the form in twips if only the lines that read Screen change.</value>
+  </data>
+  <data name="ScreenOfAnotherProject" xml:space="preserve">
+    <value>The project '{0}' has this form too, so its Screen is in pixels from now on. The port does not rewrite the project's own modules, and the lines that read Screen there expect twips: {1}</value>
+  </data>
+  <data name="ScreenOfTheRun" xml:space="preserve">
+    <value>A program has the Screen of the project that is run. When {0} is run, the lines that expect Screen in another unit give another result: see {1}. Screen.Width / Screen.TwipsPerPixelX is a number of pixels in both units.</value>
+  </data>
+  <data name="RewrittenInAnotherProject" xml:space="preserve">
+    <value>{0} is also in a project whose forms are not all ported: {1}. The port rewrote {0} for RDForms forms, and that project's other forms need it as it was. Give that project its own copy of {0}, as it was before the port.</value>
   </data>
   <data name="NotDeclared" xml:space="preserve">
     <value>{0} is not declared, and the ported form has its own {0}. To keep the variable, write Dim {0} in the procedure.</value>
@@ -214,10 +271,28 @@
     <value>{0} is ported to RDForms, with {1} warnings: see the RDCore output. Save any file that is still unsaved.</value>
   </data>
   <data name="EndOfALine" xml:space="preserve">
-    <value>{0} of a Line in a Frame is in pixels in RDForms, and this code has it in twips. If the object is a Line in a Frame of the ported form, write {1}.</value>
+    <value>{0} of a Line in a Frame is in pixels in RDForms, and this code has it in twips. For a Line in a Frame, write {1}.</value>
+  </data>
+  <data name="ButtonOfTheForm" xml:space="preserve">
+    <value>A button has no {0} in RDForms: the form's {1} is the name of that button. In place of {0} = True, give {1} the button's name. In place of reading {0}, compare {1} with the name.</value>
+  </data>
+  <data name="AlignMayBeInAContainer" xml:space="preserve">
+    <value>Align is Dock in RDForms. Where the control is in a Frame or a PictureBox, Align moves nothing in Visual Basic 6.0, and Dock docks it there. Write Dock for the controls that are on the form itself only.</value>
+  </data>
+  <data name="OrderOfVisualBasic" xml:space="preserve">
+    <value>In RDForms, ZOrder puts a control over or under any other, and a control that code adds goes over the others. In Visual Basic 6.0, a Label or an Image that code adds goes under the other Labels and Images, and a Label, an Image, a Shape and a Line are always under the other controls. Check which one shows where they overlap: {0}.</value>
+  </data>
+  <data name="OrderOfMSForms" xml:space="preserve">
+    <value>In RDForms, ZOrder puts a control over or under any other, and a control that code adds goes over the others. In Microsoft Forms, a ListBox is always over the other controls, and a Frame and a MultiPage are over all but a ListBox. Check which one shows where they overlap: {0}.</value>
+  </data>
+  <data name="OverADockedControl" xml:space="preserve">
+    <value>{0} is over {1} in RDForms, and under it in Visual Basic 6.0. Docked controls are stacked in the order they dock in. Move {0} so that it does not overlap {1}.</value>
+  </data>
+  <data name="UnderADockedControl" xml:space="preserve">
+    <value>{0} is under {1} in RDForms, and over it in Visual Basic 6.0. Docked controls are stacked in the order they dock in. Move {0} so that it does not overlap {1}.</value>
   </data>
   <data name="ScaleReset" xml:space="preserve">
-    <value>Scale with no points sets the scale to pixels in RDForms, and to twips in Visual Basic 6.0. If the object is the ported form or one of its controls, write {0} in place of Scale.</value>
+    <value>Scale with no points sets the scale to pixels in RDForms, and to twips in Visual Basic 6.0. Write {0} in place of Scale.</value>
   </data>
   <data name="AddedScale" xml:space="preserve">
     <value>A PictureBox made by code has its scale in pixels in RDForms, and in twips in Visual Basic 6.0. Set its ScaleMode to 1 after this line.</value>

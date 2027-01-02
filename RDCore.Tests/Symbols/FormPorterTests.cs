@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Forms.Import.MSForms;
 using RDCore.Forms.Import.VB6;
+using RDCore.Forms.Model;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
@@ -11,6 +12,7 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Cli;
+using P = RDCore.Forms.Model.Properties;
 
 namespace RDCore.Tests.Symbols;
 
@@ -39,7 +41,7 @@ public sealed class FormPorterTests
         var text = Windows1252.GetString(files.File.ReadAllBytes(PathOf(name + ".frm")));
         var frx = PathOf(name + ".frx");
         return new FormPortRequest(FormPortCodeTests.ModuleOf(name), new Uri(PathOf(name + ".frm")), text, unsaved,
-            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null, null);
+            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null, null, new(ProjectScreenUnit.Twips));
     }
 
     // the port of the form on the files, as they are.
@@ -306,6 +308,42 @@ public sealed class FormPorterTests
             "Caption1", "Entry", "Choices", "Items", "Toggle1", "Option1", "Switch", "Outer", "OuterEntry", "Inner", "InnerCheck", "Go", "Tabs", "Pages",
             "Page1", "FirstPageEntry", "Page2", "SecondPageGo", "Scroller", "Spinner", "Picture1",
         }, Names(FormXaml.Read(files.File.ReadAllText(PathOf("Board.xaml")))));
+    }
+
+    // the port rounds what it writes to whole pixels; the reader keeps the fraction, which a form that is not ported is drawn with.
+    [TestMethod]
+    public async Task APortedForm_IsWrittenInWholePixels()
+    {
+        const string sized = "VERSION 5.00\r\nBegin VB.Form Sized\r\n   ClientHeight    =   3100\r\n   ClientWidth     =   4690\r\n" +
+            "   Begin VB.Frame Frame1\r\n      Begin VB.CommandButton Command1\r\n         Height          =   375\r\n" +
+            "         Left            =   100\r\n         Top             =   200\r\n         Width           =   1210\r\n" +
+            "      End\r\n   End\r\nEnd\r\nAttribute VB_Name = \"Sized\"\r\n";
+        var files = Files(("Sized.frm", Windows1252.GetBytes(sized)));
+
+        await ApplyAsync(files, Port(files, "Sized"));
+
+        var read = FormXaml.Read(files.File.ReadAllText(PathOf("Sized.xaml"))).Form!;
+        var button = read.Components.Single(component => component.Name == "Command1");
+        CollectionAssert.AreEqual(new[] { 313d, 207d }, new[] { read.Root.Get(P.Width), read.Root.Get(P.Height) });
+        CollectionAssert.AreEqual(new[] { 7d, 13d, 81d, 25d },
+            new[] { button.Get(P.Left), button.Get(P.Top), button.Get(P.Width), button.Get(P.Height) });
+    }
+
+    [TestMethod]
+    public async Task APortedUserForm_IsWrittenInWholePixels()
+    {
+        var frx = UserFormCompanion.OfStorage(UnattendedRunTests.Fixture("AllControls.storage"));
+        var files = Files(("Board.frm", BoardUserForm), ("Board.frx", frx));
+        static IEnumerable<double> LengthsOf(FormDefinition form) => form.Components.SelectMany(component =>
+            new[] { P.Left, P.Top, P.Width, P.Height }.Where(component.IsSet).Select(component.Get));
+        Assert.IsTrue(LengthsOf(MSFormsFormReader.Read(Windows1252.GetString(BoardUserForm), frx).Form!).Any(length => !double.IsInteger(length)),
+            "the fixture has a length between two pixels");
+
+        await ApplyAsync(files, Port(files, "Board"));
+
+        var written = LengthsOf(FormXaml.Read(files.File.ReadAllText(PathOf("Board.xaml"))).Form!).ToList();
+        Assert.IsGreaterThan(20, written.Count);
+        Assert.IsTrue(written.All(double.IsInteger), string.Join(", ", written.Where(length => !double.IsInteger(length))));
     }
 
     [TestMethod]

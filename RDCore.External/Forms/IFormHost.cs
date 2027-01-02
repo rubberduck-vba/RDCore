@@ -1,4 +1,6 @@
-﻿namespace RDCore.External.Forms;
+﻿using RDCore.SDK.Runtime;
+
+namespace RDCore.External.Forms;
 
 /// <summary>
 /// Where a form starts up when it is shown the first time: the form's <c>StartUpPosition</c>, as a VBA UserForm's designer has it.
@@ -34,6 +36,13 @@ public readonly record struct FormBounds(double Left, double Top, double Width, 
 /// <param name="Width">The screen's width.</param>
 /// <param name="Height">The screen's height.</param>
 public readonly record struct ScreenSize(double Width, double Height);
+
+/// <summary>
+/// A picture that an RDForms form names by the path of its file (<c>Icon="assets/app.ico"</c>).
+/// </summary>
+/// <param name="Path">The path, as the form's document writes it.</param>
+/// <param name="Content">The content of the file.</param>
+public sealed record class FormPicture(string Path, byte[] Content);
 
 /// <summary>
 /// A form to host: its name, the designer's state of it, and how its window starts up.
@@ -101,6 +110,11 @@ public sealed record class FormDefinition(string Name, ReadOnlyMemory<byte> Stat
     /// does not use it. Windows-1252 unless said otherwise.
     /// </summary>
     public int AnsiCodePage { get; init; } = SDK.Workspace.ModuleFileText.DefaultAnsiCodePage;
+
+    /// <summary>
+    /// The pictures the form names by the path of their files. A host opens no file of a project: a path that is not here is a picture the form does not have.
+    /// </summary>
+    public IReadOnlyList<FormPicture> Pictures { get; init; } = [];
 
     /// <summary>
     /// Whether the program that makes the form runs unattended, with nobody to see the form: a host that can make it where no screen shows it makes it there,
@@ -180,6 +194,19 @@ public interface IFormHost
     string ApplicationName
     {
         get => string.Empty;
+        set { }
+    }
+
+    /// <summary>
+    /// The regional settings of the program whose forms this host shows, which its forms read a text and write a number or a date by: those of the forms made
+    /// after they are set. <see cref="RegionalSettings.Default"/> unless they are set.
+    /// </summary>
+    /// <remarks>
+    /// By default setting them does nothing, as for a host whose forms read the settings of the system.
+    /// </remarks>
+    RegionalSettings RegionalSettings
+    {
+        get => RegionalSettings.Default;
         set { }
     }
 

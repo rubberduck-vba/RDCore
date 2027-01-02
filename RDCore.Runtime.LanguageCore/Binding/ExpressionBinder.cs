@@ -59,9 +59,16 @@ public sealed class ExpressionBindings
         _nodes[expression] = NodeFor(context, expression, result, plan);
     }
 
-    // the declared type of a call that is not the one its procedure declares: Abs, Int and Fix of a number are of its type (ArgumentTypedFunctions).
+    // the declared type of a call that is not the one its procedure declares (ArgumentTypedFunctions).
     private static VBType? ResultTypeOf(Symbol procedure, StaticSemanticsEvaluationResult result)
-        => result.Result is VBNumericType typed && ArgumentTypedFunctions.IsTypedByItsArgument(procedure) ? typed : null;
+        => result.Result is VBNumericType or VBDateType && ArgumentTypedFunctions.IsTypedByItsArguments(procedure) ? result.Result : null;
+
+    private static BoundBinary OperationOf(
+        StaticEvaluationContext context, VBBinaryOperatorExpressionNode operation, OperationPlan? plan, BoundNode left, BoundNode right)
+    {
+        var (order, ahead) = OperandOrders.Of(operation.Token, plan, left, right, context.EnclosingWithTargetType);
+        return new BoundBinary(operation, plan, left, right) { Order = order, Ahead = ahead };
+    }
 
     private BoundCall CallOf(StaticEvaluationContext context, VBTypeMemberSymbol procedure, IndexExpressionNode call, StaticSemanticsEvaluationResult result)
     {
@@ -69,7 +76,7 @@ public sealed class ExpressionBindings
         {
             ResultType = ResultTypeOf(procedure, result),
             IsAConstantExpression = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, call, _constant),
-            IsGivenAVariant = call.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArgument(procedure)
+            IsGivenAVariant = call.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArguments(procedure)
                 && IsAVariant(NodeOf(only is NamedArgumentNode named ? named.Value : only)),
         };
     }
@@ -115,7 +122,7 @@ public sealed class ExpressionBindings
                 => new BoundInstance(instance, me, Frame is { } frame && frame.TryGetSlot(me, out var slot) ? slot : null),
 
             // an operation of operands bound late has no plan: their declared types are not known.
-            VBBinaryOperatorExpressionNode binary => new BoundBinary(binary, plan, ChildNode(binary.Left), ChildNode(binary.Right)),
+            VBBinaryOperatorExpressionNode binary => OperationOf(context, binary, plan, ChildNode(binary.Left), ChildNode(binary.Right)),
 
             VBUnaryOperatorExpressionNode unary => new BoundUnary(unary, plan, ChildNode(unary.Operand),
                 unary.Token is Tokens.NegationOp && ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, unary.Operand, _constant)),
@@ -180,7 +187,11 @@ public sealed class ExpressionBindings
 
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: { } owner } access } index
                 when context.NamespaceOf(owner) is null
-                => new BoundMember(index, access, ChildNode(owner), null, null, index) { IsLateBound = IsDeclaredObjectOrVariant(context, owner) },
+                => new BoundMember(index, access, ChildNode(owner), null, null, index)
+                {
+                    IsLateBound = IsDeclaredObjectOrVariant(context, owner),
+                    Subscripts = ArgumentNodes(index),
+                },
 
             // a member of the target of the enclosing With block (MS-VBAL §5.6.15), declared as a class: the object is the block's, not an expression's.
             MemberAccessExpressionNode { Owner: null } access
@@ -197,7 +208,11 @@ public sealed class ExpressionBindings
                 => new BoundMember(access, access, null, null, null, null) { IsLateBound = IsDeclaredObjectOrVariant(context, null) },
 
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: null } access } index
-                => new BoundMember(index, access, null, null, null, index) { IsLateBound = IsDeclaredObjectOrVariant(context, null) },
+                => new BoundMember(index, access, null, null, null, index)
+                {
+                    IsLateBound = IsDeclaredObjectOrVariant(context, null),
+                    Subscripts = ArgumentNodes(index),
+                },
 
             // the special forms and the dictionary access: their operands are bound, and what those evaluate to is the evaluation's to bound, gather or
             // look up, each time.

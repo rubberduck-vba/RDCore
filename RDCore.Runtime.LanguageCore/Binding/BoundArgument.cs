@@ -158,6 +158,14 @@ public static class ArgumentMapping
                 continue;
             }
 
+            // Len((n)) is the size of n: MS-VBA looks through the parentheses around a variable whose type is measured. The text of a String or a Variant is
+            // the same in them.
+            if (parameter.GetProperty(StdLibSymbolProperties.ReadsByReference) && argument.WithoutParentheses() is var measured
+                && declaredTypeOf(measured) is VBNumericType or VBBooleanType or VBDateType or VBFixedStringType)
+            {
+                argument = measured;
+            }
+
             var value = NodeOf(argument);
             if (BoundArgument.IsGivenVariable(parameter) && !IsValue(argument, value))
             {

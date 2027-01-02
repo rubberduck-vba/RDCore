@@ -3,6 +3,7 @@ using RDCore.Forms.Avalonia.Rendering;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
 using RDCore.Forms.Xaml;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace.Forms;
 using Model = RDCore.Forms.Model;
 
@@ -97,6 +98,14 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         }
     }
 
+    // the forms made next are given it: a program's settings are told before its first form is made, and stay.
+    /// <inheritdoc/>
+    public RegionalSettings RegionalSettings
+    {
+        get => Server.Regional;
+        set => Server.Regional = value;
+    }
+
     /// <inheritdoc/>
     public ScreenSize GetScreenSize(bool unattended)
     {
@@ -165,7 +174,8 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             throw new AutomationException(ClassNotRegistered, $"{form.Name}: RDForms hosts RDForms forms and Visual Basic 6.0 forms only.");
         }
 
-        var root = RootOf(form);
+        var model = ModelOf(form);
+        var root = model.Root;
         StartWindows(form.Unattended);
 
         return RDFormsUI.Run(Server.Program, () =>
@@ -173,7 +183,7 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             // a VB6 form's code reads a control's position and size in its container's scale (twips in a Frame), and the form's own, its window's, in twips; an
             // RDForms form's code reads them in pixels.
             var visualBasic = form.Kind == FormDesignerKind.VisualBasic6;
-            var hosted = new RDFormsForm(new Model.FormDefinition(root), visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program)
+            var hosted = new RDFormsForm(model, visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program, Server.LetCoercion)
             {
                 IsVisualBasic = visualBasic,
                 IsUnattended = form.Unattended,
@@ -196,21 +206,27 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
 
     // the form's model: the one its designer's text declares (an RDForms form's document, or a VB6 form's designer block, read in place), or, with no
     // text, an empty form with the caption its designer gives it.
-    private static ComponentInstance RootOf(FormDefinition form)
+    private static Model.FormDefinition ModelOf(FormDefinition form)
     {
         if (form.DesignerText is not { } text)
         {
             // a VB6 form is in twips, and a form is VB6's by what reads its file.
             var empty = form.Kind == FormDesignerKind.VisualBasic6
-                ? VB6FormReader.Read($"VERSION 5.00\r\nBegin VB.Form {form.Name} \r\nEnd\r\n").Form!.Root
-                : new ComponentInstance(ComponentClasses.Form, form.Name);
-            return empty.Set(Properties.Caption, form.Caption ?? form.Name);
+                ? VB6FormReader.Read($"VERSION 5.00\r\nBegin VB.Form {form.Name} \r\nEnd\r\n").Form!
+                : new Model.FormDefinition(new ComponentInstance(ComponentClasses.Form, form.Name));
+            empty.Root.Set(Properties.Caption, form.Caption ?? form.Name);
+            return empty;
         }
 
         Model.FormDefinition? model;
         if (form.Kind == FormDesignerKind.RDForms)
         {
-            var read = FormXaml.Read(text);
+            // what is wrong with a picture was said by whoever opened it: the form is made without the ones it was not given.
+            var read = FormXaml.Read(text, (string path, out string? problem) =>
+            {
+                problem = null;
+                return form.Pictures.FirstOrDefault(picture => picture.Path == path)?.Content;
+            });
             model = read.Form ?? throw new AutomationException(Failed,
                 $"{form.Name}: its document cannot be read. {string.Join(" ", read.Diagnostics.Where(d => d.Severity == FormXamlSeverity.Error))}");
         }
@@ -227,7 +243,7 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             throw new AutomationException(ClassNotRegistered, $"{form.Name}: RDForms cannot host a {model.Root.Class.TypeName} yet.");
         }
 
-        return model.Root;
+        return model;
     }
 
     /// <inheritdoc/>

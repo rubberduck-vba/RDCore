@@ -119,6 +119,18 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             return 1;
         }
 
+        // the program carries the pictures its forms name by the path of their files: it is not built without one of them.
+        var pictures = ProgramPictures.Of(fileSystem, built.Provider.Image, out var missing);
+        if (missing.Count > 0)
+        {
+            foreach (var problem in missing)
+            {
+                writer.Error(problem);
+            }
+
+            return 1;
+        }
+
         var loaded = extensions.Factories;
         var called = ProgramServices.ExtensionLibrariesOf(built.Libraries, loaded);
         string[] copied = [.. loaded.Where(extension => called.Contains(extension.Library.Name, StringComparer.OrdinalIgnoreCase))
@@ -130,6 +142,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             ReferencedProjects = built.Provider.Composed?.ReferencedProjects ?? [],
             Extensions = copied,
             ExtensionLibraries = called,
+            Pictures = pictures,
         };
         builder.AddResource(BuiltProgramImage.ResourceName, Encoding.UTF8.GetBytes(PlatformJson.Serialize(image)));
 

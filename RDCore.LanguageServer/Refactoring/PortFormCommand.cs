@@ -77,7 +77,7 @@ internal sealed class PortFormCommand(
             throw new ServerCommandRefusedException(FormPortText.NotAForm(file));
         }
 
-        var port = await PortAsync(form.Part, form.Module, composed, token);
+        var port = await PortAsync(workspace, form.Part, form.Module, composed, token);
         if (port.Refusal is { } refusal)
         {
             throw new ServerCommandRefusedException(refusal.Message);
@@ -92,7 +92,8 @@ internal sealed class PortFormCommand(
     }
 
     private async Task<FormPort> PortAsync(
-        RenameWorkspace.ProjectPart part, RenameWorkspace.DocumentModule form, RenameWorkspace.ComposedProject composed, CancellationToken token)
+        RenameWorkspace workspace, RenameWorkspace.ProjectPart part, RenameWorkspace.DocumentModule form, RenameWorkspace.ComposedProject composed,
+        CancellationToken token)
     {
         // MS-VBAL §3.4: the project is composed of its modules as written, which a split one's program is not.
         if (part.Modules.FirstOrDefault(module => module.Split) is { } split)
@@ -114,10 +115,28 @@ internal sealed class PortFormCommand(
             FormDesigner.ReadCompanion(fileSystem, document.Id.Uri.GetFileSystemPath(), document.Text, out companionProblem);
         }
 
+        // the workspace is in the language its first project's file says, which is not that of a project whose own file says none.
+        var language = SupportedLanguages.OfProject(workspace.Parts[0].ProjectInfo) is null ? options.Value.Workspace.SupportedLanguage : SupportedLanguages.RDVBA;
         return FormPorter.Port(
             new FormPortRequest(form.Module, form.WrittenIn, document.Text, document.IsDirty, target => FormPorter.IsTaken(fileSystem, target.LocalPath),
-                document.Companion.IsEmpty ? null : document.Companion.ToArray(), companionProblem, options.Value.Environment.AnsiCodePage),
+                document.Companion.IsEmpty ? null : document.Companion.ToArray(), companionProblem,
+                FormPortUnit.Of(part.ProjectInfo, language), options.Value.Environment.AnsiCodePage,
+                uri => part.Modules.FirstOrDefault(module => module.WrittenIn.AbsoluteUri == uri.AbsoluteUri)?.Document.Text)
+            {
+                Project = Listed(part),
+                Others = [.. workspace.Parts.Where(other => !ReferenceEquals(other, part) && other.Root.Length > 0).Select(Listed)],
+            },
             composed.Composition, composed.Modules);
+
+        FormPortProject Listed(RenameWorkspace.ProjectPart other)
+        {
+            var documents = other.Modules.Select(module => module.Document).Concat(other.WithoutTree).DistinctBy(each => each.Id.Uri)
+                .ToDictionary(each => each.Id.Uri.ToUri(), each => each.Text);
+            return FormPortProject.Of(other.ProjectInfo, language, [.. documents.Keys], form.WrittenIn, file => documents[file]) with
+            {
+                Composed = () => other.Composed is var (bound, modules) ? (bound, modules) : null,
+            };
+        }
     }
 
     // the edits are placed in the client's text and the client writes that text to the file: letters it read in another encoding would be lost. Line endings

@@ -77,8 +77,8 @@ internal sealed partial class FormPortCode
             new(isRefused ? FormCodeEffect.DoesNotCompile : EffectOfTheFormsMember(member), "NameOfTheForm", member));
     }
 
-    // VB's Screen, whose lengths are in twips, by its name alone: the ported form's code would mean RDForms', in pixels (RD-VBAL §6.5), so it is written
-    // VB.Screen there. The other modules' name stays VB's.
+    // VB's Screen by its name alone: the ported form's code would mean RDForms', in pixels (RD-VBAL §6.5), so it is written VB.Screen there. The other modules'
+    // name stays VB's. In a VB6 form of a project in pixels, the members the two objects share are the same after either, so a name before one of them stands.
     private FormCodeUse? ScreenUse(SimpleNameExpressionNode name)
     {
         var isTested = _parents[name] is TypeOfIsExpressionNode test && ReferenceEquals(test.TypeExpression, name);
@@ -92,20 +92,19 @@ internal sealed partial class FormPortCode
             return null;
         }
 
-        if (!isType && IsAScreenWithNoVB(written, name))
+        if (IsInPixels && _map.Library == FormsPortMap.VB6.Library && _parents[written] is MemberAccessExpressionNode { Member.IdentifierName: var member }
+            && (HasAUnitOfTheScreen(member) || string.Equals(member, "MousePointer", StringComparison.OrdinalIgnoreCase)))
         {
-            return _parents[written] is MemberAccessExpressionNode { Member.IdentifierName: var member } && !HasAUnitOfTheScreen(member)
-                ? null
-                : Use(written, name, [], new(FormCodeEffect.AnotherResult, "ScreenWithoutVB", name));
+            return null;
         }
 
         var scope = ScopeOf(written);
         var found = isType ? _context.Resolver.ResolveType(name, ScopeKind.Local, scope) : _context.Resolver.ResolveValue(name, ScopeKind.Local, scope);
-        var range = written is AsTypeExpressionNode ? TypeRange(written, name) : written.SourceLocation.Range;
+        var range = TypeRange(written);
         return found is not { IsError: false, Symbol: { } symbol } || !IsOf(FormsPortMap.VB6.Library, symbol) ? null
             : range is { } at && QualifierOfLibrary(FormsPortMap.VB6.Library, scope) is { } qualifier
                 ? Use(written, name, [new(written.SourceLocation.Uri, at, qualifier, "")])
-                : Use(written, name, [], new(FormCodeEffect.AnotherResult, "ScreenInPixels", name));
+                : IsInPixels ? null : Use(written, name, [], new(FormCodeEffect.AnotherResult, "ScreenInPixels", name));
     }
 
     // a project that does not reference VB has no other Screen than RDForms', before the port or after it.

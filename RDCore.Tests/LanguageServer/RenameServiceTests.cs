@@ -607,7 +607,7 @@ public sealed class RenameServiceTests
         return openForms;
     }
 
-    private RenameService BoardSut(OpenFormDocuments openForms, WorkspaceCompositionCache? compositions = null)
+    private RenameService BoardSut(OpenFormDocuments openForms, WorkspaceCompositionCache? compositions = null, KeptProjects? kept = null)
     {
         // the same symbols at each request, as the server's service keeps them.
         IReadOnlyList<Symbol>? symbols = null;
@@ -616,7 +616,7 @@ public sealed class RenameServiceTests
             => symbols ??= [.. new LibrarySymbolProvider(call.Arg<Uri>(), RDForms.Value, true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = SupportedLanguages.VB6.Id } });
         return new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
-            NullLogger<RenameService>.Instance, OneProject.Registry(), compositions, openForms: openForms);
+            NullLogger<RenameService>.Instance, OneProject.Registry(), compositions, openForms: openForms, keptProjects: kept);
     }
 
     private Task<RenameAnswer<WorkspaceEdit>> RenameAsync(OpenFormDocuments openForms, string fileName, int line, int character, string newName)
@@ -789,5 +789,24 @@ public sealed class RenameServiceTests
         await sut.PrepareAsync(Document("Board.rdform"), new Position(6, 29), CancellationToken.None);
 
         Assert.AreEqual(2, compositions.Composed);
+    }
+
+    // a form designer sends the text it draws, before or after the client opens it: it is read for that request alone.
+    [TestMethod]
+    public async Task ATextSentWithARequest_IsNotWhatTheNextRequestReads()
+    {
+        var compositions = new WorkspaceCompositionCache();
+        var openForms = Board();
+        var sut = BoardSut(openForms, compositions, new KeptProjects(_documents, _parsing, openForms, OneProject.Registry(), compositions));
+        async Task<RenameWorkspace.ProjectPart> PartAsync(SentForm? sent = null)
+            => (await sut.ComposeAsync(CancellationToken.None, sent))!.DocumentOf(Document("Board.rdform"))!.Value.Part;
+        bool HasTitle(RenameWorkspace.ProjectPart part) => part.Modules[0].Parse.Designer!.DesignerText!.Contains("Title", StringComparison.Ordinal);
+        var before = await PartAsync();
+
+        var sent = await PartAsync(new SentForm(DocumentUri.From(Document("Board.xaml")).GetFileSystemPath(), WithTextBox("Title")));
+
+        Assert.IsTrue(HasTitle(sent));
+        Assert.IsFalse(HasTitle(before));
+        Assert.AreSame(before, await PartAsync());
     }
 }

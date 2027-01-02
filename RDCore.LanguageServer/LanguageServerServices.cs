@@ -84,6 +84,7 @@ internal static class LanguageServerServices
             .AddSingleton(sp => new Designer.FormDrawing(
                 () => Designer.FormDrawingChild.Start(sp.GetRequiredService<IPlatformEnvironment>(), sp.GetRequiredService<IPlatformCompositionService>(),
                     sp.GetRequiredService<ILogger<Designer.FormDrawing>>()),
+                sp.GetRequiredService<Designer.DesignerCode>().ProjectFolderOf,
                 sp.GetRequiredService<ILogger<Designer.FormDrawing>>()))
             .AddSingleton<Designer.DesignerCode>()
             .AddSingleton<Designer.DesignerFiles>()
@@ -91,6 +92,8 @@ internal static class LanguageServerServices
             .AddSingleton<RDCore.SDK.Server.Progress.IWorkProgressReporter>(_ => new RDCore.SDK.Server.Progress.WorkProgressReporter())
             // the workspace as it was composed last, which completion, signature help and rename reuse for as long as no module changed.
             .AddSingleton(_ => new RDCore.Symbols.WorkspaceCompositionCache())
+            // and what the editor's requests read of it, which a request that no change came before doesn't make again.
+            .AddSingleton<KeptProjects>()
             // the annotations of the platform's extensions, which completion offers after a `'@`.
             .AddSingleton<PlatformAnnotations>()
             .AddSingleton<ICompletionService, CompletionService>()

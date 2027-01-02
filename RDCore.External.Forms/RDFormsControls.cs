@@ -1,6 +1,7 @@
 using RDCore.External.Automation;
 using RDCore.Forms.Model;
 using RDCore.Forms.Porting;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 
 namespace RDCore.External.Forms.RDForms;
@@ -52,7 +53,7 @@ internal static class RDFormsControlsMembers
         .GroupBy(type => $"{type.LegacyLibrary}.{type.LegacyName}", StringComparer.OrdinalIgnoreCase)
         .ToDictionary(group => group.Key, group => group.First().RDFormsName, StringComparer.OrdinalIgnoreCase);
 
-    public static object? Invoke(RDFormsControls collection, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
+    public static object? Invoke(RDFormsControls collection, string member, AutomationInvocation invocation, object?[] arguments, ILetCoercion coercion, CultureInfo culture)
     {
         if (invocation is AutomationInvocation.Let or AutomationInvocation.Set)
         {
@@ -68,7 +69,7 @@ internal static class RDFormsControlsMembers
                     Takes(collection, member, arguments, 0, 0);
                     return form.Model.Controls.Count;
 
-                case "ITEM" or RDFormsArrayMembers.DefaultMember:
+                case "ITEM" or "_DEFAULT" or RDFormsArrayMembers.DefaultMember:
                     Takes(collection, member, arguments, 1, 1);
                     // the name of a control array is the array, as Form1.Command2 is, not its first element: an object with no Name (438), as in VB6.
                     return arguments[0] is string arrayName && form.ArrayOf(arrayName) is { } array
@@ -77,17 +78,14 @@ internal static class RDFormsControlsMembers
 
                 case "ADD":
                     Takes(collection, member, arguments, 2, 3);
-                    var progId = (string)RDFormsValues.FromNeutral(arguments[0], typeof(string), culture)!;
-                    var name = (string)RDFormsValues.FromNeutral(arguments[1], typeof(string), culture)!;
+                    var progId = RDFormsValues.TextOf(arguments[0], coercion);
+                    var name = RDFormsValues.TextOf(arguments[1], coercion);
                     var container = arguments.Length == 3 && arguments[2] is not System.Reflection.Missing ? ContainerOf(form, arguments[2]) : null;
-                    // the form is a Visual Basic 6.0 form, whose code names the control's class by its VB6 ProgID (VB.Label): the RDForms class it ports to
-                    // (RDForms.Label). A ProgID the map has no class for is the model's to refuse (711).
-                    var type = FormsPortMap.VB6.ProgIdOf(progId) ?? VisualBasicClasses.GetValueOrDefault(progId) ?? progId;
+                    var (type, orientation) = ClassOf(progId);
                     var added = form.Model.AddControl(type, name, container);
-                    // VB's two scroll bars are one class of RDForms: the ProgID says which way the bar goes.
-                    if (FormsPortMap.VB6.TypeOf(progId)?.Orientation is { } orientation)
+                    if (orientation is { } way)
                     {
-                        added.Set(Properties.Orientation, orientation);
+                        added.Set(Properties.Orientation, way);
                     }
 
                     return form.HandleOf(added);
@@ -100,12 +98,12 @@ internal static class RDFormsControlsMembers
                     }
                     else
                     {
-                        form.Model.RemoveControl(Find(form, arguments[0], culture));
+                        form.Model.RemoveControl(Find(form, arguments[0]));
                     }
 
                     return null;
 
-                case RDFormsArrayMembers.EnumerationMember:
+                case "_NEWENUM" or RDFormsArrayMembers.EnumerationMember:
                     Takes(collection, member, arguments, 0, 0);
                     return new RDFormsControlsEnumerator([.. form.Model.Controls.Select(form.HandleOf)]);
 
@@ -118,6 +116,12 @@ internal static class RDFormsControlsMembers
             throw new AutomationException(VisualBasicError | exception.Error.Number, exception.Error.Description);
         }
     }
+
+    // the RDForms class of a ProgID that Add is given. A Visual Basic 6.0 form's code names the control's class by its VB6 ProgID (VB.Label): the RDForms class it
+    // ports to (RDForms.Label). A ProgID the map has no class for is the model's to refuse (711). VB's two scroll bars are one class of RDForms: the ProgID says
+    // which way the bar goes.
+    public static (string Type, ControlOrientation? Orientation) ClassOf(string progId)
+        => (FormsPortMap.VB6.ProgIdOf(progId) ?? VisualBasicClasses.GetValueOrDefault(progId) ?? progId, FormsPortMap.VB6.TypeOf(progId)?.Orientation);
 
     private static void Takes(RDFormsControls collection, string member, object?[] arguments, int fewest, int most)
     {
@@ -145,7 +149,7 @@ internal static class RDFormsControlsMembers
 
         try
         {
-            return Find(form, key, culture);
+            return Find(form, key);
         }
         catch (FormErrorException) when (key is not (string or RDFormsObject))
         {
@@ -155,7 +159,7 @@ internal static class RDFormsControlsMembers
 
     // a control of the collection: by its name, without regard to case, or by its index from 0; a control object is the one it is, when it is the form's. One the
     // collection does not hold is 730, Control not found.
-    private static ComponentInstance Find(RDFormsForm form, object? key, CultureInfo culture)
+    private static ComponentInstance Find(RDFormsForm form, object? key)
     {
         var controls = form.Model.Controls;
         switch (key)
@@ -171,10 +175,10 @@ internal static class RDFormsControlsMembers
                 throw new AutomationException(TypeMismatch, "Type mismatch");
 
             default:
-                var index = (int)RDFormsValues.FromNeutral(key, typeof(int), culture)!;
+                var index = RDFormsArrayMembers.IndexOf(key);
                 return index >= 0 && index < controls.Count
                     ? controls[index]
-                    : throw new FormErrorException(FormError.ControlNotFound(index.ToString(culture)));
+                    : throw new FormErrorException(FormError.ControlNotFound(index.ToString(CultureInfo.InvariantCulture)));
         }
     }
 

@@ -62,8 +62,10 @@ public sealed class CompiledTextCallTests
     [DataRow("Held = \"abc\" : n = Len(Held) * 10 + GrownHeld()", "34 | pear |  |", DisplayName = "a length of a variable of the module")]
     // what was read before the call the interpreter goes on after is what it is given.
     [DataRow("n = (Len(s) + 1.5) * Answer(s)", "-6 | pear! |  |", DisplayName = "a length and more, read before a call the interpreter goes on after")]
-    // InStr returns a Variant: divided by the 0 it holds, a Let assigns nothing (RD-VBAL §5.4.3.8).
-    [DataRow("On Error Resume Next : Dim d As Double : d = 5 : d = (1 - Grown(s)) / InStr(t, \"z\") : n = d", "5 | pear+ |  |", DisplayName = "a division by the 0 a function of the library returned")]
+    // InStr of Strings is a Long: divided by the 0 it holds, d is -inf, which no Long holds, and n stays 0. VBA.InStr returns a Variant: a Let assigns
+    // nothing (RD-VBAL §5.4.3.8, §6.1.2.11).
+    [DataRow("On Error Resume Next : Dim d As Double : d = 5 : d = (1 - Grown(s)) / InStr(t, \"z\") : n = d", "0 | pear+ |  |", DisplayName = "a division by the 0 a function of the library returned")]
+    [DataRow("On Error Resume Next : Dim d As Double : d = 5 : d = (1 - Grown(s)) / VBA.InStr(t, \"z\") : n = d", "5 | pear+ |  |", DisplayName = "a division by the 0 a Variant of the library holds")]
     // the call returns a String in a Variant, which the interpreter goes on with: the comparison made before the call is not made again.
     [DataRow("If s = \"pear\" And Answer(s) Then n = 1 Else n = 2", "1 | pear! |  |", DisplayName = "a comparison made before a call the interpreter goes on after")]
     [DataRow("t = Twice(\"ab\") & Twice(\"c\") & Twice(vbNullString)", "0 | pear | ababcc |", DisplayName = "a local empty as each call begins")]

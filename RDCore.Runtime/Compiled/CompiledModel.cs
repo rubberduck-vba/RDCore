@@ -202,17 +202,20 @@ internal sealed record class ConstantNode(ScalarKind Kind, long Integral, double
 internal sealed record class ConvertNode(PayloadNode Operand, ScalarKind Kind) : PayloadNode(Kind);
 
 // PayloadOperations.Add, Subtract, Multiply, IntegerDivide, Modulo, of an integral kind; Site is the number of the operation's expression among the body's
-// (ProcedureAnalysis.ArithmeticSites), where the error the operation raises is raised.
-internal sealed record class IntegralNode(string Token, PayloadNode Left, PayloadNode Right, ScalarKind Kind, int Site) : PayloadNode(Kind);
+// (ProcedureAnalysis.ArithmeticSites), where the error the operation raises is raised. Ahead, here and in the operations below, is the calls made ahead of
+// both operands (BoundBinary.Ahead), which the operands take the results of.
+internal sealed record class IntegralNode(string Token, PayloadNode Left, PayloadNode Right, ScalarKind Kind, int Site, IReadOnlyList<CallAhead> Ahead)
+    : PayloadNode(Kind);
 
 // PayloadOperations.Logical.
-internal sealed record class LogicalNode(LogicalOperator Operator, PayloadNode Left, PayloadNode Right, ScalarKind Kind) : PayloadNode(Kind);
+internal sealed record class LogicalNode(LogicalOperator Operator, PayloadNode Left, PayloadNode Right, ScalarKind Kind, IReadOnlyList<CallAhead> Ahead)
+    : PayloadNode(Kind);
 
 // PayloadOperations.Power, of two Doubles: a Double (MS-VBAL §5.6.9.3.7). A power it declines is the interpreter's, which raises the error.
-internal sealed record class PowerNode(PayloadNode Left, PayloadNode Right) : PayloadNode(ScalarKind.Double);
+internal sealed record class PowerNode(PayloadNode Left, PayloadNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Double);
 
 // PayloadOperations.Compare, of two payloads of one kind: a Boolean.
-internal sealed record class CompareNode(ComparisonOperator Operator, PayloadNode Left, PayloadNode Right) : PayloadNode(ScalarKind.Boolean);
+internal sealed record class CompareNode(ComparisonOperator Operator, PayloadNode Left, PayloadNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Boolean);
 
 // PayloadOperations.Not.
 internal sealed record class NotNode(PayloadNode Operand, ScalarKind Kind) : PayloadNode(Kind);
@@ -225,7 +228,8 @@ internal sealed record class NegateNode(PayloadNode Operand, ScalarKind Kind, bo
 internal sealed record class StoreNode(ExtendedNode Value, ScalarKind Kind, int Site) : PayloadNode(Kind);
 
 // Extended.Compare, of a floating-point effective type: a Boolean.
-internal sealed record class ExtendedCompareNode(ComparisonOperator Operator, ExtendedNode Left, ExtendedNode Right, ScalarKind Effective) : PayloadNode(ScalarKind.Boolean);
+internal sealed record class ExtendedCompareNode(
+    ComparisonOperator Operator, ExtendedNode Left, ExtendedNode Right, ScalarKind Effective, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Boolean);
 
 // Extended.Sign: Sgn of an extended intermediate, an Integer.
 internal sealed record class ExtendedSignNode(ExtendedNode Value) : PayloadNode(ScalarKind.Integer);
@@ -237,7 +241,7 @@ internal abstract record class ExtendedNode;
 internal sealed record class WidenNode(PayloadNode Operand) : ExtendedNode;
 
 // Extended.Add, Subtract, Multiply, Divide.
-internal sealed record class ExtendedOperationNode(string Token, ExtendedNode Left, ExtendedNode Right) : ExtendedNode;
+internal sealed record class ExtendedOperationNode(string Token, ExtendedNode Left, ExtendedNode Right, IReadOnlyList<CallAhead> Ahead) : ExtendedNode;
 
 // Extended.Negate.
 internal sealed record class ExtendedNegateNode(ExtendedNode Operand) : ExtendedNode;
@@ -320,7 +324,7 @@ internal sealed record class TextSlotNode(int Slot) : TextNode;
 internal sealed record class TextResultNode : TextNode;
 
 // two Strings joined, by & or by + of two Strings (MS-VBAL §5.6.9.4, §5.6.5).
-internal sealed record class ConcatNode(TextNode Left, TextNode Right) : TextNode;
+internal sealed record class ConcatNode(TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead) : TextNode;
 
 // a Variant variable of the activation let-coerced to String (MS-VBAL §5.5.1.2.4, §5.5.1.2.11), by its slot: the text of what its cell holds
 // (CompiledActivation.VariantText), or of what the frame holds it as when it is in no Variant's cell (VariantOperations.TextOf); the interpreter's when it
@@ -384,7 +388,8 @@ internal sealed record class TextCallNode(int Callee, IReadOnlyList<PayloadNode>
 }
 
 // two Strings compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as RuntimeExpressionEvaluator.TryCompareText compares them.
-internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNode Left, TextNode Right) : PayloadNode(ScalarKind.Boolean);
+internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead)
+    : PayloadNode(ScalarKind.Boolean);
 
 // the argument of a String parameter (CompiledCallee.Parameters, null): the text of an expression of Strings, given to a parameter passed by value, or to
 // one passed by reference that is given no variable, of which the callee makes a cell of its own (MS-VBAL §5.3.1.11). Only an argument of a call; its
@@ -478,7 +483,7 @@ internal sealed record class MidStep(int Offset, int Slot, PayloadNode Start, Pa
 
 // a Let of a String variable of the activation that appends to it (S = S & ...): the texts appended, evaluated before anything is appended, then appended
 // together (StringOperations.TryAppend).
-internal sealed record class TextAppendStep(int Offset, int Slot, IReadOnlyList<TextNode> Appended) : CompiledStep(Offset);
+internal sealed record class TextAppendStep(int Offset, int Slot, IReadOnlyList<TextNode> Appended, IReadOnlyList<CallAhead> Ahead) : CompiledStep(Offset);
 
 // a Let of the function result variable of a function of the String type: the text assigned where its frame holds it, as the interpreter assigns it
 // (CompiledActivation.TryAssignResultText).
@@ -697,6 +702,17 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
     /// </summary>
     public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.LooksAtTheObject(Function);
+
+    /// <summary>
+    /// The order the arguments are evaluated in, as the interpreter evaluates them, when one of them calls the workspace; of no argument when none does, and
+    /// nothing any of them evaluates changes what another reads.
+    /// </summary>
+    public LanguageCore.Binding.ArgumentOrder Order { get; init; }
+
+    /// <summary>
+    /// For each argument whose calls are made ahead of the rest of it, those calls, as <see cref="CompiledCallee.CallsAhead"/> has them.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<CallAhead>?> CallsAhead { get; init; } = [];
 }
 
 /// <summary>
@@ -1066,9 +1082,10 @@ internal sealed record class CompiledField(int Slot, SDK.Model.Symbols.Abstract.
 {
 }
 
-// a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead): the node it was translated to, and, of a CallValueNode given to a
-// function or a member of the standard library, the number of that call among the body's and which of its arguments it is; -1 otherwise.
-internal sealed record class CallAhead(object Node, int Library, int At);
+// a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead), or inside an operand, made ahead of both (OperandOrder): the node
+// it was translated to, and, of a CallValueNode given to a function or a member of the standard library, the number of that call among the body's and which
+// of its arguments it is; -1 otherwise. Within is what the calls it is written in were translated to (EvaluatedAhead.Within).
+internal sealed record class CallAhead(object Node, int Library, int At, IReadOnlyList<object> Within);
 
 /// <summary>
 /// A call compiled code makes of a procedure that is compiled too: the callee's typed entry, which the caller's IL calls with the

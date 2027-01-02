@@ -205,6 +205,15 @@ namespace RDCore.External {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to “{0}” cannot be read..
+        /// </summary>
+        internal static string PictureUnreadable {
+            get {
+                return ResourceManager.GetString("PictureUnreadable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The forms of this session are shown on the desktop, and a form cannot be loaded with no screen to show it as well. Run the program in a new session..
         /// </summary>
         internal static string RDFormsWindowsAreOnTheDesktop {

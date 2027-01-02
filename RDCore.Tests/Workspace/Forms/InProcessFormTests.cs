@@ -259,7 +259,7 @@ public sealed class InProcessFormTests
         ExternalWorld world;
         if (formsAcrossThePipe)
         {
-            var (outside, hosted) = RDFormsHosting.Compose(new StandInServer(), UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+            var (outside, hosted) = RDFormsHosting.Compose(new StandInServer(), UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
             host = ExternalHosts.InThisProcess(outside, UsedForms(hosted));
             var servers = new RemoteAutomationServer(host);
             world = new ExternalWorld(servers, UnavailableNativeLibraryHost.Instance) { Forms = servers };
@@ -268,7 +268,7 @@ public sealed class InProcessFormTests
         {
             host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
             var servers = new RemoteAutomationServer(host);
-            var (automation, hosted) = RDFormsHosting.Compose(inProcess ?? servers, servers, new FormsOptions { Headless = true });
+            var (automation, hosted) = RDFormsHosting.Compose(inProcess ?? servers, servers, ProgramCoercion.Of, new FormsOptions { Headless = true });
             world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance)
             {
                 Forms = UsedForms(hosted),
@@ -398,7 +398,7 @@ public sealed class InProcessFormTests
             Assert.IsNull(_hung, "a program of an earlier test hung, and has the windows' thread");
             using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
             var servers = new RemoteAutomationServer(host);
-            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, new FormsOptions { Headless = true });
+            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, ProgramCoercion.Of, new FormsOptions { Headless = true });
             var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             RDFormsObject? modal = null;
             // the click's handler runs before what is posted after it, unless it waits in its own modal form, which lets it run.
@@ -658,7 +658,7 @@ public sealed class InProcessFormTests
         {
             Font = new SessionFont("Arial", IsNamed: true, 12m, 400, 0, Italic: false, Underline: false, Strikethrough: false),
         };
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.VisualBasic6,
@@ -742,7 +742,7 @@ public sealed class InProcessFormTests
     private static async Task<string> SaidAsync(
         string hung, Action<SessionTurn, ConcurrentQueue<string>, AutomationEvent> click, Action<SessionTurn, ConcurrentQueue<string>, Action> program)
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var turn = new SessionTurn();
         turn.Running += host.Hold;
         var said = new ConcurrentQueue<string>();
@@ -973,7 +973,7 @@ public sealed class InProcessFormTests
         {
             using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
             var servers = new RemoteAutomationServer(host);
-            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, new FormsOptions { Headless = true });
+            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, ProgramCoercion.Of, new FormsOptions { Headless = true });
             using var thrownAgain = new ManualResetEventSlim();
             RDFormsObject? shown = null;
             var forms = new Used(hosted, form =>

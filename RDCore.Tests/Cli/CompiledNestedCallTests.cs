@@ -384,7 +384,6 @@ public sealed class CompiledNestedCallTests
 
     // what MS-VBA computes of an operand after a call right of it, beside one it computes before.
     [TestMethod]
-    [Ignore("measured in MS-VBA, rule not yet known; ticket")]
     [DataRow("Double", "", "Dim a As Double, x As Double", "a = 1", "x = a + 0 + Bump(a)", "x ;; a", "| 4 ; 2 |", DisplayName = "an operation of a Double")]
     [DataRow("Double", "", "Dim a As Double, x As Double", "a = 1", "x = -a + Bump(a)", "x ;; a", "| 0 ; 2 |", DisplayName = "a Double negated")]
     [DataRow("Long", "", "Dim s As String, x As Double", "s = \"1\"", "x = -s + One(s)", "x ;; s", "| 0 ; 11 |", DisplayName = "a String negated")]
@@ -396,7 +395,6 @@ public sealed class CompiledNestedCallTests
 
     // a field of a record of a floating-point type, read beside a call given it by reference: read when the operation is computed.
     [TestMethod]
-    [Ignore("measured in MS-VBA: a Double field is read when its operation is computed; the interpreter reads a field where it is written; ticket")]
     public async Task AFieldOfAFloatingPointType_PassedByReferenceBesideIt_IsReadWhenItsOperationIsComputed()
         => StringAssert.Contains(await AssertInterpretedAlikeAsync(Ordering("Double", "Private Type TReal ;; X As Double ;; Y As Double ;; End Type",
             "Dim r As TReal, x As Double", "r.X = 1", "x = r.X + Bump(r.X)", "x ;; r.X")), "| 4 ; 2 |");

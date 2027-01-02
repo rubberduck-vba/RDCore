@@ -116,6 +116,11 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     }
 
     /// <summary>
+    /// What gives the pictures that a form names by the path of their files (<see cref="ProgramImage.FormPictures"/>).
+    /// </summary>
+    public Func<Uri, FormDescriptor, IReadOnlyList<FormPicture>>? Pictures { get; init; }
+
+    /// <summary>
     /// What calls a procedure of the session's code - a form's <c>UserForm_QueryClose</c> and <c>UserForm_Terminate</c>, which <c>Unload</c> runs. Set once the
     /// pipeline has composed it, which needs this provider first.
     /// </summary>
@@ -518,7 +523,12 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         {
             // a program run unattended shows no form (Show fails, above), and its host makes the form where no screen is needed to load it.
             // the texts of a Visual Basic 6.0 form's .frx are in the code page its module's file is read in.
-            var definition = FormDefinition.Of(form, designer) with { Unattended = session.RunsUnattended, AnsiCodePage = session.Environment.AnsiCodePage };
+            var definition = FormDefinition.Of(form, designer) with
+            {
+                Unattended = session.RunsUnattended,
+                AnsiCodePage = session.Environment.AnsiCodePage,
+                Pictures = Pictures is { } pictures && session.Symbols.TryGetInstance(identity, out var live) ? pictures(live.ClassModule.Uri, designer) : [],
+            };
             created = outside.Forms.Create(definition);
         }
 

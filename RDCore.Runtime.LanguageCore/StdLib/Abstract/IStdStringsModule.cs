@@ -204,6 +204,7 @@ public interface IStdStringsModule
         [StdLibOptionCompare] VBCompareMethod compare = VBCompareMethod.VBBinaryCompare);
 
     /// <inheritdoc cref="InStr"/>
+    [StdLibInline]
     RuntimeSemanticsEvaluationResult<VBVariantValue> InStrB(
         VBVariantValue? arg1 = default, VBVariantValue? arg2 = default, VBVariantValue? arg3 = default,
         [StdLibOptionCompare] VBCompareMethod compare = VBCompareMethod.VBBinaryCompare);

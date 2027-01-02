@@ -165,7 +165,7 @@ A name written with a type-declaration character is bound by its identifier, thr
   `Left$` beside `Dim Left As Long` is [`VBC09335`](../diagnostics/vbc09335.md).
 - Where `Left` binds a member of the standard library, or nothing, `Left$` is the library's member named `Left$`, if
   the library declares one.
-- Otherwise what the identifier binds stands. `Len$` is `Len`, which returns a `Variant`, so it is `VBC09335`, and the
+- Otherwise what the identifier binds stands. `Len$` is `Len`, which is declared to return a `Variant`, so it is `VBC09335`, and the
   module does not load ([**RD-VBAL §5.0.3** Semantic Analysis](rd-vbal.5.0.semantics.md#the-semantic-model)).
 
 A member after a dot is looked up as it is written: `VBA.Left$` is the library's `Left$` whatever the module declares,
@@ -478,6 +478,9 @@ or the pattern is zero-length: their result takes no comparison, and MS-VBA chec
 `Compare` and the module's `Option Compare` are: `InStrB(1, "xAx", "a", vbTextCompare)` is `0`, as in MS-VBA (recorded in Excel). A
 zero-length pattern from past the end of the bytes is `0` to `InStrB`, where `InStr`'s is the start.
 
+Both are declared `As Variant`. As in MS-VBA, a call by the bare name is a `Long`, unless the `String` to search or the pattern is given as a
+`Variant` or an object, which makes it a `Variant`; a start or a `Compare` given as one does not. `VBA.InStr(s, t)` is always a `Variant`.
+
 ### 6.1.2.11.1.15 InStrRev
 
 > [!NOTE]
@@ -556,6 +559,25 @@ one function with two exceptions (strings and UDTs), rather than two functions.
 |A number, a `Boolean` or a `Date` that a `Variant` holds, that a `Variant` parameter passed by reference or an element of a `ParamArray` refers to, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
 |Any other scalar|The bytes it occupies.|The same as `Len`: the bytes it occupies.|
 |A UDT|"the size as it will be written to the file": its members' memory widths, with no padding|"the in-memory size, including any implementation-specific padding between elements"|
+
+#### The type of a call
+
+MS-VBAL declares both `As Variant`. MS-VBA gives a call by the bare name a type of its own, which decides what overflows and when the operands
+beside the call are read, and RD-VBA does the same:
+
+|Given|`Len`|`LenB`|
+|---|---|---|
+|A `String`|`Long`|`Long`|
+|A fixed-length `String`|`Long`|`Integer`, or `Long` when the size is over 32767|
+|A variable of any other scalar type|`Integer`|`Integer`|
+|A record|`Integer`, or `Long` when the size is over 32767|The same|
+|A `Variant` or an `Object`|`Variant`|`Variant`|
+
+So `Len(s) * 1000000000` of a `String` of four characters is error `6`, and `Len(n) * 20000` of an `Integer` variable too. Parentheses
+around the variable change nothing: `Len((n))` is `2`, the size of `n`. In
+`Len(s) * 1.5 + Grown(s)`, where `Grown` changes `s`, the length is taken after the call, as any operand of a `Double` operation is
+([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)). A call by a qualified name, `VBA.Len(s)` or
+`Strings.Len(s)`, is the `Variant` that is declared.
 
 #### UDT sizes
 
@@ -679,6 +701,9 @@ The result can be assigned to a `String()` variable (`parts = Split(s)`), and in
 `StrComp` coerces both `String`s, gives `Null` if either is `Null` whatever `Compare` is, then checks `Compare`, and
 then compares the two as the relational operators do, a trailing byte included, as an `Integer` `-1`, `0` or `1`. So
 `StrComp(a, b)` is `0` exactly when `a = b` under the `Option Compare` that `Compare` names.
+
+It is declared `As Variant`. As in MS-VBA, a call by the bare name is an `Integer`, unless either `String` is given as a `Variant` or an object,
+which makes it a `Variant`. `VBA.StrComp(a, b)` is always a `Variant`.
 
 ### 6.1.2.11.1.37 StrConv
 

@@ -14,10 +14,12 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Workspace;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Platform;
+using RDCore.Tests.Runtime.Libraries;
 using static RDCore.Tests.LanguageServer.InProcessPlatform;
 
 namespace RDCore.Tests.LanguageServer;
@@ -32,9 +34,12 @@ public sealed class RunSessionsOfOtherProjectsTests
     private static readonly string Workspace = InProcessPlatform.Workspace;
 
     // the workspace as a language server has it once it is loaded, the first project the one the host runs.
-    private static async Task<InProcessPlatform> LoadedAsync(MockFileSystem files, params string[] projects)
+    private static Task<InProcessPlatform> LoadedAsync(MockFileSystem files, params string[] projects) => LoadedAsync(files, libraries: null, language: null, projects);
+
+    private static async Task<InProcessPlatform> LoadedAsync(
+        MockFileSystem files, ILibrarySource? libraries, SupportedLanguage? language, params string[] projects)
     {
-        var platform = new InProcessPlatform(files, projects[0], runsOneProgram: false);
+        var platform = new InProcessPlatform(files, projects[0], runsOneProgram: false, libraries, language);
         await platform.ComposeHostAsync();
         platform.State.OnInitialize();
         await platform.Services.GetRequiredService<IWorkspaceService>().LoadAsync(
@@ -94,6 +99,29 @@ public sealed class RunSessionsOfOtherProjectsTests
 
         Assert.AreEqual("tests", await PrintedAsync(platform, "Tests"));
         Assert.AreEqual("game", await PrintedAsync(platform, "Game", "Rules"));
+    }
+
+    // RD-VBAL 6.5: VB's Screen is in the unit of the project whose procedure runs, whichever project the host runs.
+    [TestMethod]
+    [DataRow("Game", "1", DisplayName = "RD-VBA, beside a VB6 project")]
+    [DataRow("Tests", "15", DisplayName = "VB6, beside an RD-VBA project")]
+    public async Task TheScreenOfTheSecondProject_IsInItsOwnUnit(string inVB6, string twipsPerPixel)
+    {
+        var files = GameAndTests(Check("1"), Check("VB.Screen.TwipsPerPixelX"), references: false);
+        foreach (var project in new[] { "Game", "Tests" })
+        {
+            var path = Path.Combine(Workspace, project, ProjectFile.FileName);
+            var source = project == inVB6 ? $"\"SourceProject\": \"{project}.vbp\", " : string.Empty;
+            files.File.WriteAllText(path, files.File.ReadAllText(path)
+                .Replace("\"ProjectInfo\": {", $"\"ProjectInfo\": {{ {source}", StringComparison.Ordinal)
+                .Replace("\"References\": [", "\"References\": [ \"VB\"", StringComparison.Ordinal));
+        }
+
+        // the host is started in the language of the first project, as its file says it.
+        var language = inVB6 == "Game" ? SupportedLanguages.VB6 : SupportedLanguages.RDVBA;
+        await using var platform = await LoadedAsync(files, ShippedLibrariesTests.Platform, language, "Game", "Tests");
+
+        Assert.AreEqual(twipsPerPixel, await PrintedAsync(platform, "Tests"));
     }
 
     // both projects have a module named Common, whose code and Option Compare are not the other's. Ship is a class that declares no type.

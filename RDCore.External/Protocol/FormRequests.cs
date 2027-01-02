@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Forms;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.External.Protocol;
 
@@ -53,6 +54,11 @@ public sealed record class FormCreateParams : AutomationRequest
     public int AnsiCodePage { get; init; } = SDK.Workspace.ModuleFileText.DefaultAnsiCodePage;
 
     /// <summary>
+    /// <see cref="FormDefinition.Pictures"/>.
+    /// </summary>
+    public IReadOnlyList<FormPicture> Pictures { get; init; } = [];
+
+    /// <summary>
     /// Whether the program that makes the form runs unattended (<see cref="FormDefinition.Unattended"/>).
     /// </summary>
     public bool Unattended { get; init; }
@@ -73,6 +79,7 @@ public sealed record class FormCreateParams : AutomationRequest
         Kind = form.Kind,
         DesignerText = form.DesignerText,
         AnsiCodePage = form.AnsiCodePage,
+        Pictures = form.Pictures,
         Unattended = form.Unattended,
         HandlingEvent = handlingEvent,
     };
@@ -89,6 +96,7 @@ public sealed record class FormCreateParams : AutomationRequest
         Kind = Kind,
         DesignerText = DesignerText,
         AnsiCodePage = AnsiCodePage,
+        Pictures = Pictures,
         Unattended = Unattended,
     };
 }
@@ -140,6 +148,17 @@ public sealed record class FormApplicationNameParams : AutomationRequest
     /// The name of the program whose forms the windows show.
     /// </summary>
     public string Name { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Request for <see cref="ExternalProtocol.FormRegionalSettings"/>.
+/// </summary>
+public sealed record class FormRegionalSettingsParams : AutomationRequest
+{
+    /// <summary>
+    /// The regional settings of the program whose forms the windows show.
+    /// </summary>
+    public RegionalSettings Regional { get; init; } = RegionalSettings.Default;
 }
 
 /// <summary>

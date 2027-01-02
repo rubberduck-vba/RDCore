@@ -13,8 +13,8 @@ namespace RDCore.Runtime.LanguageCore.Services;
 // precedence its own project's references give it (ownPriorities), when the session says (LibraryReferences.ReferencedBy).
 internal static class ReferencePrecedence
 {
-    // RD-VBAL §6.5: VB and RDForms each have a Screen, in twips and in pixels. The code of an RDForms form means RDForms', whose lengths are in the unit of the
-    // form's own, whichever library is referenced first. Every other name of the two libraries is ranked by the references.
+    // RD-VBAL §6.5: VB and RDForms each have a Screen, in the project's unit and in pixels. The code of an RDForms form means RDForms', whose lengths are in
+    // the unit of the form's own, whichever library is referenced first. Every other name of the two libraries is ranked by the references.
     public static bool IsRDFormsInItsForms(string name) => string.Equals(name, "Screen", StringComparison.OrdinalIgnoreCase);
 
     // the namesakes that the code of an RDForms form sees: VB's is none of them beside RDForms'.

@@ -1671,10 +1671,70 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             ? (fieldLength.numberLiteral()?.GetText() ?? fieldLength.identifierValue()?.GetText())
             : null;
 
+        // a name in brackets may hold a dot ([A.B]), which the split above takes for two parts: the places are not those of its names.
+        var (nameRange, qualifierRanges) = NamePlacesOf(type);
+        var isPlaced = (qualifierRanges?.Count ?? 0) == value.Length - 1;
         OnExpression(new AsTypeExpressionNode(GetCurrentNodeId(), location, name, qualifier,
             AsAutoObject: context.NEW() is not null,
             IsArrayDef: type.LPAREN() is not null || isArrayOfAComplexType,
-            FixedLength: length));
+            FixedLength: length)
+        {
+            NameRange = isPlaced ? nameRange : null,
+            QualifierRanges = isPlaced ? qualifierRanges : null,
+            FixedLengthRange = context.fieldLength()?.identifierValue()?.SourceRange is { IsEmpty: false } lengthRange ? lengthRange : null,
+        });
+    }
+
+    // where the name of a type is written, and each part of its qualifier; none where the clause has no name to place (As (Foo), As Me.X, a token that recovery made up).
+    private static (SourceRange? Name, IReadOnlyList<SourceRange>? Qualifier) NamePlacesOf(VBAParser.TypeContext type)
+    {
+        if (type.baseType() is { } baseType)
+        {
+            return (baseType.SourceRange, null);
+        }
+
+        if (type.complexType() is VBAParser.CtBuiltInTypeExprContext builtIn)
+        {
+            return (builtIn.builtInType()?.SourceRange, null);
+        }
+
+        var written = (type.complexType() as VBAParser.CtLExprContext)?.lExpression();
+        if (written is VBAParser.IndexExprContext index)
+        {
+            written = index.lExpression();
+        }
+
+        if (written is VBAParser.SimpleNameExprContext simple)
+        {
+            return (simple.identifier()?.SourceRange is { IsEmpty: false } alone ? alone : null, null);
+        }
+
+        SourceRange? name = null;
+        var qualifier = new List<SourceRange>();
+        for (; written is VBAParser.MemberAccessExprContext access; written = access.lExpression())
+        {
+            if (access.unrestrictedIdentifier()?.SourceRange is not { IsEmpty: false } member)
+            {
+                return default;
+            }
+
+            if (name is null)
+            {
+                name = member;
+            }
+            else
+            {
+                qualifier.Insert(0, member);
+            }
+        }
+
+        if (name is null || (written as VBAParser.SimpleNameExprContext)?.identifier()?.SourceRange is not { IsEmpty: false } first)
+        {
+            return default;
+        }
+
+        qualifier.Insert(0, first);
+        return (name, qualifier);
     }
 
     // MS-VBAL §3.3.5.3, §5.6.16.7: an intrinsic type named in brackets after As is that name, `[Long]` for Long. Decimal is left as written: it is no reserved

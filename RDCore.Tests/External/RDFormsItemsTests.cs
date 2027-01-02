@@ -31,13 +31,15 @@ public sealed class RDFormsItemsTests
 
     private static ClassDescription Described(string className) => Library.Classes.Single(declared => declared.Name == className);
 
-    // each control class with a property whose value is a collection the library describes: the control's class, the property, and the collection's class.
+    // each control class with a property whose value is a collection of items the library describes: the control's class, the property, and the collection's
+    // class. What is in a container's Controls or a MultiPage's Pages is a control, and no item.
     public static IEnumerable<object[]> Controls =>
         from control in ComponentClasses.All
         from property in control.Methods
         where property is { IsProperty: true, Parameters.Count: 0 }
         from collection in Library.Classes
         where collection.Name == property.Value!.TypeName && collection.Members.Any(member => member.Name == "_NewEnum")
+            && ItemClassOf(collection.Name) is var item && Library.Classes.Any(declared => declared.Name == item) && ComponentClasses.All.All(declared => declared.ClassName != item)
         select new object[] { control.ClassName, property.Name, collection.Name };
 
     // those whose items have a picture.
@@ -81,7 +83,7 @@ public sealed class RDFormsItemsTests
     // a control of a class, alone on a form, as its designer leaves it.
     private static void On(string className, Action<RDFormsFormHost, object> test)
     {
-        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
         {
             Kind = FormDesignerKind.RDForms,
@@ -124,6 +126,12 @@ public sealed class RDFormsItemsTests
 
     private static void Remove(RDFormsFormHost host, object control, object items, int index)
         => _ = ((RDFormsItems)items).Items.Class.Add is null ? Call(host, control, "RemoveItem", index) : Call(host, items, "Remove", index);
+
+    [TestMethod]
+    [DataRow("Item")]
+    [DataRow("Remove")]
+    public void AnItemsIndexOfNull_IsATypeMismatch(string member) => OnItems("StatusBar", "Items", (host, _, items) =>
+        Assert.AreEqual(TypeMismatch, ErrorOf(() => Call(host, items, member, DBNull.Value))));
 
     // what the program changes on an item is the control's: read from the control's own data, not through the item's object.
     [TestMethod]

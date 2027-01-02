@@ -245,6 +245,9 @@ Every let-coercion to `String` writes in the regional settings: an assignment, `
 ([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)), and `Str` for a date. `Str` writes a number
 with a `.` whatever the regional settings, and `Write #` writes fixed spellings ([**RD-VBAL §5.4.5.9** Write Statement](rd-vbal.5.4.5.9.write-statement.md)).
 
+The forms RDForms shows (RDForms and Visual Basic 6.0 forms) let-coerce what the program gives them, and write numbers and dates, by the same settings.
+A UserForm that Microsoft Forms shows reads the settings of the system.
+
 ### Reading a String as a number or a date
 
 A `String` let-coerced to a number, a `Boolean` or a `Date` is read by the same regional settings.

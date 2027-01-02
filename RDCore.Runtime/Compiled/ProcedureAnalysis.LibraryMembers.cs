@@ -109,13 +109,13 @@ internal sealed partial class ProcedureAnalysis
 
         var parameters = MemberParameters.Of(member).RemoveAt(0);
         var syntax = KnownAt(node);
-        if (_nesting is not null && syntax < 0 || LibraryArgumentsOf(parameters, arguments) is not { } values)
+        if (_nesting is not null && syntax < 0 || LibraryArgumentsOf(parameters, arguments) is not { } values
+            || LibraryOf(new CompiledLibraryCall(member, parameters, node.Expression.SourceLocation) { OnAnObject = true }, arguments, values) is not { } library)
         {
             Unsupported(node);
             return null;
         }
 
-        Libraries.Add(new CompiledLibraryCall(member, parameters, node.Expression.SourceLocation) { OnAnObject = true });
-        return new LibraryMemberNode(Libraries.Count - 1, receiver, values, syntax) { WithAt = with, ReceiverField = held };
+        return new LibraryMemberNode(library, receiver, values, syntax) { WithAt = with, ReceiverField = held };
     }
 }

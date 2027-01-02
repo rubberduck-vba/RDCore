@@ -32,7 +32,7 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// UserForm (<c>Controls</c>, an event's <c>ReturnBoolean</c>), VB for a Visual Basic 6.0 form, RDForms for an RDForms form (an item of a list), the control's
 /// own library for a control of another one. The class comes only from the live object's server (<see cref="IAutomationServer.ClassNameOf"/>), never from a
 /// workspace's description. An object of no library's class is one only when it is the form host's own (<see cref="IAutomationServer.IsFormHostObject"/>):
-/// the RDForms <c>Controls</c> collection and menu arrays. A COM object whose server describes no class is an ordinary one;</item>
+/// the <c>Controls</c> of a Visual Basic 6.0 form and menu arrays. A COM object whose server describes no class is an ordinary one;</item>
 /// <item>an object the session already held keeps what it was: a COM object stored in <c>Form1.Tag</c>, or given to a form's property, stays an ordinary
 /// one.</item>
 /// </list>
@@ -242,7 +242,7 @@ internal sealed class PlatformObjects
     private static VBRuntimeObjectId? ReceiverOf(ExternalCallRequest request)
         => request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..] ? receiver : null;
 
-    // a Controls collection's Add: Microsoft Forms' (a class of its own), or RDForms' (of no library's class).
+    // a Controls collection's Add: Microsoft Forms' and RDForms' (a class of each), or a VB6 form's (of no library's class).
     private static bool IsControlsAdd(string member, string? className)
         => string.Equals(member, "Add", StringComparison.OrdinalIgnoreCase)
         && (className is null || className.EndsWith(".Controls", StringComparison.OrdinalIgnoreCase));

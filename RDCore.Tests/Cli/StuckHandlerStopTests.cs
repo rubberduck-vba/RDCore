@@ -253,7 +253,7 @@ internal sealed class EventfulServer : IDisposable
             IFormHost forms = UnavailableFormHost.Instance;
             if (owner.HostsForms)
             {
-                (servers, forms) = RDFormsHosting.Compose(servers, forms, new FormsOptions { VB = VisualBasicFormsHost.RDForms, Headless = true });
+                (servers, forms) = RDFormsHosting.Compose(servers, forms, ProgramCoercion.Of, new FormsOptions { VB = VisualBasicFormsHost.RDForms, Headless = true });
             }
 
             _forms = forms;

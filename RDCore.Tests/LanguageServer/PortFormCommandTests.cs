@@ -28,7 +28,6 @@ using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Libraries;
-using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server.Commands;
 using RDCore.SDK.Server.Configuration;
@@ -53,7 +52,7 @@ public sealed class PortFormCommandTests
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-port-form-ws");
     private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
-    // the VB library, as RDForms describes it: no file is read.
+    // the libraries a VB6 project sees.
     private static readonly ConcurrentDictionary<string, IReadOnlyList<Symbol>> Libraries = [];
 
     private static readonly string Module = Lines("Attribute VB_Name = \"{0}\"", "Public Sub Place{0}()", "    Board.cmdOK.Left = 120", "End Sub");
@@ -67,6 +66,8 @@ public sealed class PortFormCommandTests
     private readonly List<WorkspaceEdit> _sent = [];
     private Func<ApplyWorkspaceEditResponse> _answer = () => new ApplyWorkspaceEditResponse { Applied = true };
     private int _codePage = ModuleFileText.DefaultAnsiCodePage;
+    private SupportedLanguage _language = SupportedLanguages.RDVBA;
+    private readonly IWorkspaceProjects _projects = OneProject.Registry();
 
     public PortFormCommandTests()
     {
@@ -120,9 +121,9 @@ public sealed class PortFormCommandTests
 
     // a document of the project, and its file: the bytes given, or the text as Office writes it.
     private void Hold(string name, string text, int version = 1, bool open = true, bool saved = true, byte[]? file = null,
-        Func<ModuleParseResult, ModuleParseResult>? parsed = null, byte[]? companion = null)
+        Func<ModuleParseResult, ModuleParseResult>? parsed = null, byte[]? companion = null, params string[] projects)
     {
-        var document = new WorkspaceDocument(name, Root, text, version) { IsDirty = !saved, Companion = companion };
+        var document = new WorkspaceDocument(name, Root, text, version) { IsDirty = !saved, Companion = companion, Projects = [Root, .. projects] };
         var uri = document.Id.Uri.ToUri();
         var parse = new ModuleParser().Parse(uri, text) with { Designer = FormDesigner.Read(name, text, companion, out _) };
         _held.Add(document);
@@ -136,13 +137,13 @@ public sealed class PortFormCommandTests
     {
         var options = Options.Create(new SdkAppOptions
         {
-            Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" }, Environment = new SdkEnvironmentOptions { AnsiCodePage = _codePage },
+            Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = _language.Id }, Environment = new SdkEnvironmentOptions { AnsiCodePage = _codePage },
         });
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => Libraries.GetOrAdd(call.Arg<Uri>().AbsoluteUri, _ => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
-            ReferencedLibraries.Load(PlatformLibraries.With(new InMemoryLibrarySource()), ["VB"], [StandardLibrary.LibraryName]), true).ProvideSymbols()]));
+            LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [], SupportedLanguages.VB6), true).ProvideSymbols()]));
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
-            NullLogger<RenameService>.Instance, OneProject.Registry());
+            NullLogger<RenameService>.Instance, _projects);
         return new PortFormCommand(rename, client ?? _client, _files, options, server ?? _server, new LspSerializer(), NullLogger<PortFormCommand>.Instance);
     }
 
@@ -180,6 +181,62 @@ public sealed class PortFormCommandTests
         {
             Assert.AreEqual("8", module.Edits.Single().NewText, "120 twips are 8 pixels");
         }
+    }
+
+    // the unit of VB.Screen is the project's: pixels in RD-VBA, and what a Visual Basic 6.0 project's file says.
+    [TestMethod]
+    [DataRow(null, null, false, DisplayName = "RD-VBA")]
+    [DataRow("Boats.vbp", ProjectScreenUnit.Pixels, false, DisplayName = "VB6, its file says pixels")]
+    [DataRow("Boats.vbp", null, true, DisplayName = "VB6, its file says nothing")]
+    public async Task TheCodeOfThePort_IsInTheUnitOfTheProject(string? source, ProjectScreenUnit? unit, bool isConverted)
+    {
+        Hold("Board.frm", Board("Me.Left = (Screen.Width - Me.Width) / 2"));
+        var project = new ProjectFile(Root, new RDCoreProject { Name = "Boats", SourceProject = source, ScreenUnit = unit });
+        _projects.Projects.Returns([new WorkspaceProject(Root, project)]);
+
+        _ = await PortAsync();
+
+        var written = _sent.Single().DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!)
+            .Where(edit => FileOf(edit.TextDocument.Uri) == "Board.rdform").SelectMany(edit => edit.Edits).Select(edit => edit.NewText).ToArray();
+        // the button's own 120 twips are 8 pixels in every project.
+        CollectionAssert.Contains(written, "8");
+        Assert.AreEqual(isConverted, written.Any(text => text.Contains("CSng(", StringComparison.Ordinal)), string.Join(" || ", written));
+    }
+
+    private static readonly string Two = Path.Combine(Path.GetTempPath(), "rdcore-port-form-ws-two");
+
+    private static WorkspaceProject ProjectAt(string root, string name, bool isVB6, ProjectScreenUnit? unit = null)
+        => new(root, new ProjectFile(root, new RDCoreProject { Name = name, SourceProject = isVB6 ? $"{name}.vbp" : null, ScreenUnit = unit }));
+
+    // a file that two projects list has one text, which cannot be right in two units.
+    [TestMethod]
+    [DataRow("Board.frm", "UnitOfAnotherProject", DisplayName = "the form")]
+    [DataRow("Shared.bas", "UnitOfASharedModule", DisplayName = "a module that reads the screen")]
+    public async Task AFileThatAProjectInAnotherUnitLists_IsNotWrittenAgain(string shared, string refusal)
+    {
+        string[] ofTwo(string file) => file == shared ? [Two] : [];
+        Hold("Board.frm", Board(), projects: ofTwo("Board.frm"));
+        Hold("Shared.bas", Lines("Attribute VB_Name = \"Shared\"", "Public Function Wide() As Long", "    Wide = Screen.Width", "End Function"),
+            projects: ofTwo("Shared.bas"));
+        _projects.Projects.Returns([ProjectAt(Root, "Boats", isVB6: true, ProjectScreenUnit.Pixels), ProjectAt(Two, "Two", isVB6: true)]);
+
+        Assert.AreEqual(FormPorter.Format(refusal, [.. refusal == "UnitOfASharedModule" ? ["Shared.bas"] : Array.Empty<string>(), "Two"]), await RefusalAsync());
+        Assert.IsEmpty(_sent);
+    }
+
+    // the workspace is in the language of its first project, which is not the second one's.
+    [TestMethod]
+    public async Task AFormOfAnRDVBAProjectBesideAVB6One_IsPortedInPixels()
+    {
+        _language = SupportedLanguages.VB6;
+        _documents.WorkspaceRoot.Returns(Two);
+        Hold("Board.frm", Board("Me.Left = (Screen.Width - Me.Width) / 2"));
+        _projects.Projects.Returns([ProjectAt(Two, "Two", isVB6: true), ProjectAt(Root, "Boats", isVB6: false)]);
+
+        _ = await PortAsync();
+
+        var written = _sent.Single().DocumentChanges!.Where(change => change.IsTextDocumentEdit).SelectMany(change => change.TextDocumentEdit!.Edits);
+        Assert.IsFalse(written.Any(edit => edit.NewText.Contains("CSng(", StringComparison.Ordinal)));
     }
 
     // the form's code is edited as the .rdform's, which has no version: only an edit of the .frm, before its rename, says which text the port is of.

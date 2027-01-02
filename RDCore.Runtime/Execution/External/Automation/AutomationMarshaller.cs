@@ -236,18 +236,19 @@ internal static class AutomationMarshaller
     // to, as an uninitialized variable is.
     private static VBTypedValue LetCoerced(object? value, VBType declared, RegionalSettings regional)
     {
-        var sent = IsAbsent(value) ? VBEmptyValue.Empty : Natural(Widened(value), regional, NoObject);
-        if (sent.TypeInfo.Equals(declared))
-        {
-            return sent;
-        }
-
-        var coerced = ValueConversions.ToDeclared(sent, declared, regional);
+        var sent = IsAbsent(value) ? VBEmptyValue.Empty : ValueOf(value, regional, NoObject);
+        // a server answers with a Variant, whatever the member is declared to return.
+        var coerced = ValueConversions.VariantToDeclared(sent, declared, regional);
         return coerced.IsSuccess ? coerced.Value!
             : coerced.Error is VBRuntimeErrorId.Overflow
                 ? throw new AutomationException(Overflow, $"A value the server returned does not fit in a '{declared.Name}'.")
                 : throw new AutomationException(TypeMismatch, $"A value the server returned is not a '{declared.Name}'.");
     }
+
+    /// <summary>
+    /// The value of the language that a value of automation's is, a whole number of a type the language has not as one of a type that holds it.
+    /// </summary>
+    internal static VBTypedValue ValueOf(object? value, RegionalSettings regional, Func<object, VBType, VBTypedValue> wrap) => Natural(Widened(value), regional, wrap);
 
     // an object is not asked for its default member here, and is not one the session is to hold.
     private static VBTypedValue NoObject(object value, VBType declared)

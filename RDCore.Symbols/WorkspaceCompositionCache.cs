@@ -84,6 +84,38 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
         => GetOrCompose(workspaceRoot,
             new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives, is64Bit), asItIs: true);
 
+    // keeps what was made of a composition with it, in the place of what was kept before: it is let go of when the composition is. Nothing is kept of a
+    // composition that is no longer here.
+    internal void KeepWith(WorkspaceComposition composition, object made)
+    {
+        lock (_sync)
+        {
+            if (_recent.FirstOrDefault(kept => ReferenceEquals(kept.Composition.ScopeTree, composition.ScopeTree)) is { } found)
+            {
+                found.Made = made;
+            }
+        }
+    }
+
+    // what was kept with a composition (KeepWith) and is the one looked for; its composition is then the one used last. None when it was let go of.
+    internal T? Find<T>(Func<T, bool> isSought) where T : class
+    {
+        lock (_sync)
+        {
+            for (var node = _recent.First; node is not null; node = node.Next)
+            {
+                if (node.Value.Made is T made && isSought(made))
+                {
+                    _recent.Remove(node);
+                    _recent.AddFirst(node);
+                    return made;
+                }
+            }
+
+            return null;
+        }
+    }
+
     private WorkspaceComposition GetOrCompose(Uri workspaceRoot, Key key, bool asItIs)
     {
         lock (_sync)
@@ -146,6 +178,8 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
         public WorkspaceComposition Composition { get; } = composition;
 
         public bool IsAsItIs { get; set; }
+
+        public object? Made { get; set; }
     }
 
     // what a composition is made of; the parses, the libraries and the resolver are compared as the objects they are.

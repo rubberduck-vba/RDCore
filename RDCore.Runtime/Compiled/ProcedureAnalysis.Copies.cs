@@ -24,9 +24,6 @@ internal sealed partial class ProcedureAnalysis
         or ConstantNode or SlotNode or ConvertNode or IntegralNode or LogicalNode or PowerNode or CompareNode or NotNode or NegateNode
         or StoreNode or ExtendedCompareNode or ExtendedSignNode or WidenNode or ExtendedOperationNode or ExtendedNegateNode or ExtendedApplyNode;
 
-    // whether the callee the compiler says is the procedure, compiled, cannot tell a copy of an element from the element (CopyIsEnough).
-    private Func<VBTypeMemberSymbol, bool>? _calleeCopyIsEnough;
-
     // the element an argument given by reference is, for a parameter of kind: the element of an array of the parameter's own type, found once as its
     // subscripts are evaluated, which call nothing, given to a callee that cannot tell a copy from it. Any other element is the interpreter's to pass.
     private ElementReferenceNode? ElementArgumentOf(BoundArgument argument, ScalarKind kind, VBTypeMemberSymbol procedure)
@@ -34,7 +31,7 @@ internal sealed partial class ProcedureAnalysis
         if (argument is not { Passing: ArgumentPassing.Reference, Value: { } given } || ElementOf(given) is not { Callee: BoundVariable { Variable: ITypedSymbol
                 { ResolvedType: VBArrayType { ItemType: var item } } } } index
             || !ScalarKinds.TypeOf(kind).Equals(argument.Parameter.ResolvedType) || !item.Equals(argument.Parameter.ResolvedType)
-            || _calleeCopyIsEnough?.Invoke(procedure) is not true || index.Arguments.Any(Calls))
+            || Run?.CalleeCopyIsEnough?.Invoke(procedure) is not true || index.Arguments.Any(Calls))
         {
             return null;
         }

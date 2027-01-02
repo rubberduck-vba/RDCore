@@ -3,13 +3,14 @@ using RDCore.External.Automation;
 using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Interaction;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 
 namespace RDCore.Tests.External;
 
 /// <summary>
 /// What an external host is told before it makes a program's first window, the program having said it while the host was not running: whether the program
-/// runs, the theme of its windows, and its name, before the first form or the first dialog.
+/// runs, the theme of its windows, its name and its regional settings, before the first form or the first dialog.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
@@ -46,8 +47,9 @@ public sealed class ExternalHostFirstWindowTests
         Clipboard,
     }
 
-    // what the external host's forms had been told when the program's first window was made: the theme, whether a program runs (null when not told), the name.
-    private sealed record Told(bool Theme, bool? Held, string Name);
+    // what the external host's forms had been told when the program's first window was made: the theme, whether a program runs (null when not told), the name and
+    // the regional settings.
+    private sealed record Told(bool Theme, bool? Held, string Name, RegionalSettings Regional);
 
     // the program tells the environment host's client what `say` sets while the external host is not running, then opens its first window there.
     private static Told WhenTheFirstWindowIsMade(FirstWindow window, Action<IFormHost> say)
@@ -57,7 +59,7 @@ public sealed class ExternalHostFirstWindowTests
         bool? held = null;
         Told? told = null;
         forms.When(each => each.Hold(Arg.Any<bool>())).Do(call => held = call.Arg<bool>());
-        Told Now() => new(forms.KeepSystemTheme, held, forms.ApplicationName);
+        Told Now() => new(forms.KeepSystemTheme, held, forms.ApplicationName, forms.RegionalSettings);
         forms.Create(Arg.Any<FormDefinition>()).Returns(_ =>
         {
             told = Now();
@@ -138,4 +140,13 @@ public sealed class ExternalHostFirstWindowTests
     public void AProgramsFirstWindow_IsMadeUnderTheProgramsName(FirstWindow window)
         => Assert.AreEqual("Payroll", WhenTheFirstWindowIsMade(window, servers => servers.ApplicationName = "Payroll").Name,
             "the external host's forms have the program's name by the time the window is made");
+
+    // the forms made in the external host read and write numbers and dates by them.
+    [TestMethod]
+    public void AProgramsFirstForm_IsMadeWithTheProgramsRegionalSettings()
+    {
+        var regional = new RegionalSettings(",", ".", "$", 2049) { ShortDatePattern = "yyyy-MM-dd" };
+
+        Assert.AreEqual(regional, WhenTheFirstWindowIsMade(FirstWindow.Form, servers => servers.RegionalSettings = regional).Regional);
+    }
 }

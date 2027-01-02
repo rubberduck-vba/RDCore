@@ -63,7 +63,7 @@ public sealed class RDFormsFormHostTests
         }
     }
 
-    private static RDFormsFormHost Host() => new(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+    private static RDFormsFormHost Host() => new(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
 
     private static FormDefinition VisualBasicForm(string? designer = Designer)
         => new("Form1", ReadOnlyMemory<byte>.Empty) { Kind = FormDesignerKind.VisualBasic6, Caption = "Form1", DesignerText = designer };
@@ -199,6 +199,13 @@ public sealed class RDFormsFormHostTests
             Assert.IsNull(host.Server.IsInstanceOf(text, "VB", "TextBox"), "a ported form's control is no VB class's");
             Assert.AreEqual("VB.TextBox", host.Server.ClassNameOf(legacy), "a VB6 form of the same program keeps VB's");
             Assert.IsNull(host.Server.IsInstanceOf(legacy, "RDForms", "TextBox"));
+
+            var controls = Get(host, ported, "Controls")!;
+            Assert.AreEqual("RDForms.Controls", host.Server.ClassNameOf(controls));
+            Assert.IsTrue(host.Server.IsInstanceOf(controls, "RDForms", "Controls"));
+            Assert.IsFalse(host.Server.IsInstanceOf(controls, "RDForms", "TextBox"));
+            Assert.IsNull(host.Server.IsInstanceOf(controls, "MSForms", "Controls"));
+            Assert.IsNull(host.Server.ClassNameOf(Get(host, unported, "Controls")!), "a VB6 form's is of no library's class");
         }
         finally
         {
@@ -227,6 +234,28 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // the program's regional settings decide, whatever the culture of the call.
+    [TestMethod]
+    public void AValue_IsReadAndWritten_ByTheRegionalSettingsTheHostWasTold()
+    {
+        var host = Host();
+        host.RegionalSettings = new RDCore.SDK.Runtime.RegionalSettings(",", ".", "$", 2049);
+        var form = host.Create(VisualBasicForm());
+        try
+        {
+            var text = Get(host, form, "Text1")!;
+
+            Let(host, text, "Text", 1.5);
+            Assert.AreEqual("1,5", Get(host, text, "Text"));
+            Let(host, text, "Left", "1,5");
+            Assert.AreEqual(1.5f, Get(host, text, "Left"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     [TestMethod]
     public void AnRDFormsDocumentThatHoldsNoForm_IsNotCreated_AndTheFailureNamesTheForm()
     {
@@ -239,7 +268,7 @@ public sealed class RDFormsFormHostTests
     [TestMethod]
     public void AnExternalHost_HostsRDFormsFormsWithRDForms()
     {
-        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         var form = forms.Create(PortedForm());
         try
@@ -257,7 +286,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHostsServer_SaysWhatAPictureOfAFormsFilePictures()
     {
         var file = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Gif(7, 5);
-        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         var form = forms.Create(PortedForm(
             "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
             $"  <Image Name=\"Image1\" Picture=\"{Convert.ToBase64String(file)}\" />\n" +
@@ -284,15 +313,15 @@ public sealed class RDFormsFormHostTests
         {
             var text = Get(host, form, "Text1")!;
 
-            Assert.AreEqual(120d, Get(host, text, "Left"));
-            Assert.AreEqual(120d, Get(host, text, "Top"));
-            Assert.AreEqual(1215d, Get(host, text, "Width"));
-            Assert.AreEqual(285d, Get(host, text, "Height"));
+            Assert.AreEqual(120f, Get(host, text, "Left"));
+            Assert.AreEqual(120f, Get(host, text, "Top"));
+            Assert.AreEqual(1215f, Get(host, text, "Width"));
+            Assert.AreEqual(285f, Get(host, text, "Height"));
 
             Let(host, text, "Left", 360);
             Let(host, text, "Width", 2400);
-            Assert.AreEqual(360d, Get(host, text, "Left"));
-            Assert.AreEqual(2400d, Get(host, text, "Width"));
+            Assert.AreEqual(360f, Get(host, text, "Left"));
+            Assert.AreEqual(2400f, Get(host, text, "Width"));
         }
         finally
         {
@@ -311,12 +340,12 @@ public sealed class RDFormsFormHostTests
             Let(host, form, "ScaleMode", 3);
 
             // ScaleMode 3 is pixels, at 15 twips to the pixel.
-            Assert.AreEqual(8d, Get(host, text, "Left"));
-            Assert.AreEqual(81d, Get(host, text, "Width"));
+            Assert.AreEqual(8f, Get(host, text, "Left"));
+            Assert.AreEqual(81f, Get(host, text, "Width"));
 
             Let(host, text, "Left", 16);
             Let(host, form, "ScaleMode", 1);
-            Assert.AreEqual(240d, Get(host, text, "Left"));
+            Assert.AreEqual(240f, Get(host, text, "Left"));
         }
         finally
         {
@@ -334,8 +363,8 @@ public sealed class RDFormsFormHostTests
         {
             Let(host, form, "ScaleMode", 3);
 
-            Assert.AreEqual(4680d, Get(host, form, "Width"));
-            Assert.AreEqual(3195d, Get(host, form, "Height"));
+            Assert.AreEqual(4680f, Get(host, form, "Width"));
+            Assert.AreEqual(3195f, Get(host, form, "Height"));
         }
         finally
         {
@@ -417,8 +446,8 @@ public sealed class RDFormsFormHostTests
             Let(host, form, "Top", 900);
 
             Assert.AreEqual(place, PlaceOf(form));
-            Assert.AreEqual(600d, Get(host, form, "Left"));
-            Assert.AreEqual(900d, Get(host, form, "Top"));
+            Assert.AreEqual(600f, Convert.ToSingle(Get(host, form, "Left"), CultureInfo.InvariantCulture));
+            Assert.AreEqual(900f, Convert.ToSingle(Get(host, form, "Top"), CultureInfo.InvariantCulture));
         }
         finally
         {
@@ -1172,6 +1201,29 @@ public sealed class RDFormsFormHostTests
         "End\r\n" +
         "Attribute VB_Name = \"Form1\"\r\n";
 
+    // an index is not an assigned value, whose Null is error 94: Form1.Controls(Null) is 13 in VB6.
+    [TestMethod]
+    [DataRow("Controls", "Item")]
+    [DataRow("Controls", "Remove")]
+    [DataRow("mnuRecent", "Item")]
+    [DataRow("mnuRecent", FormControlArrayMembers.Load)]
+    [DataRow("mnuRecent", FormControlArrayMembers.Unload)]
+    public void AnIndexOfNull_IsATypeMismatch(string indexed, string member)
+    {
+        var host = Host();
+        var form = host.Create(VisualBasicForm(MenuArrayDesigner));
+        try
+        {
+            var target = Get(host, form, indexed)!;
+
+            Assert.AreEqual(unchecked((int)0x80020005), Assert.ThrowsExactly<AutomationException>(() => Call(host, target, member, DBNull.Value)).HResult);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public void AnElementOfAMenuArray_RaisesItsClick_ToTheArray_WithItsIndexFirst()
@@ -1332,7 +1384,7 @@ public sealed class RDFormsFormHostTests
     [TestMethod]
     public void AnExternalHost_HostsVisualBasicFormsWithRDForms_AndUserFormsWithItsPlatform()
     {
-        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         var form = forms.Create(VisualBasicForm());
         try
@@ -1361,7 +1413,7 @@ public sealed class RDFormsFormHostTests
         var dictionary = new object();
         NSubstitute.SubstituteExtensions.Returns(platform.Invoke(dictionary, "Add", AutomationInvocation.Method, NSubstitute.Arg.Any<object?[]>(),
             NSubstitute.Arg.Any<bool[]>(), NSubstitute.Arg.Any<IReadOnlyList<string>>(), CultureInfo.InvariantCulture), "added");
-        var (automation, _) = RDFormsHosting.Compose(platform, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (automation, _) = RDFormsHosting.Compose(platform, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         var result = automation.Invoke(dictionary, "Add", AutomationInvocation.Method, ["a", 1], [false, false], ["Key", "Item"], CultureInfo.InvariantCulture);
 
@@ -1371,7 +1423,7 @@ public sealed class RDFormsFormHostTests
     [TestMethod]
     public void AnExternalHost_WithRDFormsTurnedOff_HostsNoVisualBasicForm()
     {
-        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { VB = VisualBasicFormsHost.Off });
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { VB = VisualBasicFormsHost.Off });
 
         var failure = Assert.ThrowsExactly<AutomationException>(() => forms.Create(VisualBasicForm()));
 
@@ -1416,7 +1468,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_GivesKeepSystemTheme_ToTheRDFormsWindows_AndNotToTheUserFormsHost()
     {
         var userForms = NSubstitute.Substitute.For<IFormHost>();
-        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, new FormsOptions { Headless = true });
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         forms.KeepSystemTheme = true;
         var form = forms.Create(VisualBasicForm());
@@ -1438,7 +1490,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_WithRDFormsTurnedOff_KeepsNoTheme()
     {
         var (_, forms) = RDFormsHosting.Compose(
-            UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { VB = VisualBasicFormsHost.Off });
+            UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { VB = VisualBasicFormsHost.Off });
 
         forms.KeepSystemTheme = true;
 
@@ -1516,7 +1568,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_GivesTheApplicationName_ToTheRDFormsWindows_AndNotToTheUserFormsHost()
     {
         var userForms = NSubstitute.Substitute.For<IFormHost>();
-        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, new FormsOptions { Headless = true });
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         forms.ApplicationName = "Payroll";
         var form = forms.Create(VisualBasicForm());
@@ -1565,7 +1617,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_ReadsTheScreensSize_WithRDForms()
     {
         var userForms = NSubstitute.Substitute.For<IFormHost>();
-        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, new FormsOptions { Headless = true });
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         Assert.AreEqual(new ScreenSize(1920, 1280), forms.GetScreenSize(unattended: false));
     }
@@ -1574,7 +1626,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_WithRDFormsTurnedOff_CannotReadTheScreensSize()
     {
         var (_, forms) = RDFormsHosting.Compose(
-            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), new FormsOptions { VB = VisualBasicFormsHost.Off });
+            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), ProgramCoercion.Of, new FormsOptions { VB = VisualBasicFormsHost.Off });
 
         var refused = Assert.ThrowsExactly<AutomationException>(() => forms.GetScreenSize(unattended: false));
 
@@ -1588,7 +1640,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_ReadsAndWritesTheClipboardsText_WithRDForms()
     {
         var (_, forms) = RDFormsHosting.Compose(
-            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), new FormsOptions { Headless = true });
+            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), ProgramCoercion.Of, new FormsOptions { Headless = true });
 
         forms.SetClipboardText("\u00E9", unattended: true);
         Assert.IsTrue(forms.ClipboardHasText(unattended: true));
@@ -1603,7 +1655,7 @@ public sealed class RDFormsFormHostTests
     public void AnExternalHost_WithRDFormsTurnedOff_HasNoClipboard()
     {
         var (_, forms) = RDFormsHosting.Compose(
-            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), new FormsOptions { VB = VisualBasicFormsHost.Off });
+            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), ProgramCoercion.Of, new FormsOptions { VB = VisualBasicFormsHost.Off });
 
         Assert.AreEqual(unchecked((int)0x80040154), Assert.ThrowsExactly<AutomationException>(() => forms.ClipboardHasText(unattended: false)).HResult);
         Assert.AreEqual(unchecked((int)0x80040154), Assert.ThrowsExactly<AutomationException>(() => forms.GetClipboardText(unattended: false)).HResult);
@@ -1668,7 +1720,7 @@ public sealed class RDFormsFormHostTests
     [DataRow(VisualBasicFormsHost.Off, false, DisplayName = "RDForms turned off")]
     public void AnExternalHost_SaysWhetherItHostsVisualBasicForms(VisualBasicFormsHost host, bool hosts)
     {
-        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance,
+        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of,
             new FormsOptions { VB = host, Headless = true });
 
         var status = new ExternalAutomationService(automation, forms).Status(new AutomationStatusParams());
@@ -1686,9 +1738,9 @@ public sealed class RDFormsFormHostTests
         + "formulaire ne peut pas aussi être affiché sur le bureau. Exécutez le programme dans une nouvelle session.", DisplayName = "fr-CA")]
     public void AFormOfADesktopHost_InAProcessWhoseWindowsAreHeadless_FailsWithWhatToDo(string culture, string expected)
     {
-        var (_, headless) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var (_, headless) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = true });
         headless.Destroy(headless.Create(VisualBasicForm()));
-        var (_, desktop) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = false });
+        var (_, desktop) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, ProgramCoercion.Of, new FormsOptions { Headless = false });
 
         var language = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = new CultureInfo(culture);

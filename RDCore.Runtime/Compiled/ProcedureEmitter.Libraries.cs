@@ -151,80 +151,101 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Beq, done);
     }
 
-    // the arguments of a call, in order (MS-VBAL §5.3.1.11), each into a local: a payload, held in a Variant of its own subtype; or, of a Variant variable
-    // (VariantValueNode), what it holds when it is read, which is read once, where it is in the order; of an expression of Strings (VariantTextNode), a
+    // the arguments of a call, in order (CompiledLibraryCall.Order), each into a local: a payload, held in a Variant of its own subtype; or, of a Variant
+    // variable (VariantValueNode), what it holds when it is read, which is read once, where it is in the order; of an expression of Strings (VariantTextNode), a
     // Variant holding its text; of a call of the workspace (CallValueNode), what it returned, given to the parameter (EmitValueCall).
     private (LocalBuilder[] Payloads, LocalBuilder?[] Values) EmitLibraryArguments(int library, IReadOnlyList<VariantNode> arguments, Label failure)
     {
         var payloads = new LocalBuilder[arguments.Count];
         var values = new LocalBuilder?[arguments.Count];
-        for (var i = 0; i < arguments.Count; i++)
+        var order = _analysis.Libraries[library].Order;
+        for (var i = 0; !order.AnyCall && i < arguments.Count; i++)
         {
-            if (arguments[i] is CallValueNode valued)
-            {
-                payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
-                values[i] = _ahead.TryGetValue(valued, out var made) ? (LocalBuilder)made : EmitValueCall(valued, library, i, failure);
-                EmitDeclineObject(library, values[i]!, failure);
-                continue;
-            }
-
-            if (arguments[i] is VariantValueNode held)
-            {
-                payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
-                values[i] = _il.DeclareLocal(typeof(IRuntimeValue));
-                _il.Emit(OpCodes.Ldloc, _variants[held.Slot]);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ValueOf))!);
-
-                // a Variant the frame holds in no Variant's cell (a parameter passed an object, an array or a record by value) is read from the frame.
-                var read = _il.DefineLabel();
-                _il.Emit(OpCodes.Dup);
-                _il.Emit(OpCodes.Brtrue, read);
-                _il.Emit(OpCodes.Pop);
-                _il.Emit(OpCodes.Ldarg_0);
-                _il.Emit(OpCodes.Ldc_I4, held.Slot);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.VariantValueOf))!);
-                _il.MarkLabel(read);
-                _il.Emit(OpCodes.Dup);
-                _il.Emit(OpCodes.Stloc, values[i]!);
-                _il.Emit(OpCodes.Brfalse, failure);
-                EmitDeclineObject(library, values[i]!, failure);
-                continue;
-            }
-
-            // an element of an array of Variants: what it holds when it is read, in its cell, found where it is in the order. One outside its dimension,
-            // or that holds an array or a record, is the interpreter's.
-            if (arguments[i] is VariantElementValueNode element)
-            {
-                payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
-                values[i] = _il.DeclareLocal(typeof(IRuntimeValue));
-                var cell = EmitElementCellOf(element.Element.Array, element.Element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);
-                _il.Emit(OpCodes.Ldloc, cell);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ValueOf))!);
-                _il.Emit(OpCodes.Dup);
-                _il.Emit(OpCodes.Stloc, values[i]!);
-                _il.Emit(OpCodes.Brfalse, failure);
-                EmitDeclineObject(library, values[i]!, failure);
-                continue;
-            }
-
-            // an expression of Strings: a Variant holding its text, or for a String parameter its text, where it is in the order.
-            if (arguments[i] is VariantTextNode or StringArgumentNode)
-            {
-                var (given, argument) = arguments[i] is VariantTextNode variant
-                    ? (variant.Text, nameof(CompiledActivation.TextArgument))
-                    : (((StringArgumentNode)arguments[i]).Text, nameof(CompiledActivation.StringArgument));
-                payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
-                values[i] = _il.DeclareLocal(typeof(IRuntimeValue));
-                _il.Emit(OpCodes.Ldloc, EmitTextInto(given, failure));
-                _il.Emit(OpCodes.Call, Activation.GetMethod(argument)!);
-                _il.Emit(OpCodes.Stloc, values[i]!);
-                continue;
-            }
-
-            payloads[i] = EmitVariant(arguments[i], failure);
+            EmitLibraryArgument(library, i, arguments[i], payloads, values, failure);
         }
 
+        List<object>? kept = null;
+        foreach (var step in order)
+        {
+            if (!step.CallsOnly)
+            {
+                EmitLibraryArgument(library, step.Index, arguments[step.Index], payloads, values, failure);
+            }
+            else if (EmitAhead(_analysis.Libraries[library].CallsAhead[step.Index]!, failure) is { } made)
+            {
+                (kept ??= []).AddRange(made);
+            }
+        }
+
+        ForgetAhead(kept);
         return (payloads, values);
+    }
+
+    private void EmitLibraryArgument(
+        int library, int i, VariantNode argument, LocalBuilder[] payloads, LocalBuilder?[] values, Label failure)
+    {
+        if (argument is CallValueNode valued)
+        {
+            payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
+            values[i] = _ahead.TryGetValue(valued, out var made) ? (LocalBuilder)made : EmitValueCall(valued, library, i, failure);
+            EmitDeclineObject(library, values[i]!, failure);
+            return;
+        }
+
+        if (argument is VariantValueNode held)
+        {
+            payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
+            values[i] = _il.DeclareLocal(typeof(IRuntimeValue));
+            _il.Emit(OpCodes.Ldloc, _variants[held.Slot]);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ValueOf))!);
+
+            // a Variant the frame holds in no Variant's cell (a parameter passed an object, an array or a record by value) is read from the frame.
+            var read = _il.DefineLabel();
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Brtrue, read);
+            _il.Emit(OpCodes.Pop);
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, held.Slot);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.VariantValueOf))!);
+            _il.MarkLabel(read);
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Stloc, values[i]!);
+            _il.Emit(OpCodes.Brfalse, failure);
+            EmitDeclineObject(library, values[i]!, failure);
+            return;
+        }
+
+        // an element of an array of Variants: what it holds when it is read, in its cell, found where it is in the order. One outside its dimension,
+        // or that holds an array or a record, is the interpreter's.
+        if (argument is VariantElementValueNode element)
+        {
+            payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
+            values[i] = _il.DeclareLocal(typeof(IRuntimeValue));
+            var cell = EmitElementCellOf(element.Element.Array, element.Element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);
+            _il.Emit(OpCodes.Ldloc, cell);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ValueOf))!);
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Stloc, values[i]!);
+            _il.Emit(OpCodes.Brfalse, failure);
+            EmitDeclineObject(library, values[i]!, failure);
+            return;
+        }
+
+        // an expression of Strings: a Variant holding its text, or for a String parameter its text, where it is in the order.
+        if (argument is VariantTextNode or StringArgumentNode)
+        {
+            var (given, toValue) = argument is VariantTextNode variant
+                ? (variant.Text, nameof(CompiledActivation.TextArgument))
+                : (((StringArgumentNode)argument).Text, nameof(CompiledActivation.StringArgument));
+            payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
+            values[i] = _il.DeclareLocal(typeof(IRuntimeValue));
+            _il.Emit(OpCodes.Ldloc, EmitTextInto(given, failure));
+            _il.Emit(OpCodes.Call, Activation.GetMethod(toValue)!);
+            _il.Emit(OpCodes.Stloc, values[i]!);
+            return;
+        }
+
+        payloads[i] = EmitVariant(argument, failure);
     }
 
     // a function that reads the default member of an object is not given one: the instruction is the interpreter's from its start, or, after a call inside it,

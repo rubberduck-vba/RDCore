@@ -2,6 +2,7 @@ using RDCore.Parsing;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
 using RDCore.Tests.Cli;
 using System.Collections.Immutable;
 
@@ -45,6 +46,33 @@ public sealed class AsTypeClauseShapeTests
         var clause = Assert.IsInstanceOfType<AsTypeExpressionNode>(Assert.ContainsSingle(expressions), string.Join(", ", expressions.Select(node => node.GetType().Name)));
         Assert.AreEqual(typeName, clause.TypeName);
         Assert.AreEqual(qualifier, clause.QualifierName);
+    }
+
+    // where the clause writes the type's name, each part of its qualifier and the constant of its length: the text at each place, a line's end as " | ".
+    [TestMethod]
+    [DataRow("Dim a As Long", "Long", null, null, DisplayName = "an intrinsic type")]
+    [DataRow("Dim a As Object", "Object", null, null, DisplayName = "Object")]
+    [DataRow("Dim a As New Ship", "Ship", null, null, DisplayName = "As New")]
+    [DataRow("Dim a() As Ship", "Ship", null, null, DisplayName = "an array")]
+    [DataRow("Public Function F() As Ship()\r\nEnd Function", "Ship", null, null, DisplayName = "a function that returns an array of a class")]
+    [DataRow("Public Function F() As Long()\r\nEnd Function", "Long", null, null, DisplayName = "a function that returns an array of an intrinsic type")]
+    [DataRow("Public Function F() As Proof.Ship()\r\nEnd Function", "Ship", "Proof", null, DisplayName = "a function that returns an array of a qualified type")]
+    [DataRow("Dim a As Proof.Shapes.Point", "Point", "Proof, Shapes", null, DisplayName = "a qualifier of two parts")]
+    [DataRow("Dim a As [My Lib].[Some Class]", "[Some Class]", "[My Lib]", null, DisplayName = "names in brackets")]
+    [DataRow("Dim a As _\r\n    Proof. _\r\n    Ship", "Ship", "Proof", null, DisplayName = "continued lines")]
+    [DataRow("Dim a As String * Size", "String", null, "Size", DisplayName = "a constant's length")]
+    [DataRow("Dim a As String * 5", "String", null, null, DisplayName = "a number's length")]
+    [DataRow("Dim a As [A.B]", null, null, null, DisplayName = "a dot in brackets, which the parser takes for a qualifier's")]
+    public void AnAsClause_SaysWhereItsNamesAreWritten(string source, string? name, string? qualifier, string? length)
+    {
+        var clause = new ModuleParser().Parse(TestUri.TestModuleUri(), source).SyntaxTree!.Descendants().OfType<AsTypeExpressionNode>().Single();
+        var lines = source.Split("\r\n");
+        string? At(SourceRange? range) => range is not { } at ? null : at.Start.Line == at.End.Line
+            ? lines[at.Start.Line][at.Start.Character..at.End.Character] : "several lines";
+
+        Assert.AreEqual(name, At(clause.NameRange));
+        Assert.AreEqual(qualifier, clause.QualifierRanges is { } parts ? string.Join(", ", parts.Select(part => At(part))) : null);
+        Assert.AreEqual(length, At(clause.FixedLengthRange));
     }
 
     // the default value of an Optional parameter is the expression after its As clause, and the only one.

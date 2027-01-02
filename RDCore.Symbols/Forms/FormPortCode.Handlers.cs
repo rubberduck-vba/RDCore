@@ -52,8 +52,8 @@ internal sealed partial class FormPortCode
 
     // a handler the port moves: its procedure and the symbol that declares, the object whose event it handles, the name RDForms' handlers have for that object
     // (Form for a UserForm), how the event ports, and whether the legacy object never raises it.
-    private sealed record Handler(MemberDeclarationNode Procedure, Symbol? Symbol, string Source, string Target, string Class, bool IsArray, bool IsForm, EventPort Port,
-        bool IsNeverRaised)
+    private sealed record Handler(FormPortCode Reader, MemberDeclarationNode Procedure, Symbol? Symbol, string Source, string Target, string Class, bool IsArray,
+        bool IsForm, EventPort Port, bool IsNeverRaised) : Moving(Reader, Procedure, Symbol)
     {
         // the name of RDForms' handler of the event.
         public string NewName => $"{Target}_{Port.RDFormsName}";
@@ -61,16 +61,12 @@ internal sealed partial class FormPortCode
         // RDForms' handler of the event has the name this one has: only its parameters are written again.
         public bool KeepsItsName => Target == Source && !Port.IsRenamed;
 
-        public IReadOnlyList<ParameterDeclarationNode> Declared { get; } = [.. Procedure.HeaderChildren.OfType<ParameterDeclarationNode>()];
-
-        // the names the code gives the parameters that held their value in an object, and are that value in RDForms.
-        public HashSet<string> Unwrapped => Declared.Skip(IsArray ? 1 : 0).Zip(Port.Parameters).Where(each => each.Second.UnwrapsValue)
+        public override HashSet<string> Unwrapped => Declared.Skip(IsArray ? 1 : 0).Zip(Port.Parameters).Where(each => each.Second.UnwrapsValue)
             .Select(each => each.First.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         public HashSet<string> Positions => PositionsOf(Procedure, IsArray, Port);
 
-        // the parameters that RDForms gives another value than the legacy library: code that calls the handler must give that value too.
-        public HashSet<string> Changed => Unwrapped.Concat(Positions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        public override HashSet<string> Changed => Unwrapped.Concat(Positions).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     // the names a handler gives X and Y, where RDForms gives them in another unit and the handler names them.
@@ -88,8 +84,9 @@ internal sealed partial class FormPortCode
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
-    // what the port does to the handlers of the form: the use of each handler's procedure, the parameter declarations that use speaks for, the new name of
-    // each handler it renames, by the handler's symbol, and the edit of each read of a mouse handler's X and Y.
+    // what the port does to the handlers of the project, and to the procedures they give their values to: the use of each one's procedure, the parameter
+    // declarations that use speaks for, the new name of each handler it renames, by the handler's symbol, and by its old name and its module, and the edit of
+    // each read of a mouse handler's X and Y.
     internal sealed class HandlerMoves
     {
         public static readonly HandlerMoves None = new();
@@ -100,78 +97,126 @@ internal sealed partial class FormPortCode
 
         public Dictionary<SemanticId, string> Renamed { get; } = [];
 
-        public Dictionary<string, string> OldNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, Dictionary<string, string>> OldNames { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<SyntaxNode, FormCodeEdit> Reads { get; } = new(ReferenceEqualityComparer.Instance);
     }
 
-    // what becomes of the handlers of the form's module, and what is said of those of a class module. Those of controls that are not known, a UserForm's
+    // what becomes of the handlers of the project's modules, and of the procedures they give their values to. Those of controls that are not known, a UserForm's
     // without its .frx, are not known either: what the port says of the missing file stands for them.
-    private HandlerMoves MovesOfHandlers(IReadOnlyList<FormPortCode> readers)
+    private static HandlerMoves MovesOfHandlers(IReadOnlyList<FormPortCode> readers)
     {
         var moves = new HandlerMoves();
-        var procedures = _module.Syntax.Children.OfType<MemberDeclarationNode>().Where(procedure => procedure.MemberKind == MemberKind.Procedure).ToList();
-        var handlers = procedures.Select(MovedHandlerOf).OfType<Handler>().ToList();
+        var handlers = readers.SelectMany(reader => reader.MovedHandlers()).ToList();
         foreach (var handler in handlers.Where(handler => handler.IsNeverRaised))
         {
-            Keep(handler, moves);
+            handler.Reader.Keep(handler, moves);
         }
 
         var groups = handlers.Where(handler => !handler.IsNeverRaised)
-            .GroupBy(handler => (Source: handler.Source.ToUpperInvariant(), handler.Port.RDFormsName))
+            .GroupBy(handler => (handler.Reader, Source: handler.Source.ToUpperInvariant(), handler.Port.RDFormsName))
             .Select(group => group.OrderBy(handler => handler.Port.LegacyOrder).ThenBy(handler => handler.Procedure.SourceLocation.Range.Start).ToList()).ToList();
 
-        // a handler that gives its parameter to another (TextBox1_KeyPress KeyAscii) gives it a value once both move: where one of them stays, so does the other.
+        // a handler that gives its parameter to another procedure (TextBox1_KeyPress KeyAscii) gives it a value once both move: where one of them stays, so does
+        // the other.
         var movable = groups.ToList();
-        List<Handler> moving;
+        var taking = TakersOf(readers, handlers.Select(handler => handler.Procedure).ToHashSet<MemberDeclarationNode>(ReferenceEqualityComparer.Instance));
+        List<Moving> moving;
+        int staying;
         do
         {
-            moving = [.. movable.SelectMany(group => group)];
+            moving = [.. movable.SelectMany(group => group), .. taking.SelectMany(group => group)];
+            staying = movable.RemoveAll(group => !group[0].Reader.CanMove(group, moving, readers)) + taking.RemoveAll(group => !CanTakeValues(group, moving, readers));
         }
-        while (movable.RemoveAll(group => !CanMove(group, moving, readers)) > 0);
+        while (staying > 0);
 
         foreach (var group in groups)
         {
             if (movable.Contains(group))
             {
-                Move(group, moving, readers, moves);
+                group[0].Reader.Move(group, moving, readers, moves);
             }
             else
             {
-                Stay(group, readers, moves);
+                group[0].Reader.Stay(group, readers, moves);
             }
         }
 
-        foreach (var procedure in procedures.Where(procedure => !moves.Procedures.ContainsKey(procedure)))
+        foreach (var taker in taking.SelectMany(group => group))
         {
-            if (WarningOfHandler(procedure) is { } warning)
+            TakeValues(taker, moving, moves);
+        }
+
+        // the variables of another form's module that its own port left are RDForms' once no form of the library is.
+        foreach (var reader in readers.Where(reader => reader._isForm || reader._own is null || reader._project.IsWhole))
+        {
+            reader.SettleOtherProcedures(moves);
+        }
+
+        return moves;
+    }
+
+    private IEnumerable<MemberDeclarationNode> Procedures
+        => _module.Syntax.Children.OfType<MemberDeclarationNode>().Where(procedure => procedure.MemberKind == MemberKind.Procedure);
+
+    // the handlers of the module whose events RDForms raises otherwise. In a module that is not the form's, those of a variable that the port declares as
+    // RDForms' class, and those that the form's own port left.
+    private IEnumerable<Handler> MovedHandlers()
+        => Procedures.Where(procedure => _isForm || (_project.IsWhole && (IsLeftByItsPort(procedure) || IsOfAnRDFormsVariable(procedure))))
+            .Select(MovedHandlerOf).OfType<Handler>();
+
+    private bool IsOfAnRDFormsVariable(MemberDeclarationNode procedure) => _held.Value.Any(held => held.IsRDForms && Handles(procedure.Name, held.Name));
+
+    // a handler that the port of its own form left, as when it gives its KeyAscii to a procedure that a form not ported yet calls too: it still declares the
+    // object that held the value.
+    private bool IsLeftByItsPort(MemberDeclarationNode procedure)
+        => IsPortedBefore && ValuesTakenBy(procedure).Count > 0
+            && DesignedSources().Any(source => source.Name.Length > 0 && Handles(procedure.Name, source.Name));
+
+    // a parameter of a handler of another form, which the port of that form writes again or warns about, or did.
+    private bool IsOfAHandlerOfItsOwnForm(ParameterDeclarationNode parameter)
+        => _own is not null && ProcedureOf(parameter) is { } handler
+            && (IsLeftByItsPort(handler) || _own.DesignedSources().Any(source => source.Name.Length > 0 && Handles(handler.Name, source.Name)));
+
+    // the module of a UserForm that an earlier port made RDForms'.
+    private bool IsPortedBefore
+        => !_isForm && _map.Library != FormsPortMap.VB6.Library && _module.Designer is { Kind: FormDesignerKind.RDForms };
+
+    // what is said of the procedures that no move is made of: the parameters RDForms adds to a handler are written, where it can take them.
+    private void SettleOtherProcedures(HandlerMoves moves)
+    {
+        foreach (var procedure in Procedures.Where(procedure => !moves.Procedures.ContainsKey(procedure)
+            && (_isForm || IsLeftByItsPort(procedure) || _held.Value.Any(held => Handles(procedure.Name, held.Name)))))
+        {
+            var isRDForms = _isForm || !_held.Value.Any(held => !held.IsRDForms && Handles(procedure.Name, held.Name));
+            var renamed = !_isForm && MovedHandlerOf(procedure) is { KeepsItsName: false } handler
+                ? new FormCodeWarning(EffectOfStaying(handler.Class, handler.Port), "HandlerNotMoved", handler.NewName) : null;
+            if ((WarningOfHandler(procedure) ?? renamed) is { } warning)
             {
-                if (warning.Reason == "HandlerParameters" && AddedParameters(procedure) is { } added)
+                if (isRDForms && warning.Reason == "HandlerParameters" && AddedParameters(procedure) is { } added)
                 {
                     moves.Procedures[procedure] = new(procedure.SourceLocation.Uri, procedure.NameRange ?? procedure.SourceLocation.Range, procedure.Name, [added]);
+                    continue;
                 }
-                else
+
+                // a handler of a variable that stays of the old class is for the ported form alone. One that would not compile for RDForms' class compiles while
+                // the variable is of the old one, which takes no control of the ported form.
+                Stay(procedure, isRDForms ? warning : warning with
                 {
-                    Stay(procedure, warning, moves);
-                }
+                    Effect = warning.Effect == FormCodeEffect.DoesNotCompile ? FormCodeEffect.NeverRuns : warning.Effect,
+                    IsOfAPortedFormOnly = true,
+                }, moves);
             }
-            else if (WarningOfANewHandler(procedure) is { } runs)
+            else if (isRDForms && WarningOfANewHandler(procedure) is { } runs)
             {
                 // it was no handler: the types of its parameters are written again as any other procedure's.
                 moves.Procedures[procedure]
                     = new(procedure.SourceLocation.Uri, procedure.NameRange ?? procedure.SourceLocation.Range, procedure.Name, [], runs);
             }
         }
-
-        foreach (var reader in readers.Where(reader => !reader._isForm && reader._own is null))
-        {
-            reader.WarnOfHeldObjects(moves);
-        }
-
-        return moves;
     }
 
-    // the handler a procedure of the form's module is, where RDForms raises its event to a handler of another name, or with other parameters.
+    // the handler a procedure of the module is, where RDForms raises its event to a handler of another name, or with other parameters.
     private Handler? MovedHandlerOf(MemberDeclarationNode procedure)
     {
         if (!procedure.HeaderAlternatives.IsDefaultOrEmpty)
@@ -182,7 +227,7 @@ internal sealed partial class FormPortCode
         var found = SourcesOf(procedure.Name).Select(source => (source, Port: MovedPortOf(procedure, source)))
             .Where(each => each.Port is not null).ToList();
         return found is [var (source, port)]
-            ? new Handler(procedure, NameOccurrences.DeclaredBy(_context, _module, procedure), source.Name,
+            ? new Handler(this, procedure, NameOccurrences.DeclaredBy(_context, _module, procedure), source.Name,
                 (source.IsForm ? _map.HandlerObjectOf(source.Name) : null) ?? source.Name, source.Class, source.IsArray, source.IsForm, port!,
                 IsNeverRaised(source.Name, port!))
             : null;
@@ -383,10 +428,10 @@ internal sealed partial class FormPortCode
         moves.Parameters.UnionWith(procedure.HeaderChildren.OfType<ParameterDeclarationNode>());
     }
 
-    // the objects a procedure's name may handle an event of (MS-VBAL §5.3.1.8): the form's controls, a control array once, the form, and what a WithEvents
+    // the objects a procedure's name may handle an event of (MS-VBAL §5.3.1.8): a form's controls, a control array once, the form, and what a WithEvents
     // variable of the module holds, which raises to it the events of its own class and none of the ones MSForms' extender adds.
     private IEnumerable<(string Name, string Class, bool IsArray, bool IsForm)> SourcesOf(string procedure)
-        => (_isForm ? DesignedSources() : [])
+        => (_isForm || IsPortedBefore ? DesignedSources() : [])
             .Where(source => source.Name.Length > 0 && Handles(procedure, source.Name))
             .Concat(_held.Value.Where(held => Handles(procedure, held.Name) && !IsOfTheExtenderAlone(held.Class, procedure[(held.Name.Length + 1)..]))
                 .Select(held => (held.Name, held.Class, IsArray: false, IsForm: false)));
@@ -394,16 +439,20 @@ internal sealed partial class FormPortCode
     private static bool Handles(string procedure, string source)
         => procedure.Length > source.Length + 1 && procedure.StartsWith($"{source}_", StringComparison.OrdinalIgnoreCase);
 
+    // the form's controls and the form. Those of a UserForm that an earlier port made RDForms' are of the classes that MSForms had for them.
     private IEnumerable<(string Name, string Class, bool IsArray, bool IsForm)> DesignedSources()
-        => (_designer?.AllControls() ?? [])
+        => !_isForm ? (_module.Designer?.AllControls() ?? [])
+            .Select(control => (control.Name, Class: _map.LegacyTypeOf($"{RDFormsLibraries.RDForms}.{control.Class.Name}")?.LegacyName ?? string.Empty,
+                IsArray: false, IsForm: false))
+            .Where(control => control.Class.Length > 0).Append((FormClass, FormClass, IsArray: false, IsForm: true))
+            : (_designer?.AllControls() ?? [])
             .Where(control => control.Class.Name is not null)
             .GroupBy(control => control.Name, StringComparer.OrdinalIgnoreCase)
             .Select(array => (Name: array.First().Name, Class: ClassOf(array.First().Class), IsArray: array.Any(control => control.Index is not null), IsForm: false))
             .Append((Name: _designer?.Class.Name ?? string.Empty, Class: _designer?.Class.Name ?? string.Empty, IsArray: false, IsForm: true));
 
     // the WithEvents variables that hold objects of RDForms once the form is ported, each with the class the map has for it, and whether its class is RDForms'
-    // then. In the form's module, those the port declares so. In a class module, any of a class of the map: the program may give it a control of the ported
-    // form, or of another.
+    // then. In another module, while a form of the library is left, the program may give one a control of either form.
     private IEnumerable<(string Name, string Class, bool IsRDForms)> HeldObjects()
     {
         foreach (var variable in _module.Syntax.WrittenDescendants().OfType<VariableDeclarationNode>().Where(variable => variable.IsWithEvents))
@@ -411,7 +460,7 @@ internal sealed partial class FormPortCode
             if (variable.Children.OfType<AsTypeExpressionNode>().FirstOrDefault() is { } type && IsPortedType(type.TypeName, type.QualifierName, type)
                 && TypeOf(type.TypeName, type.QualifierName) is { Kind: TypePortKind.Class } port)
             {
-                var isRDForms = IsRightAsItIs(port, type.QualifierName) || (_isForm && IsOfTheFormsObjects(type, port, type.QualifierName));
+                var isRDForms = IsOfRDForms;
                 if (isRDForms || !_isForm)
                 {
                     yield return (variable.Name, Qualified(port.LegacyName, port.LegacyLibrary == _map.Library ? null : port.LegacyLibrary), isRDForms);
@@ -425,40 +474,17 @@ internal sealed partial class FormPortCode
         => IsDeclaredBy(ofClass, raised) && !EventsOfTypes(_map.TypeOf(ofClass)?.LegacyName)
             .Any(declared => string.Equals(declared.Name, raised, StringComparison.OrdinalIgnoreCase));
 
-    // a handler in a class module of an event that RDForms raises otherwise: the class may serve a form that is not ported too, so it stays, with what to write
-    // for the ported one. One that would not compile for RDForms' class compiles while the variable is of the old one, which takes no control of the ported
-    // form.
-    private void WarnOfHeldObjects(HandlerMoves moves)
-    {
-        foreach (var procedure in _held.Value.Count > 0 ? _module.Syntax.Children.OfType<MemberDeclarationNode>() : [])
-        {
-            if (procedure.MemberKind != MemberKind.Procedure)
-            {
-                continue;
-            }
-
-            var renamed = MovedHandlerOf(procedure) is { KeepsItsName: false } handler
-                ? new FormCodeWarning(EffectOfStaying(handler.Class, handler.Port), "HandlerNotMoved", handler.NewName) : null;
-            if ((WarningOfHandler(procedure) ?? renamed) is { } warning)
-            {
-                var compiles = warning.Effect == FormCodeEffect.DoesNotCompile
-                    && !_held.Value.Any(held => held.IsRDForms && Handles(procedure.Name, held.Name));
-                Stay(procedure, warning with { Effect = compiles ? FormCodeEffect.NeverRuns : warning.Effect, IsOfAPortedFormOnly = true }, moves);
-            }
-        }
-    }
-
     private string ClassOf(FormControlClass type) => PortedClassOf(type.Library, type.Name!) ?? Qualified(type.Name!, type.Library);
 
     // a handler of an event the control never raises, by the map (a ListBox of MSForms whose MultiSelect is not 0 raises no Click): it never ran, and the
     // port keeps it, called by nothing.
-    private bool IsNeverRaised(string control, EventPort port) => _suppresses(control, port.NeverRaisedWhen);
+    private bool IsNeverRaised(string control, EventPort port) => _isForm && _suppresses(control, port.NeverRaisedWhen);
 
     // one handler, which every raise of the RDForms event stands for: it is that event's handler.
     private static bool IsSingle(IReadOnlyList<Handler> group) => group is [{ Port.When: EventCondition.Always, Symbol: not null }];
 
     // whether the group's handlers move, with the others that do: what is not certain to run as it did stays.
-    private bool CanMove(IReadOnlyList<Handler> group, IReadOnlyList<Handler> moving, IReadOnlyList<FormPortCode> readers)
+    private bool CanMove(IReadOnlyList<Handler> group, IReadOnlyList<Moving> moving, IReadOnlyList<FormPortCode> readers)
     {
         var first = group[0];
         var parameters = first.Port.Parameters;
@@ -495,7 +521,7 @@ internal sealed partial class FormPortCode
     }
 
     // the uses of a group's handlers: written again with RDForms' parameters, and renamed, or kept and called from a handler of the RDForms event.
-    private void Move(IReadOnlyList<Handler> group, IReadOnlyList<Handler> moving, IReadOnlyList<FormPortCode> readers, HandlerMoves moves)
+    private void Move(IReadOnlyList<Handler> group, IReadOnlyList<Moving> moving, IReadOnlyList<FormPortCode> readers, HandlerMoves moves)
     {
         var single = IsSingle(group);
         for (var at = 0; at < group.Count; at++)
@@ -548,11 +574,16 @@ internal sealed partial class FormPortCode
     private static string KeptNameOf(Handler handler) => handler.Procedure.Name + KeptSuffix;
 
     // the handler's new name, and the one of every name bound to it.
-    private static void Rename(Handler handler, string name, SemanticId symbol, List<FormCodeEdit> edits, HandlerMoves moves)
+    private void Rename(Handler handler, string name, SemanticId symbol, List<FormCodeEdit> edits, HandlerMoves moves)
     {
         edits.Add(new(handler.Procedure.SourceLocation.Uri, handler.Procedure.NameRange!.Value, "", "", name));
         moves.Renamed[symbol] = name;
-        moves.OldNames[handler.Procedure.Name] = name;
+        if (!moves.OldNames.TryGetValue(handler.Procedure.Name, out var modules))
+        {
+            moves.OldNames[handler.Procedure.Name] = modules = [];
+        }
+
+        modules[_module.Module.AbsoluteUri] = name;
     }
 
     // the parameters a handler of the RDForms event takes, as the port writes them: the index of a control array's element first.
@@ -579,9 +610,9 @@ internal sealed partial class FormPortCode
     private static bool IsPassedOtherwise(ParameterDeclarationNode written, ParameterPort parameter)
         => (written.ParameterKind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal) == parameter.ByRef;
 
-    // the uses of a handler's parameters that held their value in an object and are that value in RDForms, as MSForms' ReturnBoolean is a Boolean: what names
+    // the uses of the parameters that held their value in an object and are that value in RDForms, as MSForms' ReturnBoolean is a Boolean: what names
     // the value names the parameter. None can move where the code uses the object itself.
-    private List<FormCodeEdit>? ValueEdits(Handler handler, IReadOnlyList<Handler> moving)
+    private List<FormCodeEdit>? ValueEdits(Moving handler, IReadOnlyList<Moving> moving)
     {
         var held = handler.Unwrapped;
         var edits = new List<FormCodeEdit>();
@@ -592,10 +623,11 @@ internal sealed partial class FormPortCode
                 && string.Equals(access.Member.IdentifierName, ValueMember, StringComparison.OrdinalIgnoreCase))
             {
                 // an argument stays an expression: a ByRef parameter does not get the variable.
-                var isArgument = _parents[access] is CallStatementNode or IndexExpressionNode or NamedArgumentNode && !IsGivenAsAValue(access);
+                var isArgument = _parents[access] is CallStatementNode or IndexExpressionNode or NamedArgumentNode
+                    or KeywordStatementNode { Token: Tokens.RaiseEvent } && !IsGivenAsAValue(access);
                 edits.Add(new(access.SourceLocation.Uri, access.SourceLocation.Range, "", "", isArgument ? $"({name.IdentifierName})" : name.IdentifierName));
             }
-            else if (!IsUsedAsAValue(name) && !IsGivenToAHandler(name, moving))
+            else if (!IsUsedAsAValue(name) && !IsGivenToAMoving(name, moving))
             {
                 return null;
             }
@@ -608,10 +640,10 @@ internal sealed partial class FormPortCode
     // None can move where the code assigns X or Y, or gives one to a parameter that may assign it or is not known: RDForms gives the variable to the handlers
     // of the event that run after.
     private List<(SyntaxNode Read, FormCodeEdit Edit)>? ReadsOfPositions(
-        Handler handler, IReadOnlyList<Handler> moving, IReadOnlyList<FormPortCode> readers)
+        Handler handler, IReadOnlyList<Moving> moving, IReadOnlyList<FormPortCode> readers)
     {
         var reads = new List<(SyntaxNode, FormCodeEdit)>();
-        foreach (var name in handler.Positions.SelectMany(position => OccurrencesOf(position, handler.Procedure)).Where(name => !IsGivenToAHandler(name, moving)))
+        foreach (var name in handler.Positions.SelectMany(position => OccurrencesOf(position, handler.Procedure)).Where(name => !IsGivenToAMoving(name, moving)))
         {
             if (!IsRead(name, readers))
             {
@@ -632,8 +664,16 @@ internal sealed partial class FormPortCode
         AssignmentStatementNode assignment => ReferenceEquals(assignment.Value, name),
         CallStatementNode call => IsGivenToBeRead(call.Callee, call.Arguments, name, readers),
         IndexExpressionNode call => IsGivenToBeRead(call.Callee, call.Arguments, name, readers),
+        KeywordStatementNode { Token: Tokens.RaiseEvent } => IsGivenToAnEvent(name),
         _ => false,
     };
+
+    // an event of the class that passes the position on. A handler of it that assigns a ByRef parameter gives the handler here the value back, which matters
+    // only where the position is named again: Microsoft Forms gives it by value.
+    private bool IsGivenToAnEvent(SimpleNameExpressionNode name)
+        => ParameterGiven(name).Parameter is { } parameter && (parameter.ParameterKind == ParameterKind.ExplicitByVal
+            || (parameter.ResolvedType is VBSingleType or VBVariantType && ProcedureOf(name) is { } procedure
+                && OccurrencesOf(name.IdentifierName, procedure).Count() == 1));
 
     private bool IsGivenToBeRead(
         ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, SimpleNameExpressionNode name, IReadOnlyList<FormPortCode> readers)
@@ -641,12 +681,13 @@ internal sealed partial class FormPortCode
             || (ParameterOf(callee, arguments, name) is { } parameter && IsOnlyRead(parameter, readers));
 
     // a ByRef parameter that its procedure only reads takes the converted value as it takes X: X * 15 is a Single, as X is, which a Single or a Variant
-    // parameter takes. X given to one of another type is a compile error, and stays one. The procedure that runs is known where the form or a standard module
-    // declares it: a class may be an interface, whose procedures are another class's.
+    // parameter takes. X given to one of another type is a compile error, and stays one. The procedure that runs is known where the form, a standard
+    // module or the module itself declares it: another class may be an interface, whose procedures are another class's.
     private bool IsOnlyRead(VBParameterSymbol parameter, IReadOnlyList<FormPortCode> readers)
     {
         var module = NameOccurrences.ModuleOf(parameter.Uri);
-        return (module.AbsoluteUri == _form.AbsoluteUri || NameOccurrences.SymbolOf(_context, new SemanticId(module)) is VBStandardModuleSymbol)
+        return (module.AbsoluteUri == _form.AbsoluteUri || module.AbsoluteUri == _module.Module.AbsoluteUri
+                || NameOccurrences.SymbolOf(_context, new SemanticId(module)) is VBStandardModuleSymbol)
             && parameter.ResolvedType is VBSingleType or VBVariantType
             && readers.FirstOrDefault(reader => reader._module.Module.AbsoluteUri == module.AbsoluteUri)
                 ?._parameters.Value.GetValueOrDefault(parameter.SemanticId) is { References: { Writes: 0, PassedAsArguments: 0 } };
@@ -671,10 +712,7 @@ internal sealed partial class FormPortCode
             }
 
             moves.Parameters.Add(written);
-            var range = written.SourceLocation.Range;
-            var start = written.PassingRange?.Start is { } passing && passing.CompareTo(range.Start) < 0 ? passing : range.Start;
-            edits.Add(new(written.SourceLocation.Uri, new SourceRange(start, range.End), "", "",
-                $"{(parameter.ByRef ? "" : "ByVal ")}{written.Name} As {parameter.RDFormsType}"));
+            edits.Add(ParameterEdit(written, parameter.ByRef ? "" : "ByVal ", parameter.RDFormsType));
         }
     }
 
@@ -682,50 +720,62 @@ internal sealed partial class FormPortCode
     // object.
     private bool IsUsedAsAValue(SimpleNameExpressionNode name) => _parents[name] switch
     {
-        MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode or NamedArgumentNode => false,
+        MemberAccessExpressionNode or DictionaryAccessExpressionNode or WithStatementNode => false,
         AssignmentStatementNode assignment => assignment.Kind != AssignmentKind.Set,
         VBBinaryOperatorExpressionNode operation => !string.Equals(operation.Token, Tokens.CompareIsOp, StringComparison.OrdinalIgnoreCase),
-        CallStatementNode or IndexExpressionNode => IsGivenAsAValue(name),
+        CallStatementNode or IndexExpressionNode or NamedArgumentNode or KeywordStatementNode { Token: Tokens.RaiseEvent } => IsGivenAsAValue(name),
         _ => true,
     };
 
-    // an argument that is given to a ByVal parameter of a number, a String, a Boolean or a Date, which takes the value of the object as it takes the value: any
-    // other could be given the object, or the variable.
+    // an argument that is given to a ByVal parameter of a number, a String, a Boolean or a Date, or as the index of an array, which takes the value of the
+    // object as it takes the value: any other could be given the object, or the variable.
     private bool IsGivenAsAValue(ExpressionNode argument) => ParameterGiven(argument).Parameter is
     {
         ParameterKind: ParameterKind.ExplicitByVal,
         ResolvedType: VBNumericType or VBStringType or VBBooleanType or VBDateType,
-    };
+    } || (_parents[argument] is IndexExpressionNode { Callee: var array } && SymbolOf(array) is ITypedSymbol { ResolvedType: VBArrayType } declared
+        && declared is VBLocalVariableSymbol or VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol);
 
-    // an argument that is given to a handler that moves too, for a parameter that RDForms gives the same value in both once they do.
-    private bool IsGivenToAHandler(ExpressionNode argument, IReadOnlyList<Handler> moving)
+    // an argument that is given to a procedure that moves too, for a parameter that has the same value in both once they do.
+    private bool IsGivenToAMoving(ExpressionNode argument, IReadOnlyList<Moving> moving)
         => ParameterGiven(argument) is { Parameter: { } parameter, Callee: { } callee } && _bindings.Value(callee) is { } called
-            && moving.Any(handler => handler.Symbol?.SemanticId == called && handler.Changed.Contains(parameter.Name));
+            && moving.Any(taker => taker.Symbol?.SemanticId == called && taker.Changed.Contains(parameter.Name));
 
-    // the call an argument is of, and the parameter it is given to by its place; none where the callee is not known.
+    // the call an argument is of, or the event it is raised with, and the parameter it is given to by its place or its name; none where the callee is not known.
     private (ExpressionNode? Callee, VBParameterSymbol? Parameter) ParameterGiven(ExpressionNode argument) => _parents[argument] switch
     {
+        NamedArgumentNode named => ParameterGiven(named).Callee is { } callee
+            ? (callee, ParametersOf(SymbolOf(callee)).FirstOrDefault(parameter => string.Equals(parameter.Name, named.Name, StringComparison.OrdinalIgnoreCase)))
+            : default,
+        KeywordStatementNode raise when RaisedBy(raise) is var (raised, given) => (raised, ParameterOf(raised, given, argument)),
         CallStatementNode call => (call.Callee, ParameterOf(call.Callee, call.Arguments, argument)),
         IndexExpressionNode call => (call.Callee, ParameterOf(call.Callee, call.Arguments, argument)),
         _ => default,
     };
 
-    // each name of the handler, in any module, is a call that gives the parameters that change those of another handler that moves: anything else the code
+    // each name of the procedure, in any module, is a call that gives the parameters that change those of another one that moves: anything else the code
     // gives one is an object, or Nothing, which RDForms' parameter does not take, or a position in the legacy unit.
-    private bool IsGivenValues(Handler handler, IReadOnlyList<Handler> moving, IReadOnlyList<FormPortCode> readers)
-        => handler.Changed is { Count: 0 } || readers.All(reader => reader.NamesOf(handler).All(name => ReferenceEquals(reader, this)
-            && ArgumentsOf(name) is { } arguments
-            && handler.Declared.Index().Where(each => handler.Changed.Contains(each.Item.Name)).All(each =>
-                arguments.ElementAtOrDefault(each.Index) is SimpleNameExpressionNode given && ProcedureOf(given) is { } giver
+    private static bool IsGivenValues(Moving taker, IReadOnlyList<Moving> moving, IReadOnlyList<FormPortCode> readers)
+        => taker.Changed is { Count: 0 } || readers.All(reader => reader.NamesOf(taker).All(name => reader.ArgumentsOf(name) is { } arguments
+            && taker.Declared.Index().Where(each => taker.Changed.Contains(each.Item.Name)).All(each =>
+                GivenTo(arguments, each.Index, each.Item.Name) is SimpleNameExpressionNode given && reader.ProcedureOf(given) is { } giver
                 && moving.Any(other => ReferenceEquals(other.Procedure, giver) && other.Changed.Contains(given.IdentifierName)))));
 
-    // the names of the handler in the module, alone or after an object: each that is bound to it, and each bound to nothing that may be the form's.
-    private IEnumerable<ExpressionNode> NamesOf(Handler handler)
-        => _module.Syntax.WrittenDescendants().OfType<SimpleNameExpressionNode>()
-            .Where(name => string.Equals(name.IdentifierName, handler.Procedure.Name, StringComparison.OrdinalIgnoreCase))
+    // the names of the procedure in the module, alone or after an object: each that is bound to it, and each bound to nothing that may be its object's.
+    // In a function, its name with no argument is its result.
+    private IEnumerable<ExpressionNode> NamesOf(Moving handler)
+        => _names.Value[handler.Procedure.Name]
+            .Where(name => handler.Procedure.MemberKind != MemberKind.Function || ArgumentsOf(name) is not null
+                || !ReferenceEquals(ProcedureOf(name), handler.Procedure))
             .Select(name => IsMemberName(name) ? (ExpressionNode)_parents[name] : name)
             .Where(named => _bindings.Value(named) is { } binding ? binding == handler.Symbol?.SemanticId
-                : named is MemberAccessExpressionNode access ? MayBeOfTheForm(ReceiverOf(access)) : _isForm);
+                : named is MemberAccessExpressionNode access ? MayBeOfTheModule(ReceiverOf(access), handler.Reader) : ReferenceEquals(this, handler.Reader));
+
+    // an object that nothing is known of may be one of the reader's module, which is the form or a class.
+    private bool MayBeOfTheModule(ExpressionNode? receiver, FormPortCode reader)
+        => reader._isForm ? MayBeOfTheForm(receiver)
+            : receiver is null or InstanceExpressionNode ? ReferenceEquals(this, reader)
+            : !IsOfAnotherClass(receiver) && NameOccurrences.SymbolOf(_context, new SemanticId(reader._module.Module)) is not VBStandardModuleSymbol;
 
     // the test that the RDForms event stands for the handler's legacy event, on the control the group is of, or the form (Me), or the element of the array
     // that raised it; an empty test for every raise, and none for a condition the port does not know.
@@ -767,22 +817,26 @@ internal sealed partial class FormPortCode
         }
 
         lines.Add("End Sub");
-        return _newLine + string.Join(_newLine, lines);
+        return _newLine.Value + string.Join(_newLine.Value, lines);
     }
 
     // what is left of a renamed handler's old name where the port cannot tell what it calls.
-    private static FormCodeWarning Renamed(string handler, HandlerMoves moves)
-        => new(FormCodeEffect.Fails, "HandlerRenamed", handler, moves.OldNames[handler]);
+    private FormCodeWarning Renamed(string handler, HandlerMoves moves)
+        => new(FormCodeEffect.Fails, "HandlerRenamed", handler, NewNameOf(handler, moves) ?? moves.OldNames[handler].Values.First());
 
-    // a name bound to a handler the port renames, written in any module, and Me's member of its name in the form's module: its new name. One bound to nothing
-    // that may be the form's, or a handler's old name in a string or in an expression that is not analyzed, stays, with a warning.
+    // the new name of a handler of the module; none for one of another module.
+    private string? NewNameOf(string handler, HandlerMoves moves) => moves.OldNames.GetValueOrDefault(handler)?.GetValueOrDefault(_module.Module.AbsoluteUri);
+
+    // a name bound to a handler the port renames, written in any module, and Me's member of its name in the handler's module: its new name. One bound to nothing
+    // that may be the handler's object, or a handler's old name in a string or in an expression that is not analyzed, stays, with a warning.
     private FormCodeUse? RenamedUse(ExpressionNode node, SimpleNameExpressionNode name, ExpressionNode? receiver, HandlerMoves moves)
     {
-        if (!moves.OldNames.TryGetValue(name.IdentifierName, out var newName))
+        if (!moves.OldNames.ContainsKey(name.IdentifierName))
         {
             return null;
         }
 
+        var newName = NewNameOf(name.IdentifierName, moves);
         if (_bindings.Value(node) is { } binding)
         {
             return moves.Renamed.TryGetValue(binding, out var renamed)
@@ -790,14 +844,14 @@ internal sealed partial class FormPortCode
                 : null;
         }
 
-        // Me's member of the name, in the form's module, is the handler: no other member of the form has its name.
-        if (_isForm && node is MemberAccessExpressionNode && receiver is InstanceExpressionNode)
+        // Me's member of the name, in the handler's module, is the handler: no other member has its name.
+        if (newName is not null && node is MemberAccessExpressionNode && receiver is InstanceExpressionNode)
         {
             return new(name.SourceLocation.Uri, name.SourceLocation.Range, name.IdentifierName, [new(name.SourceLocation.Uri, name.SourceLocation.Range, "", "", newName)]);
         }
 
-        // an unqualified name that is bound to nothing in another module is not a procedure of the form.
-        return (node is MemberAccessExpressionNode ? MayBeOfTheForm(receiver) : _isForm)
+        // an unqualified name that is bound to nothing in another module is not a procedure of the handler's.
+        return (node is MemberAccessExpressionNode ? MayBeOfTheForm(receiver) : newName is not null)
             ? Use(name, name.IdentifierName, [], Renamed(name.IdentifierName, moves))
             : null;
     }

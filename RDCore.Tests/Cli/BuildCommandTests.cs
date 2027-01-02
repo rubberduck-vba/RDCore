@@ -424,6 +424,50 @@ public sealed class BuildCommandTests
         Assert.Contains(NativeLicense, notices);
     }
 
+    // the picture is the program's: it is in its assembly. One that is not there is no program.
+    [TestMethod]
+    [DataRow(true, DisplayName = "its picture is there")]
+    [DataRow(false, DisplayName = "its picture is not there")]
+    public async Task AProgramWithAFormThatNamesAPicture_CarriesIt_OrIsNotBuilt(bool isThere)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        // rdc registers the reader of RDForms documents as it starts.
+        RDCore.SDK.Workspace.Forms.FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
+        var picture = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Icon(1, 16);
+        var fileSystem = WithTheFormsHost(Files(("Program.bas", Program), ("Form1.rdform", Module("Form1")), ("Form1.xaml",
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/2026.1/rdforms\" Name=\"Form1\" Width=\"100\" Height=\"100\" Icon=\"assets/app.ico\" />")), published: false);
+        fileSystem.File.WriteAllText(Path.Combine(Root, ProjectFile.FileName),
+            """{ "Version": "1.1", "ProjectInfo": { "Name": "Hello", "Modules": [ "Program.bas", "Form1.rdform" ] } }""");
+        if (isThere)
+        {
+            fileSystem.AddFile(Path.Combine(Root, "assets", "app.ico"), new MockFileData(picture));
+        }
+
+        var (command, messages) = Command(fileSystem);
+
+        var exit = await command.ExecuteAsync([Root, "--name", "Hello", "--output", Output, "--runtime", "win-x64"], CancellationToken.None);
+
+        var said = string.Join("; ", messages.Select(message => message.Text));
+        Assert.AreEqual(isThere ? 0 : 1, exit, said);
+        if (!isThere)
+        {
+            Assert.Contains("assets/app.ico", said);
+            Assert.IsFalse(fileSystem.File.Exists(Path.Combine(Output, "Hello.dll")));
+            return;
+        }
+
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var image = BuiltProgram.ImageOf(context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Hello.dll")))));
+            CollectionAssert.AreEqual(picture, image.Pictures.Single().Content);
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
     [TestMethod]
     public async Task ABuiltProgramForARuntimeRdcIsNotPublishedFor_CarriesNoNativeLibraryOfAnother()
     {
@@ -1232,6 +1276,29 @@ public sealed class BuildCommandTests
 
         Assert.AreEqual(0, built.Exit, built.Error);
         CollectionAssert.AreEqual(new[] { "ran" }, built.Output, built.Error);
+    }
+
+    // the unit of VB.Screen is in the project the program was built of, which it has with it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Pixels", "1")]
+    [DataRow("Twips", "15")]
+    public async Task TheBuiltProgram_ReadsTheScreenInTheUnitOfItsProject(string unit, string twipsPerPixel)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print Screen.TwipsPerPixelX", "End Sub")),
+            ("Form2.rdform", "Attribute VB_Name = \"Form2\"\r\n"),
+            ("Form2.xaml", "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form2\" Caption=\"Ported\" />\n"));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), $$"""
+            { "Version": "1.5", "ProjectInfo": { "Name": "Probe", "SourceProject": "Probe.vbp", "ScreenUnit": "{{unit}}",
+                "Modules": [ { "RelativeUri": "Program.bas" }, { "RelativeUri": "Form2.rdform" } ] } }
+            """);
+        var shipped = RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform;
+
+        var built = await BuildAndRunAsync(fileSystem, shipped, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
+
+        Assert.AreEqual(0, built.Exit, built.Error);
+        CollectionAssert.AreEqual(new[] { twipsPerPixel }, built.Output, built.Error);
     }
 
     // RDForms' Units is the platform's to compute: a program with no form calls it.

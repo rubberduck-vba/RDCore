@@ -228,6 +228,10 @@ public sealed class EnvironmentSessionProvider(
     // a composed program's: its sources are not where it runs, so its workspace folder need not exist, and what is said about that folder is detail.
     internal bool ComposedElsewhere { get; init; }
 
+    // the pictures the forms of a built or composed program name, as the build read them: none of its project's files is looked for where it runs. Null for a
+    // program run from its source, whose pictures are the files of its project.
+    internal IReadOnlyList<ProgramPicture>? Pictures { get; init; }
+
     private LogLevel WorkspaceFolderLogLevel => ComposedElsewhere ? LogLevel.Debug : LogLevel.Warning;
 
     // the environment the sessions are composed in: the one it was made with, until a composition says the settled one.
@@ -382,6 +386,9 @@ public sealed class EnvironmentSessionProvider(
         // an event that something outside the workspace raises while no program runs prints where this host says: said as it is printed, and kept.
         _session.Turn.EventScope = BeginEvent;
         Image = NewImage(logger);
+        Image.FormPictures = (module, form) => Pictures is { } pictures
+            ? ProgramPictures.OfProgram(pictures, module)
+            : ProgramPictures.OfProject(fileSystem, logger, module, form);
         Execution = new ProgramExecution(this, logger);
         Execution.SessionStopsChanged();
         ProjectName = project.Name;
@@ -394,8 +401,12 @@ public sealed class EnvironmentSessionProvider(
         ModuleCount = moduleCount;
         // App says the program is the workspace project, run from its folder; a built program says otherwise once it is composed.
         SessionApplication.Of(_session).Runs(project.Name, SessionFolderOf(workspaceRoot) ?? string.Empty);
+        // VB.Screen is in the unit of this project, which is the one that runs, whatever the projects it references say.
+        SessionScreen.Measures(_session, project.ScreenUnitIn(_environment.Language));
         // its forms' windows are an application named as App.Title is, the project's name until the program assigns another.
         Outside.Forms.ApplicationName = SessionApplication.Of(_session).Title;
+        // and its forms read and write numbers and dates as its own code does.
+        Outside.Forms.RegionalSettings = _session.Environment.Regional;
         // and its forms are light until the program says otherwise. The form host outlives a session, so it is told again, before it makes the first one.
         Outside.Forms.KeepSystemTheme = SessionApplication.Of(_session).KeepSystemTheme;
         EnterWorkspaceRoot(workspaceRoot);

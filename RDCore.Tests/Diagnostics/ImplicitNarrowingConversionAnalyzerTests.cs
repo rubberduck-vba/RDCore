@@ -81,6 +81,28 @@ public sealed class ImplicitNarrowingConversionAnalyzerTests
         CollectionAssert.DoesNotContain(Lines(findings), 11, "n = l is the same type");
     }
 
+    // MS-VBAL §6.1.2.3.1.16, §6.1.2.11.1.14, §6.1.2.11.1.22: a length, a position and an absolute value are no better known than what they are of.
+    [TestMethod]
+    public async Task ACallTypedByItsArgument_IsReportedLikeAVariableOfItsType()
+    {
+        var findings = await FindAsync("""
+            Attribute VB_Name = "Program"
+            Option Explicit
+            Public Sub Work(ByVal s As String, ByVal v As Variant, ByVal l As Long)
+                Dim i As Integer
+                i = Len(s)
+                i = InStr(s, "a")
+                i = Len(v)
+                i = VBA.Len(s)
+                i = StrComp(s, "a")
+                i = Abs(l)
+                i = Abs(i)
+            End Sub
+            """);
+
+        CollectionAssert.AreEqual(new[] { 4, 5, 6, 7, 9 }, Lines(findings));
+    }
+
     [TestMethod]
     public async Task AKnownValueThatFitsAndLosesNothing_NeedsNoConversionFunction_ButOneThatLosesItsFraction_Does()
     {

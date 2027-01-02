@@ -233,9 +233,8 @@ public static class ObjectValueStaticSemantics
     // MS-VBAL §5.6: an expression classified as a variable - a variable or a parameter by its name, qualified by its module or not, a field of a record or a
     // public variable of a class, an element of an array. A constant, a call, a property, a literal and an operator's result are values. MS-VBA takes a
     // variable in parentheses as the variable, for Len (recorded in Excel).
-    private static bool DenotesAVariable(StaticEvaluationContext context, ExpressionNode expression) => expression switch
+    private static bool DenotesAVariable(StaticEvaluationContext context, ExpressionNode expression) => expression.WithoutParentheses() switch
     {
-        VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp } parenthesized => DenotesAVariable(context, parenthesized.Operand),
         SimpleNameExpressionNode name => IsAVariable(context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol),
         MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
             => IsAVariable(context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol),

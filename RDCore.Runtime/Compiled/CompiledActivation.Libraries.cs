@@ -52,7 +52,10 @@ public sealed partial class CompiledActivation
         out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        if (!TryCallLibrary(pc, library, receiver: null, count, first, second, third, firstValue, secondValue, thirdValue, out var payload) || ScalarKinds.Of(payload.Type) != kind)
+        if (!TryCallLibrary(pc, library, receiver: null, count, first, second, third, firstValue, secondValue, thirdValue, out var payload)
+            || ScalarKinds.Of(payload.Type) is var returned && returned != kind
+                // the size of a variable, which the library returns as a Long, and the call is an Integer of (RuntimeExpressionEvaluator.OfResultType).
+                && !(kind is ScalarKind.Integer && returned is ScalarKind.Long && payload.Integral is >= short.MinValue and <= short.MaxValue))
         {
             return false;
         }

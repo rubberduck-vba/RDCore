@@ -271,6 +271,7 @@ public sealed class RuntimeCallStackTests
         var sut = new RuntimeCallStack();
         var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
         var (first, second) = (new Light(Frame(storage)), new Light(Frame(storage)));
+        sut.TryPush(Frame(storage));
         foreach (var light in new[] { first, second })
         {
             Assert.IsTrue(sut.TryPushLight(light));
@@ -290,6 +291,7 @@ public sealed class RuntimeCallStackTests
         var sut = new RuntimeCallStack();
         var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
         var lights = Enumerable.Range(0, RuntimeCallStack.SparesAPlace + 1).Select(_ => new Light(Frame(storage))).ToArray();
+        sut.TryPush(Frame(storage));
         void Returns(Light light)
         {
             Assert.IsTrue(sut.TryPushLight(light));
@@ -320,6 +322,7 @@ public sealed class RuntimeCallStackTests
         var sut = new RuntimeCallStack();
         var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
         var lights = Enumerable.Range(0, RuntimeCallStack.SparesAPlace + 1).Select(_ => new Light(Frame(storage))).ToArray();
+        sut.TryPush(Frame(storage));
         foreach (var light in lights[..^1])
         {
             Assert.IsTrue(sut.TryPushLight(light));
@@ -327,7 +330,7 @@ public sealed class RuntimeCallStackTests
         }
 
         Assert.IsTrue(sut.TryPushLight(sut.TakeSpare(lights[^2].Code)!));
-        sut.AbandonTo(0);
+        sut.AbandonTo(1);
         Assert.IsTrue(sut.TryPushLight(lights[^1]));
         sut.PopLight();
 
@@ -335,6 +338,44 @@ public sealed class RuntimeCallStackTests
         {
             Assert.AreSame(light, sut.TakeSpare(light.Code));
         }
+    }
+
+    // a program ends when its last activation leaves the stack, whichever way that one does: none of its activations, which hold all the run was composed of,
+    // is kept for the next program.
+    [TestMethod]
+    [DataRow("returns without a frame")]
+    [DataRow("returns with its frame")]
+    [DataRow("is abandoned")]
+    public void WhenTheLastActivationLeaves_NoSpareIsKept(string last)
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var (main, callee) = (new Light(Frame(storage)), new Light(Frame(storage)));
+        Assert.IsTrue(sut.TryPushLight(main));
+        Assert.IsTrue(sut.TryPushLight(callee));
+        sut.PopLight();
+        Assert.AreSame(callee, sut.TakeSpare(callee.Code), "kept while the program runs");
+        Assert.IsTrue(sut.TryPushLight(callee));
+        sut.PopLight();
+
+        switch (last)
+        {
+            case "returns without a frame":
+                sut.PopLight();
+                break;
+            case "returns with its frame":
+                sut.MaterializeLights();
+                Assert.IsTrue(sut.TryPop(out _));
+                break;
+            default:
+                sut.AbandonTo(0);
+                break;
+        }
+
+        Assert.AreEqual(0, sut.Depth);
+        Assert.IsNull(sut.TakeSpare(main.Code), "main's");
+        Assert.IsTrue(sut.TryPushLight(main));
+        Assert.IsNull(sut.TakeSpare(callee.Code), "the callee's");
     }
 
     // what a program a CLR exception ended leaves on the stack, without a frame or with one, is let go of when the next starts: no activation of it is there

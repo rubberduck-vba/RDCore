@@ -101,11 +101,13 @@ internal static class DefaultMemberAccesses
             // that names the default member (`label.Caption = text`, `.Value = x` in a With block) assigns that member, and no object: the host states the
             // access of a member that is the default one as a default member's access, named or not.
             var unbound = !target.IsArray && IsUnbound(target.DeclaredType);
-            // the default member of an object given the target's argument list (b(1) = 5) is RDC00121's. Where the runtime pass states no access at the
-            // target, as of a target that is Nothing or a parameter, the static facts give the default member of the target's class.
+            // the default member of an object given the target's argument list (b(1) = 5) is RDC00121's, and of one given a name (b!key = 5) it is RDC00123's.
+            // Where the runtime pass states no access at the target, as of a target that is Nothing or a parameter, the static facts give the default member of
+            // the target's class.
             var found = unbound ? null : accesses.FirstOrDefault(access => access.Location.Range == targetRange
                 && access.MemberAccessOpSemanticFlags!.Value is var flags
-                && flags.HasFlag(MemberAccessOperationSemanticFlags.DefaultMember) && !flags.HasFlag(MemberAccessOperationSemanticFlags.ArgumentList)
+                && flags.HasFlag(MemberAccessOperationSemanticFlags.DefaultMember)
+                && (flags & (MemberAccessOperationSemanticFlags.ArgumentList | MemberAccessOperationSemanticFlags.DictionaryAccess)) == 0
                 && !Names(statement.Target, access.Member));
             var defaultMember = found is not null ? found.Member ?? string.Empty
                 : unbound || accesses.Any(stated => stated.Location.Range == targetRange) ? null
@@ -115,7 +117,15 @@ internal static class DefaultMemberAccesses
                 continue;
             }
 
-            yield return (statement, target, defaultMember, objectOperands.Contains(statement.Value.SourceLocation.Range));
+            // a property with a Property Let of its own is given the value: no default member of the object that it reads as takes it (MS-VBAL §5.4.3.8). An
+            // object assigned to it is still one that the code assigns without Set.
+            var valueIsAnObject = objectOperands.Contains(statement.Value.SourceLocation.Range);
+            if (!valueIsAnObject && target.Accessors.HasFlag(PropertyAccessors.Let))
+            {
+                continue;
+            }
+
+            yield return (statement, target, defaultMember, valueIsAnObject);
         }
     }
 
