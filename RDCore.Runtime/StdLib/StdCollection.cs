@@ -330,7 +330,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             keyText = text.Value;
             if (members.Find(keyText, session) is not null)
             {
-                return Error(VBRuntimeErrorId.KeyAlreadyAssociatedWithAnElementOfCollection, $"The key '{keyText}' is already in use.");
+                return KeyInUse(keyText);
             }
         }
 
@@ -349,6 +349,12 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             }
 
             insertAt += after is null ? 0 : 1;
+
+            // the default member of an object that is the position is code, which may have added a member with the key.
+            if (beside is VBObjectValue && keyText is not null && members.Find(keyText, session) is not null)
+            {
+                return KeyInUse(keyText);
+            }
         }
 
         // a member is the collection's own copy of what it was given, held in a cell of its own as an element is (an array is stored boxed).
@@ -449,6 +455,9 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
                 return Error(VBRuntimeErrorId.TypeMismatch, "A member is reached by its position, or by its key.");
         }
     }
+
+    private static VBRuntimeErrorInfo KeyInUse(string key)
+        => Error(VBRuntimeErrorId.KeyAlreadyAssociatedWithAnElementOfCollection, $"The key '{key}' is already in use.");
 
     // an optional argument that is not there arrives as nothing (the dispatcher turns Missing into nothing); an Empty that was passed is given, as it is
     // in Excel, where Before:=Empty is position 0 and a key of Empty is not a String.

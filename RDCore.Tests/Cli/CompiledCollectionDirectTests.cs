@@ -346,6 +346,15 @@ public sealed class CompiledCollectionDirectTests
             "    Debug.Print \"<\" & Name & \">\";",
             "    If Not Other Is Nothing Then Other.Add Name",
             "End Sub")),
+        ("Place", ModuleWorkspace.ClassModule("Place", "Option Explicit",
+            "Public Where As Long",
+            "Public Into As Collection",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_UserMemId = 0",
+            "    Debug.Print \"[at]\";",
+            "    If Not Into Is Nothing Then Into.Add 0, \"twin\"",
+            "    Value = Where",
+            "End Property")),
         ("Bag", ModuleWorkspace.ClassModule("Bag", "Option Explicit",
             "Public Items As Collection",
             "Private Kept As New Collection",
@@ -436,6 +445,37 @@ public sealed class CompiledCollectionDirectTests
             })]), ChangedClasses, expected: string.Concat(Failures.Select(each => $"{each.Error} {each.Error} 2;")));
         AssertNoneStepped(compiled, "Past0");
     }
+
+    // a position that is an object is the value of its default member, which is code of the program: it runs once, whether the call fails or not, and the key it
+    // adds itself is in use.
+    [TestMethod]
+    public async Task APositionThatIsAnObject_IsItsDefaultMember_WhichRunsOnce()
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As New Collection, P As New Place, I As Long",
+            "    For I = 1 To 10",
+            "        C.Add I",
+            "    Next",
+            "    P.Where = 70",
+            "    Drop C, P",
+            "    P.Where = 1",
+            "    Drop C, P",
+            "    Insert C, 50, \"first\", P",
+            "    Set P.Into = C",
+            "    Insert C, 60, \"twin\", P",
+            "    Debug.Print C(1) & \" \" & C(\"twin\")",
+            "End Sub",
+            "Private Sub Drop(ByVal C As Collection, ByVal Position As Variant)",
+            "    On Error Resume Next",
+            "    C.Remove Position",
+            "    Debug.Print Err.Number & \"/\" & C.Count & \" \";",
+            "End Sub",
+            "Private Sub Insert(ByVal C As Collection, ByVal Item As Long, ByVal Key As String, ByVal Position As Variant)",
+            "    On Error Resume Next",
+            "    C.Add Item, Key, Position",
+            "    Debug.Print Err.Number & \"/\" & C.Count & \" \";",
+            "End Sub"), ChangedClasses, expected: "[at]9/10 [at]0/9 [at]0/10 [at]457/11 50 0");
 
     // the collection is reached as any object is: a With, a variable of an object and of a module, one As New, one late bound, and a class of the workspace that has an Add.
     [TestMethod]
