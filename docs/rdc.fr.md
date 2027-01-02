@@ -346,11 +346,17 @@ le dossier du projet. Dans un projet qui en garde quelques-uns :
 |Code|Ce que fait le portage|
 |---|---|
 |Une ligne d'un module qui lit `Screen`, comme `n = Screen.Width`|Il la réécrit : `n = CSng(Screen.Width * 15)`.|
-|Une ligne d'un formulaire qui n'est pas porté, comme `Me.Left = (Screen.Width - Me.Width) / 2`|Il la laisse, avec un avertissement : les longueurs du formulaire sont encore en twips.|
+|Une ligne d'un formulaire qui n'est pas porté, comme `Me.Left = (Screen.Width - Me.Width) / 2`|Il la laisse, avec un avertissement qui dit quoi écrire : les longueurs du formulaire sont encore en twips. `Screen.Width / Screen.TwipsPerPixelX` est juste dans les deux unités, et n'a pas d'avertissement.|
 |Une ligne qui place avec `Screen` un formulaire tenu par une variable, comme `f.Left = (Screen.Width - f.Width) / 2`|Il la laisse, avec un avertissement. Elle est juste une fois tous les formulaires VB6 portés, et n'a alors pas d'avertissement.|
 
-Un module que liste aussi un autre projet de l'espace de travail n'a qu'un texte pour les deux. Quand le portage devrait réécrire ses lignes qui lisent
-`Screen`, et que l'unité de l'autre projet ne change pas, le portage est refusé et aucun fichier ne change.
+Un module que liste aussi un autre projet de l'espace de travail n'a qu'un texte pour les deux. Quand le portage qui fait passer un projet en
+pixels devrait le réécrire, et que l'unité de l'autre projet ne change pas, le portage est refusé et aucun fichier ne change. Tout autre portage réécrit le module. Si
+l'autre projet a des formulaires à lui qui ne sont pas portés, un avertissement nomme le projet et le module : donnez à ce projet sa propre copie du module, tel
+qu'il était avant le portage.
+
+Un programme a le `Screen` du projet qui est exécuté. Quand un projet en twips référence celui que vous portez en pixels, un avertissement le nomme, avec les
+fichiers dont les lignes qui lisent `Screen` donnent un autre résultat quand il est exécuté. `Screen` dans le code d'un formulaire RDForms est en pixels dans les
+deux, à moins d'être écrit `VB.Screen`.
 
 `--unit` est refusé pour les twips dans un projet RD-VBA, et pour l'autre unité dans un projet qui a déjà un formulaire RDForms.
 

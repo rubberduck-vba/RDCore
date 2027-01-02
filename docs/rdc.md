@@ -328,11 +328,15 @@ folder. In a project that keeps some of them:
 |Code|What the port does|
 |---|---|
 |A line of a module that reads `Screen`, such as `n = Screen.Width`|Rewrites it: `n = CSng(Screen.Width * 15)`.|
-|A line of a form that is not ported, such as `Me.Left = (Screen.Width - Me.Width) / 2`|Leaves it, with a warning: the form's lengths are still in twips.|
+|A line of a form that is not ported, such as `Me.Left = (Screen.Width - Me.Width) / 2`|Leaves it, with a warning that says what to write: the form's lengths are still in twips. `Screen.Width / Screen.TwipsPerPixelX` is right in both units, and has no warning.|
 |A line that uses `Screen` to place a form held in a variable, such as `f.Left = (Screen.Width - f.Width) / 2`|Leaves it, with a warning. It is right once every VB6 form is ported, and then it has no warning.|
 
-A module that another project of the workspace lists too has one text for both. When the port would rewrite its lines about `Screen`, and the unit of the
-other project does not change, the port is refused and no file changes.
+A module that another project of the workspace lists too has one text for both. When the port that changes a project to pixels would rewrite it, and
+the unit of the other project does not change, the port is refused and no file changes. Any other port rewrites the module. If the other project has forms of its
+own that are not ported, a warning names the project and the module: give that project its own copy of the module, as it was before the port.
+
+A program has the `Screen` of the project that is run. When a project in twips references the one you port in pixels, a warning names it, with the files whose
+lines about `Screen` give another result when it is run. `Screen` in the code of an RDForms form is in pixels in both, unless it is written `VB.Screen`.
 
 `--unit` is refused in an RD-VBA project for twips, and in a project that already has an RDForms form for the other unit.
 
