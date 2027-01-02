@@ -436,6 +436,11 @@ public sealed class StdLibSymbolReader
             member = member.With(StdLibSymbolProperties.Category, category.Category);
         }
 
+        if ((method.GetCustomAttribute<StdLibCompiledAttribute>() ?? method.DeclaringType!.GetCustomAttribute<StdLibCompiledAttribute>()) is { } compiled)
+        {
+            member = member.With(StdLibSymbolProperties.Result, compiled.Result);
+        }
+
         // the default member of a class, and its enumeration member, are found by the id they carry - as the attributes of a workspace class say.
         if (attribute is { UserMemId: not StdLibMemberAttribute.NoUserMemId })
         {

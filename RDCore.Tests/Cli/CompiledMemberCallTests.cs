@@ -178,8 +178,8 @@ public sealed class CompiledMemberCallTests
             "    Next",
             "End Function"), "Counted", recoveries: 0, direct: 12);
 
-    // a call on Nothing raises error 91: the interpreter makes it, as a support call, and the handler is given the error. Err.Number is compiled code's
-    // to read, and Err.Clear is a support call too.
+    // a call on Nothing raises error 91: the interpreter makes it, as a support call, and the handler is given the error. Err.Number and
+    // Err.Clear are compiled code's.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task ACallOnNothing_IsMadeByTheInterpreter_WhichRaisesTheError()

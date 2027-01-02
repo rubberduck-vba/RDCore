@@ -35,6 +35,21 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
+    /// <c>Err.Clear</c> (MS-VBAL §6.1.3.2.1.1): the session's error object cleared, as its own member clears it. Not under a debugger that observes member
+    /// accesses: the interpreter calls it then, and reports the access.
+    /// </summary>
+    public bool TryClearErr()
+    {
+        if (_executor.Observation is not null)
+        {
+            return false;
+        }
+
+        StdLib.ErrObject.Clear(_session);
+        return true;
+    }
+
+    /// <summary>
     /// Reads the public variable numbered <paramref name="number"/> of the body (MS-VBAL §5.6.12), of the object the variable whose cell is
     /// <paramref name="cell"/> refers to: the variable the object's class has for it is found as the interpreter finds it (<c>EvaluateBoundMember</c>), and
     /// read in its cell. Not under a debugger that observes member accesses, not when the variable holds <c>Nothing</c> (error 91, which the interpreter

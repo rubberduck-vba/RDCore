@@ -13,6 +13,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// Formalizes the public interface of the standard library <c>VBA.Math</c> module.
 /// </remarks>
 [StdLibModule]
+[StdLibCompiled]
 public interface IStdMathModule
 {
     #region 6.1.2.10.1 StdMath: Public Functions
@@ -86,6 +87,7 @@ public interface IStdMathModule
     /// </list>
     /// </param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.DrawnOnce)]
     RuntimeSemanticsEvaluationResult<VBSingleValue> Rnd(VBVariantValue? Number = default);
 
     /// <summary>

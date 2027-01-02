@@ -28,11 +28,25 @@ internal sealed partial class ProcedureAnalysis
     private static readonly string ErrNumber = Target<IStdErrClass>(nameof(IStdErrClass.Number), 0);
     private static readonly string ErrDescription = Target<IStdErrClass>(nameof(IStdErrClass.Description), 0);
     private static readonly string ErrSource = Target<IStdErrClass>(nameof(IStdErrClass.Source), 0);
+    private static readonly string ErrClear = Target<IStdErrClass>(nameof(IStdErrClass.Clear), 0);
 
     private static bool IsErrMember(BoundMember member, string target)
-        => member is { Owner: BoundName { Symbol: VBFunctionMemberSymbol err }, Member: VBPropertyGetMemberSymbol read, Arguments: null, IsLateBound: false }
-            && StandardLibrary.IsLibraryMember(err) && err.GetProperty(SymbolProperties.ExternalTarget) == ErrFunction
-            && read.GetProperty(SymbolProperties.ExternalTarget) == target;
+        => member is { Owner: BoundName { Symbol: var err }, Member: VBPropertyGetMemberSymbol read, Arguments: null, IsLateBound: false }
+            && IsLibraryErr(err) && read.GetProperty(SymbolProperties.ExternalTarget) == target;
+
+    // Err.Clear (MS-VBAL §6.1.3.2.1.1), of the standard library's Err, by its name or qualified.
+    private static bool IsErrClear(BoundMember member)
+        => member is { Member: VBProcedureMemberSymbol called, Arguments: null, IsLateBound: false }
+            && member.Owner switch
+            {
+                BoundName { Symbol: var err } => IsLibraryErr(err),
+                BoundQualifiedName { Member: var err } => IsLibraryErr(err),
+                _ => false,
+            }
+            && called.GetProperty(SymbolProperties.ExternalTarget) == ErrClear;
+
+    private static bool IsLibraryErr(Symbol symbol)
+        => symbol is VBFunctionMemberSymbol err && StandardLibrary.IsLibraryMember(err) && err.GetProperty(SymbolProperties.ExternalTarget) == ErrFunction;
 
     /// <summary>
     /// The public variables of objects the body reads, by the number compiled code knows each by: each as it is written, and the kind it is read in.

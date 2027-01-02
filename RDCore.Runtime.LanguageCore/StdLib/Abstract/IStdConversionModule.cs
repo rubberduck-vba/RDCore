@@ -14,6 +14,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// Formalizes the public interface of the standard library <c>VBA.Conversion</c> module.
 /// </remarks>
 [StdLibModule]
+[StdLibCompiled]
 public interface IStdConversionModule
 {
     /// <summary>
@@ -88,6 +89,7 @@ public interface IStdConversionModule
     /// </remarks>
     /// <param name="expression">Any <em>data value</em>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Other)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> CDec(VBVariantValue expression);
 
 
@@ -170,6 +172,7 @@ public interface IStdConversionModule
     /// <param name="expression">Any <em>data value</em>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibInline]
+    [StdLibCompiled(StdLibResult.Argument)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> CVar(VBVariantValue expression);
 
     /// <summary>
@@ -180,6 +183,7 @@ public interface IStdConversionModule
     /// </remarks>
     /// <param name="expression">Any <em>data value</em>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Other)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> CVErr([StdLibValue] VBVariantValue expression);
 
     /// <summary>

@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -118,4 +119,54 @@ internal sealed partial class ProcedureAnalysis
 
         return new LibraryMemberNode(library, receiver, values, syntax) { WithAt = with, ReceiverField = held };
     }
+
+    // whether symbol is the Add or the Remove of a Collection (MS-VBAL §6.1.3.1.2), which change the object they are called on.
+    internal static bool ChangesACollection(Symbol symbol)
+        => symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && (target == StdCollection.AddKey || target == StdCollection.RemoveKey)
+            && StandardLibrary.IsLibraryMember(symbol);
+
+    // a call statement of the Add or the Remove of a Collection, bound early, on an object compiled code reaches (ReceiverOf). Each argument is given as a
+    // function of the standard library is given one (LibraryArgumentsOf); the item added can be an object too, as a Set is given one, and is not read for its
+    // default member. None inside an instruction that calls inside an expression (an item New makes, or a function returns), nor for an argument compiled
+    // code does not give: the statement is then a support call.
+    private CollectionCallStep? CollectionCallOf(int offset, BoundMember call)
+    {
+        if (_nesting is not null || call is not { IsLateBound: false, DeclaredClass: not null, Member: { } member, BoundArguments: { } arguments }
+            || !ChangesACollection(member) || ReceiverOf(call) is not { } receiver)
+        {
+            return null;
+        }
+
+        var parameters = MemberParameters.Of(member).RemoveAt(0);
+        var given = new VariantNode?[parameters.Length];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var argument = arguments[i];
+            if (argument.Passing is ArgumentPassing.Omitted)
+            {
+                continue;
+            }
+
+            if (i == 0 && argument is { Passing: ArgumentPassing.Value, Value: { } item } && ObjectGivenBy(item) is { } held)
+            {
+                given[i] = held;
+                continue;
+            }
+
+            if (LibraryArgumentsOf([parameters[i]], [argument]) is not [var value])
+            {
+                return null;
+            }
+
+            given[i] = value;
+        }
+
+        Libraries.Add(new CompiledLibraryCall(member, parameters, call.Expression.SourceLocation) { OnAnObject = true });
+        return new CollectionCallStep(offset, Libraries.Count - 1, given, receiver.Slot, receiver.WithAt, receiver.Field);
+    }
+
+    private VariantObjectNode? ObjectGivenBy(BoundNode value)
+        => ObjectFieldOf(value) is { } place ? new VariantObjectNode(new ObjectFieldNode(place))
+            : TryHeldObject(value, out var slot) ? new VariantObjectNode(slot is { } held ? new ObjectSlotOperand(held) : null)
+            : null;
 }

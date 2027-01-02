@@ -172,6 +172,32 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CompareText))!);
     }
 
+    // the bool of a text matched against a pattern, on the stack (CompiledActivation.TryLike, TryLikeConstant): what reaches an invalid element of the
+    // pattern goes to failure, with nothing on the stack, and the interpreter raises error 93.
+    private void EmitLike(LikeNode like, Label failure)
+    {
+        var ahead = EmitAhead(like.Ahead, failure);
+        var text = EmitCharactersInto(like.Left, failure);
+        var pattern = like.Pattern < 0 ? EmitTextInto(like.Right, failure) : null;
+        ForgetAhead(ahead);
+        var isMatch = _il.DeclareLocal(typeof(bool));
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldloc, text);
+        if (pattern is not null)
+        {
+            _il.Emit(OpCodes.Ldloc, pattern);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldc_I4, like.Pattern);
+        }
+
+        _il.Emit(OpCodes.Ldloca, isMatch);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(pattern is not null ? nameof(CompiledActivation.TryLike) : nameof(CompiledActivation.TryLikeConstant))!);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        _il.Emit(OpCodes.Ldloc, isMatch);
+    }
+
     // the text an expression of Strings is, in a local of its own; a String whose cell holds no text compiled code reads goes to failure, with nothing on the
     // stack, and given what was evaluated before it when a call inside the statement was made (Fail).
     private LocalBuilder EmitTextInto(TextNode node, Label failure)
@@ -337,10 +363,6 @@ internal sealed partial class ProcedureEmitter
                 EmitIntrinsicText(typed, text, failure);
                 break;
 
-            case LibraryTextNode library:
-                EmitLibraryText(library, text, failure);
-                break;
-
             case LibraryVariantTextNode converting:
                 EmitLibraryVariantText(converting, text, failure);
                 break;
@@ -415,40 +437,9 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(_knowingAt)));
     }
 
-    // the texts of the arguments, each evaluated into a local before anything is called; then the call (CompiledActivation.TryCallLibraryText), of which an
-    // error, or what is no String compiled code holds, gives the interpreter the call.
-    private void EmitLibraryText(LibraryTextNode node, LocalBuilder text, Label failure)
-    {
-        var arguments = new LocalBuilder[node.Arguments.Count];
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            arguments[i] = EmitTextInto(node.Arguments[i], failure);
-        }
-
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, _knowingAt);
-        _il.Emit(OpCodes.Ldc_I4, node.Library);
-        _il.Emit(OpCodes.Ldc_I4, arguments.Length);
-        for (var i = 0; i < 3; i++)
-        {
-            if (i < arguments.Length)
-            {
-                _il.Emit(OpCodes.Ldloc, arguments[i]);
-            }
-            else
-            {
-                _il.Emit(OpCodes.Ldnull);
-            }
-        }
-
-        _il.Emit(OpCodes.Ldloca, text);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryCallLibraryText),
-            [typeof(int), typeof(int), typeof(int), typeof(string), typeof(string), typeof(string), typeof(string).MakeByRefType()])!);
-        _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(_knowingAt)));
-    }
-
     // the arguments evaluated as a call of a function that returns a Variant evaluates them (EmitLibraryArguments); then the call
-    // (CompiledActivation.TryCallLibraryVariantText). An error, or a result other than a String compiled code holds, gives the interpreter the call.
+    // (CompiledActivation.TryCallLibraryVariantText). An error, or a result other than a String compiled code holds, gives the interpreter the call, in that
+    // instruction alone: the program did not wait in the function.
     private void EmitLibraryVariantText(LibraryVariantTextNode node, LocalBuilder text, Label failure)
     {
         var offset = _knowingAt;
@@ -456,6 +447,6 @@ internal sealed partial class ProcedureEmitter
         LoadLibraryArguments(offset, node.Library, payloads, values);
         _il.Emit(OpCodes.Ldloca, text);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryCallLibraryVariantText))!);
-        _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+        _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(offset)));
     }
 }

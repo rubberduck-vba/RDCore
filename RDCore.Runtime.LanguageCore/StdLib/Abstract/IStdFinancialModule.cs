@@ -20,6 +20,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// </para>
 /// </remarks>
 [StdLibModule]
+[StdLibCompiled]
 public interface IStdFinancialModule
 {
     #region 6.1.2.6.1 StdFinancial: Public Functions

@@ -472,7 +472,7 @@ public sealed class CompiledSteppingTests
             $"{reason.Kind} {reason.Detail}");
     }
 
-    // in a loop whose other instructions the interpreter runs alone - a read of Erl, a library function compiled code does not call, and a For Each's
+    // in a loop whose other instructions the interpreter runs alone - a call of Choose, which takes a ParamArray, and a For Each's
     // Next, which the interpreter runs for compiled code - a Let of the function's Variant result, or of a public variable of an object, is what compiled
     // code does at each pass: the procedure is compiled for it.
     [TestMethod]
@@ -492,7 +492,7 @@ public sealed class CompiledSteppingTests
             "    Items.Add 3",
             "    Set Box = New Counter",
             "    For Each Item In Items",
-            "        N = Erl",
+            "        N = Choose(1, 2)",
             $"        {statement}",
             "    Next",
             "    Counted = Counted + Box.N",
@@ -500,6 +500,6 @@ public sealed class CompiledSteppingTests
         var compiled = run["Counted"];
         Assert.IsNotNull(compiled.Body, string.Join("; ", compiled.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
         var stepped = string.Join("; ", compiled.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location?.Range.Start.Line}"));
-        Assert.IsTrue(compiled.Stepped.Any(reason => reason.Location?.Range.Start.Line == 11), $"the read of Erl is stepped: {stepped}");
+        Assert.IsTrue(compiled.Stepped.Any(reason => reason.Location?.Range.Start.Line == 11), $"the call of Choose is stepped: {stepped}");
     }
 }

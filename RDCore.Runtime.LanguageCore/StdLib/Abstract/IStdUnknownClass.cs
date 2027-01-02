@@ -8,7 +8,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// (<c>Property Get NewEnum() As IUnknown</c> with <c>VB_UserMemId = -4</c>, <strong>MS-VBAL §5.4.2.4</strong>), which is how every VBA class that wraps a collection
 /// is written. An object of any class is compatible with it in a <c>Set</c> assignment, as one is with <c>Object</c>.
 /// </remarks>
-[StdLibClass("IUnknown", IsCreatable = false)]
+[StdLibClass("IUnknown", IsCreatable = false, IsExtensible = true)]
 public interface IStdUnknownClass
 {
 }

@@ -364,10 +364,10 @@ internal sealed partial class ProcedureAnalysis
 
     // whether compiled code gains anything in a body that steps instructions. A loop that holds an instruction it steps, a loop around another included,
     // stays compiled only when compiled code does something at each pass (a Let, a call, a Property Let or Set of an object included, a RaiseEvent, a GoSub,
-    // a condition, a Case it compares and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print), which saves
-    // more than a step around the rest costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs
-    // for compiled code. What another loop does saves nothing of this one's passes: a loop without a gain is left to the interpreter (InterpretedLoops), and
-    // the body is compiled when it has a gain outside. When it steps nothing in a loop, anything at all will do.
+    // a condition, a Case it compares and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print,
+    // an Err.Clear), which saves more than a step around the rest costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's
+    // Next, which the interpreter runs for compiled code. What another loop does saves nothing of this one's passes: a loop without a gain is left to the
+    // interpreter (InterpretedLoops), and the body is compiled when it has a gain outside. When it steps nothing in a loop, anything at all will do.
     private bool GainsAnything(InstructionList list)
     {
         var loops = new List<(int First, int Last)>();
@@ -397,7 +397,7 @@ internal sealed partial class ProcedureAnalysis
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep
+            or PrintStep or LibraryCallStep or CollectionCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep or ErrClearStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var stepping = loops.Where(loop => AnyIn(loop, step => step is SteppedStep)).ToList();
         var left = stepping.Where(loop => !AnyIn(loop, Gains)).ToList();
@@ -655,6 +655,8 @@ internal sealed partial class ProcedureAnalysis
                     // a Declare of a library the policy trusts, given its arguments or none (ProcedureAnalysis.Declares.cs).
                     var declared when NativeCallOf(instruction.Offset, declared, CallStep.NoResult, resultKind: null) is { } native => native,
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
+                    BoundMember member when IsErrClear(member) => new ErrClearStep(instruction.Offset),
+                    BoundMember collection when CollectionCallOf(instruction.Offset, collection) is { } changed => changed,
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
                         when BareCallOf(named, instruction.Offset, CallUse.Statement, resultKind: null, call.Callee) is { } bare => bare,
@@ -863,6 +865,11 @@ internal sealed partial class ProcedureAnalysis
                     return LibraryMemberOf(assigned) is { } resultMember ? new LibraryMemberLetStep(offset, Slot: null, resultMember) : null;
                 }
 
+                if (IsLibraryWhole(assigned))
+                {
+                    return LibraryWholeOf(assigned) is { } resultWhole ? new LibraryMemberLetStep(offset, Slot: null, resultWhole) : null;
+                }
+
                 return Dynamic(assigned) is { } resultValue ? new VariantResultLetStep(offset, resultValue) : null;
 
             // a Variant is assigned the payload as it is, of its own type (MS-VBAL §5.5.1.2.12), as TryAssignUnboxed assigns it - or what a call
@@ -876,6 +883,11 @@ internal sealed partial class ProcedureAnalysis
                 if (IsLibraryMemberCall(assigned))
                 {
                     return LibraryMemberOf(assigned) is { } slotMember ? new LibraryMemberLetStep(offset, variantSlot, slotMember) : null;
+                }
+
+                if (IsLibraryWhole(assigned))
+                {
+                    return LibraryWholeOf(assigned) is { } slotWhole ? new LibraryMemberLetStep(offset, variantSlot, slotWhole) : null;
                 }
 
                 // an array variable, which the Variant is given a copy of (MS-VBAL §5.5.1.2.12): the runtime's Let, which copies it, and lets go of what the
@@ -925,6 +937,11 @@ internal sealed partial class ProcedureAnalysis
                 }
 
                 return Text(assigned) is { } resultText ? new TextResultLetStep(offset, resultText) : null;
+
+            // an array of a scalar type or of Strings, assigned the array a function of the standard library returns (Split), or the bytes of its text (StrConv),
+            // as the interpreter assigns it. An array of Variants or of objects, whose Let may let go of an object, is the interpreter's.
+            case BoundVariable variable when IsLibraryWhole(assigned) && ArrayOf(variable) is { Slot: >= 0 and var arraySlot, Class: ElementClass.Scalar or ElementClass.Text }:
+                return LibraryWholeOf(assigned) is { } arrayWhole ? new LibraryMemberLetStep(offset, Slot: null, arrayWhole) { Array = arraySlot } : null;
 
             // a property of the class whose code runs, named alone: its Property Let called with the value, or assigned what a call returns once the call
             // returned, as the interpreter assigns it.
@@ -2108,6 +2125,10 @@ internal sealed partial class ProcedureAnalysis
             // operation on payloads, so its result is not an operand of a Variant operation.
             case BoundBinary { Plan: { IsDeferred: true } } joined when ComparesJoinedText(joined):
                 return CompareText(joined) is { } textComparison ? new VariantOfNode(textComparison) : null;
+
+            // MS-VBAL §5.6.9.6: Like of a Variant, matched as the text its value is let-coerced to; of Null, which has none, it is the interpreter's.
+            case BoundBinary { Plan: { IsDeferred: true, Operator: Tokens.CompareLikeOp } } like:
+                return LikeOf(like) is { } matched ? new VariantOfNode(matched) : null;
 
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
                 // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.

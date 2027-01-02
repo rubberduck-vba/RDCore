@@ -11,7 +11,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// Its class has no name in VB6 (<c>TypeName(Forms)</c> is <c>Object</c>), and it is reached late-bound through the VB library's global <c>Forms</c>. It has
 /// no keys, and no <c>Add</c> or <c>Remove</c>: a member it does not have is error 438, as for any late-bound member that is missing.
 /// </remarks>
-[StdLibClass("_Forms", IsCreatable = false, TypeName = "Object")]
+[StdLibClass("_Forms", IsCreatable = false, IsExtensible = true, TypeName = "Object")]
 public interface IStdFormsClass
 {
     /// <summary>

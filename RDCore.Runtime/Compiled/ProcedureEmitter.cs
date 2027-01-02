@@ -561,6 +561,13 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Brfalse, WalkBackAt(onError.Offset));
                 break;
 
+            // the session's error object cleared where the session holds it; under a debugger that observes member accesses, by the interpreter.
+            case ErrClearStep errClear:
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryClearErr))!);
+                _il.Emit(OpCodes.Brfalse, RecoverAt(errClear.Offset));
+                break;
+
             case GoSubStep goSub:
                 // a subroutine above its GoSub is a back edge, which a program that never returns from it would go round forever.
                 if (goSub.Target <= goSub.Offset)
@@ -670,6 +677,14 @@ internal sealed partial class ProcedureEmitter
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 var assigned = _il.DefineLabel();
                 EmitLibraryMemberCall(memberLet.Call, value, failure, assigned);
+                if (memberLet.Array is { } array)
+                {
+                    _il.Emit(OpCodes.Br, failure);
+                    _il.MarkLabel(assigned);
+                    EmitArrayCell(array, unread: null);
+                    break;
+                }
+
                 EmitVariantWrite(memberLet.Slot, value, failure, assigned);
                 break;
             }
@@ -732,6 +747,10 @@ internal sealed partial class ProcedureEmitter
 
             case LibraryCallStep libraryCall:
                 EmitLibraryStatement(libraryCall);
+                break;
+
+            case CollectionCallStep collectionCall:
+                EmitCollectionCall(collectionCall);
                 break;
 
             case NativeCallStep native:
@@ -1775,7 +1794,7 @@ internal sealed partial class ProcedureEmitter
         }
         else if (next.Kind is ScalarKind.Double or ScalarKind.Date)
         {
-            stepped = EmitExactOperation(Tokens.AdditionOp, new OperandNode(counter, next.Kind), new OperandNode(new Operand(loop.Step, 0, 0), next.Kind),
+            stepped = EmitStoredOperation(Tokens.AdditionOp, new OperandNode(counter, next.Kind), new OperandNode(new Operand(loop.Step, 0, 0), next.Kind),
                 next.Kind, failure);
         }
         else
@@ -1905,7 +1924,7 @@ internal sealed partial class ProcedureEmitter
         TemporaryNode temporary => ReadsVariant(temporary.Value),
         LibraryCallNode library => library.Arguments.Any(argument => argument is not VariantOfNode { Value: var value } || ReadsVariant(value)),
         IntrinsicNode intrinsic => intrinsic.Arguments.Any(argument => argument is TextArgumentNode || ReadsVariant(argument)),
-        TextCompareNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
+        TextOperationNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
         _ => false,
     };
 
@@ -2503,7 +2522,7 @@ internal sealed partial class ProcedureEmitter
             {
                 var assign = TakeAssignsOnError();
                 var ahead = EmitAhead(operation.Ahead, failure);
-                var value = EmitExactOperation(operation.Token, left.Operand, right.Operand, store.Kind, failure, RaisedAt(store, assign), assign);
+                var value = EmitStoredOperation(operation.Token, left.Operand, right.Operand, store.Kind, failure, RaisedAt(store, assign), assign);
                 ForgetAhead(ahead);
                 return value;
             }
@@ -2621,6 +2640,10 @@ internal sealed partial class ProcedureEmitter
 
             case TextCompareNode compared:
                 EmitTextCompare(compared, failure);
+                return AsBoolean();
+
+            case LikeNode like:
+                EmitLike(like, failure);
                 return AsBoolean();
 
             // a comparison of Variants of the subtypes they are speculated to hold is the comparison of their payloads (TryCompare), and a Variant of the
@@ -2949,13 +2972,12 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // a payload of a kind whose every value is a Double: what an extended operation of two of them is computed in Double for, when its result is exact.
+    // a payload of a kind whose every value is a Double: what one operation of two of them, stored, is computed in Double for (EmitStoredOperation).
     private static bool IsExactlyDouble(ScalarKind kind) => kind is not (ScalarKind.LongLong or ScalarKind.Currency);
 
-    // one operation of two payloads stored as a Double or a Date: computed in Double when that is what the extended format stores - a product or a quotient
-    // that is exact (Extended.TryMultiplyExactly, TryDivideExactly), a sum or a difference stored as its nearest Double (Extended.TryAddStored); in the
-    // extended format otherwise, from the same operands.
-    private Operand EmitExactOperation(string token, PayloadNode left, PayloadNode right, ScalarKind kind, Label failure, int site = -1,
+    // one operation of two payloads stored as a Double or a Date: computed in Double when the extended format stores the Double nearest its result
+    // (Extended.TryAddStored and its like); in the extended format otherwise, from the same operands.
+    private Operand EmitStoredOperation(string token, PayloadNode left, PayloadNode right, ScalarKind kind, Label failure, int site = -1,
         Action<Operand>? assign = null)
     {
         var l = EmitPayload(left, failure);
@@ -2971,8 +2993,8 @@ internal sealed partial class ProcedureEmitter
         {
             Tokens.AdditionOp => nameof(Compiled.Extended.TryAddStored),
             Tokens.SubtractionOp => nameof(Compiled.Extended.TrySubtractStored),
-            Tokens.MultiplicationOp => nameof(Compiled.Extended.TryMultiplyExactly),
-            _ => nameof(Compiled.Extended.TryDivideExactly),
+            Tokens.MultiplicationOp => nameof(Compiled.Extended.TryMultiplyStored),
+            _ => nameof(Compiled.Extended.TryDivideStored),
         })!);
         _il.Emit(OpCodes.Brfalse, extended);
         if (kind is ScalarKind.Date)

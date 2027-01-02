@@ -19,7 +19,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// one is a run-time error of its own (<c>5017</c> to <c>5021</c>). <strong>RD-VBAL §6.2</strong> says what each construct is.
 /// </para>
 /// </remarks>
-[StdLibClass(ProgId = "VBScript.RegExp", IsExtensible = false)]
+[StdLibClass(ProgId = "VBScript.RegExp")]
 public interface IStdRegExpClass
 {
     #region Public Properties
@@ -130,7 +130,7 @@ public interface IStdRegExpClass
 /// Its members are numbered from <c>0</c>. <see cref="Item"/> is the default member of the class, so <c>m(0)</c> is <c>m.Item(0)</c>, and a <c>For Each</c>
 /// over it enumerates the matches in the order they are in the text. Only <c>RegExp.Execute</c> makes one.
 /// </remarks>
-[StdLibClass(IsCreatable = false, IsExtensible = false)]
+[StdLibClass(IsCreatable = false)]
 public interface IStdMatchCollectionClass
 {
     /// <summary>
@@ -168,7 +168,7 @@ public interface IStdMatchCollectionClass
 /// <see cref="Value"/> is the default member of the class, so a match is the text it matched where a value is wanted. Its properties are read-only: an
 /// assignment to one is error <c>450</c>. Only a <c>MatchCollection</c> makes one.
 /// </remarks>
-[StdLibClass(IsCreatable = false, IsExtensible = false)]
+[StdLibClass(IsCreatable = false)]
 public interface IStdMatchClass
 {
     /// <summary>
@@ -208,7 +208,7 @@ public interface IStdMatchClass
 /// can be empty, or <c>Empty</c> for a group that took no part in the match (<c>(a)|(b)</c> matching <c>"b"</c>). A group inside a repetition is what it
 /// matched last. <see cref="Item"/> is the default member of the class. Only a <c>Match</c> makes one.
 /// </remarks>
-[StdLibClass(IsCreatable = false, IsExtensible = false)]
+[StdLibClass(IsCreatable = false)]
 public interface IStdSubMatchesClass
 {
     /// <summary>

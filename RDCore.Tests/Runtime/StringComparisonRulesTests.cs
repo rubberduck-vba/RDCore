@@ -118,6 +118,27 @@ public sealed class StringComparisonRulesTests
         Assert.IsTrue(sut.Equals(null, string.Empty), "and so does equality");
     }
 
+    [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("tr-TR")]
+    [DataRow("fr-CA")]
+    [DataRow("da-DK")]
+    [DataRow("de-DE")]
+    [DataRow("hu-HU")]
+    [DataRow("ja-JP")]
+    public void Comparer_InTextMode_GivesEqualTextsOneHash(string culture)
+    {
+        // a dictionary finds a key by its hash first: two texts that are equal with two hashes would be two keys.
+        var sut = new StringComparisonRules(OptionCompare.Text, CultureInfo.GetCultureInfo(culture)).Comparer;
+        string[] texts = ["", "\u00AD", "\0", "\u200B", "i", "I", "\u0130", "\u0131", "i\u0307", "ss", "SS", "\u00DF", "\u1E9E", "ae", "\u00C6", "\u00E6", "oe", "\u0152", "th", "\u00DE",
+            "fi", "\uFB01", "st", "\uFB05", "\u017F", "s", "aa", "AA", "\u00E5", "A\u030A", "\u212B", "\u00E9", "E\u0301", "e", "\uFF45", "k", "\u212A", "\u304B", "\u30AB", "\uFF76", "\u304C",
+            "\uFF76\uFF9E", "dz", "\u01C5", "dzs", "co-op", "coop", "co\u00ADop", "\u03C3", "\u03C2", "\u03A3", "a\0"];
+
+        var apart = from x in texts from y in texts where sut.Equals(x, y) && sut.GetHashCode(x) != sut.GetHashCode(y)
+                    select string.Join(" ", x.Select(c => $"{(int)c:X4}")) + " = " + string.Join(" ", y.Select(c => $"{(int)c:X4}"));
+        Assert.AreEqual(string.Empty, string.Join("; ", apart));
+    }
+
     #endregion
 
     #region the two readings of binary mode

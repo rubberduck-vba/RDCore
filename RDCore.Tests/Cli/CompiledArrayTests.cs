@@ -100,7 +100,7 @@ public sealed class CompiledArrayTests
             "End Function"), "Grid", recoveries: 0);
 
     // a subscript outside its dimension is error 9, raised by the interpreter at the statement, which Resume Next goes past: a read and a write each
-    // recovered once at each end of the array; Err.Number is compiled code's to read, and Err.Clear is a support call.
+    // recovered once at each end of the array; Err.Number and Err.Clear are compiled code's.
     [TestMethod]
     public async Task ASubscriptOutOfRange_UnderResumeNext_IsGonePast()
         => await AssertAlikeAsync(Program(
@@ -157,8 +157,8 @@ public sealed class CompiledArrayTests
             "    Based = Based + Err.Number * 100000",
             "End Function"), "Based", recoveries: 1);
 
-    // LBound and UBound of a dimension the array doesn't have, 0 and 3: error 9, the interpreter's; Err.Number is compiled code's to read, and Err.Clear
-    // is a support call.
+    // LBound and UBound of a dimension the array doesn't have, 0 and 3: error 9, the interpreter's; Err.Number and Err.Clear are compiled
+    // code's.
     [TestMethod]
     public async Task ABoundOfADimensionTheArrayHasNot_IsTheInterpretersError()
         => await AssertAlikeAsync(Program(
@@ -203,7 +203,7 @@ public sealed class CompiledArrayTests
             "End Function"), "Grown", recoveries: 0);
 
     // an element of an array Erase emptied, and a ReDim to bounds the program can't have, and UBound of the array it left
-    // erased: the interpreter's errors, given to the handler, which Err.Number reads. The two Err.Clear are support calls.
+    // erased: the interpreter's errors, given to the handler, which Err.Number reads.
     [TestMethod]
     public async Task AnErasedArray_AndAReDimThatFails_AreTheInterpretersErrors()
         => await AssertAlikeAsync(Program(

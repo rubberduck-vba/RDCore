@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Execution.Memory;
 using RDCore.Runtime.Semantics.Conversion;
+using RDCore.Runtime.Semantics.Operators.Relational;
 using RDCore.SDK.Model.Values.Bindings;
 
 namespace RDCore.Runtime.Compiled;
@@ -84,6 +85,41 @@ public sealed partial class CompiledActivation
         });
         _body.CountTextCopied();
         return StringOperations.Write(cell, made);
+    }
+
+    /// <summary>
+    /// <c>Like</c> (MS-VBAL §5.6.9.6) of a pattern known when it is evaluated: <paramref name="text"/> matched under the comparison mode of the module, as
+    /// <see cref="CompareText"/> compares under it, by the matcher the interpreter matches with.
+    /// </summary>
+    /// <param name="text">The characters of the text, none for <c>vbNullString</c>.</param>
+    /// <param name="pattern">The pattern; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="isMatch">Whether the whole text matches the whole pattern.</param>
+    /// <returns><see langword="false"/> when the match reached an invalid element of the pattern: the interpreter raises error 93.</returns>
+    public bool TryLike(ReadOnlySpan<char> text, string? pattern, out bool isMatch)
+        => TryMatch(text, LikePattern.Get(pattern ?? string.Empty), out isMatch);
+
+    /// <summary>
+    /// <c>Like</c> of a constant pattern, the one numbered <paramref name="pattern"/> of the body (<see cref="CompiledBody.LikePatterns"/>), as
+    /// <see cref="TryLike"/> matches one known when it is evaluated.
+    /// </summary>
+    /// <param name="text">The characters of the text, none for <c>vbNullString</c>.</param>
+    /// <param name="pattern">The number of the pattern.</param>
+    /// <param name="isMatch">Whether the whole text matches the whole pattern.</param>
+    /// <returns><see langword="false"/> when the match reached an invalid element of the pattern: the interpreter raises error 93.</returns>
+    public bool TryLikeConstant(ReadOnlySpan<char> text, int pattern, out bool isMatch) => TryMatch(text, _body.LikePatterns[pattern], out isMatch);
+
+    private bool TryMatch(ReadOnlySpan<char> text, LikePattern pattern, out bool isMatch)
+    {
+        try
+        {
+            isMatch = pattern.IsMatch(text, SDK.Runtime.RuntimeSessionExtensions.CurrentStringComparison(_session));
+            return true;
+        }
+        catch (InvalidLikePatternException)
+        {
+            isMatch = false;
+            return false;
+        }
     }
 
     /// <summary>

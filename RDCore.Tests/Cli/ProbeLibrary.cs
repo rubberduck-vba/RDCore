@@ -73,6 +73,8 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Unanswered", Kind = MemberKind.Method },
                     new MemberDescription { Name = "CallBack", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Matches", Kind = MemberKind.Method, Parameters = [Text("Left"), Text("Right")] },
+                    new MemberDescription { Name = "Measure", Kind = MemberKind.Method, Type = "Long", Parameters = FiveOf(new() { Name = "B", Type = "Long", IsByVal = true }) },
+                    new MemberDescription { Name = "Note", Kind = MemberKind.Method, Parameters = FiveOf(Text("B")) },
                 ],
             },
         ],
@@ -170,6 +172,13 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
 
     private static ParameterDescription Text(string name) => new() { Name = name, Type = "String", IsByVal = true };
 
+    // five parameters passed by value, second the second of them: what Measure and Note take.
+    private static System.Collections.Immutable.ImmutableArray<ParameterDescription> FiveOf(ParameterDescription second) =>
+    [
+        new() { Name = "A", Type = "Long", IsByVal = true }, second, new() { Name = "C", Type = "Variant", IsByVal = true },
+        new() { Name = "D", Type = "Double", IsByVal = true }, new() { Name = "E", Type = "Variant", IsByVal = true },
+    ];
+
     // what an object of the library's Point class is to its provider: its label, and the point after it, which has none.
     private sealed record class Point(string Label, Point? Next);
 
@@ -248,6 +257,13 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                 case "Unanswered":
                     library.Counted++;
                     return RuntimeSemanticsEvaluationResult.Success(null!);
+
+                // a Function and a Sub that count their call and report the five arguments they are given, in order; the Function returns the count.
+                case "Measure" or "Note":
+                    library.Counted++;
+                    runtime.Report("Passed", string.Join("/", request.Arguments.Select(argument => Convert.ToString(
+                            (argument is VBRuntimeVariantValue { WrappedValue: { } held } ? held.RuntimeValue : argument).BoxedValue, System.Globalization.CultureInfo.InvariantCulture))), request.CallSite);
+                    return RuntimeSemanticsEvaluationResult.Success(request.Member.Name == "Measure" ? new VBLongValue(library.Counted) : new VBEmptyValue());
 
                 // a Sub that reports whether its two texts are equal, compared through the session's operator as SameText compares them.
                 case "Matches":

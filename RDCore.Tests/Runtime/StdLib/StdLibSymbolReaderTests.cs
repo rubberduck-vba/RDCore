@@ -125,6 +125,13 @@ public sealed class StdLibSymbolReaderTests
         Assert.IsFalse(Class("Collection").GetProperty(SymbolProperties.Unregistered));
     }
 
+    // VBE7.DLL flags RegExp, MatchCollection, Match and SubMatches as nonextensible, and not Collection and ErrObject; the OLE Automation library does not flag
+    // IUnknown and IEnumVARIANT. No program can name the classes of Forms and UserForms.
+    [TestMethod]
+    public void OnlyTheseClasses_AreExtensible()
+        => CollectionAssert.AreEquivalent(new[] { "Collection", "ErrObject", "IEnumVARIANT", "IUnknown", "_Forms", "_UserForms" },
+            Read().OfType<VBClassModuleSymbol>().Where(declared => declared.GetProperty(SymbolProperties.Extensible)).Select(declared => declared.Name).ToArray());
+
     [TestMethod]
     public void APropertyDeclaration_ReadsAsItsTwoAccessors()
     {

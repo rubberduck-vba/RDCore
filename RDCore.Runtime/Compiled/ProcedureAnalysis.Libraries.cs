@@ -29,65 +29,15 @@ internal sealed partial class ProcedureAnalysis
     // other parameters fails when the class is first used, and does not silently stop compiled code from calling it.
     private static string Target<T>(string name, int arity = 1) => StdLibSymbolReader.ExternalTargetOf(typeof(T), name, arity);
 
+    // what symbol returns as a function of the standard library compiled code calls, or a property it reads (Now, a Property Get of the library), as the
+    // library declares it (StdLibCompiledAttribute); Interpreted for any other member, the workspace's included.
+    private static StdLibResult ResultOf(Symbol symbol)
+        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && StandardLibrary.IsLibraryMember(symbol)
+            ? symbol.GetProperty(StdLibSymbolProperties.Result) : StdLibResult.Interpreted;
+
     // Rnd (MS-VBAL §6.1.2.6.1.6), whose seed moves at each call: of the functions compiled code calls, the one that keeps anything from call to call, so a
     // call of it is made once in an instruction, and never again by the interpreter.
-    private static readonly string RndFunction = Target<IStdMathModule>(nameof(IStdMathModule.Rnd));
-
-    internal static bool IsRnd(Symbol function) => function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
-
-    // the functions compiled code calls, each of parameters of the Variant type, of a scalar type or of the String type passed by value. Val (MS-VBAL
-    // §6.1.2.3.1.21), Asc (MS-VBAL §6.1.2.11.1.1) and AscW (MS-VBAL §6.1.2.11.1.3) take a String; Timer (MS-VBAL §6.1.2.4.2.5) reads the session's clock.
-    private static readonly ImmutableHashSet<string> CompiledLibraryFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
-    [
-        .. new[]
-        {
-            nameof(IStdConversionModule.CBool), nameof(IStdConversionModule.CByte), nameof(IStdConversionModule.CCur), nameof(IStdConversionModule.CDate),
-            nameof(IStdConversionModule.CDbl), nameof(IStdConversionModule.CInt), nameof(IStdConversionModule.CLng), nameof(IStdConversionModule.CLngLng),
-            nameof(IStdConversionModule.CSng), nameof(IStdConversionModule.Fix), nameof(IStdConversionModule.Int), nameof(IStdConversionModule.Val),
-        }.Select(name => Target<IStdConversionModule>(name)),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Timer), 0),
-        Target<IStdStringsModule>(nameof(IStdStringsModule.Asc)),
-        Target<IStdStringsModule>(nameof(IStdStringsModule.AscW)),
-        .. new[]
-        {
-            nameof(IStdInformationModule.IsEmpty), nameof(IStdInformationModule.IsNull), nameof(IStdInformationModule.IsNumeric),
-            nameof(IStdInformationModule.IsObject), nameof(IStdInformationModule.VarType),
-        }.Select(name => Target<IStdInformationModule>(name)),
-        .. new[]
-        {
-            nameof(IStdMathModule.Abs), nameof(IStdMathModule.Atn), nameof(IStdMathModule.Cos), nameof(IStdMathModule.Exp), nameof(IStdMathModule.Log),
-            nameof(IStdMathModule.Sin), nameof(IStdMathModule.Sqr), nameof(IStdMathModule.Tan),
-        }.Select(name => Target<IStdMathModule>(name)),
-        RndFunction,
-    ]);
-
-    // the functions compiled code calls for a Variant they return, each of parameters of the Variant type or of a scalar type passed by value, and keeping
-    // nothing: IIf, which is given both its parts, evaluated, the true part first (MS-VBAL §6.1.2.8.1.11); Round and Sgn; the dates made of their
-    // parts, the parts of a date, and DateAdd (MS-VBAL §6.1.2.4.1.1); Len and LenB (MS-VBAL §6.1.2.11.1.22), of a String or of a value of another type;
-    // InStr (MS-VBAL §6.1.2.11.1.14) and StrComp (MS-VBAL §6.1.2.11.1.36), given no Compare argument or one; and Date, Now and Time (MS-VBAL
-    // §6.1.2.4.2.2 to §6.1.2.4.2.4), which read the session's clock. One that returns Null, which no payload is, is the interpreter's call
-    // (CompiledActivation.CallLibraryVariant).
-    private static readonly ImmutableHashSet<string> VariantLibraryFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
-    [
-        Target<IStdInteractionModule>(nameof(IStdInteractionModule.IIf), 3),
-        Target<IStdStringsModule>(nameof(IStdStringsModule.Len)),
-        Target<IStdStringsModule>(nameof(IStdStringsModule.LenB)),
-        Target<IStdStringsModule>(nameof(IStdStringsModule.InStr), 4),
-        Target<IStdStringsModule>(nameof(IStdStringsModule.StrComp), 3),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.DateAdd), 3),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Date), 0),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Now), 0),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Time), 0),
-        Target<IStdMathModule>(nameof(IStdMathModule.Round), 2),
-        Target<IStdMathModule>(nameof(IStdMathModule.Sgn)),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.DateSerial), 3),
-        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.TimeSerial), 3),
-        .. new[]
-        {
-            nameof(IStdDateTimeModule.Year), nameof(IStdDateTimeModule.Month), nameof(IStdDateTimeModule.Day), nameof(IStdDateTimeModule.Hour),
-            nameof(IStdDateTimeModule.Minute), nameof(IStdDateTimeModule.Second),
-        }.Select(name => Target<IStdDateTimeModule>(name)),
-    ]);
+    internal static bool IsRnd(Symbol function) => ResultOf(function) is StdLibResult.DrawnOnce;
 
     // IsObject and TypeName (MS-VBAL §6.1.2.7.1.9, §6.1.2.7.1.12), which look at the object they are given, and not at its default member (StdInformation).
     private static readonly ImmutableHashSet<string> FunctionsOfTheObject = ImmutableHashSet.Create(StringComparer.Ordinal,
@@ -96,11 +46,11 @@ internal sealed partial class ProcedureAnalysis
     internal static bool LooksAtTheObject(Symbol function)
         => function.GetProperty(SymbolProperties.ExternalTarget) is { } target && FunctionsOfTheObject.Contains(target);
 
-    // whether symbol is a function of the standard library compiled code calls for the Variant it returns, or a property it reads (Now, a Property Get of
-    // the library).
+    // whether symbol is a function of the standard library compiled code calls for the Variant it returns, which holds a value of a scalar type: one that
+    // holds anything else (Null, what IIf was given) is the interpreter's call (CompiledActivation.CallLibraryVariant).
     private static bool IsVariantLibrary(Symbol symbol)
-        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && VariantLibraryFunctions.Contains(target)
-            && StandardLibrary.IsLibraryMember(symbol);
+        => ResultOf(symbol) is StdLibResult.Declared or StdLibResult.Argument && ReturnedType((VBTypeMemberSymbol)symbol) is VBVariantType
+            && symbol.GetProperty(SymbolProperties.StringForm) is null;
 
     // a call of such a function, written with its arguments, or by its name when it is given none (Now), with its arguments as LibraryCallOf takes them
     // (LibraryArgumentsOf).
@@ -116,6 +66,29 @@ internal sealed partial class ProcedureAnalysis
         }
 
         return new LibraryVariantNode(library, values, syntax);
+    }
+
+    // whether the whole value of a Let is a call of a function of the standard library whose Variant may hold what no payload is (Split, CDec, Hex, IIf):
+    // it is assigned whatever it is, as the interpreter assigns it (LibraryMemberLetStep). Inside an instruction that calls inside an expression, the call is
+    // made as any other is.
+    private bool IsLibraryWhole(BoundNode assigned)
+        => _nesting is null && assigned is BoundCall { Procedure: VBTypeMemberSymbol function, ResultType: null } && ReturnedType(function) is VBVariantType
+            && (ResultOf(function) is StdLibResult.Other or StdLibResult.Argument || IsVariantTextLibrary(function));
+
+    // the call of such a function, made on no object.
+    private LibraryMemberNode? LibraryWholeOf(BoundNode assigned)
+    {
+        var call = (BoundCall)assigned;
+        var function = (VBTypeMemberSymbol)call.Procedure;
+        var parameters = MemberParameters.Of(function);
+        if (call.BoundArguments is not { } arguments || LibraryArgumentsOf(parameters, arguments) is not { } values)
+        {
+            _ = Unsupported(call);
+            return null;
+        }
+
+        Libraries.Add(new CompiledLibraryCall(function, parameters, call.Expression.SourceLocation));
+        return new LibraryMemberNode(Libraries.Count - 1, Receiver: null, values, Syntax: -1);
     }
 
     // the number, among the body's, of a call given values: in the order of its arguments (ArgumentOrder) when one of several calls the workspace. None when
@@ -154,7 +127,7 @@ internal sealed partial class ProcedureAnalysis
             given--;
         }
 
-        if (given > 3 || given > parameters.Length)
+        if (given > parameters.Length)
         {
             return null;
         }
@@ -196,10 +169,10 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            // an expression of Strings given to a Variant parameter, which takes it by value, is given a Variant holding its text (VariantTextNode); given to a
-            // String parameter, its text (StringArgumentNode). That is done only outside an instruction that calls inside an expression, whose known operands
-            // are payloads. A String parameter takes nothing else.
-            if (typed is null && arguments[i] is { Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } text } && IsStringItem(text))
+            // an expression of Strings given to a Variant parameter, which takes it by value, is given a Variant holding its text (VariantTextNode); a String
+            // parameter is given the text of any expression Text writes the let-coercion of (StringArgumentNode). That is done only outside an instruction that
+            // calls inside an expression, whose known operands are payloads.
+            if (typed is null && arguments[i] is { Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } text } && (isText || IsStringItem(text)))
             {
                 if (_nesting is not null || Text(text) is not { } texts)
                 {
@@ -239,17 +212,14 @@ internal sealed partial class ProcedureAnalysis
     // (IsVariantLibrary): no call of a procedure, which any other function is.
     private static bool IsCalledOnPayloads(Symbol symbol) => IsCompiledLibrary(symbol) || IsVariantLibrary(symbol);
 
-    // whether symbol is a function of the standard library compiled code calls, or a property it reads (Timer, a Property Get of the library).
+    // whether symbol is a function of the standard library compiled code calls for the value of a scalar type it returns, or a property it reads (Timer, a
+    // Property Get of the library).
     private static bool IsCompiledLibrary(Symbol symbol)
-        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target
-            && CompiledLibraryFunctions.Contains(target) && StandardLibrary.IsLibraryMember(symbol);
+        => ResultOf(symbol) is StdLibResult.Declared or StdLibResult.DrawnOnce && ScalarKinds.Of(ReturnedType((VBTypeMemberSymbol)symbol)) is not null;
 
-    // whether symbol is a function of the standard library compiled code calls that keeps nothing from call to call (all of them but Rnd), or one whose
-    // text it writes (Chr$) or that it calls in a typed form (ChrW$, HasTypedForm), which keep nothing either: a call of it calls nothing of the workspace,
-    // and the interpreter makes it again when the instruction is handed to it.
-    private static bool KeepsNothing(Symbol symbol)
-        => IsVariantLibrary(symbol) || IsVariantTextLibrary(symbol) || IsChrString(symbol) || HasTypedForm(symbol)
-            || IsCompiledLibrary(symbol) && !IsRnd(symbol);
+    // whether symbol is a function of the standard library compiled code calls that keeps nothing from call to call (all of them but Rnd): a call of it calls
+    // nothing of the workspace, and the interpreter makes it again when the instruction is handed to it.
+    private static bool KeepsNothing(Symbol symbol) => ResultOf(symbol) is not (StdLibResult.Interpreted or StdLibResult.DrawnOnce);
 
     // a call of a function of the standard library (IsCompiledLibrary), written with its arguments, or by its name when it is given none, or of a function of
     // an extension's library written with its arguments, as the interpreter makes it (LibraryArgumentsOf). What it returns is a scalar of its type, or of the

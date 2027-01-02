@@ -273,8 +273,8 @@ public sealed class CompiledFactoryTests
             "End Function"), "6 s1;s2;s3;", "Shaped", recoveries: 0, calls: 3);
 
     // the value is evaluated before the object, as MS-VBA evaluates it: of a With block of Nothing, a value that fails is the value's error (11), and one that
-    // does not is error 91 at the member, each resumed past. The recoveries are the 2 errors; the 2 reads of Err.Number are compiled code's,
-    // the call of Err.Clear is a support call, and the End With of a block of Nothing is compiled code's. Compiled code calls nothing: neither Property
+    // does not is error 91 at the member, each resumed past. The recoveries are the 2 errors; the 2 reads of Err.Number, the call of
+    // Err.Clear and the End With of a block of Nothing are compiled code's. Compiled code calls nothing: neither Property
     // Let is ever called.
     [TestMethod]
     public async Task AValueThatFails_OfAWithBlockOfNothing_IsTheValuesError()

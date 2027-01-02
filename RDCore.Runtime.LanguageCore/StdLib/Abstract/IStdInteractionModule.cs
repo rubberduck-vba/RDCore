@@ -229,6 +229,7 @@ public interface IStdInteractionModule
     /// <param name="truePart">The value returned when <paramref name="expression"/> is <c>True</c>.</param>
     /// <param name="falsePart">The value returned when <paramref name="expression"/> is not <c>True</c>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Argument)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> IIf(VBVariantValue expression, VBVariantValue truePart, VBVariantValue falsePart);
     
     /// <summary>
@@ -289,6 +290,7 @@ public interface IStdInteractionModule
     /// <param name="stop">A <see cref="VBLongValue"/> expression containing the <strong>end</strong> of the overall range of numbers.<br/>👉 The numeric value of this parameter <strong>cannot be less than or equal to</strong> the <c>start</c> value 💥<em>Invalid procedure call or argument</em> (<c>VBR00005</c>).</param>
     /// <param name="interval">A <see cref="VBLongValue"/> expression containing the <strong>interval</strong> of each range of numbers.<br/>👉 The numeric value of this parameter <strong>cannot be less than</strong> <c>1</c> 💥<em>Invalid procedure call or argument</em> (<c>VBR00005</c>).</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Text)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> Partition(VBVariantValue number, VBVariantValue start, VBVariantValue stop, VBVariantValue interval);
 
     /// <summary>

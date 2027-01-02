@@ -879,6 +879,32 @@ public sealed class BuildCommandTests
         CollectionAssert.AreEqual(new[] { "5" }, run.Output);
     }
 
+    // compiled code of the saved program adds to a Collection and removes from it.
+    [TestMethod]
+    public async Task TheBuiltProgram_AddsToACollection_AndRemovesFromIt()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(
+            ("Program.bas", Module("Program",
+                "Public Sub Main()",
+                "    Dim C As Collection, I As Long, S As String",
+                "    Set C = New Collection",
+                "    For I = 1 To 12",
+                "        S = \"k\" & I",
+                "        C.Add I, S",
+                "    Next",
+                "    C.Add C, , 1",
+                "    C.Remove 1",
+                "    C.Remove \"K2\"",
+                "    Debug.Print C.Count & \" \" & C(\"K12\") & \" \" & C(2)",
+                "End Sub")));
+
+        var run = await BuildAndRunAsync(fileSystem, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
+
+        Assert.AreEqual(0, run.Exit, run.Error);
+        CollectionAssert.AreEqual(new[] { "11 12 3" }, run.Output);
+    }
+
     // a script of a project builds into a program of the project that starts at that script: the other script's code does not run, its procedures are
     // there to call.
     [TestMethod]

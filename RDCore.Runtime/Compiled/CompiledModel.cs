@@ -272,6 +272,10 @@ internal sealed record class VariantTextNode(TextNode Text) : VariantNode;
 // (CompiledActivation.StringArgument). Only a library call's argument is one.
 internal sealed record class StringArgumentNode(TextNode Text) : VariantNode;
 
+// an object given by value to a Variant parameter of a member of the standard library: a Variant holding the reference (MS-VBAL §5.5.1.2.12), or Nothing when
+// it is none. Only the item a Collection is given is one (CollectionCallStep).
+internal sealed record class VariantObjectNode(ObjectOperand? Object) : VariantNode;
+
 // a payload of a kind known before, as a Variant holds it: of its own subtype (MS-VBAL §5.5.1.2.12).
 internal sealed record class VariantOfNode(PayloadNode Value) : VariantNode;
 
@@ -366,13 +370,8 @@ internal sealed record class IntrinsicTextNode(MethodInfo Method, IReadOnlyList<
 // made, and given to the library's function numbered Library of the body as a TypeNameTextNode gives it.
 internal sealed record class FieldTypeNameTextNode(int Library, FieldPath Field) : TextNode;
 
-// a call of a function of the standard library that returns a String, each of whose parameters it gives an argument to is a String (Replace): the texts
-// given to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryText), and a parameter given none given what an omitted
-// argument is.
-internal sealed record class LibraryTextNode(int Library, IReadOnlyList<TextNode> Arguments) : TextNode;
-
-// a call of a function of the standard library that returns a String and takes Variants or scalars (CStr): the arguments as a call of LibraryVariantNode
-// gives them, to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryVariantText).
+// a call of a function of the standard library that returns a String, or a Variant that holds one (Hex$, Hex, Replace): the
+// arguments as a call of LibraryVariantNode gives them, to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryVariantText).
 internal sealed record class LibraryVariantTextNode(int Library, IReadOnlyList<VariantNode> Arguments) : TextNode;
 
 // a call of a function or a Property Get of the workspace that returns a String, inside an expression, made as a CallNode is: the text it returns
@@ -387,9 +386,16 @@ internal sealed record class TextCallNode(int Callee, IReadOnlyList<PayloadNode>
     public ObjectCallNode? ReceiverCall { get; init; }
 }
 
+// two texts an operator gives a Boolean of, under the comparison mode of the module: a comparison, or Like.
+internal abstract record class TextOperationNode(TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Boolean);
+
 // two Strings compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as RuntimeExpressionEvaluator.TryCompareText compares them.
 internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead)
-    : PayloadNode(ScalarKind.Boolean);
+    : TextOperationNode(Left, Right, Ahead);
+
+// the text Left is, matched against the like-pattern the text Right is (MS-VBAL §5.6.9.6), by the matcher the interpreter matches with (LikePattern). Pattern
+// is the number of a constant one among the body's (ProcedureAnalysis.LikePatterns), parsed once; -1 for one known when it is evaluated.
+internal sealed record class LikeNode(TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead, int Pattern) : TextOperationNode(Left, Right, Ahead);
 
 // the argument of a String parameter (CompiledCallee.Parameters, null): the text of an expression of Strings, given to a parameter passed by value, or to
 // one passed by reference that is given no variable, of which the callee makes a cell of its own (MS-VBAL §5.3.1.11). Only an argument of a call; its
@@ -660,18 +666,27 @@ internal sealed record class CallValueNode(int Callee, IReadOnlyList<PayloadNode
 }
 
 // a Let of a Variant variable of the activation (Slot), or of the function result variable of a function of the Variant type (Slot is null), whose whole
-// value is a call of a member of a class of the standard library (LibraryMemberNode): what the member returns written as a VariantLetStep or a
-// VariantResultLetStep writes a payload, when it is a value of a scalar type; an array, a String, Empty or Null assigned as the interpreter assigns the value
-// of the statement's expression (CompiledActivation.CallLibraryMemberForLet); an object is the interpreter's.
-internal sealed record class LibraryMemberLetStep(int Offset, int? Slot, LibraryMemberNode Call) : CompiledStep(Offset);
+// value is a call of a member of a class of the standard library (LibraryMemberNode), or of a function of it, called on no object: what it returns
+// written as a VariantLetStep or a VariantResultLetStep writes a payload, when it is a value of a scalar type; an array, a String, Empty or Null assigned as
+// the interpreter assigns the value of the statement's expression (CompiledActivation.CallLibraryMemberForLet); an object is the interpreter's. When Array is
+// given, the Let is of the array variable or field in that slot: an array or a String is assigned the same way, and a value of a scalar type is the interpreter's.
+internal sealed record class LibraryMemberLetStep(int Offset, int? Slot, LibraryMemberNode Call) : CompiledStep(Offset)
+{
+    public int? Array { get; init; }
+}
+
+// a call statement of the Add or the Remove of a Collection (MS-VBAL §6.1.3.1.2), numbered Library among the body's libraries, on the object a
+// LibraryMemberNode is called on: Receiver, WithAt or ReceiverField. Arguments has each parameter's, null for one left out; none of them calls anything.
+internal sealed record class CollectionCallStep(int Offset, int Library, IReadOnlyList<VariantNode?> Arguments, int? Receiver, int? WithAt, FieldPath? ReceiverField)
+    : CompiledStep(Offset);
 
 /// <summary>
 /// A function of the standard library a compiled body calls inside an expression (<see cref="LibraryCallNode"/>, <see cref="LibraryVariantNode"/>,
-/// <see cref="LibraryMemberNode"/>, <see cref="TypeNameTextNode"/>, <see cref="LibraryTextNode"/>, <see cref="LibraryVariantTextNode"/>).
+/// <see cref="LibraryMemberNode"/>, <see cref="TypeNameTextNode"/>, <see cref="LibraryVariantTextNode"/>).
 /// </summary>
 /// <param name="Function">The function, as the call was bound to it.</param>
 /// <param name="Parameters">
-/// Its parameters: each a <c>Variant</c> passed by value, or a <c>String</c> for a <see cref="LibraryTextNode"/>. One the call gives no argument is given
+/// Its parameters: each a <c>Variant</c>, a scalar or a <c>String</c> passed by value. One the call gives no argument is given
 /// what an omitted one is.
 /// </param>
 /// <param name="Site">Where the call is written, which the activation is located at while the function runs, as the interpreter's is.</param>
@@ -699,9 +714,10 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// <summary>
     /// Whether the call reads the default member of an object a <c>Variant</c> it is given holds (MS-VBAL §5.5.1.2.13), which is code of the workspace: a
     /// function of the standard library does, but for those that look at the object itself. Compiled code makes no such call of an object: the interpreter
-    /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
+    /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it. The Add and the
+    /// Remove of a <c>Collection</c> say themselves what they make no call of (<see cref="CompiledActivation.AddToCollection"/>).
     /// </summary>
-    public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.LooksAtTheObject(Function);
+    public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.ChangesACollection(Function) && !ProcedureAnalysis.LooksAtTheObject(Function);
 
     /// <summary>
     /// The order the arguments are evaluated in, as the interpreter evaluates them, when one of them calls the workspace; of no argument when none does, and

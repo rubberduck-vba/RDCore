@@ -19,4 +19,11 @@ public static class StdLibSymbolProperties
     /// member that reaches nothing outside the session, which is <see cref="SDK.Runtime.ExecutionCategory.Workspace"/>.
     /// </summary>
     public static readonly SymbolProperty<SDK.Runtime.ExecutionCategory> Category = new($"RDCore.{nameof(Category)}");
+
+    /// <summary>
+    /// What a library function returns when compiled code calls it itself, as its declaration or its module's states it
+    /// (<see cref="Abstract.StdLibCompiledAttribute"/>): not set on a member only the interpreter calls, which is
+    /// <see cref="Abstract.StdLibResult.Interpreted"/>.
+    /// </summary>
+    public static readonly SymbolProperty<Abstract.StdLibResult> Result = new($"RDCore.{nameof(Result)}");
 }

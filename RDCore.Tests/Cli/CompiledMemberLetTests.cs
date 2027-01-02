@@ -269,8 +269,8 @@ public sealed class CompiledMemberLetTests
             "End Function"), "10", ("LateAdded", 1, 0));
 
     // a member of a With block of Nothing Set: error 91, which On Error Resume Next goes past, each time. The recoveries are, at each pass, the
-    // error, resumed past by the interpreter; the reads of Err.Number are compiled code's, the Sets and the calls of Err.Clear are support calls, and the
-    // End With of a block of Nothing is compiled code's.
+    // error, resumed past by the interpreter; the Sets are support calls, and the reads of Err.Number, the calls of Err.Clear
+    // and the End With of a block of Nothing are compiled code's.
     [TestMethod]
     public async Task ASetOfAMemberOfAWithBlockOfNothing_IsError91()
         => await AssertRunAsync(Program(
@@ -295,7 +295,7 @@ public sealed class CompiledMemberLetTests
 
     // the value is evaluated before the object: a call that gives it is made, then the member of Nothing is error 91, each time - whether what is assigned
     // is what the call returned or a value compiled code evaluates. The recoveries are the 4 errors, each resumed past by the interpreter; the 4 reads of
-    // Err.Number are compiled code's, and the 4 calls of Err.Clear are support calls.
+    // Err.Number and the 4 calls of Err.Clear are compiled code's.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfNothing_IsError91AfterTheValueIsEvaluated()
@@ -377,8 +377,8 @@ public sealed class CompiledMemberLetTests
             "End Sub"), "x=1;x=2;out;x=9;", ("Let X", 0, 0));
 
     // a jump into a With block whose With statement did not run: the block has no object, and a member of it is error 91, as in MS-VBA.
-    // The recoveries are the GoTo, and at each pass the error; the assignments of Log are compiled code's, the Set and the calls of Err.Clear are support calls, and the End
-    // With, of a block that holds nothing, is compiled code's.
+    // The recoveries are the GoTo, and at each pass the error; the Set is a support call, and the assignments of Log, the calls of
+    // Err.Clear and the End With, of a block that holds nothing, are compiled code's.
     [TestMethod]
     public async Task AJumpIntoAWithBlock_FindsNoObject()
         => await AssertRunAsync(Program(
@@ -404,7 +404,7 @@ public sealed class CompiledMemberLetTests
             "End Sub"), "91;91;", ("Into", 3, 0));
 
     // the object of a With block is Nothing: a member of it is error 91. The recoveries are, at each pass, the 2 errors; the 2 assignments
-    // of Log are compiled code's, the calls of Err.Clear are support calls, and the End With of a block of Nothing is compiled code's.
+    // of Log, the calls of Err.Clear and the End With of a block of Nothing are compiled code's.
     [TestMethod]
     public async Task AWithBlockOfNothing_IsError91ForEachMember()
         => await AssertRunAsync(Program(
@@ -430,8 +430,8 @@ public sealed class CompiledMemberLetTests
             "End Sub"), "91;91;91;91;", ("Nothings", 4, 0));
 
     // the object of a With block in error, which On Error Resume Next goes past: the block has no object, and a member of it is error 91. The recoveries
-    // are the With, and at each pass the error; the assignments of Log are compiled code's, the calls of Err.Clear are support calls, and the End With of a block that holds
-    // nothing is compiled code's.
+    // are the With, and at each pass the error; the assignments of Log, the calls of Err.Clear and the End With of a block that holds
+    // nothing are compiled code's.
     [TestMethod]
     public async Task AWithBlockWhoseObjectIsInError_FindsNoObject()
         => await AssertRunAsync(Program(

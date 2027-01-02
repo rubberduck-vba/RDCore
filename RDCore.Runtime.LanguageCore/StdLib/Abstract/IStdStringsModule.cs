@@ -31,6 +31,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// </para>
 /// </remarks>
 [StdLibModule]
+[StdLibCompiled]
 public interface IStdStringsModule
 {
     #region 6.1.2.11.1 StdStrings: Public Functions
@@ -104,6 +105,7 @@ public interface IStdStringsModule
     /// <param name="include"><c>True</c> to return the elements containing <paramref name="match"/>, <c>False</c> to return the ones that do not. <c>True</c> when omitted.</param>
     /// <param name="compare">The string comparison to use. When omitted, the calling module's <c>Option Compare</c>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Other)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> Filter(
         VBVariantValue sourceArray, VBStringValue match,
         [StdLibDefault(true)] VBBooleanValue? include = default,
@@ -400,6 +402,7 @@ public interface IStdStringsModule
     /// <param name="limit">How many substrings to return at most. <c>-1</c>, the default, returns all of them.</param>
     /// <param name="compare">The string comparison to use. When omitted, the calling module's <c>Option Compare</c>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Other)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> Split(
         VBStringValue expression, VBVariantValue? delimiter = default, [StdLibDefault(-1)] VBLongValue? limit = default,
         [StdLibOptionCompare] VBCompareMethod compare = VBCompareMethod.VBBinaryCompare);
@@ -428,6 +431,7 @@ public interface IStdStringsModule
     /// <param name="conversion">Which conversion to apply.</param>
     /// <param name="localeID">The locale to convert for; the environment's own when omitted.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCompiled(StdLibResult.Text)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> StrConv(VBVariantValue @string, VBStrConv conversion, VBLongValue? localeID = default);
 
     /// <summary>

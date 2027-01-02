@@ -6,7 +6,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// MS-VBAL §5.6.9.3: MS-VBA computes an expression of Single, Double and Date operations of typed operands in the x87's 80-bit extended format, and rounds
 /// it where it is stored (ExtendedIntermediates) - in range and in precision. Both ways: on payloads, and boxed (the suite is also run with
-/// <c>RDCORE_UNBOXED=0</c>). Every expected line was observed in Excel.
+/// <c>RDCORE_UNBOXED=0</c>). Every expected line was observed in Excel, but those a comment says are computed.
 /// </summary>
 [TestClass]
 public sealed class ExtendedIntermediateTests
@@ -167,6 +167,59 @@ public sealed class ExtendedIntermediateTests
     [DataRow("Dim d As Date ;; d = #12/31/9999 11:59:00 PM# ;; d = d + 0.001 ;; P Err.Number ;; P Bits(d)", "6|41469240FFE93E94|",
         DisplayName = "a Date past 9999-12-31")]
     public async Task ASumStoredInADoubleOrADate_IsRoundedTwiceInBothEngines(string body, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(printed, await Run("", body, engine), $"{engine}");
+        }
+    }
+
+    // A product or a quotient stored in a Double is rounded twice too: these land on a midpoint between two Doubles when they are rounded to 64 bits, and the
+    // second rounding takes them to even, away from the nearest. The lines are computed from the exact fractions.
+    [TestMethod]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 4503599675957435# ;; y = 4503599673716280# ;; d = x * y ;; P Bits(d)", "4670000005A88EF4|",
+        DisplayName = "a product, its nearest Double under it")]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 4503599675957435# ;; y = 4503599673716281# ;; d = x * y ;; P Bits(d)", "4670000005A88EF4|",
+        DisplayName = "a product, its nearest Double over it")]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 3053312410510894# ;; y = 3314215342067835# ;; d = x / y ;; P Bits(d)", "3FED7B1B321C78A6|",
+        DisplayName = "a quotient, its nearest Double over it")]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 4758963872351355# ;; y = 6303129125840971# ;; d = x / y ;; P Bits(d)", "3FE829177DD4D0B2|",
+        DisplayName = "a quotient, its nearest Double under it")]
+    [DataRow("Dim x As Double, d As Double ;; x = 1 ;; d = x / 3 ;; P Bits(d) ;; d = 1E+308 ;; d = d * 10 ;; P Err.Number ;; P Bits(d)", "3FD5555555555555|6|7FF0000000000000|",
+        DisplayName = "a third, and a product past a Double")]
+    public async Task AProductOrAQuotientStoredInADouble_IsRoundedTwiceInBothEngines(string body, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(printed, await Run("", body, engine), $"{engine}");
+        }
+    }
+
+    // Each operation of a formula is rounded to 64 bits: these have a result so near a midpoint of 64 bits that two Doubles do not tell its side. Each prints the
+    // Double stored, and what the 64 bits have under it. The lines are computed from the exact fractions.
+    [TestMethod]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 1.5 ;; b = 0 ;; c = 2 ^ -64 ;; d = 2 ^ -126"
+        + " ;; h = (a + b) + (c + d) ;; e = (a + b) + (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FF8000000000000|3C00000000000000|",
+        DisplayName = "a sum just over a midpoint")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 1 ;; b = 0 ;; c = -(2 ^ -65) ;; d = -(2 ^ -127)"
+        + " ;; h = (a + b) + (c + d) ;; e = (a + b) + (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FF0000000000000|BBF0000000000000|",
+        DisplayName = "a sum just under a midpoint under a power of two")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 1 ;; b = -3 * 2 ^ -66 ;; c = 0.3 ;; d = 0.7"
+        + " ;; h = a + b ;; e = a + b - h ;; P Bits(h) ;; P Bits(e) ;; P c + d < 1 ;; P c + d = 1", "3FF0000000000000|BBF0000000000000|False|True|",
+        DisplayName = "a sum under a power of two, where the 64th bit is worth half as much")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 3561518908707919# * 2 ^ 12 ;; b = 193 ;; c = 1472357733307837# * 2 ^ 13 ;; d = -191"
+        + " ;; h = (a + b) * (c + d) ;; e = (a + b) * (c + d) - h ;; P Bits(h) ;; P Bits(e)", "47E08BEE9BD7FCFA|C48ED80000000000|",
+        DisplayName = "a product just over a midpoint")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 7030854912501369# * 2 ^ 10 ;; b = 331 ;; c = 1234236470414351# * 2 ^ 13 ;; d = -193"
+        + " ;; h = (a + b) / (c + d) ;; e = (a + b) / (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FE6C93D0029AB99|3C57C00000000000|",
+        DisplayName = "a quotient just under a midpoint")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 8774303974910089# * 2 ^ 11 ;; b = 495 ;; c = 4461949035636645# * 2 ^ 12 ;; d = -229"
+        + " ;; h = (a + b) / (c + d) ;; e = (a + b) / (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FEF76ACC8DF6A69|BC78900000000000|",
+        DisplayName = "a quotient just over a midpoint")]
+    // past a Double, kept as its 80 bits, whose significand is the encoding of a signalling NaN when it is read as a Double.
+    [DataRow("Dim x As Double, d As Double ;; x = 1.9996337890625 * 2 ^ 1023 + 2 ^ 980 ;; d = x * 4 / 4 ;; P Err.Number ;; P Bits(d)", "0|7FEFFE8000000200|",
+        DisplayName = "a product past a Double, divided back")]
+    public async Task AFormulaOfSeveralOperations_IsRoundedToSixtyFourBitsAtEach_InBothEngines(string body, string printed)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {

@@ -207,7 +207,7 @@ public sealed class CompiledExtensionCallTests
         StringAssert.Contains(run.Observed, "| 51:1:");
         if (Counted(run, "Main") is { } main)
         {
-            Assert.AreEqual(1L, main.LibraryCalls, "the probe's call Main made");
+            Assert.AreEqual(2L, main.LibraryCalls, "the probe's call Main made, and its handler's of Erl");
         }
     }
 
@@ -275,6 +275,28 @@ public sealed class CompiledExtensionCallTests
         if (Counted(compiled, "Main") is { } main)
         {
             Assert.AreEqual(compiledProbe.Counted, main.LibraryCalls, "the probe's calls Main made");
+        }
+    }
+
+    // a function and a Sub of more than three parameters: each argument is given to its own parameter, in order, and the call is made once.
+    [TestMethod]
+    public async Task AnExtensionGivenFiveArguments_IsGivenEachInItsPlace()
+    {
+        var run = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim I As Long, R As Long, V As Variant, S As String",
+            "    V = 2.5: S = \"s\"",
+            "    For I = 1 To 2",
+            "        R = Probe.Measure(I, I + 5, I + 10, I / 2, I + 7) + R",
+            "        Probe.Note R, S & I, I, V, S",
+            "    Next",
+            "End Sub"), reports: true);
+
+        CollectionAssert.AreEqual(new[] { "Passed 1/6/11/0.5/8 Program", "Passed 5/s1/1/2.5/s Program", "Passed 2/7/12/1/9 Program", "Passed 12/s2/2/2.5/s Program" },
+            run.Reports.Split(" ; ").Select(report => report.Split('@')[0]).ToArray());
+        if (Counted(run, "Main") is { } main)
+        {
+            Assert.AreEqual(4L, main.LibraryCalls, "the probe's calls Main made");
         }
     }
 }

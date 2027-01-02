@@ -14,18 +14,14 @@ namespace RDCore.Runtime.Compiled;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A value that is a <c>Double</c> exactly - which every operand of a <c>Single</c>, <c>Double</c> or <c>Date</c> operation is, and every integer up to
-/// 2<sup>53</sup> - is kept as one, and an operation of two of them is computed in <c>Double</c> when its result is exact: the extended format would compute
-/// the same value, which rounds to itself where it is stored. An operation whose result is not exact, or is past the range or the precision a
-/// <c>Double</c> holds exactly, is computed in the extended format (<see cref="Float80"/>), and so is everything computed from it.
+/// A value of the extended format is the sum of two <c>Double</c>s: the <c>Double</c> nearest it, and what is left, which has 12 bits at most. It is kept so
+/// when its magnitude is from 2<sup>-900</sup> to 2<sup>1023</sup>, or when nothing is left, and as a <see cref="Float80"/> otherwise. An operation of two
+/// such values is computed in <c>Double</c>, with the errors of its own roundings (Knuth's two-sum, the fused multiply-add), then rounded to the 64 bits of
+/// the extended format, as an x87 rounds it. When the errors left do not tell which way it rounds, and when its result is out of that range, the operation
+/// is computed by <see cref="Float80"/>, from the same two values.
 /// </para>
 /// <para>
-/// A sum, a difference or a product of two of them that is not exact is kept as the <c>Double</c> nearest it and the error of that <c>Double</c>, which
-/// add up to it exactly (Knuth's two-sum, the fused multiply-add). Its value is that sum rounded to the 64 bits of the extended format, and stored as a
-/// <c>Double</c> or a <c>Date</c> it is rounded a second time, to 53 bits: that gives the nearest <c>Double</c> unless the first rounding lands on a
-/// midpoint between two <c>Double</c>s, which the second rounds to even. So it is stored as the nearest <c>Double</c> when the result is farther from such
-/// a midpoint than the first rounding can move it, and that <c>Double</c> is a normal number whose neighbors are as far from it on either side (no power
-/// of two); any other store, and anything computed from it, goes through the extended format.
+/// Stored as a <c>Double</c> or a <c>Date</c>, the value is rounded a second time, to 53 bits: that is the first of the two <c>Double</c>s.
 /// </para>
 /// <para>
 /// The exceptions the operations signal are pending until the value is stored, as they are of an x87's: storing it then raises the error they are.
@@ -36,48 +32,127 @@ public readonly struct Extended
     // 2^-968: past this, the error of a product or the remainder of a quotient may be no Double, and an exact result is not told from an inexact one.
     private const double LeastCheckedMagnitude = 4.0083367200179456e-292;
 
+    // the biased exponent of 2^-900, and 2^-900 itself: under this, an inexact result is the extended format's to compute. A product of two values of 64
+    // bits has an error of its error that is a Double down to there.
+    private const int LeastPairExponent = 123;
+    private const double LeastPairMagnitude = 1.1830521861667747e-271;
+
     // 2^53: every integer of this magnitude or less is a Double.
     private const long GreatestExactInteger = 1L << 53;
+
+    // 2^52: every half of an odd integer under this is a Double.
+    private const double GreatestHalves = 1L << 52;
 
     // the biased exponents of the Doubles a sum of the nearest Double and its error is stored as without the extended format: 2^-968 (whose half unit is
     // a normal Double) to under 2^1023.
     private const int LeastStoredExponent = 55;
     private const int GreatestStoredExponent = 2045;
 
+    // 2^1023, the greatest magnitude of a pair, and 2^-102, the bound on the error of a quotient, as a part of it.
+    private const double GreatestPairMagnitude = 8.98846567431158e307;
+    private const double QuotientBound = 1.9721522630525295e-31;
+
     private const long FractionBits = (1L << 52) - 1;
 
-    // a value is one of three: a Double exactly (_isDouble); the sum of a Double and its error, which is not zero (_low); or a value of the extended format.
-    private readonly double _double;
+    // the value: the Double nearest it and what is left of it, which add up to it; or, when it is wide, the encoding of a Float80 (the bits of its
+    // significand, and of its sign and exponent), which a Double of each holds so that the structure has 24 bytes.
+    private readonly double _high;
     private readonly double _low;
-    private readonly Float80 _value;
-    private readonly bool _isDouble;
     private readonly FloatingPointExceptions _pending;
+    private readonly bool _isWide;
 
-    private Extended(double value, FloatingPointExceptions pending)
+    private Extended(double high, double low, FloatingPointExceptions pending)
     {
-        _double = value;
-        _isDouble = true;
-        _pending = pending;
-    }
-
-    private Extended(double nearest, double error, FloatingPointExceptions pending)
-    {
-        _double = nearest;
-        _low = error;
+        _high = high;
+        _low = low;
         _pending = pending;
     }
 
     private Extended(Float80 value, FloatingPointExceptions pending)
     {
-        _value = value;
+        _high = BitConverter.UInt64BitsToDouble(value.Significand);
+        _low = BitConverter.UInt64BitsToDouble(value.SignAndExponent);
         _pending = pending;
+        _isWide = true;
     }
 
-    // the value, in the extended format: the sum of a Double and its error rounded to 64 bits, as the operation that gave them would have.
-    private Float80 Wide => _isDouble ? Float80.FromDouble(_double) : _low != 0 ? WideSum(_double, _low) : _value;
+    // a value the extended format computed: the two Doubles that add up to it, when it has them.
+    private static Extended Of(Float80 value, FloatingPointExceptions pending)
+    {
+        var high = value.ToDouble(out _);
+        if (double.IsFinite(high))
+        {
+            var left = Float80.Subtract(value, Float80.FromDouble(high), out _);
+            if (left.IsZero || Math.Abs(high) is >= LeastPairMagnitude and <= GreatestPairMagnitude)
+            {
+                return new Extended(high, left.ToDouble(out _), pending);
+            }
+        }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Float80 WideSum(double nearest, double error) => Float80.Add(Float80.FromDouble(nearest), Float80.FromDouble(error), out _);
+        return new Extended(value, pending);
+    }
+
+    // the value, in the extended format.
+    private Float80 Wide => _isWide
+        ? new Float80((ushort)BitConverter.DoubleToUInt64Bits(_low), BitConverter.DoubleToUInt64Bits(_high))
+        : _low == 0 ? Float80.FromDouble(_high) : Float80.Add(Float80.FromDouble(_high), Float80.FromDouble(_low), out _);
+
+    // nearest + error + what is under rest, rounded to the 64 bits of the extended format, then to the Double nearest that (high) and what is left (low).
+    // nearest is the Double nearest nearest + error; rest is 0 when nothing is left out. False when the rounding is not certain, or out of range.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryRound(double nearest, double error, double rest, out double high, out double low)
+    {
+        (high, low) = (nearest, 0);
+        if (error == 0 && rest == 0)
+        {
+            return double.IsFinite(nearest);
+        }
+
+        var bits = BitConverter.DoubleToInt64Bits(nearest) & long.MaxValue;
+        var exponent = (int)(bits >> 52);
+        if (exponent is < LeastPairExponent or > GreatestStoredExponent)
+        {
+            return false;
+        }
+
+        // a power of two has a unit under it half the one over it: the sign of the error says the side, when rest can't change it.
+        if ((bits & FractionBits) == 0)
+        {
+            if (Math.Abs(error) <= 2 * rest)
+            {
+                return false;
+            }
+
+            exponent -= error < 0 == nearest < 0 ? 0 : 1;
+        }
+
+        // the unit of the 64th bit, and 3 * 2^51 of them: a Double that large has that unit, so adding it to the error rounds the error to a whole number
+        // of units, ties to even - and nearest is an even number of them.
+        var unit = BitConverter.Int64BitsToDouble((long)(exponent - 63) << 52);
+        var anchor = unit * (3L << 51);
+        var rounded = (error + anchor) - anchor;
+        if (rest != 0 && !(Math.Abs(error - rounded) + rest < unit * (0.5 - 1.0 / (1 << 21))))
+        {
+            return false;
+        }
+
+        high = nearest + rounded;
+        low = rounded - (high - nearest);
+        return true;
+    }
+
+    // Knuth's two-sum: the Double nearest left + right, and its error, exactly.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (double Sum, double Error) SumOf(double left, double right)
+    {
+        var sum = left + right;
+        var virtualRight = sum - left;
+        return (sum, (left - (sum - virtualRight)) + (right - virtualRight));
+    }
+
+    // whether nothing is left of either under the Double nearest it.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool AreDoubles(Extended left, Extended right) => !left._isWide && !right._isWide && left._low == 0 && right._low == 0;
 
     /// <summary>
     /// The value of a payload of an integral kind, exactly: a <c>Currency</c> is its ten-thousandths divided by 10,000, rounded once.
@@ -85,92 +160,144 @@ public readonly struct Extended
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended OfIntegral(ScalarKind kind, long value)
         => kind is not ScalarKind.Currency && value is >= -GreatestExactInteger and <= GreatestExactInteger
-            ? new Extended(value, FloatingPointExceptions.None)
-            : OfIntegralWide(kind, value);
+            ? new Extended(value, 0, FloatingPointExceptions.None)
+            : OfScaledOrLarge(kind, value);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Extended OfIntegralWide(ScalarKind kind, long value)
-        => new(kind is ScalarKind.Currency ? Float80.FromCurrency(value) : Float80.FromInt64(value), FloatingPointExceptions.None);
+    private static Extended OfScaledOrLarge(ScalarKind kind, long value)
+        => kind is not ScalarKind.Currency ? Of(Float80.FromInt64(value), FloatingPointExceptions.None)
+            : value is >= -GreatestExactInteger and <= GreatestExactInteger
+                ? Divide(new Extended(value, 0, FloatingPointExceptions.None), new Extended(ScalarPayload.CurrencyScale, 0, FloatingPointExceptions.None))
+                : Of(Float80.FromCurrency(value), FloatingPointExceptions.None);
 
     /// <summary>The value of a payload of a floating-point kind, exactly.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended OfFloating(double value)
-        => double.IsFinite(value) ? new Extended(value, FloatingPointExceptions.None) : new Extended(Float80.FromDouble(value), FloatingPointExceptions.None);
+        => double.IsFinite(value) ? new Extended(value, 0, FloatingPointExceptions.None) : new Extended(Float80.FromDouble(value), FloatingPointExceptions.None);
 
     /// <summary><c>left + right</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Add(Extended left, Extended right)
     {
-        if (left._isDouble && right._isDouble)
+        // two Doubles whose result is one need none of the work below.
+        if (AreDoubles(left, right))
         {
-            // Knuth's two-sum: the error of the rounded sum, which is exact when it is zero. It is not a number only when one of its operations overflowed.
-            var sum = left._double + right._double;
-            var virtualRight = sum - left._double;
-            var error = (left._double - (sum - virtualRight)) + (right._double - virtualRight);
-            if (double.IsFinite(sum) && double.IsFinite(error))
+            var (exact, missed) = SumOf(left._high, right._high);
+            if (missed == 0)
             {
-                return error == 0 ? new Extended(sum, left._pending | right._pending) : new Extended(sum, error, left._pending | right._pending);
+                return new Extended(exact, 0, left._pending | right._pending);
             }
         }
 
-        return AddWide(left, right);
+        if (left._isWide || right._isWide)
+        {
+            return AddWide(left, right);
+        }
+
+        // every sum is exact: the three errors are all there is left out.
+        var (sum, error) = SumOf(left._high, right._high);
+        var rest = 0.0;
+        if (left._low != 0 || right._low != 0)
+        {
+            var (lows, lowsError) = SumOf(left._low, right._low);
+            (error, var errorsError) = SumOf(error, lows);
+            (sum, error) = SumOf(sum, error);
+            rest = Math.Abs(lowsError) + Math.Abs(errorsError);
+        }
+
+        return TryRound(sum, error, rest, out var high, out var low) ? new Extended(high, low, left._pending | right._pending) : AddWide(left, right);
     }
 
-    /// <summary><c>left - right</c>.</summary>
+    /// <summary>
+    /// <c>left - right</c>.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Extended Subtract(Extended left, Extended right)
-    {
-        if (left._isDouble && right._isDouble)
-        {
-            // the two-sum of left and -right: the rounded difference and its error.
-            var negated = -right._double;
-            var difference = left._double + negated;
-            var virtualRight = difference - left._double;
-            var error = (left._double - (difference - virtualRight)) + (negated - virtualRight);
-            if (double.IsFinite(difference) && double.IsFinite(error))
-            {
-                return error == 0 ? new Extended(difference, left._pending | right._pending)
-                    : new Extended(difference, error, left._pending | right._pending);
-            }
-        }
-
-        return SubtractWide(left, right);
-    }
+    public static Extended Subtract(Extended left, Extended right) => left._isWide || right._isWide ? SubtractWide(left, right) : Add(left, Negate(right));
 
     /// <summary><c>left * right</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Multiply(Extended left, Extended right)
     {
-        if (left._isDouble && right._isDouble)
+        // two Doubles whose result is one need none of the work below.
+        if (AreDoubles(left, right))
         {
-            var product = left._double * right._double;
-            if (product == 0 ? left._double == 0 || right._double == 0 : double.IsFinite(product) && Math.Abs(product) >= LeastCheckedMagnitude)
+            var exact = left._high * right._high;
+            if (double.IsFinite(exact) && Math.Abs(exact) >= LeastPairMagnitude && Math.FusedMultiplyAdd(left._high, right._high, -exact) == 0)
             {
-                // the error of the rounded product, exactly: a Double at this magnitude.
-                var error = product == 0 ? 0 : Math.FusedMultiplyAdd(left._double, right._double, -product);
-                return error == 0 ? new Extended(product, left._pending | right._pending) : new Extended(product, error, left._pending | right._pending);
+                return new Extended(exact, 0, left._pending | right._pending);
             }
         }
 
-        return MultiplyWide(left, right);
+        if (left._isWide || right._isWide)
+        {
+            return MultiplyWide(left, right);
+        }
+
+        var product = left._high * right._high;
+        if (left._high == 0 || right._high == 0)
+        {
+            return new Extended(product, 0, left._pending | right._pending);
+        }
+
+        if (!double.IsFinite(product) || Math.Abs(product) < LeastPairMagnitude)
+        {
+            return MultiplyWide(left, right);
+        }
+
+        // the product of the nearest Doubles and its error; then those of each with what is left of the other, and of what is left, which is exact.
+        var error = Math.FusedMultiplyAdd(left._high, right._high, -product);
+        var rest = 0.0;
+        if (left._low != 0 || right._low != 0)
+        {
+            var leftCross = left._low * right._high;
+            var rightCross = left._high * right._low;
+            var (crosses, crossesError) = SumOf(leftCross, rightCross);
+            (error, var errorsError) = SumOf(error, crosses);
+            rest = Math.Abs(crossesError) + Math.Abs(errorsError) + Math.Abs(Math.FusedMultiplyAdd(left._low, right._high, -leftCross))
+                + Math.Abs(Math.FusedMultiplyAdd(left._high, right._low, -rightCross)) + Math.Abs(left._low * right._low);
+            var nearest = product + error;
+            (product, error) = (nearest, error - (nearest - product));
+        }
+
+        return TryRound(product, error, rest, out var high, out var low) ? new Extended(high, low, left._pending | right._pending) : MultiplyWide(left, right);
     }
 
     /// <summary><c>left / right</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Divide(Extended left, Extended right)
     {
-        if (left._isDouble && right._isDouble && right._double != 0)
+        if (left._isWide || right._isWide || right._high == 0)
         {
-            var quotient = left._double / right._double;
-            if (quotient == 0 ? left._double == 0
-                : double.IsFinite(quotient) && Math.Abs(quotient) >= LeastCheckedMagnitude && Math.Abs(left._double) >= LeastCheckedMagnitude
-                    && Math.FusedMultiplyAdd(-quotient, right._double, left._double) == 0)
-            {
-                return new Extended(quotient, left._pending | right._pending);
-            }
+            return DivideWide(left, right);
         }
 
-        return DivideWide(left, right);
+        var quotient = left._high / right._high;
+        if (left._high == 0)
+        {
+            return new Extended(quotient, 0, left._pending | right._pending);
+        }
+
+        if (!double.IsFinite(quotient) || Math.Abs(quotient) < LeastPairMagnitude || Math.Abs(left._high) < LeastPairMagnitude)
+        {
+            return DivideWide(left, right);
+        }
+
+        // the remainder is exact when nothing is left of either. The quotient's error is the remainder divided by right, within 2^-102 of the quotient.
+        var remainder = Math.FusedMultiplyAdd(-quotient, right._high, left._high);
+        if (left._low != 0 || right._low != 0)
+        {
+            remainder = Math.FusedMultiplyAdd(-quotient, right._low, remainder + left._low);
+        }
+        else if (remainder == 0)
+        {
+            return new Extended(quotient, 0, left._pending | right._pending);
+        }
+
+        var correction = remainder / right._high;
+        var nearest = quotient + correction;
+        return TryRound(nearest, correction - (nearest - quotient), Math.Abs(quotient) * QuotientBound, out var high, out var low)
+            ? new Extended(high, low, left._pending | right._pending)
+            : DivideWide(left, right);
     }
 
     /// <summary>
@@ -184,9 +311,7 @@ public readonly struct Extended
     public static bool TryAddStored(double left, double right, out double stored)
     {
         // Knuth's two-sum, as Add computes it: the nearest Double and its error. The error of a sum that is not finite is NaN, which passes neither test.
-        stored = left + right;
-        var virtualRight = stored - left;
-        var error = (left - (stored - virtualRight)) + (right - virtualRight);
+        (stored, var error) = SumOf(left, right);
         return error == 0 || IsStoredAsNearest(stored, error);
     }
 
@@ -197,36 +322,59 @@ public readonly struct Extended
     public static bool TrySubtractStored(double left, double right, out double stored) => TryAddStored(left, -right, out stored);
 
     /// <summary>
-    /// <c>left * right</c>, of two values that are <c>Double</c>s exactly, when the product is exact and finite, and of a magnitude its error is a
-    /// <c>Double</c> at: what the extended format computes, and stores as a <c>Double</c> as it is.
+    /// <c>left * right</c>, as <see cref="TryAddStored"/> stores a sum: of a finite product of a magnitude its error is a <c>Double</c> at.
     /// </summary>
+    /// <param name="left">The multiplicand.</param>
+    /// <param name="right">The multiplier.</param>
+    /// <param name="stored">The <c>Double</c> nearest the product, which is what is stored when the result is <see langword="true"/>.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryMultiplyExactly(double left, double right, out double product)
+    public static bool TryMultiplyStored(double left, double right, out double stored)
     {
-        product = left * right;
-        return product == 0 ? left == 0 || right == 0
-            : double.IsFinite(product) && Math.Abs(product) >= LeastCheckedMagnitude && Math.FusedMultiplyAdd(left, right, -product) == 0;
+        stored = left * right;
+        if (stored == 0)
+        {
+            return left == 0 || right == 0;
+        }
+
+        if (!double.IsFinite(stored) || Math.Abs(stored) < LeastCheckedMagnitude)
+        {
+            return false;
+        }
+
+        var error = Math.FusedMultiplyAdd(left, right, -stored);
+        return error == 0 || IsStoredAsNearest(stored, error);
     }
 
     /// <summary>
-    /// <c>left / right</c>, as <see cref="TryMultiplyExactly"/> computes a product: the quotient exact, finite, and of a magnitude its remainder is a
-    /// <c>Double</c> at.
+    /// <c>left / right</c>, as <see cref="TryAddStored"/> stores a sum: of a finite quotient of a magnitude its remainder is a <c>Double</c> at.
     /// </summary>
+    /// <param name="left">The dividend.</param>
+    /// <param name="right">The divisor.</param>
+    /// <param name="stored">The <c>Double</c> nearest the quotient, which is what is stored when the result is <see langword="true"/>.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryDivideExactly(double left, double right, out double quotient)
+    public static bool TryDivideStored(double left, double right, out double stored)
     {
-        quotient = right == 0 ? 0 : left / right;
-        return right != 0 && (quotient == 0 ? left == 0
-            : double.IsFinite(quotient) && Math.Abs(quotient) >= LeastCheckedMagnitude && Math.Abs(left) >= LeastCheckedMagnitude
-                && Math.FusedMultiplyAdd(-quotient, right, left) == 0);
+        stored = right == 0 ? 0 : left / right;
+        if (stored == 0)
+        {
+            return right != 0 && left == 0;
+        }
+
+        if (!double.IsFinite(stored) || Math.Abs(stored) < LeastCheckedMagnitude || Math.Abs(left) < LeastCheckedMagnitude)
+        {
+            return false;
+        }
+
+        // the remainder is exact; the error is the remainder divided by right, which its rounding moves by 2^-53 of itself: far less than what
+        // IsStoredAsNearest leaves between the error and the midpoint.
+        var remainder = Math.FusedMultiplyAdd(-stored, right, left);
+        return remainder == 0 || IsStoredAsNearest(stored, remainder / right);
     }
 
     /// <summary><c>-operand</c>, which signals nothing.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Negate(Extended operand)
-        => operand._isDouble ? new Extended(-operand._double, operand._pending)
-            : operand._low != 0 ? new Extended(-operand._double, -operand._low, operand._pending)
-            : new Extended(operand._value.Negate(), operand._pending);
+        => operand._isWide ? new Extended(operand.Wide.Negate(), operand._pending) : new Extended(-operand._high, -operand._low, operand._pending);
 
     /// <summary>
     /// <c>Abs</c>, <c>Int</c>, <c>Fix</c>, <c>CDbl</c> or <c>CSng</c> of an extended value, computed on its 80 bits as MS-VBA computes them
@@ -238,8 +386,39 @@ public readonly struct Extended
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Extended Apply(string function, Extended argument)
     {
+        if (!argument._isWide)
+        {
+            if (function == ExtendedIntermediates.IntFunction && Math.Abs(argument._high) < GreatestHalves)
+            {
+                return Floor(argument);
+            }
+
+            if (function == ExtendedIntermediates.FixFunction && Math.Abs(argument._high) < GreatestHalves)
+            {
+                return argument._high < 0 ? Negate(Floor(Negate(argument))) : Floor(argument);
+            }
+
+            if (function == ExtendedIntermediates.CDblFunction)
+            {
+                return new Extended(argument._high, 0, argument._pending);
+            }
+
+            if (function == ExtendedIntermediates.AbsFunction)
+            {
+                return new Extended(Math.Abs(argument._high), argument._high < 0 ? -argument._low : argument._low, argument._pending);
+            }
+        }
+
         var applied = ExtendedIntermediates.Apply(function, argument.AsWide(ScalarKind.Double))!.Value;
-        return new Extended(applied.Value, applied.Pending);
+        return Of(applied.Value, applied.Pending);
+    }
+
+    // the greatest integer that is not greater: every integer under 2^52 is a Double, so the value is on the side of it the Double nearest it is on, or that
+    // Double is the integer and what is left says the side.
+    private static Extended Floor(Extended value)
+    {
+        var floor = Math.Floor(value._high);
+        return new Extended(floor == value._high && value._low < 0 ? floor - 1 : floor, 0, value._pending);
     }
 
     /// <summary>
@@ -264,19 +443,19 @@ public readonly struct Extended
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Extended AddWide(Extended left, Extended right)
-        => new(Float80.Add(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
+        => Of(Float80.Add(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Extended SubtractWide(Extended left, Extended right)
-        => new(Float80.Subtract(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
+        => Of(Float80.Subtract(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Extended MultiplyWide(Extended left, Extended right)
-        => new(Float80.Multiply(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
+        => Of(Float80.Multiply(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Extended DivideWide(Extended left, Extended right)
-        => new(Float80.Divide(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
+        => Of(Float80.Divide(left.Wide, right.Wide, out var raised), left._pending | right._pending | raised);
 
     /// <summary>
     /// The value converted to a floating-point kind - stored as it, when that is the type of its expression: rounded to a <c>Double</c> or a
@@ -285,17 +464,16 @@ public readonly struct Extended
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static PayloadStatus ToFloating(Extended value, ScalarKind kind, out double result)
     {
-        if (value._pending is FloatingPointExceptions.None
-            && (value._isDouble || value._low != 0 && kind is not ScalarKind.Single && IsStoredAsNearest(value._double, value._low)))
+        if (value._pending is FloatingPointExceptions.None && !value._isWide)
         {
-            result = value._double;
+            result = value._high;
             switch (kind)
             {
                 case ScalarKind.Double:
                     return PayloadStatus.Ok;
                 case ScalarKind.Date when VBDateType.IsValidSerial(result):
                     return PayloadStatus.Ok;
-                case ScalarKind.Single when IsSingleExact(result):
+                case ScalarKind.Single when RoundsAsASingle(value):
                     result = (float)result;
                     return PayloadStatus.Ok;
             }
@@ -328,7 +506,25 @@ public readonly struct Extended
     /// The value converted to an integral kind (<strong>MS-VBAL §5.5.1.2.1</strong>): rounded to the nearest whole number, ties to even, and a
     /// <c>Currency</c>'s ten-thousandths so. What is no number, or is past the range of the kind, is an overflow.
     /// </summary>
-    public static PayloadStatus ToIntegral(Extended value, ScalarKind kind, out long result) => Converted(value, kind, out result, out _);
+    public static PayloadStatus ToIntegral(Extended value, ScalarKind kind, out long result)
+    {
+        if (value._pending is FloatingPointExceptions.None && !value._isWide && (kind is ScalarKind.Currency || PayloadOperations.IsWholeKind(kind)))
+        {
+            var scaled = kind is ScalarKind.Currency ? Multiply(value, new Extended(ScalarPayload.CurrencyScale, 0, FloatingPointExceptions.None)) : value;
+            if (!scaled._isWide && Math.Abs(scaled._high) < GreatestHalves)
+            {
+                // the value rounds to the integer the Double nearest it rounds to, unless that Double is half-way between two and something is left.
+                var nearest = Math.Round(scaled._high);
+                if ((scaled._low == 0 || Math.Abs(scaled._high - nearest) != 0.5) && (kind is ScalarKind.Currency || PayloadOperations.IsInRange(kind, (long)nearest)))
+                {
+                    result = (long)nearest;
+                    return PayloadStatus.Ok;
+                }
+            }
+        }
+
+        return Converted(value, kind, out result, out _);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static PayloadStatus Converted(Extended value, ScalarKind kind, out long integral, out double floating)
@@ -362,12 +558,12 @@ public readonly struct Extended
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static PayloadStatus Compare(ComparisonOperator @operator, Extended left, Extended right, ScalarKind effective, out bool result)
     {
-        if (left._isDouble && right._isDouble && (left._pending | right._pending) is FloatingPointExceptions.None
-            && (effective is not ScalarKind.Single || IsSingleExact(left._double) && IsSingleExact(right._double)))
+        if (!left._isWide && !right._isWide && (left._pending | right._pending) is FloatingPointExceptions.None
+            && (effective is not ScalarKind.Single || RoundsAsASingle(left) && RoundsAsASingle(right)))
         {
             result = effective is ScalarKind.Single
-                ? PayloadOperations.Compare(@operator, (double)(float)left._double, (float)right._double)
-                : PayloadOperations.Compare(@operator, left._double, right._double);
+                ? PayloadOperations.Compare(@operator, (double)(float)left._high, (float)right._high)
+                : PayloadOperations.Compare(@operator, left._high, right._high);
             return PayloadStatus.Ok;
         }
 
@@ -377,8 +573,11 @@ public readonly struct Extended
     // 2^-126, the least normal Single.
     private const double LeastNormalSingle = 1.1754943508222875e-38;
 
-    // a value whose rounding to a Single's precision is its conversion to a Single: zero, or in the range of a normal Single.
-    private static bool IsSingleExact(double value) => value == 0 || Math.Abs(value) >= LeastNormalSingle && Math.Abs(value) <= float.MaxValue;
+    // a value whose rounding to a Single's precision is the conversion to a Single of the Double nearest it: zero, or in the range of a normal Single - and,
+    // when something is left of it, not half-way between two Singles, where what is left decides.
+    private static bool RoundsAsASingle(Extended value)
+        => value._high == 0 || Math.Abs(value._high) is >= LeastNormalSingle and <= float.MaxValue
+            && (value._low == 0 || (BitConverter.DoubleToInt64Bits(value._high) & ((1L << 29) - 1)) != 1L << 28);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static PayloadStatus CompareWide(ComparisonOperator @operator, Extended left, Extended right, ScalarKind effective, out bool result)

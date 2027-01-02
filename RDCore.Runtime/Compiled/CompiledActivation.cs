@@ -2812,6 +2812,11 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public IReadOnlyList<SDK.Model.Source.SourceLocation> ArithmeticSites { get; init; } = [];
 
     /// <summary>
+    /// The constant patterns of the body's <c>Like</c> operations, by the number compiled code knows each by (<see cref="ProcedureAnalysis.LikePatterns"/>).
+    /// </summary>
+    internal IReadOnlyList<Semantics.Operators.Relational.LikePattern> LikePatterns { get; init; } = [];
+
+    /// <summary>
     /// The safepoint the next activation of the body is handed to the interpreter at, under the random walk-back: how many safepoints it passes first -
     /// under that mode every instruction boundary is one. It is chosen from the body's name, how many activations of it came before, and the seed
     /// (<see cref="CompiledExecution.WalkBackSeed"/>), so that a run can be replayed whatever else runs beside it; and from 1 to 3,969 (a 5-bit count

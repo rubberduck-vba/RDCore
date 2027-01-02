@@ -466,8 +466,7 @@ internal sealed class LikePattern
                     return text[index] is >= '0' and <= '9' or >= '０' and <= '９' ? index + 1 : -1;
                 case ElementKind.List:
                     // an expanded character in the list as itself is taken whole.
-                    if (!IsNegated && text.IsExpandedCharacter(index, out var character)
-                        && Array.Exists(Ranges!, range => !range.IsReversed && range.Contains(character)))
+                    if (!IsNegated && text.IsExpandedCharacter(index, out var character) && Lists(character))
                     {
                         return text.EndOfCharacter(index);
                     }
@@ -489,6 +488,20 @@ internal sealed class LikePattern
                 default:
                     throw new InvalidLikePatternException();
             }
+        }
+
+        // whether a valid item of the list is the character, or a range that has it. A loop, not a predicate, which would allocate at each match of a list.
+        private bool Lists(char character)
+        {
+            foreach (var range in Ranges!)
+            {
+                if (!range.IsReversed && range.Contains(character))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

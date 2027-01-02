@@ -29,6 +29,7 @@ internal sealed partial class ProcedureAnalysis
         MemberLetStep let => [let.Value],
         CallStep call => [call.ReceiverCall, .. call.Arguments],
         NativeCallStep native => native.Arguments,
+        CollectionCallStep call => call.Arguments,
         SetStep set => [set.Source],
         WithStep with => [with.Source, with.SourceCall, with.SourceNew],
         BranchStep branch => [branch.Condition],
@@ -49,7 +50,6 @@ internal sealed partial class ProcedureAnalysis
         LibraryCallNode library => library.Arguments,
         LibraryVariantNode library => library.Arguments,
         LibraryMemberNode member => member.Arguments,
-        LibraryTextNode library => library.Arguments,
         LibraryVariantTextNode library => library.Arguments,
         IntrinsicNode intrinsic => intrinsic.Arguments,
         IntrinsicTextNode intrinsic => intrinsic.Arguments,
@@ -73,7 +73,7 @@ internal sealed partial class ProcedureAnalysis
         UnvariantNode unvariant => [unvariant.Value],
         TruthNode truth => [truth.Value],
         VariantInformationNode information => [information.Variant, information.Library],
-        TextCompareNode compare => [compare.Left, compare.Right],
+        TextOperationNode compare => [compare.Left, compare.Right],
         TextArgumentNode argument => [argument.Value],
         ParamArrayArgumentNode collected => collected.Elements,
 
@@ -92,6 +92,7 @@ internal sealed partial class ProcedureAnalysis
         ElementTypeOfNode typeOf => [typeOf.Element],
 
         VariantOfNode of => [of.Value],
+        VariantObjectNode of => [of.Object],
         VariantBinaryNode binary => [binary.Left, binary.Right],
         VariantUnaryNode unary => [unary.Operand],
         VariantTextNode text => [text.Text],
@@ -136,8 +137,10 @@ internal sealed partial class ProcedureAnalysis
     internal static bool KeepsWhatIsKnown(object node)
         => Within(node).Any(static part => part is LibraryVariantNode { Syntax: >= 0 } or LibraryMemberNode { Syntax: >= 0 } or KnownNode);
 
-    // whether evaluating a node reads the text of a Variant, which compiled code declines when the Variant holds what it writes no text of.
-    internal static bool ReadsTheTextOfAVariant(object node) => Within(node).Any(static part => part is VariantSlotTextNode or VariantElementTextNode);
+    // whether evaluating a node reads the text of a Variant, or the text a function of the standard library returns, which compiled code declines when the
+    // Variant holds what it writes no text of (Null).
+    internal static bool ReadsTheTextOfAVariant(object node)
+        => Within(node).Any(static part => part is VariantSlotTextNode or VariantElementTextNode or LibraryVariantTextNode);
 
     // whether a value is a variable or a constant, its type converted or not: what is read as it is assigned.
     internal static bool IsAVariable(object node) => node switch

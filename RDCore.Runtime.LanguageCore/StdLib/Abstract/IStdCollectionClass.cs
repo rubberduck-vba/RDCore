@@ -20,7 +20,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// (<strong>RD-VBAL §5.4.2.4</strong>).
 /// </para>
 /// </remarks>
-[StdLibClass]
+[StdLibClass(IsExtensible = true)]
 public interface IStdCollectionClass
 {
     #region 6.1.3.1.1 Public Functions

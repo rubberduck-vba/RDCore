@@ -14,6 +14,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// Formalizes the public interface of the standard library <c>VBA.Information</c> module.
 /// </remarks>
 [StdLibModule]
+[StdLibCompiled]
 public interface IStdInformationModule
 {
     /// <summary>
@@ -110,6 +111,7 @@ public interface IStdInformationModule
     /// </remarks>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibMember(ReturnType = typeof(IStdErrClass))]
+    [StdLibCompiled(StdLibResult.Interpreted)]
     RuntimeSemanticsEvaluationResult<VBObjectValue> Err();
 
     /// <summary>

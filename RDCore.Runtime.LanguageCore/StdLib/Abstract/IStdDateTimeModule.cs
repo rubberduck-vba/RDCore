@@ -19,6 +19,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// </para>
 /// </remarks>
 [StdLibModule]
+[StdLibCompiled]
 public interface IStdDateTimeModule
 {
     /// <summary>
