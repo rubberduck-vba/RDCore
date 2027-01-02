@@ -88,8 +88,23 @@ public sealed class LiveBranchValuesTests
     // recorded in Excel: a constant of a dead branch hides no other module's.
     [TestMethod]
     public async Task AConstantOfADeadBranchOnly_IsNotTheLength_WhereAnotherModuleDeclaresTheName()
-        => await AssertPrintsAsync("7 7", "#If Mac Then ;; Private Const K = 11 ;; #End If ;; Sub Main() ;; Dim T As String * K ;; Debug.Print Len(T); K ;; End Sub",
+    {
+        await AssertPrintsAsync("7 7", "#If Mac Then ;; Private Const K = 11 ;; #End If ;; Sub Main() ;; Dim T As String * K ;; Debug.Print Len(T); K ;; End Sub",
             ("Consts", "Public Const K = 7"));
+        await AssertPrintsAsync("14 14", "#If Mac Then ;; Private Const K = 11 ;; #End If ;; Private Const M = K * 2 ;; Sub Main() ;; Dim T As String * M ;; "
+            + "Debug.Print Len(T); M ;; End Sub", ("Consts", "Public Const K = 7"));
+    }
+
+    // the constant a qualified name means is the live branch's, whichever is written first.
+    [TestMethod]
+    [DataRow(EachK)]
+    [DataRow(EachKLiveFirst)]
+    public async Task AQualifiedConstant_IsTheLiveBranchs(string each)
+    {
+        const string Program = "Private Const M = {0}.K * 2 ;; Sub Main() ;; Dim T As String * M ;; Debug.Print Len(T); M ;; End Sub";
+        await AssertPrintsAsync("14 14", each + string.Format(Program, "Program"));
+        await AssertPrintsAsync("14 14", string.Format(Program, "Consts"), ("Consts", each.Replace("Private", "Public") + "Public Z As Long"));
+    }
 
     // MS-VBAL §5.6.10: the names in a constant's value are those of the module that declares it. The first is recorded in Excel.
     [TestMethod]

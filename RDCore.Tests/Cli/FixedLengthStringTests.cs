@@ -68,6 +68,7 @@ public sealed class FixedLengthStringTests
     [DataRow("Private Const J As Integer = 2.5: Private Const K = J * 3", "6", DisplayName = "an Integer")]
     [DataRow("Private Const K As Currency = 2.50004", "2", DisplayName = "a Currency")]
     [DataRow("Private Const K = Other.Half * 3", "6", DisplayName = "an Integer of another module")]
+    [DataRow("Private Const I = Other.Half: Private Const J = I * 2: Private Const K = J + 1", "5", DisplayName = "a chain of constants")]
     [DataRow("Private Const K = Project1.Other.Limit", "5", DisplayName = "a constant named with its project")]
     [DataRow("Private Const K = 4 Or 3", "7", DisplayName = "Or")]
     [DataRow("Private Const K = 6 And 3", "2", DisplayName = "And")]
