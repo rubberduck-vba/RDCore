@@ -117,7 +117,7 @@ The length of a fixed-length `String * n` is "the data value of its `<INTEGER>` 
 its `<constant-name>` Let-coerced to declared type Long", reduced when the module is compiled, wherever it is written:
 a variable, a local, an element of an array, a field of a `Type`, the `As` clause of a `ReDim`. A `K` declared in each branch of an `#If` has the value of the
 live one (**MS-VBAL §3.4**), and a name in the value of `K` means what it means where `K` is declared (**MS-VBAL §5.6.10**). **MS-VBA** refuses
-what is no length:
+what is not a length:
 
 |Length|Example|Outcome|
 |---|---|---|
