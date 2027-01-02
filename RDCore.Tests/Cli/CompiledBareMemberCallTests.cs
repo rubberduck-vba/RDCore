@@ -220,20 +220,23 @@ public sealed class CompiledBareMemberCallTests
                 "    Swapped = x", "    x = n", "End Function"));
 
     // a field given an address while the program runs is the same variable, whichever way it is read and written. The object holds it otherwise from then on, so
-    // the calls after that are made with an activation.
+    // the calls after that are made with an activation: also when a Static one of its members declares was given a place in the object meanwhile, where the
+    // object then holds its fields otherwise too.
     [TestMethod]
-    public async Task AFieldGivenAnAddressBetweenTwoCalls_IsStillTheObjects()
-        => StringAssert.Contains(await AssertAlikeAsync(Printing(
+    [DataRow("If i = 3 Then t.Locate", 2, DisplayName = "the field alone")]
+    [DataRow("If i = 2 Then t.Counts|If i = 4 Then t.Locate", 3, DisplayName = "after a Static of the object")]
+    public async Task AFieldGivenAnAddressBetweenTwoCalls_IsStillTheObjects(string between, int bare)
+        => StringAssert.Contains(await AssertAlikeAsync(Printing([
             "Private Function Go() As String",
             "    Dim i As Long, t As T",
             "    Set t = New T",
             "    For i = 1 To 6",
             "        t.Add i",
-            "        If i = 3 Then t.Locate",
+            .. between.Split('|').Select(line => "        " + line),
             "    Next",
             "    Go = t.x",
-            "End Function"), bare: 2, classes: Class("T", "Public x As Long, at As Variant", "Public Sub Add(ByVal n As Long)", "    x = x + n", "End Sub",
-                "Public Sub Locate()", "    at = VarPtr(x)", "End Sub")), "| 21 |");
+            "End Function"]), bare, classes: Class("T", "Public x As Long, at As Variant", "Public Sub Add(ByVal n As Long)", "    x = x + n", "End Sub",
+                "Public Sub Counts()", "    Static n As Long", "    n = n + 1", "End Sub", "Public Sub Locate()", "    at = VarPtr(x)", "End Sub")), "| 21 |");
 
     // the object is let go of by the statement after the call: its Class_Terminate runs there, and reads what the member wrote.
     [TestMethod]
