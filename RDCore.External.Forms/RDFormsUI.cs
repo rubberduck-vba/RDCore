@@ -435,7 +435,7 @@ internal static class RDFormsUI
         }
     }
 
-    // makes a call that waits for the clipboard, on the UI thread, and has the events raised meanwhile raised after it, in their order.
+    // makes a call that waits for the clipboard, or ends windows, on the UI thread, and has the events raised meanwhile raised after it, in their order.
     public static T KeepEvents<T>(Func<T> wait)
     {
         var outer = _keptAt;
@@ -449,10 +449,9 @@ internal static class RDFormsUI
             _keptAt = outer;
             if (outer == 0)
             {
-                // with the input, which waits for the program to let it through, as what the windows end is done while it runs (FinishClosing).
                 foreach (var raise in Kept)
                 {
-                    Dispatcher.Post(raise, DispatcherPriority.Input);
+                    Dispatcher.Post(raise, DispatcherPriority.Normal);
                 }
 
                 Kept.Clear();
@@ -460,7 +459,7 @@ internal static class RDFormsUI
         }
     }
 
-    // keeps an event for after the wait for the clipboard: false, for an event to raise now, when there is none or a call made meanwhile raises it.
+    // keeps an event for after KeepEvents' call: false, for an event to raise now, when there is none or a call made meanwhile raises it.
     public static bool Keep(Action raise)
     {
         if (_keptAt == 0 || Callers.Count != _keptAt)
@@ -476,13 +475,18 @@ internal static class RDFormsUI
     public static void Pump() => Dispatcher.RunJobs(null);
 
     // ends the windows that closed while the UI thread is held: the drawing that waits holds their controls, and on Windows each posts the end of its window
-    // class. A program that loads and unloads forms with no DoEvents would pile them up. What the windows post at the default priority is done too, such as
-    // the focus SetFocus moves; the input, the Paint events and the timers still wait for the program.
+    // class. Avalonia tells each window of its last drawing at the input's priority, and that holds it too. A program that opens and unloads forms with no
+    // DoEvents would pile them up. The events raised meanwhile, such as those of the focus a SetFocus moves, wait for the program, as the Paint events and the
+    // timers do.
     public static void FinishClosing()
     {
         if (_holding)
         {
-            Dispatcher.RunJobs(DispatcherPriority.Default);
+            _ = KeepEvents(() =>
+            {
+                Dispatcher.RunJobs(DispatcherPriority.Input);
+                return true;
+            });
         }
     }
 

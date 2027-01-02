@@ -147,28 +147,29 @@ public sealed class RDFormsUIThreadTests
         DesignerText = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" />",
     };
 
-    // what waits to be drawn holds the controls of the windows that closed since, and so does the end of a window on Windows, posted at the default priority: a
-    // program that loads and unloads forms, and never lets its windows' messages through, would pile them up.
+    // what waits to be drawn holds the controls of the windows that closed since, and so do the end of a window on Windows, posted at the default priority, and
+    // what Avalonia tells a window of its drawing, at the input's: a program that opens and unloads forms, and never lets its windows' messages through, would
+    // pile them up. A Paint or a timer, which wait below, are no part of it.
     [TestMethod]
     [DoNotParallelize]
-    public void AFormDestroyedWhileItsProgramRuns_LeavesNothingThatHoldsIt_AndHandlesNoInput()
+    public void AFormDestroyedWhileItsProgramRuns_LeavesNothingThatHoldsIt_AndPaintsNothing()
     {
         var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
         host.Hold(true);
         try
         {
             var form = host.Create(EmptyForm());
-            var (ended, handled) = (false, false);
+            var (ended, painted) = (false, false);
             RDFormsUI.Run(host.Server.Program, () =>
             {
-                RDFormsUI.Dispatcher.Post(() => ended = true, DispatcherPriority.Default);
-                RDFormsUI.Dispatcher.Post(() => handled = true, DispatcherPriority.Input);
+                RDFormsUI.Dispatcher.Post(() => ended = true, DispatcherPriority.Input);
+                RDFormsUI.Dispatcher.Post(() => painted = true, DispatcherPriority.Background);
             });
 
             host.Destroy(form);
 
             Assert.IsTrue(ended, "the end of the window still waits");
-            Assert.IsFalse(handled, "input was handled");
+            Assert.IsFalse(painted, "what waits below the input was done");
         }
         finally
         {
