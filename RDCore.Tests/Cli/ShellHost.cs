@@ -213,7 +213,8 @@ internal sealed class ShellHost
 
     private async Task<ExecuteResult> ExecuteAsync(string source, string entryPoint, bool debug = false, bool streamOutput = false)
     {
-        var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{ModuleName}.bas")), source);
+        // what the shell runs is written in no file: the language server parses it at the address of its module.
+        var parse = new ModuleParser().Parse(_moduleUri, source);
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
         var language = SupportedLanguages.BASIC.ImplicitDeclarationScope;

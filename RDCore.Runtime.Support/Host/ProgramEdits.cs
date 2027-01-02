@@ -238,8 +238,9 @@ internal sealed class ProgramEdits
         }
 
         // a body changed under the same declaration is read at its next call. One the program is in that is still loaded is its activations' to go on in,
-        // above; one that is gone has no code for them to go on in.
-        foreach (var procedure in suspended._bodies.Keys.Where(suspended._active.Contains))
+        // above; one that is gone has no code for them to go on in. A line typed at a shell's prompt is run as a procedure of the program's module that the
+        // program's document never had: an edit of the document does not remove it, and it goes on in the code it was run as.
+        foreach (var procedure in suspended._bodies.Keys.Where(procedure => suspended._active.Contains(procedure) && !suspended.IsOfNoDocument(procedure)))
         {
             var declared = now._procedures.GetValueOrDefault(procedure) is { } key ? now._declarations.GetValueOrDefault(key) : null;
             var name = declared?.Name ?? NameOf(procedure);
@@ -375,6 +376,11 @@ internal sealed class ProgramEdits
 
         _ = session.Symbols.ExtendLiveInstances();
     }
+
+    // whether a procedure was run from no document: it is written at the address of its module, and not in a file (WorkspaceSymbol.DocumentUri).
+    private bool IsOfNoDocument(string procedure)
+        => _procedures.GetValueOrDefault(procedure) is { } key && _declarations.GetValueOrDefault(key) is { } declared
+            && declared.Descriptor.DocumentUri?.AbsoluteUri == declared.Module.AbsoluteUri;
 
     // the procedure an activation is of, as the session defines it now.
     internal static VBTypeMemberSymbol? CurrentProcedureOf(IRuntimeSession session, CallStackFrame frame)
