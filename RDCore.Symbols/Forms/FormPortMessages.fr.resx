@@ -202,7 +202,10 @@
     <value>{0} est en pixels, et {1} ne l'est que pour un formulaire porté, ce que ne sont pas tous les formulaires : voyez {2}. La ligne est juste telle quelle une fois que tous les formulaires de chaque projet qui a ce module sont portés et que chacun de ces projets est en pixels.</value>
   </data>
   <data name="ScreenOfAFormNotPorted" xml:space="preserve">
-    <value>{0} est désormais en pixels, et le code de ce formulaire, qui n'est pas porté, attend des twips. Portez aussi le formulaire. S'il ne peut pas être porté, écrivez {1}.</value>
+    <value>{0} est désormais en pixels, et le code de ce formulaire, qui n'est pas porté, attend des twips. Portez aussi le formulaire. S'il ne peut pas être porté, écrivez ici {1}.</value>
+  </data>
+  <data name="InPlaceOf" xml:space="preserve">
+    <value>{0} à la place de {1}</value>
   </data>
   <data name="UnitOfAnotherProject" xml:space="preserve">
     <value>Le projet « {0} » contient aussi ce formulaire, et Screen y est dans une autre unité. Donnez le même ScreenUnit aux deux projets dans leurs fichiers de projet, ou portez le formulaire avec rdc port --unit pixels.</value>

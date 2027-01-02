@@ -59,10 +59,8 @@ internal sealed partial class FormPortCode
 
         if (IsNotPorted)
         {
-            // a quotient of two lengths of the screen is the number it was.
-            return _unit.IsNew && StandsIn(access, Lengths.OfAnyForm) is null && IsToldFirst(access)
-                ? Use(name, name.IdentifierName, [], new(FormCodeEffect.AnotherResult, "ScreenOfAFormNotPorted", written,
-                    name.IdentifierName.StartsWith("Twips", StringComparison.OrdinalIgnoreCase) ? "15" : $"{written} / {Screen}.TwipsPerPixelX * 15")
+            return _unit.IsNew && StandsIn(access, Lengths.OfTheScreen) is null && IsToldFirst(access)
+                ? Use(name, name.IdentifierName, [], new(FormCodeEffect.AnotherResult, "ScreenOfAFormNotPorted", written, InTwips(StatementOf(access)))
                     { IsOfAnUnknownObject = true })
                 : null;
         }
@@ -72,15 +70,26 @@ internal sealed partial class FormPortCode
             : null;
     }
 
-    private bool IsToldFirst(SyntaxNode node)
+    private bool IsToldFirst(SyntaxNode node) => _told.Add(StatementOf(node));
+
+    private SyntaxNode StatementOf(SyntaxNode node)
     {
         while (node is not StatementNode && _parents.TryGetValue(node, out var outer))
         {
             node = outer;
         }
 
-        return _told.Add(node);
+        return node;
     }
+
+    // what to write for each length of the screen in a statement, so that it is in twips in either unit: all of them, as one that is left is divided by, or
+    // taken from, one that is not.
+    private string InTwips(SyntaxNode statement)
+        => string.Join(", ", statement.WrittenDescendants().OfType<MemberAccessExpressionNode>()
+            .Where(access => IsALengthOfAScreen(access) && ReferenceEquals(StatementOf(access), statement))
+            .Select(access => $"{Screen}.{access.Member.IdentifierName}").Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(read => FormPorter.Format("InPlaceOf", read.Contains(".Twips", StringComparison.OrdinalIgnoreCase)
+                ? "15" : $"({read} / {Screen}.TwipsPerPixelX * 15)", read)));
 
     private static string WrittenAs(MemberAccessExpressionNode access)
         => (access.Owner is SimpleNameExpressionNode owner ? owner.IdentifierName : string.Empty) + $".{access.Member.IdentifierName}";
@@ -96,11 +105,12 @@ internal sealed partial class FormPortCode
                     && (IsOf(FormsPortMap.VB6.Library, each.Class) || (!isVBs && IsOf(RDFormsLibraries.RDForms, each.Class))))));
 
     // which lengths an expression is asked about. Converted: those the port converts from twips. OfAnyForm: those of each Screen and of any form, as they are
-    // written, a number being no length then, as none is written again.
+    // written, a number being no length then, as none is written again. OfTheScreen: those of each Screen alone, whose quotients are the same in either unit.
     private enum Lengths
     {
         Converted,
         OfAnyForm,
+        OfTheScreen,
     }
 
     // a length of a form or of a control that the code does not name, as f.Width is where f is declared As Form: in pixels where the form is ported, and in
@@ -181,6 +191,11 @@ internal sealed partial class FormPortCode
                     node = outer;
                     break;
 
+                // whole numbers of pixels: in twips, each is the same one times 15.
+                case VBBinaryOperatorExpressionNode { Token: Tokens.IntegerDivisionOp } quotient when counted == Lengths.OfTheScreen
+                    && IsAWholeLengthOfTheScreen(quotient.Left) && IsAWholeLengthOfTheScreen(quotient.Right):
+                    return quotient;
+
                 case VBBinaryOperatorExpressionNode comparison when IsAComparison(comparison):
                     return CommonDegreeOf(comparison, counted) == 1 ? comparison : null;
 
@@ -214,12 +229,25 @@ internal sealed partial class FormPortCode
             || (counted == Lengths.Converted ? IsALengthOfTheScreen(read) : IsALengthOfAScreen(read)) || IsPlaced(read, counted) ? 1 : 0,
     };
 
+    private bool IsAWholeLengthOfTheScreen(ExpressionNode length)
+    {
+        return DegreeOf(length, Lengths.OfTheScreen) == 1 && IsWhole(length);
+
+        bool IsWhole(ExpressionNode part) => part.WithoutParentheses() switch
+        {
+            VBUnaryOperatorExpressionNode signed when IsSigned(signed) => IsWhole(signed.Operand),
+            VBBinaryOperatorExpressionNode { Token: Tokens.AdditionOp or Tokens.SubtractionOp or Tokens.MultiplicationOp } made => IsWhole(made.Left) && IsWhole(made.Right),
+            var read => IsALengthOfAScreen(read) || FormLengths.WholeOf(read) is not null,
+        };
+    }
+
     private static bool IsTwipsPerPixel(ExpressionNode factor) => FormLengths.WholeOf(factor.WithoutParentheses()) == (decimal)Units.TwipsPerDip;
 
     // a length of a form in pixels: the ported one's, but where the code around it stays in twips, or that of a form the code does not name.
     private bool IsPlaced(ExpressionNode node, Lengths counted) => counted switch
     {
         Lengths.OfAnyForm => IsALengthOfAnyForm(node) || (!IsNotPorted && (IsAConvertedLength(node) || IsALengthOfAPortedForm(node))),
+        Lengths.OfTheScreen => false,
         _ => IsAConvertedLength(node),
     };
 

@@ -147,7 +147,11 @@ public sealed class FormPortCodeInPixelsTests
     [DataRow("n = Screen.Width / 15", true)]
     [DataRow("n = Me.Width / Screen.TwipsPerPixelX", true)]
     [DataRow("n = Screen.Width / Screen.TwipsPerPixelX", false, DisplayName = "a number of pixels in either unit")]
-    [DataRow("n = Screen.Width / Screen.TwipsPerPixelX * 15", false, DisplayName = "what the warning says to write")]
+    [DataRow("n = Screen.Width \\ Screen.TwipsPerPixelX", false, DisplayName = "the same, in whole pixels")]
+    [DataRow("n = (Screen.Width - Screen.Height * 2) \\ Screen.TwipsPerPixelX", false)]
+    [DataRow("n = Screen.Width / 7 \\ Screen.TwipsPerPixelX", true, DisplayName = "rounded to a whole number before it is divided")]
+    [DataRow("n = Screen.Width \\ 15", true)]
+    [DataRow("n = Me.Width \\ Screen.TwipsPerPixelX", true)]
     [DataRow("If Screen.Width > Screen.Height Then Beep", false)]
     [DataRow("Screen.MousePointer = 11", false)]
     public async Task AVB6FormThatIsNotPorted_KeepsItsCode_WithAWarningWhereItReadsTheScreenInTwips(string statements, bool isWarned)
@@ -157,6 +161,30 @@ public sealed class FormPortCodeInPixelsTests
         Assert.AreEqual(statements, await Rewritten("Board", "Other.frm", files, null, NewlyPixels));
         Assert.AreEqual(isWarned ? 1 : 0, CountOf("ScreenOfAFormNotPorted", await WarnedFor("Board", WithoutCompanions(files), null, NewlyPixels)));
         Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), null, Pixels), "the unit is the one it had");
+    }
+
+    // what the warning says to write makes the line what it was: 15 twips a pixel, whatever the unit. Each length of the screen in the line is named.
+    [TestMethod]
+    [DataRow("n = Me.Width / Screen.Width * 100", "Screen.Width", "n = Me.Width / (Screen.Width / Screen.TwipsPerPixelX * 15) * 100")]
+    [DataRow("n = (Screen.Width - Me.Width) / Screen.TwipsPerPixelX", "Screen.Width Screen.TwipsPerPixelX",
+        "n = ((Screen.Width / Screen.TwipsPerPixelX * 15) - Me.Width) / 15")]
+    [DataRow("Me.Move (Screen.Width - Me.Width) / 2, (Screen.Height - Me.Height) / 2", "Screen.Width Screen.Height",
+        "Me.Move ((Screen.Width / Screen.TwipsPerPixelX * 15) - Me.Width) / 2, ((Screen.Height / Screen.TwipsPerPixelX * 15) - Me.Height) / 2")]
+    [DataRow("n = Me.Width / Screen.TwipsPerPixelX", "Screen.TwipsPerPixelX", "n = Me.Width / 15")]
+    public async Task WhatTheWarningOfAFormThatIsNotPortedSaysToWrite_IsInTwipsInEitherUnit(string statement, string lengths, string advised)
+    {
+        (string, string)[] FilesWith(string written) => [("Board.frm", Board()), ("Other.frm", Board(Procedure(written)).Replace("Board", "Other"))];
+        static string Advised(string length) => length.Contains("Twips") ? "15" : $"({length} / Screen.TwipsPerPixelX * 15)";
+
+        var (port, _) = await Ported("Board", WithoutCompanions(FilesWith(statement)), null, NewlyPixels);
+
+        var read = lengths.Split(' ');
+        StringAssert.Contains(port.Findings.Single().Message,
+            FormPorter.Format("ScreenOfAFormNotPorted", read[0], string.Join(", ", read.Select(length => FormPorter.Format("InPlaceOf", Advised(length), length)))));
+        // the divisor of what is written for another length is none of the line's own.
+        var rewritten = read.Aggregate(statement, (line, length) => line.Replace(length, $"<{length}>"));
+        Assert.AreEqual(advised, read.Aggregate(rewritten, (line, length) => line.Replace($"<{length}>", Advised(length))));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(FilesWith(advised)), null, NewlyPixels));
     }
 
     // the line the documentation has for a unit changed by hand is in twips in either unit: the port that changes it leaves it.

@@ -202,7 +202,10 @@
     <value>{0} is in pixels, and {1} is in pixels only for a ported form, which not every form is: see {2}. The line is right as it is written once every form of each project that has this module is ported and each of those projects is in pixels.</value>
   </data>
   <data name="ScreenOfAFormNotPorted" xml:space="preserve">
-    <value>{0} is in pixels from now on, and the code of this form, which is not ported, expects twips. Port the form too. If it cannot be ported, write {1}.</value>
+    <value>{0} is in pixels from now on, and the code of this form, which is not ported, expects twips. Port the form too. If it cannot be ported, write here {1}.</value>
+  </data>
+  <data name="InPlaceOf" xml:space="preserve">
+    <value>{0} in place of {1}</value>
   </data>
   <data name="UnitOfAnotherProject" xml:space="preserve">
     <value>The project '{0}' has this form too, and Screen is in another unit there. Give both projects the same ScreenUnit in their project files, or port the form with rdc port --unit pixels.</value>
