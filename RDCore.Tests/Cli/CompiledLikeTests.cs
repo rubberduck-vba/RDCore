@@ -42,7 +42,7 @@ public sealed class CompiledLikeTests
             "    Count = N",
             "End Function"), "Count", recoveries: 0, expected: $"N={expected}."));
 
-    // error 93 where the match reaches the invalid element, and none where it does not (observed in Excel: LikeOperatorTests), the pattern parsed when the
+    // error 93 where the match reaches the invalid element, and none where it does not (observed in MS-VBA: LikeOperatorTests), the pattern parsed when the
     // procedure is compiled or as it runs. The interpreter raises it, once for each.
     [TestMethod]
     [DataRow("\"a[z-a]\"", DisplayName = "a constant pattern")]
@@ -72,6 +72,7 @@ public sealed class CompiledLikeTests
             "End Function"), "IsIt", recoveries: 0, walkBacks: 1, expected: " 93 ");
 
     // what the value of a Variant is let-coerced to, or is not: Null gives Null, an array has no text (13), and an object is its default member's value.
+    // The operation is compiled code's, which gives the interpreter the values it writes no text of.
     [TestMethod]
     [DataRow("V = \"abc\"", "True", DisplayName = "a String")]
     [DataRow("V = Empty", "False", DisplayName = "Empty")]
@@ -80,7 +81,8 @@ public sealed class CompiledLikeTests
     [DataRow("V = Array(1)", "e13", DisplayName = "an array")]
     [DataRow("Set V = New Named", "True", DisplayName = "an object with a default member")]
     public async Task LikeOfAVariant_IsOfTheTextOfItsValue(string held, string expected)
-        => await AssertAlikeAsync(Program(
+    {
+        var compiled = await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print \"(\" & Tried() & \")\"",
             "End Sub",
@@ -99,6 +101,10 @@ public sealed class CompiledLikeTests
             "End Function"),
             [("Named", ModuleWorkspace.ClassModule("Named", "Public Property Get Value() As String", "Attribute Value.VB_UserMemId = 0", "    Value = \"abc\"", "End Property"))],
             expected: $"({expected})");
+        var tried = compiled["Tried"];
+        Assert.IsNotNull(tried.Body, "Tried is not compiled");
+        Assert.IsFalse(tried.Stepped.Any(reason => reason.Detail == "Like"), "the interpreter runs the operation");
+    }
 
     // the comparison mode of the module.
     [TestMethod]
@@ -113,6 +119,26 @@ public sealed class CompiledLikeTests
             "Private Function IsIt(ByVal S As String) As Boolean",
             "    IsIt = S Like \"a[a-c]c\"",
             "End Function"), "IsIt", recoveries: 0, expected: $"{expected}."));
+
+    // the mode of the module the operation is in, whichever module calls it.
+    [TestMethod]
+    public async Task Like_InAModuleCalledByAnotherOfAnotherMode_IsMatchedInItsOwn()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Compare Binary",
+            "Public Sub Main()",
+            "    Dim F As New Folded",
+            "    Debug.Print Exact(\"ABC\") & F.Alike(\"ABC\") & Exact(\"ABC\") & \".\"",
+            "End Sub",
+            "Private Function Exact(ByVal S As String) As Boolean",
+            "    Exact = S Like \"a[a-c]c\"",
+            "End Function"),
+            [("Folded", ModuleWorkspace.ClassModule("Folded", "Option Compare Text", "Public Function Alike(ByVal S As String) As Boolean",
+                "    Alike = S Like \"a[a-c]c\"", "End Function"))],
+            expected: "FalseTrueFalse.");
+        AssertNoneStepped(compiled["Exact"]);
+        AssertNoneStepped(compiled["Alike"]);
+    }
 
     // each call of the operands is made once, the left one first, an invalid pattern included: the interpreter given the statement makes neither again.
     [TestMethod]

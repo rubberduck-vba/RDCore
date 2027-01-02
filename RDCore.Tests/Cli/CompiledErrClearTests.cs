@@ -35,20 +35,54 @@ public sealed class CompiledErrClearTests
         Assert.IsEmpty(result.Stepped.Concat(result.SupportCalls), "the interpreter runs a statement");
     }
 
+    // the clear is alone in its procedure, all of it compiled code's. A procedure that clears nothing leaves the error as it is.
     [TestMethod]
-    public async Task ErrClear_ClearsEveryPropertyOfTheError()
-        => await AssertAlikeAsync(Program(
+    [DataRow("Err.Clear", "(00)", DisplayName = "cleared")]
+    [DataRow("", "(513MineBadhelp7)", DisplayName = "left")]
+    public async Task ErrClear_ClearsEveryPropertyOfTheError(string statement, string expected)
+    {
+        var result = await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    On Error Resume Next",
             "    Err.Raise 513, \"Mine\", \"Bad\", \"help\", 7",
-            "    Err.Clear",
+            "    Tidy",
             "    Debug.Print \"(\" & Err.Number & Err.Source & Err.Description & Err.HelpFile & Err.HelpContext & \")\"",
-            "End Sub"), expected: "(00)");
+            "End Sub",
+            "Private Sub Tidy()",
+            $"    {statement}",
+            "End Sub"), "Tidy", recoveries: 0, expected: expected);
+        Assert.IsEmpty(result.Stepped.Concat(result.SupportCalls), "the interpreter runs a statement");
+    }
 
-    // in a handler, the handler goes on handling: Resume resumes at the statement that raised the error (MS-VBAL §5.4.4.2).
+    // in a procedure a handler calls, the session's error is the one cleared, and the handler goes on handling.
+    [TestMethod]
+    public async Task ErrClear_InAProcedureAHandlerCalls_LeavesTheHandlerToResume()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Ratio(0)",
+            "End Sub",
+            "Private Sub Tidy()",
+            "    Err.Clear",
+            "End Sub",
+            "Private Function Ratio(ByVal B As Long) As Long",
+            "    On Error GoTo Failed",
+            "    Ratio = 12 \\ B",
+            "    Exit Function",
+            "Failed:",
+            "    Tidy",
+            "    B = 4 + Err.Number",
+            "    Resume",
+            "End Function"), "Tidy", recoveries: 0, expected: "| 3 |");
+        Assert.IsEmpty(result.Stepped.Concat(result.SupportCalls), "the interpreter runs a statement");
+    }
+
+    // in a handler, the handler goes on handling: Resume resumes at the statement that raised the error (MS-VBAL §5.4.4.2). The Resume is the one
+    // statement the interpreter runs.
     [TestMethod]
     public async Task ErrClear_InAHandler_LeavesTheHandlerToResume()
-        => await AssertAlikeAsync(Program(
+    {
+        var compiled = await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Ratio(0)",
             "End Sub",
@@ -61,6 +95,10 @@ public sealed class CompiledErrClearTests
             "    B = 4 + Err.Number",
             "    Resume",
             "End Function"), expected: "| 3 |");
+        var ratio = compiled["Ratio"];
+        Assert.IsNotNull(ratio.Body, "Ratio is not compiled");
+        Assert.HasCount(1, ratio.Stepped.Concat(ratio.SupportCalls), "the interpreter runs more than the Resume");
+    }
 
     // a function of the workspace named Err, whose object has a Clear of its own.
     [TestMethod]
