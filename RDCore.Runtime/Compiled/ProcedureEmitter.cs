@@ -670,6 +670,14 @@ internal sealed partial class ProcedureEmitter
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 var assigned = _il.DefineLabel();
                 EmitLibraryMemberCall(memberLet.Call, value, failure, assigned);
+                if (memberLet.Array is { } array)
+                {
+                    _il.Emit(OpCodes.Br, failure);
+                    _il.MarkLabel(assigned);
+                    EmitArrayCell(array, unread: null);
+                    break;
+                }
+
                 EmitVariantWrite(memberLet.Slot, value, failure, assigned);
                 break;
             }

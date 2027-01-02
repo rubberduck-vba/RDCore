@@ -67,8 +67,8 @@ public sealed class ExecutionPolicyCategoryTests
         Assert.AreEqual(ExecutionCategory.Registry, CategoryOf(name, inRegistry: true));
     }
 
-    // compiled code calls a typed form (StdLibIntrinsicAttribute) with no request, and the functions on its lists on a path the pipeline sees once per
-    // member, where a call made again after a hand-over would be decided twice: a member that reaches outside the session is on neither. Nor is any
+    // compiled code calls a typed form (StdLibIntrinsicAttribute) with no request, and the functions their declarations say it calls (StdLibCompiledAttribute) on a path the pipeline sees once per
+    // member, where a call made again after a hand-over would be decided twice: a member that reaches outside the session is neither. Nor is any
     // member of Err, whose number, description and source compiled code reads where the session holds them.
     [TestMethod]
     public void NoMemberThatReachesOutsideTheSession_IsCalledByCompiledCodeWithoutThePipeline()
@@ -85,23 +85,19 @@ public sealed class ExecutionPolicyCategoryTests
             .Select(form => (form.Module, form.Member))
             .ToHashSet();
 
-        var listed = typeof(ProcedureAnalysis).GetFields(BindingFlags.NonPublic | BindingFlags.Static)
-            .Select(field => field.GetValue(null))
-            .SelectMany(value => value switch
-            {
-                string target => [target],
-                IEnumerable<string> targets => targets,
-                _ => [],
-            })
-            .ToHashSet(StringComparer.Ordinal);
+        var called = typeof(StdLibCompiledAttribute).Assembly.GetTypes()
+            .SelectMany(type => type.GetMethods().Select(method => (Type: type, Method: method)))
+            .Where(each => (each.Method.GetCustomAttribute<StdLibCompiledAttribute>() ?? each.Type.GetCustomAttribute<StdLibCompiledAttribute>())
+                is { Result: not StdLibResult.Interpreted })
+            .ToHashSet();
 
         Assert.IsGreaterThanOrEqualTo(18, marked.Count, "the marked members");
         Assert.IsGreaterThanOrEqualTo(30, typedForms.Count, "the typed forms");
-        Assert.IsGreaterThanOrEqualTo(30, listed.Count, "the functions compiled code calls");
+        Assert.IsGreaterThanOrEqualTo(30, called.Count, "the functions compiled code calls");
         foreach (var (type, method) in marked)
         {
             Assert.DoesNotContain((type, method.Name), typedForms, $"{type.Name}.{method.Name} has a typed form");
-            Assert.DoesNotContain(StdLibSymbolReader.ExternalTargetOf(type, method), listed, $"{type.Name}.{method.Name} is on a list compiled code calls");
+            Assert.DoesNotContain((type, method), called, $"{type.Name}.{method.Name} is declared as one compiled code calls");
         }
 
         Assert.IsEmpty(marked.Where(member => member.Type == typeof(IStdErrClass)), "a member of Err");

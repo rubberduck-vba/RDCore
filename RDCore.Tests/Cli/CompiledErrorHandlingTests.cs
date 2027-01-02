@@ -211,7 +211,7 @@ public sealed class CompiledErrorHandlingTests
     }
 
     // the error is the one the operator raises: its number, its description, the line it is on (Erl, the line of the document by default). The handler's
-    // line, of Err.Description and Erl, is the interpreter's too: 2 errors, and the handler run twice.
+    // line, of Err.Description and Erl, is compiled: 2 errors.
     [TestMethod]
     public async Task AnIntegralOperationThatFails_IsTheErrorTheHandlerIsGiven()
     {
@@ -229,7 +229,7 @@ public sealed class CompiledErrorHandlingTests
             "    Exit Function",
             "Failed:",
             "    Caught = Err.Number & \" \" & Err.Description & \" \" & Erl",
-            "End Function"), "Caught", recoveries: 4, expected: "11 Division by zero 8 ; 6 Overflow 9");
+            "End Function"), "Caught", recoveries: 2, expected: "11 Division by zero 8 ; 6 Overflow 9");
         if (!CompiledExecution.HandsOverAtRandom)
         {
             Assert.AreEqual(2, result.Body!.RaisedErrors, "Caught's errors raised from compiled code");

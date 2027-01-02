@@ -863,6 +863,11 @@ internal sealed partial class ProcedureAnalysis
                     return LibraryMemberOf(assigned) is { } resultMember ? new LibraryMemberLetStep(offset, Slot: null, resultMember) : null;
                 }
 
+                if (IsLibraryWhole(assigned))
+                {
+                    return LibraryWholeOf(assigned) is { } resultWhole ? new LibraryMemberLetStep(offset, Slot: null, resultWhole) : null;
+                }
+
                 return Dynamic(assigned) is { } resultValue ? new VariantResultLetStep(offset, resultValue) : null;
 
             // a Variant is assigned the payload as it is, of its own type (MS-VBAL §5.5.1.2.12), as TryAssignUnboxed assigns it - or what a call
@@ -876,6 +881,11 @@ internal sealed partial class ProcedureAnalysis
                 if (IsLibraryMemberCall(assigned))
                 {
                     return LibraryMemberOf(assigned) is { } slotMember ? new LibraryMemberLetStep(offset, variantSlot, slotMember) : null;
+                }
+
+                if (IsLibraryWhole(assigned))
+                {
+                    return LibraryWholeOf(assigned) is { } slotWhole ? new LibraryMemberLetStep(offset, variantSlot, slotWhole) : null;
                 }
 
                 // an array variable, which the Variant is given a copy of (MS-VBAL §5.5.1.2.12): the runtime's Let, which copies it, and lets go of what the
@@ -925,6 +935,11 @@ internal sealed partial class ProcedureAnalysis
                 }
 
                 return Text(assigned) is { } resultText ? new TextResultLetStep(offset, resultText) : null;
+
+            // an array of a scalar type or of Strings, assigned the array a function of the standard library returns (Split), or the bytes of its text (StrConv),
+            // as the interpreter assigns it. An array of Variants or of objects, whose Let may let go of an object, is the interpreter's.
+            case BoundVariable variable when IsLibraryWhole(assigned) && ArrayOf(variable) is { Slot: >= 0 and var arraySlot, Class: ElementClass.Scalar or ElementClass.Text }:
+                return LibraryWholeOf(assigned) is { } arrayWhole ? new LibraryMemberLetStep(offset, Slot: null, arrayWhole) { Array = arraySlot } : null;
 
             // a property of the class whose code runs, named alone: its Property Let called with the value, or assigned what a call returns once the call
             // returned, as the interpreter assigns it.

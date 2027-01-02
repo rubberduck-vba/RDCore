@@ -203,14 +203,13 @@ internal sealed partial class ProcedureAnalysis
             case BoundCall typeName when IsTypeName(typeName.Procedure):
                 return TypeNameOf(typeName);
 
-            case BoundCall library when IsTextLibrary(library.Procedure):
-                return LibraryTextOf(library);
-
             // CStr of a whole number, written as the let-coercion writes it (ProcedureAnalysis.Intrinsics.cs).
             case BoundCall converting when WholeTextOf(converting) is { } written:
                 return written;
 
-            case BoundCall converting when IsVariantTextLibrary(converting.Procedure):
+            // a function of the library that returns a String or a Variant that holds one, and one that returns one of its arguments (IIf, CVar), whose
+            // text is the let-coercion's (MS-VBAL §5.5.1.2.4): Null, and any value compiled code writes no text of, is the interpreter's.
+            case BoundCall converting when IsVariantTextLibrary(converting.Procedure) || _nesting is null && ResultOf(converting.Procedure) is StdLibResult.Argument:
                 return LibraryVariantTextOf(converting);
 
             // a function or a Property Get of the workspace that returns a String, called inside an instruction that calls (TextCallOf).

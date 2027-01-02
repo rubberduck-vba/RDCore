@@ -224,7 +224,7 @@ public sealed class CompiledNestedCallTests
             "    End If",
             "End Function"), "Fib", 1972), "| 610 |");
 
-    // a callee the interpreter runs: compiled code calls it through the invoker.
+    // a callee the interpreter runs, whose one statement calls a function with a ParamArray: compiled code calls it through the invoker.
     [TestMethod]
     public async Task ACallee_TheInterpreterRuns_IsCalledInsideAnExpression()
     {
@@ -241,7 +241,7 @@ public sealed class CompiledNestedCallTests
             "    Outer = t",
             "End Function",
             "Private Function Parsed(ByVal x As Long) As Long",
-            "    Parsed = CLng(StrReverse(StrReverse(CStr(x))))",
+            "    Parsed = Choose(1, x)",
             "End Function");
         var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter);
         var compiled = await RunAsync(program, VBExecutionEngine.Compiled);

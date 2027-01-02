@@ -366,13 +366,8 @@ internal sealed record class IntrinsicTextNode(MethodInfo Method, IReadOnlyList<
 // made, and given to the library's function numbered Library of the body as a TypeNameTextNode gives it.
 internal sealed record class FieldTypeNameTextNode(int Library, FieldPath Field) : TextNode;
 
-// a call of a function of the standard library that returns a String, each of whose parameters it gives an argument to is a String (Replace): the texts
-// given to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryText), and a parameter given none given what an omitted
-// argument is.
-internal sealed record class LibraryTextNode(int Library, IReadOnlyList<TextNode> Arguments) : TextNode;
-
-// a call of a function of the standard library that returns a String and takes Variants or scalars (CStr): the arguments as a call of LibraryVariantNode
-// gives them, to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryVariantText).
+// a call of a function of the standard library that returns a String, or a Variant that holds one (Hex$, Hex, Replace): the
+// arguments as a call of LibraryVariantNode gives them, to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryVariantText).
 internal sealed record class LibraryVariantTextNode(int Library, IReadOnlyList<VariantNode> Arguments) : TextNode;
 
 // a call of a function or a Property Get of the workspace that returns a String, inside an expression, made as a CallNode is: the text it returns
@@ -660,18 +655,22 @@ internal sealed record class CallValueNode(int Callee, IReadOnlyList<PayloadNode
 }
 
 // a Let of a Variant variable of the activation (Slot), or of the function result variable of a function of the Variant type (Slot is null), whose whole
-// value is a call of a member of a class of the standard library (LibraryMemberNode): what the member returns written as a VariantLetStep or a
-// VariantResultLetStep writes a payload, when it is a value of a scalar type; an array, a String, Empty or Null assigned as the interpreter assigns the value
-// of the statement's expression (CompiledActivation.CallLibraryMemberForLet); an object is the interpreter's.
-internal sealed record class LibraryMemberLetStep(int Offset, int? Slot, LibraryMemberNode Call) : CompiledStep(Offset);
+// value is a call of a member of a class of the standard library (LibraryMemberNode), or of a function of it, called on no object: what it returns
+// written as a VariantLetStep or a VariantResultLetStep writes a payload, when it is a value of a scalar type; an array, a String, Empty or Null assigned as the interpreter assigns the value
+// of the statement's expression (CompiledActivation.CallLibraryMemberForLet); an object is the interpreter's. Of the array variable or field in the slot Array
+// instead, when there is one: all that is assigned to it is assigned so, and a value of a scalar type is the interpreter's.
+internal sealed record class LibraryMemberLetStep(int Offset, int? Slot, LibraryMemberNode Call) : CompiledStep(Offset)
+{
+    public int? Array { get; init; }
+}
 
 /// <summary>
 /// A function of the standard library a compiled body calls inside an expression (<see cref="LibraryCallNode"/>, <see cref="LibraryVariantNode"/>,
-/// <see cref="LibraryMemberNode"/>, <see cref="TypeNameTextNode"/>, <see cref="LibraryTextNode"/>, <see cref="LibraryVariantTextNode"/>).
+/// <see cref="LibraryMemberNode"/>, <see cref="TypeNameTextNode"/>, <see cref="LibraryVariantTextNode"/>).
 /// </summary>
 /// <param name="Function">The function, as the call was bound to it.</param>
 /// <param name="Parameters">
-/// Its parameters: each a <c>Variant</c> passed by value, or a <c>String</c> for a <see cref="LibraryTextNode"/>. One the call gives no argument is given
+/// Its parameters: each a <c>Variant</c>, a scalar or a <c>String</c> passed by value. One the call gives no argument is given
 /// what an omitted one is.
 /// </param>
 /// <param name="Site">Where the call is written, which the activation is located at while the function runs, as the interpreter's is.</param>

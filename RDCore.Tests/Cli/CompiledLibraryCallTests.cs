@@ -420,8 +420,8 @@ public sealed class CompiledLibraryCallTests
         StringAssert.Contains(observed, "| 124488844 |");
     }
 
-    // Len of a Variant that holds a String, Empty or Null. The Len of Null is Null, which compiled code holds in no payload: the interpreter is given the
-    // instruction, once.
+    // Len of a Variant that holds a String, Empty or Null. The Len of Null is Null, which compiled code holds in no payload: the interpreter is given each
+    // instruction that reads it: 2.
     [TestMethod]
     public async Task LenOfAVariant_IsCalledByCompiledCode()
         => await AssertAlikeAsync(Program(
@@ -436,7 +436,7 @@ public sealed class CompiledLibraryCallTests
             "    Next",
             "    If Not U Then Measured = Len(V)",
             "    Measured = Measured * 10 - U",
-            "End Function"), [("Measured", 0)], walkBacks: 1);
+            "End Function"), [("Measured", 2)]);
 
     // Len and LenB of a Variant that holds a number or a Boolean: the length of its text, as Excel gives it, not its size.
     [TestMethod]

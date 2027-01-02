@@ -65,8 +65,8 @@ internal sealed partial class ProcedureEmitter
         EmitReadBack(step.Offset + 1, spilled: false);
     }
 
-    // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Empty, a String) gives
-    // the interpreter the call, as an error does, given what was known of its arguments. What it returned is known from there (KeepLibraryResult).
+    // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Null, a String) gives
+    // the interpreter the call, as an error does, in that instruction alone, given what was known of its arguments. What it returned is known from there (KeepLibraryResult).
     private void EmitLibraryVariantCall(LibraryVariantNode node, LocalBuilder result, Label failure)
     {
         var offset = _knowingAt;
@@ -74,7 +74,7 @@ internal sealed partial class ProcedureEmitter
         LoadLibraryArguments(offset, node.Library, payloads, values);
         _il.Emit(OpCodes.Ldloca, result);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryVariant))!);
-        _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+        _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(offset)));
         KeepLibraryResult(node.Syntax, node.Library, result);
     }
 
@@ -96,17 +96,23 @@ internal sealed partial class ProcedureEmitter
     // instruction alone (EmitMissingReceiver).
     // For the Let of a Variant the call is the whole value of (assigned), the call is CompiledActivation.CallLibraryMemberForLet: what is no value of a
     // scalar type it assigns itself, and compiled code goes on at assigned.
+    // That of a function of the standard library, called on no object, is made so too (ProcedureAnalysis.LibraryWholeOf).
     // Elsewhere, the Item of a Collection given an expression of Strings is given the text, not a Variant holding it (CallLibraryMemberByKey).
     private void EmitLibraryMemberCall(LibraryMemberNode node, LocalBuilder result, Label failure, Label? assigned = null)
     {
         var offset = _knowingAt;
         var receiver = _il.DeclareLocal(typeof(IObjectInstance));
-        var held = node.ReceiverField is { } path ? EmitObjectFieldCell(path, failure) : null;
-        _il.Emit(OpCodes.Ldarg_0);
-        var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
-        _il.Emit(OpCodes.Stloc, receiver);
-        EmitMissingReceiver(node.Receiver, receiver);
+        if (_analysis.Libraries[node.Library].OnAnObject)
+        {
+            var held = node.ReceiverField is { } path ? EmitObjectFieldCell(path, failure) : null;
+            _il.Emit(OpCodes.Ldarg_0);
+            var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
+            _il.Emit(OpCodes.Call,
+                Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
+            _il.Emit(OpCodes.Stloc, receiver);
+            EmitMissingReceiver(node.Receiver, receiver);
+        }
+
         if (assigned is null && node.Arguments is [VariantTextNode { Text: var key }]
             && _analysis.Libraries[node.Library].Function.GetProperty(SymbolProperties.ExternalTarget) == StdCollection.ItemKey)
         {
@@ -299,6 +305,16 @@ internal sealed partial class ProcedureEmitter
             EmitOpenElementBlocks(offset);
         }
 
+        for (var i = 3; i < payloads.Length; i++)
+        {
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, library);
+            _il.Emit(OpCodes.Ldc_I4, i);
+            _il.Emit(OpCodes.Ldloc, payloads[i]);
+            LoadValue(i);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GiveLibraryArgument))!);
+        }
+
         var none = payloads.Length < 3 ? _il.DeclareLocal(typeof(VariantPayload)) : null;
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
@@ -315,6 +331,11 @@ internal sealed partial class ProcedureEmitter
         }
 
         for (var i = 0; i < 3; i++)
+        {
+            LoadValue(i);
+        }
+
+        void LoadValue(int i)
         {
             if (i < values.Length && values[i] is { } value)
             {

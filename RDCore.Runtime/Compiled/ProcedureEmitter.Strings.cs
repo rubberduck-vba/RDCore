@@ -337,10 +337,6 @@ internal sealed partial class ProcedureEmitter
                 EmitIntrinsicText(typed, text, failure);
                 break;
 
-            case LibraryTextNode library:
-                EmitLibraryText(library, text, failure);
-                break;
-
             case LibraryVariantTextNode converting:
                 EmitLibraryVariantText(converting, text, failure);
                 break;
@@ -415,40 +411,9 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(_knowingAt)));
     }
 
-    // the texts of the arguments, each evaluated into a local before anything is called; then the call (CompiledActivation.TryCallLibraryText), of which an
-    // error, or what is no String compiled code holds, gives the interpreter the call.
-    private void EmitLibraryText(LibraryTextNode node, LocalBuilder text, Label failure)
-    {
-        var arguments = new LocalBuilder[node.Arguments.Count];
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            arguments[i] = EmitTextInto(node.Arguments[i], failure);
-        }
-
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, _knowingAt);
-        _il.Emit(OpCodes.Ldc_I4, node.Library);
-        _il.Emit(OpCodes.Ldc_I4, arguments.Length);
-        for (var i = 0; i < 3; i++)
-        {
-            if (i < arguments.Length)
-            {
-                _il.Emit(OpCodes.Ldloc, arguments[i]);
-            }
-            else
-            {
-                _il.Emit(OpCodes.Ldnull);
-            }
-        }
-
-        _il.Emit(OpCodes.Ldloca, text);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryCallLibraryText),
-            [typeof(int), typeof(int), typeof(int), typeof(string), typeof(string), typeof(string), typeof(string).MakeByRefType()])!);
-        _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(_knowingAt)));
-    }
-
     // the arguments evaluated as a call of a function that returns a Variant evaluates them (EmitLibraryArguments); then the call
-    // (CompiledActivation.TryCallLibraryVariantText). An error, or a result other than a String compiled code holds, gives the interpreter the call.
+    // (CompiledActivation.TryCallLibraryVariantText). An error, or a result other than a String compiled code holds, gives the interpreter the call, in that
+    // instruction alone: the program did not wait in the function.
     private void EmitLibraryVariantText(LibraryVariantTextNode node, LocalBuilder text, Label failure)
     {
         var offset = _knowingAt;
@@ -456,6 +421,6 @@ internal sealed partial class ProcedureEmitter
         LoadLibraryArguments(offset, node.Library, payloads, values);
         _il.Emit(OpCodes.Ldloca, text);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryCallLibraryVariantText))!);
-        _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+        _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(offset)));
     }
 }

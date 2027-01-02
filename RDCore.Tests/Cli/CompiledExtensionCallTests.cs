@@ -207,7 +207,7 @@ public sealed class CompiledExtensionCallTests
         StringAssert.Contains(run.Observed, "| 51:1:");
         if (Counted(run, "Main") is { } main)
         {
-            Assert.AreEqual(1L, main.LibraryCalls, "the probe's call Main made");
+            Assert.AreEqual(2L, main.LibraryCalls, "the probe's call Main made, and its handler's of Erl");
         }
     }
 

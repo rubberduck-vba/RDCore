@@ -52,37 +52,8 @@ public sealed partial class CompiledActivation
             return false;
         }
 
-        return TryCallLibraryText(library, [VariantCell.Holding(VBObjectType.TypeInfo, value.RuntimeValue)], out text);
-    }
-
-    /// <summary>
-    /// Calls the function of the standard library numbered <paramref name="library"/> of the body for the <c>String</c> it returns, given the first
-    /// <paramref name="count"/> of <paramref name="first"/>, <paramref name="second"/> and <paramref name="third"/>, each the text of a <c>String</c>
-    /// argument, as <see cref="CallLibrary"/> calls one: a parameter given none is given what an omitted argument is.
-    /// </summary>
-    /// <param name="pc">The offset of the instruction that makes the call.</param>
-    /// <param name="library">The number of the call among the body's libraries.</param>
-    /// <param name="count">How many arguments the call is given.</param>
-    /// <param name="first">The first argument, when it is given one.</param>
-    /// <param name="second">The second argument, when it is given two.</param>
-    /// <param name="third">The third argument, when it is given three.</param>
-    /// <param name="text">The text the function returned.</param>
-    /// <returns>
-    /// Whether the function returned a String compiled code holds. When not, the interpreter is given the call (<see cref="AfterFailedCall"/>), with the
-    /// error the function raised, or to make it as it always does.
-    /// </returns>
-    public bool TryCallLibraryText(int pc, int library, int count, string? first, string? second, string? third, out string? text)
-    {
-        text = null;
-        StartLibraryCall(pc, library);
-        var given = new IRuntimeValue[count];
-        for (var i = 0; i < count; i++)
-        {
-            var argument = i == 0 ? first : i == 1 ? second : third;
-            given[i] = (argument is null ? VBStringValue.VBNullString : new VBStringValue(argument)).RuntimeValue;
-        }
-
-        return TryCallLibraryText(library, given, out text);
+        return TryCallLibraryVariantText(pc, library, count: 1, default, default, default,
+            VariantCell.Holding(VBObjectType.TypeInfo, value.RuntimeValue), null, null, out text);
     }
 
     // the call located at, and nothing failed of it yet, before anything can fail: what AfterFailedCall reads of it is this call's.
@@ -90,51 +61,5 @@ public sealed partial class CompiledActivation
     {
         SetLibraryCall(pc, library);
         (_failed, _suspensionsBeforeCall) = (null, Suspensions);
-    }
-
-    // the call made with the arguments given, and the parameters after them given what an omitted argument is; what it returned, a String with no lone byte
-    // at its end, which compiled code holds.
-    private bool TryCallLibraryText(int library, IRuntimeValue[] given, out string? text)
-    {
-        text = null;
-        var called = _body.Libraries[library];
-        var arguments = new IRuntimeValue[called.Parameters.Length];
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            if (i < given.Length)
-            {
-                arguments[i] = given[i];
-                continue;
-            }
-
-            var omitted = _executor.Expressions.OmittedArgument(_session, called.Parameters[i]);
-            if (!omitted.IsSuccess)
-            {
-                FailToCall(called, omitted);
-                return false;
-            }
-
-            arguments[i] = omitted.Result!.RuntimeValue;
-        }
-
-        if (_executor.Expressions.Bindings is not { } bindings)
-        {
-            return false;
-        }
-
-        var result = LibraryCall(bindings, called, called.Function, arguments);
-        if (!result.IsSuccess)
-        {
-            FailToCall(called, result);
-            return false;
-        }
-
-        if ((result.Result is VBVariantValue { TypedValue: { } inner } ? inner : result.Result) is not VBStringValue { TrailingByte: null } returned)
-        {
-            return false;
-        }
-
-        text = returned.Value;
-        return true;
     }
 }

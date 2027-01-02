@@ -45,7 +45,7 @@ public sealed class CompiledVariantConcatTests
             "    Firsts = R",
             "End Function"), [], "#123", ("Firsts", 0));
 
-    // Null joined to a String is the String: the call that returns Null hands its activation to the interpreter, which joins what it returned; a call
+    // Null joined to a String is the String: the call that returns Null hands its statement to the interpreter, which joins it; a call
     // given a String is compiled code's.
     [TestMethod]
     public async Task NullJoinedToAString_IsTheString()
@@ -57,7 +57,7 @@ public sealed class CompiledVariantConcatTests
             "    Dim R As String",
             "    R = \"a\" & Left(V, 1)",
             "    Joined = R",
-            "End Function"), [], "a|ay", [], ("Joined", 0, 1));
+            "End Function"), [], "a|ay", [], ("Joined", 1, 0));
 
     // Null joined to Null is Null, which a String Let refuses with error 94 (MS-VBAL §5.5.1.2.10), raised where the interpreter raises it.
     [TestMethod]
@@ -72,5 +72,5 @@ public sealed class CompiledVariantConcatTests
             "    Dim R As String",
             "    R = Left(V, 1) & Left(V, 2)",
             "    Joined = R",
-            "End Function"), [], "err 94", [], ("Joined", 0, 1));
+            "End Function"), [], "err 94", [], ("Joined", 0, 0));
 }

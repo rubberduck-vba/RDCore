@@ -114,23 +114,29 @@ public sealed partial class CompiledActivation
     /// </param>
     /// <param name="secondValue">The same, for the second argument.</param>
     /// <param name="thirdValue">The same, for the third argument.</param>
-    /// <param name="text">The text the function returned.</param>
+    /// <param name="text">The text the function returned; of a whole number (<c>IIf</c>), its digits, as the let-coercion writes it.</param>
     /// <returns>
-    /// Whether the function returned a String compiled code holds. When not, the interpreter is given the call (<see cref="AfterFailedCall"/>), with the
-    /// error the function raised, or to make it as it always does.
+    /// Whether the function returned a String compiled code holds, or a whole number. When not, the interpreter is given the call
+    /// (<see cref="AfterFailedCall"/>), with the error the function raised, or to make it as it always does.
     /// </returns>
     public bool TryCallLibraryVariantText(int pc, int library, int count, VariantPayload first, VariantPayload second, VariantPayload third,
         IRuntimeValue? firstValue, IRuntimeValue? secondValue, IRuntimeValue? thirdValue, out string? text)
     {
         text = null;
         if (!TryCallLibraryValue(pc, library, receiver: null, count, first, second, third, firstValue, secondValue, thirdValue, out var value)
-            || value is not VBStringValue { TrailingByte: null } returned)
+            || value is VBStringValue { TrailingByte: not null })
         {
             return false;
         }
 
-        text = returned.Value;
-        return true;
+        if (value is VBStringValue returned)
+        {
+            text = returned.Value;
+            return true;
+        }
+
+        return ScalarKinds.Of(value.TypeInfo) is not null && ScalarPayload.TryOf(value.TypeInfo, value.RuntimeValue, out var payload)
+            && VariantOperations.TryWriteWhole(payload, out text);
     }
 
     /// <summary>
@@ -296,17 +302,15 @@ public sealed partial class CompiledActivation
         for (var i = 0; i < called.Parameters.Length; i++)
         {
             // a Variant variable given to a Variant parameter is given what it held when the argument was evaluated.
-            if (i < count && (i == 0 ? firstValue : i == 1 ? secondValue : thirdValue) is { } held)
-            {
-                arguments[before + i] = held;
-                continue;
-            }
-
             if (i < count)
             {
-                // a parameter of a scalar type is given the value compiled code let-coerced to it, as the interpreter gives it; a Variant one, a Variant.
-                var given = (i == 0 ? first : i == 1 ? second : third).Value;
-                arguments[before + i] = called.Parameters[i].ResolvedType is VBVariantType ? VariantCell.Holding(given.Type, given.Box()) : given.Box();
+                arguments[before + i] = i switch
+                {
+                    0 => firstValue ?? Given(called, i, first),
+                    1 => secondValue ?? Given(called, i, second),
+                    2 => thirdValue ?? Given(called, i, third),
+                    _ => _argumentsPastThree![i],
+                };
                 continue;
             }
 
@@ -321,6 +325,35 @@ public sealed partial class CompiledActivation
         }
 
         return _executor.Expressions.Bindings is { } bindings ? LibraryCall(bindings, called, function, arguments) : null;
+    }
+
+    // a parameter of a scalar type is given the value compiled code let-coerced to it, as the interpreter gives it; a Variant one, a Variant.
+    private static IRuntimeValue Given(CompiledLibraryCall called, int parameter, VariantPayload argument)
+    {
+        var given = argument.Value;
+        return called.Parameters[parameter].ResolvedType is VBVariantType ? VariantCell.Holding(given.Type, given.Box()) : given.Box();
+    }
+
+    // the arguments past the third of the call of a library compiled code is about to make, by the number of their parameter.
+    private IRuntimeValue[]? _argumentsPastThree;
+
+    /// <summary>
+    /// Gives an argument past the third to the call of a function of the standard library that compiled code makes next (<see cref="CallLibrary"/> and the
+    /// calls given their arguments as it is), once every argument is evaluated.
+    /// </summary>
+    /// <param name="library">The number of the call among the body's libraries.</param>
+    /// <param name="parameter">The position of the argument's parameter, from 3.</param>
+    /// <param name="argument">The argument.</param>
+    /// <param name="value">What is given in place of <paramref name="argument"/>, as <see cref="CallLibrary"/> is given it.</param>
+    public void GiveLibraryArgument(int library, int parameter, VariantPayload argument, IRuntimeValue? value)
+    {
+        var called = _body.Libraries[library];
+        if (_argumentsPastThree is not { } given || given.Length < called.Parameters.Length)
+        {
+            _argumentsPastThree = given = new IRuntimeValue[called.Parameters.Length];
+        }
+
+        given[parameter] = value ?? Given(called, parameter, argument);
     }
 
     // the call of a function of the standard library compiled code makes: straight to the library when nothing needs to see the call

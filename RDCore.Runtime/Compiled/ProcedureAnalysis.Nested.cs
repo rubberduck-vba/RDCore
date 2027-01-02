@@ -697,7 +697,7 @@ internal sealed partial class ProcedureAnalysis
             case TypeNameTextNode { Slot: var slot }:
                 return slot is null || !calledAfter;
 
-            // TypeName of a value (LibraryVariantTextOf, the only call of VariantTextLibraryFunctions inside such an instruction): its arguments evaluated
+            // TypeName of a value (LibraryVariantTextOf, the only call of IsVariantTextLibrary inside such an instruction): its arguments evaluated
             // before the call.
             case LibraryVariantTextNode { Arguments: var arguments }:
                 calledAfter |= arguments.Any(CallsTheWorkspace);
