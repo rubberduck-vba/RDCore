@@ -30,7 +30,7 @@ public sealed class ShellLineGoesOnAfterAStopTests
     public async Task EachEditBelowAStop_Runs_AndTheRestOfTheLine_AndTheNextLine()
     {
         var shell = ShellHost.Compose();
-        var stopped = await shell.ImmediateAsync(Program, "Main: PRINT \"line\"", debug: true);
+        var stopped = await shell.ImmediateAsync(Program, "Call Main: PRINT \"line\"", debug: true);
         Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
 
         _ = await shell.AnalyzeAsync(With(30, "PRINT X + 10"));
