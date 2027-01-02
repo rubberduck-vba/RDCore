@@ -889,6 +889,7 @@ The rest of the activation runs in the interpreter instead when any of these hol
 |`ProcedureAnalysis`|Decides whether a procedure is compiled, and translates its instructions into the payload operations they are made of.|
 |`ProcedureEmitter`|Writes one static method per procedure, `Run(CompiledActivation)`, with an IL label for each instruction.|
 |`ProcedureCompiler`|Compiles each procedure on its first call, or after its first 30 calls when it has no loop, into a collectible assembly, and keeps the result for as long as the session's scopes are the same. The next run lets go of what was compiled for earlier scopes, and compiles into a new assembly when older code was left in the last one.|
+|`RepeatedDefinitions`|Keeps the session's symbols and scopes, and so the compiled code, when a module is defined by the request that last defined it and no other symbol changed since, a module discarded in between included.|
 |`CompiledActivation`|What compiled code is given: its parameters, the cells of its `ByRef` variables, its calls, the poll, the hand-over to the interpreter with what compiled code evaluated of the instruction, and `Recover`, which has the interpreter run one instruction, or a loop it runs whole.|
 |`PayloadOperations`|The operations compiled code and the interpreter share.|
 |`VariantOperations`|What compiled code does with a `Variant`: reads and writes it in the frame, and runs its operations through the interpreter's own code.|

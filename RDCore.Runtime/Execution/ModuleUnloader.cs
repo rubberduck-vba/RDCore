@@ -41,6 +41,7 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
     /// </summary>
     /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the symbol of a standard module.</param>
     /// <param name="symbols">The symbols of the session.</param>
+    /// <returns>The number of symbols that were undefined, and the module as it was.</returns>
     internal (int Undefined, UnloadedModule Unloaded) UnloadToRestore(Uri moduleUri, SessionSymbols symbols)
     {
         var declared = symbols.DeclaredIn(moduleUri);
@@ -56,6 +57,8 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
     /// Defines again the very symbols a module had when it was unloaded, with the scopes, the code and the model it had, when no symbol of the session has changed
     /// since. Its variables start as newly defined ones do.
     /// </summary>
+    /// <param name="module">The module as it was unloaded.</param>
+    /// <param name="symbols">The symbols of the session.</param>
     /// <returns><see langword="false"/> when a symbol changed: nothing was done.</returns>
     internal bool TryRestore(UnloadedModule module, SessionSymbols symbols)
     {

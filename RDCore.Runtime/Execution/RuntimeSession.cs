@@ -881,7 +881,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     /// </summary>
     /// <remarks>
     /// A variable's storage is laid out by what its declaration names, a <c>Type</c> or a constant: with every name there, and bound as it was, the order of the
-    /// symbols says nothing.
+    /// symbols doesn't matter.
     /// </remarks>
     /// <param name="symbols">The symbols, in any order.</param>
     /// <param name="scopes">The scopes of the session when it had them.</param>

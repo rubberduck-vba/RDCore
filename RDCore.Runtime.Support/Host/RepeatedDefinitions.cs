@@ -35,7 +35,8 @@ internal static class RepeatedDefinitions
     /// <param name="session">The session the module is defined in.</param>
     /// <param name="image">The code of the session.</param>
     /// <param name="request">The request.</param>
-    /// <param name="define">What makes it.</param>
+    /// <param name="define">Makes the definition.</param>
+    /// <returns>What the definition did, or what the one it repeats did.</returns>
     public static DefineSymbolsResult Define(IRuntimeSession session, ProgramImage image, DefineSymbolsParams request, Func<DefineSymbolsResult> define)
     {
         var box = LastBySession.GetOrCreateValue(session);
@@ -74,6 +75,9 @@ internal static class RepeatedDefinitions
     /// <summary>
     /// Unloads a module (<see cref="ModuleUnloader.Unload(Uri)"/>), and keeps what puts it back for the request that defined it.
     /// </summary>
+    /// <param name="session">The session the module is defined in.</param>
+    /// <param name="image">The code of the session.</param>
+    /// <param name="module">The address of the module.</param>
     /// <returns>The number of symbols that were undefined.</returns>
     public static int Unload(IRuntimeSession session, ProgramImage image, Uri module)
     {
@@ -82,7 +86,7 @@ internal static class RepeatedDefinitions
         box.Value = null;
         var unloader = new ModuleUnloader(session, image);
 
-        // the default instance of a class is no symbol of its module.
+        // a class is unloaded as any module is: its default instance isn't among the symbols of its module, and would not be put back.
         if (session.Symbols is not SessionSymbols { HoldsStoredValues: false } symbols || last is not { FromNothing: true, Unloaded: null } || last.Version != symbols.Version
             || last.Request.ModuleUri?.AbsoluteUri != module.AbsoluteUri || !symbols.TryGetModule(module, out var defined) || defined is VBClassModuleSymbol)
         {

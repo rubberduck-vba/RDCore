@@ -32,7 +32,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     private volatile ImmutableDictionary<SemanticId, InstructionList> _procedures = ImmutableDictionary<SemanticId, InstructionList>.Empty;
     private ImmutableDictionary<string, ImmutableArray<SemanticId>> _modules = ImmutableDictionary<string, ImmutableArray<SemanticId>>.Empty;
 
-    // what the code of a module that a run loaded was loaded from, by the module's: a hash of the request and the version of the symbols before the load.
+    // what the code of a module that a run loaded was loaded from, by the module's address: a hash of the request and the version of the symbols before the load.
     private ImmutableDictionary<string, (string Request, int Version)> _loadedFrom = ImmutableDictionary<string, (string, int)>.Empty;
 
     private volatile ImmutableDictionary<string, FormDescriptor> _forms = ImmutableDictionary.Create<string, FormDescriptor>(StringComparer.Ordinal);
