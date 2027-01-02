@@ -435,7 +435,7 @@ internal static class RDFormsUI
         }
     }
 
-    // makes a call that waits for the clipboard, on the UI thread, and has the events raised meanwhile raised after it, in their order.
+    // makes a call that waits for the clipboard, or ends windows, on the UI thread, and has the events raised meanwhile raised after it, in their order.
     public static T KeepEvents<T>(Func<T> wait)
     {
         var outer = _keptAt;
@@ -459,7 +459,7 @@ internal static class RDFormsUI
         }
     }
 
-    // keeps an event for after the wait for the clipboard: false, for an event to raise now, when there is none or a call made meanwhile raises it.
+    // keeps an event for after KeepEvents' call: false, for an event to raise now, when there is none or a call made meanwhile raises it.
     public static bool Keep(Action raise)
     {
         if (_keptAt == 0 || Callers.Count != _keptAt)
@@ -473,6 +473,22 @@ internal static class RDFormsUI
 
     // does the work that waits on the UI thread, held or not: what a DoEvents dispatches.
     public static void Pump() => Dispatcher.RunJobs(null);
+
+    // ends the windows that closed while the UI thread is held: the drawing that waits holds their controls, and on Windows each posts the end of its window
+    // class. Avalonia tells each window of its last drawing at the input's priority, and that holds it too. A program that opens and unloads forms with no
+    // DoEvents would pile them up. The events raised meanwhile, such as those of the focus a SetFocus moves, wait for the program, as the Paint events and the
+    // timers do.
+    public static void FinishClosing()
+    {
+        if (_holding)
+        {
+            _ = KeepEvents(() =>
+            {
+                Dispatcher.RunJobs(DispatcherPriority.Input);
+                return true;
+            });
+        }
+    }
 
     // what an event that waits for its handlers lets through meanwhile: their calls, and while a program runs nothing else. The hold of that program waits for
     // the event to be over, so its calls are made here, as they come, for the time the event has to give and no longer: a handler outside this process has calls
