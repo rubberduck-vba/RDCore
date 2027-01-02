@@ -17,6 +17,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Symbols;
 
 namespace RDCore.Runtime.Semantics.Statements;
@@ -237,12 +238,18 @@ public sealed record class ArrayStatementRuntimeSemantics(
         var type = DeclaredTypes.Resolve(session.Symbols.Resolver, typeName, context.Scope, session.Environment.Is64Bit,
             ProjectVisibility.Instance, ProjectVisibility.ProjectOf(session.Symbols, context.Scope));
 
-        // MS-VBAL 5.2.3.1.4: `String * n` is the type String*n.
-        // TODO: a length written as the name of a constant is not read yet; such an array holds variable-length strings.
-        return asType.FixedLength is { } length && type is VBStringType && int.TryParse(length, out var characters)
-            ? new VBFixedStringType(characters)
-            : type;
+        // MS-VBAL 5.2.3.1.4: `String * n` is the type String*n, its length a number or the name of a constant. One that is no length is a compile error
+        // (DeclaredSizeStaticSemantics).
+        return asType.FixedLength is { } length && type is VBStringType && LengthOf(session.Symbols.Resolver, length, context.Scope) is { } characters
+            && VBFixedStringType.IsValidLength(characters)
+                ? new VBFixedStringType((int)characters)
+                : type;
     }
+
+    private static long? LengthOf(ISymbolResolver resolver, string length, Uri scope)
+        => VBFixedStringType.TryParseLengthLiteral(length, out var written)
+            ? written
+            : ConstantBindings.LengthOf(resolver, resolver.ResolveValue(length, ScopeKind.Local, scope).Symbol);
 
     // a variable that an activation on the call stack has a ByRef parameter for is that parameter's for as long as the activation is: the array it holds is
     // what the callee may be reading, so another name for it cannot take its dimensions away. Re-dimensioning through the parameter itself is the

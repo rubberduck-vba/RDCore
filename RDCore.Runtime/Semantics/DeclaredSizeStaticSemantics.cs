@@ -150,10 +150,14 @@ public static class DeclaredSizeStaticSemantics
         // the constant's own error - a value that does not fold - is the constant's to report, where it is declared.
         return bounds.TryEvaluate(session, new RuntimeEvaluationContext(scope), name, out var characters, out var failure)
             ? InvalidLength(characters, length, location)
-            : failure.ErrorInfo?.ErrorId == (int)VBRuntimeErrorId.Overflow
-                ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidLengthForFixedLengthString, location,
-                    string.Format(Exceptions.VBCompileError_InvalidLengthForFixedLengthString_Verbose, length))
-                : null;
+            : failure.ErrorInfo?.ErrorId switch
+            {
+                (int)VBRuntimeErrorId.Overflow => VBCompileErrorInfo.For(VBCompileErrorId.InvalidLengthForFixedLengthString, location,
+                    string.Format(Exceptions.VBCompileError_InvalidLengthForFixedLengthString_Verbose, length)),
+                // a String that reads as no number (observed in MS-VBA).
+                (int)VBRuntimeErrorId.TypeMismatch => VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, location, length),
+                _ => null,
+            };
     }
 
     private static VBCompileErrorInfo? InvalidLength(long characters, string length, SourceLocation location)

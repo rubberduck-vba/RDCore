@@ -72,6 +72,7 @@ public sealed class DeclaredSizeErrorTests
     [DataRow("Dim n As Long: Dim s As String * n", "Constant expression required")]
     [DataRow("Dim s As String * Count", "Constant expression required")]
     [DataRow("Dim s As String * NoSuch", "Variable not defined")]
+    [DataRow("Const K = \"abc\": Dim s As String * K", "Type mismatch")]
     public Task ALengthThatIsNoConstant_IsRefused(string statement, string expected)
         => AssertError(expected, [], statement);
 

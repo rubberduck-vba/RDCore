@@ -61,10 +61,10 @@ public sealed class RunAgainTests
         public IReadOnlyList<string> Compiled => _compiled;
 
         // the workspace as a language server has it once it is loaded.
-        public static async Task<Shell> LoadedAsync(string? rules = null)
+        public static async Task<Shell> LoadedAsync(string? rules = null, params (string Name, string Source)[] others)
         {
             var files = new MockFileSystem();
-            ReferencedProjectRunTests.WriteWorkspace(files, InProcessPlatform.Workspace, [Project], (Project, Project, [], [("Rules.bas", rules ?? Rules()), ("Ship.cls", Ship)]));
+            ReferencedProjectRunTests.WriteWorkspace(files, InProcessPlatform.Workspace, [Project], (Project, Project, [], [("Rules.bas", rules ?? Rules()), ("Ship.cls", Ship), .. others]));
             var shell = new Shell(new InProcessPlatform(files, Project, runsOneProgram: false));
             await shell.Platform.ComposeHostAsync();
             shell.Platform.State.OnInitialize();
@@ -233,6 +233,23 @@ public sealed class RunAgainTests
         await shell.EditRulesAsync(Rules(limit: "4"));
 
         Assert.AreEqual("4 5 4 1", await shell.PrintedAsync(program, discards: false));
+    }
+
+    // the length of a String is a constant's of another module, by its name and in an expression: an edit of it gives the strings of every module that length,
+    // the program's and those of a module that was not edited.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AStringSizedByAnotherModulesConstant_HasTheLengthAnEditGivesIt(bool discards)
+    {
+        await using var shell = await Shell.LoadedAsync(rules: null, ("Uses.bas", Module("Uses", "Private Const Size = Rules.Limit + 1 | Private Text As String * Size | "
+            + "Public Function Length() As Long | Dim Near As String * Size | Length = Len(Text) * 10 + Len(Near) | End Function")));
+        var program = Module("Program", "Private Const Size = Rules.Limit + 1 | Private Text As String * Size | Public Sub Main() | Debug.Print Len(Text); Length() | End Sub");
+        Assert.AreEqual("4 44", await shell.PrintedAsync(program, discards));
+
+        await shell.EditRulesAsync(Rules(limit: "5"));
+
+        Assert.AreEqual("6 66", await shell.PrintedAsync(program, discards));
     }
 
     // what a program declares, named as what another module has public: its variables are laid out by its own, at each run, and no run but the first compiles.

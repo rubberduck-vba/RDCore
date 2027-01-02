@@ -491,95 +491,16 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         return characters is { } valid && VBFixedStringType.IsValidLength(valid) ? (int)valid : null;
     }
 
+    // before the constants are folded, which the host does once the module is loaded: what ConstantBindings does not know, the host's checks report.
     private long? ConstantLengthOf(string length, Uri handle)
-    {
-        var value = ValueOfConstant(ConstantNamed(length, handle), depth: 0);
-
-        // Let-coerced to Long: a fraction rounds half to even (Const K = 2.5 is 2), and a String that reads as a number is that number (Const K = "3" is 3),
-        // as MS-VBA has it (observed in Excel).
-        return value switch
-        {
-            _ when value is not null && IsNumber(value) => RoundToLong(Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture)),
-            string text when double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number)
-                => RoundToLong(number),
-            _ => null,
-        };
-    }
+        => resolver.ResolveValue(length, ScopeKind.Local, handle).Symbol is { } found ? ConstantBindings.LengthOf(resolver, LiveMeaningOf(found, handle), LiveMeaningOf) : null;
 
     // what a name means where a length is worked out: a declaration of a dead branch of the module is not there (MS-VBAL §3.4), and the name means what it would
     // without it.
-    private Symbol? ConstantNamed(string name, Uri handle)
-    {
-        var found = resolver.ResolveValue(name, ScopeKind.Local, handle).Symbol;
-        return found is WorkspaceSymbol { Location: { } written } && parse?.DeadBranchAt(written) is not null
+    private Symbol? LiveMeaningOf(Symbol found, Uri handle)
+        => found is WorkspaceSymbol { Location: { } written } && parse?.DeadBranchAt(written) is not null
             ? resolver.ResolveValueWithout(found, handle).Symbol
             : found;
-    }
-
-    // the value of a constant, as far as the length of a fixed-length string needs it - before the constants are folded, which the host does once the
-    // module is loaded: a constant whose value is a literal, a member of an enumeration, or an expression of them - parentheses, a negation and arithmetic
-    // - which MS-VBA folds (Const K = 1 + 2: Dim s As String * K is a String * 3). null for anything else, whose length the host's checks report. A name in
-    // its value is looked up from where the constant is declared, whose names it was written with (§5.6.10), and not from where it is used.
-    private object? ValueOfConstant(Symbol? constant, int depth) => constant switch
-    {
-        VBConstantMemberSymbol { Value: var expression } => ValueOfExpression(expression, constant.Uri, depth + 1),
-        VBLocalConstantSymbol { Value: var expression } => ValueOfExpression(expression, constant.Uri, depth + 1),
-        VBEnumConstMemberSymbol { DeclaredValue: null } => 0,
-        VBEnumConstMemberSymbol { DeclaredValue: { BaseValue: null, Offset: var offset } } => offset,
-        VBEnumConstMemberSymbol { DeclaredValue: { BaseValue: { } baseValue, Offset: var offset } }
-            when NumberOf(ValueOfExpression(baseValue, constant.Uri, depth + 1)) is { } number
-            => number + offset,
-        _ => null,
-    };
-
-    // a constant expression of numbers: arithmetic in Double, as far as a length is concerned - a whole number of characters, from a few to 65,526.
-    private object? ValueOfExpression(ExpressionNode? expression, Uri handle, int depth)
-    {
-        if (depth > 64)
-        {
-            return null;
-        }
-
-        switch (expression)
-        {
-            case LiteralExpressionNode literal:
-                return literal.StaticValue.RuntimeValue.BoxedValue;
-            case SimpleNameExpressionNode name:
-                return ValueOfConstant(ConstantNamed(name.IdentifierName, handle), depth);
-            case VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp } enclosed:
-                return ValueOfExpression(enclosed.Operand, handle, depth + 1);
-            case VBUnaryOperatorExpressionNode { Token: Tokens.NegationOp } negation:
-                return NumberOf(ValueOfExpression(negation.Operand, handle, depth + 1)) is { } negated ? -negated : null;
-            case VBBinaryOperatorExpressionNode binary
-                when NumberOf(ValueOfExpression(binary.Left, handle, depth + 1)) is { } left && NumberOf(ValueOfExpression(binary.Right, handle, depth + 1)) is { } right:
-                return binary.Token switch
-                {
-                    Tokens.AdditionOp => left + right,
-                    Tokens.SubtractionOp => left - right,
-                    Tokens.MultiplicationOp => left * right,
-                    Tokens.DivisionOp when right != 0 => left / right,
-                    Tokens.IntegerDivisionOp when RoundToLong(right) is { } divisor and not 0 && RoundToLong(left) is { } dividend => (double)(dividend / divisor),
-                    Tokens.ModuloOp when RoundToLong(right) is { } divisor and not 0 && RoundToLong(left) is { } dividend => (double)(dividend % divisor),
-                    Tokens.PowerOp => Math.Pow(left, right),
-                    _ => null,
-                };
-            default:
-                return null;
-        }
-    }
-
-    // a value as a number, as a Let-coercion to a number reads it: a number is itself, a String that reads as one is that number.
-    private static double? NumberOf(object? value) => value switch
-    {
-        _ when value is not null && IsNumber(value) => Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture),
-        string text when double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) => number,
-        _ => null,
-    };
-
-    private static bool IsNumber(object value) => value is byte or short or int or long or float or double or decimal;
-
-    private static long? RoundToLong(double value)
-        => Math.Round(value, MidpointRounding.ToEven) is var rounded && rounded >= long.MinValue && rounded <= long.MaxValue ? (long)rounded : null;
 
     // Binds a reserved/declared type name through the resolver, optionally qualified by a project name
     // (MS-VBAL 5.6.4); an unresolved name stays Unknown, and remembers the name (VBUnresolvedType). A resolved user-defined type, enum or class
