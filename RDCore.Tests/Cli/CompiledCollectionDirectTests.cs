@@ -349,7 +349,7 @@ public sealed class CompiledCollectionDirectTests
         ("Bag", ModuleWorkspace.ClassModule("Bag", "Option Explicit",
             "Public Items As Collection",
             "Private Kept As New Collection",
-            "Public Sub Put(ByVal Value As Variant, ByVal Key As String)",
+            "Public Sub Store(ByVal Value As Variant, ByVal Key As String)",
             "    Items.Add Value, Key",
             "    Kept.Add Value",
             "End Sub",
@@ -447,8 +447,8 @@ public sealed class CompiledCollectionDirectTests
             "Public Sub Main()",
             "    Dim B As New Bag, O As Object",
             "    Set B.Items = New Collection",
-            "    B.Put 1, \"a\"",
-            "    B.Put New Holder, \"b\"",
+            "    B.Store 1, \"a\"",
+            "    B.Store New Holder, \"b\"",
             "    Debug.Print B.Total() & \" \";",
             "    Reach B",
             "    Set O = B.Items",
@@ -471,7 +471,7 @@ public sealed class CompiledCollectionDirectTests
             "    Debug.Print Fresh.Count & \" \";",
             "End Sub"), ChangedClasses, expected: "22 1 22 1 3 4");
         // the interpreter makes the collection of the variable declared As New, once.
-        AssertNoSupportCalls(compiled, "Put", recoveries: 1);
+        AssertNoSupportCalls(compiled, "Store", recoveries: 1);
         AssertNoneStepped(compiled, "Reach");
     }
 
