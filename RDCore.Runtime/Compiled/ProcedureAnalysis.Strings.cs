@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Operators.Relational;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols;
@@ -280,6 +281,11 @@ internal sealed partial class ProcedureAnalysis
     // its frame's, or the one its frame would have.
     private PayloadNode? CompareText(BoundBinary compared)
     {
+        if (compared.Plan!.Operator is Tokens.CompareLikeOp)
+        {
+            return LikeOf(compared);
+        }
+
         if (VariantOperators.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
         {
             return Unsupported(compared);
@@ -291,6 +297,32 @@ internal sealed partial class ProcedureAnalysis
         }
 
         return CallsAheadOf(compared, left, right) is { } ahead ? Read(new TextCompareNode(comparison, left, right, ahead), compared) : null;
+    }
+
+    /// <summary>
+    /// The constant patterns of the body's <c>Like</c> operations, each parsed once, by the number compiled code knows it by.
+    /// </summary>
+    public IReadOnlyList<LikePattern> LikePatterns => _likePatterns;
+
+    private readonly List<LikePattern> _likePatterns = [];
+
+    // MS-VBAL §5.6.9.6: Like let-coerces both its operands to String, whatever their types, a Variant's value included: each is the text Text gives of it.
+    // What Text gives none of (Null, whose Like is Null, an object, an array, a Boolean, a Date, a fixed-length String) is the interpreter's.
+    private PayloadNode? LikeOf(BoundBinary like)
+    {
+        if (Text(like.Left) is not { } left || Text(like.Right) is not { } right || CallsAheadOf(like, left, right) is not { } ahead)
+        {
+            return null;
+        }
+
+        var number = -1;
+        if (right is TextConstantNode { Text: var pattern })
+        {
+            number = _likePatterns.Count;
+            _likePatterns.Add(LikePattern.Get(pattern ?? string.Empty));
+        }
+
+        return Read(new LikeNode(left, right, ahead, number), like);
     }
 
     // whether a comparison of a Variant's value is one of two Strings: each side an expression of Strings Text translates, one of them at least joined by an &

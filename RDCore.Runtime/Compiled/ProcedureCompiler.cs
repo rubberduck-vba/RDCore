@@ -632,7 +632,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         {
             Entry = body, CellSlots = analysis.CellSlots, Fields = analysis.Fields, NeedsFrame = analysis.NeedsFrame, Selects = analysis.Selects,
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
-            Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, TextSlots = [.. analysis.TextSlots],
+            Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, LikePatterns = analysis.LikePatterns, TextSlots = [.. analysis.TextSlots],
             ObjectSlots = [.. analysis.HeldObjectSlots], AliasSlots = [.. analysis.AliasSlots], ResultIsObject = analysis.ResultIsObject,
             CopyIsEnough = analysis.CopyIsEnough, ResultIsText = analysis.ResultIsText, ResultIsVariant = analysis.ResultIsVariant, Natives = analysis.Natives,
             InterpretedLoops = analysis.InterpretedLoops, Bare = bare,

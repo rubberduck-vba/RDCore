@@ -72,7 +72,7 @@ internal sealed partial class ProcedureAnalysis
         UnvariantNode unvariant => [unvariant.Value],
         TruthNode truth => [truth.Value],
         VariantInformationNode information => [information.Variant, information.Library],
-        TextCompareNode compare => [compare.Left, compare.Right],
+        TextOperationNode compare => [compare.Left, compare.Right],
         TextArgumentNode argument => [argument.Value],
         ParamArrayArgumentNode collected => collected.Elements,
 

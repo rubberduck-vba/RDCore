@@ -1913,7 +1913,7 @@ internal sealed partial class ProcedureEmitter
         TemporaryNode temporary => ReadsVariant(temporary.Value),
         LibraryCallNode library => library.Arguments.Any(argument => argument is not VariantOfNode { Value: var value } || ReadsVariant(value)),
         IntrinsicNode intrinsic => intrinsic.Arguments.Any(argument => argument is TextArgumentNode || ReadsVariant(argument)),
-        TextCompareNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
+        TextOperationNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
         _ => false,
     };
 
@@ -2629,6 +2629,10 @@ internal sealed partial class ProcedureEmitter
 
             case TextCompareNode compared:
                 EmitTextCompare(compared, failure);
+                return AsBoolean();
+
+            case LikeNode like:
+                EmitLike(like, failure);
                 return AsBoolean();
 
             // a comparison of Variants of the subtypes they are speculated to hold is the comparison of their payloads (TryCompare), and a Variant of the

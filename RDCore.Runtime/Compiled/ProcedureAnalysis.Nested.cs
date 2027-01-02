@@ -737,12 +737,12 @@ internal sealed partial class ProcedureAnalysis
         return true;
     }
 
-    // what is made of Strings, a comparison or the typed form of a function of the library, known once it is made: a String read left of a call inside it is
-    // the interpreter's to read, as in a text.
+    // what is made of Strings, a comparison, a Like or the typed form of a function of the library, known once it is made: a String read left of a call
+    // inside it is the interpreter's to read, as in a text.
     private static bool AdmitsOfTexts(PayloadNode node)
     {
         var calledAfter = false;
-        return node is TextCompareNode compare
+        return node is TextOperationNode compare
             ? Admits(compare.Right, ref calledAfter) && Admits(compare.Left, ref calledAfter)
             : AdmitsArguments(((IntrinsicNode)node).Arguments, ref calledAfter);
     }
@@ -750,7 +750,7 @@ internal sealed partial class ProcedureAnalysis
     // an object given to a call is read as the call is made, after the calls left of it, where the interpreter reads it (CompiledActivation.SetObject).
     private static bool Admits(PayloadNode node) => node switch
     {
-        KnownNode { Value: TextCompareNode or IntrinsicNode } made => AdmitsOfTexts(made.Value),
+        KnownNode { Value: TextOperationNode or IntrinsicNode } made => AdmitsOfTexts(made.Value),
         KnownNode { Value: MemberFieldNode { ReceiverCall: { } returned } } => Admits(returned),
         // an element, read once its subscripts are evaluated, calls among them; and one given by reference, found as they are.
         KnownNode { Value: ElementNode element } => element.Subscripts.All(Admits),

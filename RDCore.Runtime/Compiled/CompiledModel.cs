@@ -382,9 +382,16 @@ internal sealed record class TextCallNode(int Callee, IReadOnlyList<PayloadNode>
     public ObjectCallNode? ReceiverCall { get; init; }
 }
 
+// two texts an operator gives a Boolean of, under the comparison mode of the module: a comparison, or Like.
+internal abstract record class TextOperationNode(TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead) : PayloadNode(ScalarKind.Boolean);
+
 // two Strings compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as RuntimeExpressionEvaluator.TryCompareText compares them.
 internal sealed record class TextCompareNode(ComparisonOperator Operator, TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead)
-    : PayloadNode(ScalarKind.Boolean);
+    : TextOperationNode(Left, Right, Ahead);
+
+// the text Left is, matched against the like-pattern the text Right is (MS-VBAL §5.6.9.6), by the matcher the interpreter matches with (LikePattern). Pattern
+// is the number of a constant one among the body's (ProcedureAnalysis.LikePatterns), parsed once; -1 for one known when it is evaluated.
+internal sealed record class LikeNode(TextNode Left, TextNode Right, IReadOnlyList<CallAhead> Ahead, int Pattern) : TextOperationNode(Left, Right, Ahead);
 
 // the argument of a String parameter (CompiledCallee.Parameters, null): the text of an expression of Strings, given to a parameter passed by value, or to
 // one passed by reference that is given no variable, of which the callee makes a cell of its own (MS-VBAL §5.3.1.11). Only an argument of a call; its

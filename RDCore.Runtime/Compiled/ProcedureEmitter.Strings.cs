@@ -172,6 +172,32 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CompareText))!);
     }
 
+    // the bool of a text matched against a pattern, on the stack (CompiledActivation.TryLike, TryLikeConstant): what reaches an invalid element of the
+    // pattern goes to failure, with nothing on the stack, and the interpreter raises error 93.
+    private void EmitLike(LikeNode like, Label failure)
+    {
+        var ahead = EmitAhead(like.Ahead, failure);
+        var text = EmitCharactersInto(like.Left, failure);
+        var pattern = like.Pattern < 0 ? EmitTextInto(like.Right, failure) : null;
+        ForgetAhead(ahead);
+        var isMatch = _il.DeclareLocal(typeof(bool));
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldloc, text);
+        if (pattern is not null)
+        {
+            _il.Emit(OpCodes.Ldloc, pattern);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldc_I4, like.Pattern);
+        }
+
+        _il.Emit(OpCodes.Ldloca, isMatch);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(pattern is not null ? nameof(CompiledActivation.TryLike) : nameof(CompiledActivation.TryLikeConstant))!);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        _il.Emit(OpCodes.Ldloc, isMatch);
+    }
+
     // the text an expression of Strings is, in a local of its own; a String whose cell holds no text compiled code reads goes to failure, with nothing on the
     // stack, and given what was evaluated before it when a call inside the statement was made (Fail).
     private LocalBuilder EmitTextInto(TextNode node, Label failure)

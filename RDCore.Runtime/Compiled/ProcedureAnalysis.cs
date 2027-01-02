@@ -2124,6 +2124,10 @@ internal sealed partial class ProcedureAnalysis
             case BoundBinary { Plan: { IsDeferred: true } } joined when ComparesJoinedText(joined):
                 return CompareText(joined) is { } textComparison ? new VariantOfNode(textComparison) : null;
 
+            // MS-VBAL §5.6.9.6: Like of a Variant, matched as the text its value is let-coerced to; of Null, which has none, it is the interpreter's.
+            case BoundBinary { Plan: { IsDeferred: true, Operator: Tokens.CompareLikeOp } } like:
+                return LikeOf(like) is { } matched ? new VariantOfNode(matched) : null;
+
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
                 // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
                 if (VariantOperators.Of(plan.Operator) is not { } @operator)
