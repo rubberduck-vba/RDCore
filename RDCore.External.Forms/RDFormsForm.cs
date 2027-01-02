@@ -250,14 +250,7 @@ internal sealed class RDFormsForm : IComponentEventSink
         RDFormsControl.SetEventSink(window, null);
 
         // what the close leaves to draw holds the window until it is drawn (RDFormsUI.FinishClosing). Avalonia puts a draw after the input where it handled none
-        // for a second, as while a program runs, but never a layout. A window that was never shown had none to ask for again: it is given one, which lays
-        // nothing out, since it is not visible.
-        if (!window.IsVisible && !window.IsArrangeValid)
-        {
-            window.Measure(default);
-            window.Arrange(default);
-        }
-
+        // for a second, as while a program runs, but never a layout. A window that was never shown has no layout to ask for again: its draw waits for a DoEvents.
         window.InvalidateArrange();
 
         // closed from code, the window raises nothing: the program has unloaded the form already.
