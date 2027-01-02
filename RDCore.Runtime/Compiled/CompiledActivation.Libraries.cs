@@ -580,7 +580,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Removes a member from the <c>Collection</c> <paramref name="receiver"/> is (MS-VBAL §6.1.3.1.2.2), as <see cref="AddToCollection"/> adds one. A member
-    /// whose object would run its <c>Terminate</c> as it is let go of is the interpreter's to remove (MS-VBAL §5.3.1.10).
+    /// that holds more than one object, or the last reference to an object whose end may run code, is the interpreter's to remove (MS-VBAL §5.3.1.10).
     /// </summary>
     /// <param name="library">The number of the call among the body's libraries.</param>
     /// <param name="receiver">The object the member is called on.</param>
@@ -608,23 +608,31 @@ public sealed partial class CompiledActivation
         return true;
     }
 
-    /// <summary>What a <c>Variant</c> given the object held in <paramref name="cell"/> holds: the reference to it, as it is now.</summary>
+    /// <summary>
+    /// What a <c>Variant</c> given the object held in <paramref name="cell"/> holds: the reference to it, as it is now.
+    /// </summary>
     /// <param name="cell">The cell of the object (<see cref="ObjectOperations"/>).</param>
     /// <returns><see langword="null"/> when the cell holds no reference compiled code reads.</returns>
     public static VBTypedValue? GivenObject(object? cell) => ObjectOperations.ReferenceIn(cell) is { } reference ? ObjectOperations.ValueOf(reference) : null;
 
-    /// <summary>What a <c>Variant</c> given a <c>String</c> holds.</summary>
+    /// <summary>
+    /// What a <c>Variant</c> given a <c>String</c> holds.
+    /// </summary>
     /// <param name="text">The text; <see langword="null"/> for a null String.</param>
     /// <returns>The String.</returns>
     public static VBTypedValue GivenText(string? text) => text is null ? VBStringValue.VBNullString : new VBStringValue(text);
 
-    /// <summary>What <paramref name="variant"/>, the value of a <c>Variant</c> (<see cref="VariantOperations.ValueOf"/>), holds.</summary>
+    /// <summary>
+    /// What <paramref name="variant"/>, the value of a <c>Variant</c> (<see cref="VariantOperations.ValueOf"/>), holds.
+    /// </summary>
     /// <param name="variant">The value of the <c>Variant</c>.</param>
     /// <returns><see langword="null"/> when it is no <c>Variant</c>'s, or holds a value that is not known.</returns>
     public static VBTypedValue? GivenVariant(IRuntimeValue variant)
         => variant is VBRuntimeVariantValue { WrappedValue: { IsIndeterminate: false } held } ? held : null;
 
-    /// <summary>What a <c>Variant</c> given <paramref name="payload"/> holds, of the payload's own type.</summary>
+    /// <summary>
+    /// What a <c>Variant</c> given <paramref name="payload"/> holds, of the payload's own type.
+    /// </summary>
     /// <param name="payload">The payload.</param>
     /// <returns>The value.</returns>
     public static VBTypedValue GivenPayload(VariantPayload payload) => VariantCell.Holding(payload.Value.Type, payload.Value.Box()).WrappedValue;

@@ -275,7 +275,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
 
     // Add and Remove as compiled code calls them (CompiledActivation.AddToCollection, RemoveFromCollection), given the values of the arguments, null for one
     // left out: whether the call was made. One that raises an error changed nothing, and neither did one that would run code of the program: the interpreter
-    // makes it then, whole. An object that is a position or a key is the value of its default member, which is such code; what was given a missing argument is
+    // makes it then, whole. An object that is a position or a key is the value of its default member, which is such code; a parameter given a missing argument is
     // the dispatcher's to fill.
     internal bool TryAdd(IObjectInstance collection, VBTypedValue item, VBTypedValue? key, VBTypedValue? before, VBTypedValue? after)
         => IsReadAsItIs(key) && IsReadAsItIs(before) && IsReadAsItIs(after)
