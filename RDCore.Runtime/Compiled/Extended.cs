@@ -179,22 +179,16 @@ public readonly struct Extended
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Add(Extended left, Extended right)
     {
-        // two Doubles whose result is one: the common case, and all there is to inline.
+        // two Doubles whose result is one need none of the work below.
         if (AreDoubles(left, right))
         {
-            var (sum, error) = SumOf(left._high, right._high);
-            if (error == 0)
+            var (exact, missed) = SumOf(left._high, right._high);
+            if (missed == 0)
             {
-                return new Extended(sum, 0, left._pending | right._pending);
+                return new Extended(exact, 0, left._pending | right._pending);
             }
         }
 
-        return AddInexact(left, right);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Extended AddInexact(Extended left, Extended right)
-    {
         if (left._isWide || right._isWide)
         {
             return AddWide(left, right);
@@ -222,22 +216,16 @@ public readonly struct Extended
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Multiply(Extended left, Extended right)
     {
-        // two Doubles whose result is one: the common case, and all there is to inline.
+        // two Doubles whose result is one need none of the work below.
         if (AreDoubles(left, right))
         {
-            var product = left._high * right._high;
-            if (double.IsFinite(product) && Math.Abs(product) >= LeastPairMagnitude && Math.FusedMultiplyAdd(left._high, right._high, -product) == 0)
+            var exact = left._high * right._high;
+            if (double.IsFinite(exact) && Math.Abs(exact) >= LeastPairMagnitude && Math.FusedMultiplyAdd(left._high, right._high, -exact) == 0)
             {
-                return new Extended(product, 0, left._pending | right._pending);
+                return new Extended(exact, 0, left._pending | right._pending);
             }
         }
 
-        return MultiplyInexact(left, right);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Extended MultiplyInexact(Extended left, Extended right)
-    {
         if (left._isWide || right._isWide)
         {
             return MultiplyWide(left, right);
@@ -273,7 +261,7 @@ public readonly struct Extended
     }
 
     /// <summary><c>left / right</c>.</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Divide(Extended left, Extended right)
     {
         if (left._isWide || right._isWide || right._high == 0)
