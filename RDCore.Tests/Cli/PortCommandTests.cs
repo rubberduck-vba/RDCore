@@ -709,6 +709,38 @@ public sealed class PortCommandTests
         CollectionAssert.AreEqual(expected, Of(written, MessageKind.Warning).Where(warning => warning.StartsWith(at, StringComparison.Ordinal)).ToArray());
     }
 
+    // each form of the folder is ported in its turn: the first port converts the lines of the screen, and the last one makes f, c and t RDForms'. A length is
+    // converted by one of them.
+    [TestMethod]
+    public async Task AModuleThatPlacesAnyForm_HasEachLengthConvertedOnce_OnceBothFormsArePorted()
+    {
+        (string Code, string Ported)[] lines =
+        [
+            (CentreAny, CentreAny),
+            ("f.Width = Screen.Width * 0.5", "f.Width = Screen.Width * 0.5"),
+            ("n = f.Width / Screen.Width", "n = f.Width / Screen.Width"),
+            ("n = f.Width / Screen.TwipsPerPixelX", "n = f.Width / Screen.TwipsPerPixelX"),
+            ("f.Left = Screen.Width - Board.Width", "f.Left = Screen.Width - Board.Width"),
+            ("Board.Left = Screen.Width - f.Width", "Board.Left = Screen.Width - f.Width"),
+            ("c.Left = (Screen.Width - c.Width) / 2", "c.Left = (CSng(Screen.Width * 15) - CSng(c.Width * 15)) / 30"),
+            ("t.Left = (Screen.Width - t.Width) / 2", "t.Left = (Screen.Width - t.Width) / 2"),
+            ("f.Left = Board.Left + 120", "f.Left = (CSng(Board.Left * 15) + 120) / 15"),
+            ("f.Left = Screen.Width - f.Width - 120", "f.Left = (CSng(Screen.Width * 15) - CSng(f.Width * 15) - 120) / 15"),
+            ("n = Screen.Width", "n = CSng(Screen.Width * 15)"),
+        ];
+        string Module(string library, Func<(string Code, string Ported), string> line)
+            => string.Join("\r\n", [$"Public Sub Place(f As {library}Form, c As {library}Control, t As {library}TextBox, n As Double)", .. lines.Select(each => "    " + line(each)), "End Sub"]);
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\", \"Options.frm\""), VB6Project("Two", "\"Other.frm\""),
+            Module("", line => line.Code));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "One", unit: "pixels");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        Assert.AreEqual($"Attribute VB_Name = \"Shared\"\r\n{Module("RDForms.", line => line.Ported)}\r\n",
+            fileSystem.File.ReadAllText(Path.Combine(Root, "Shared.bas")));
+        Assert.AreEqual("", string.Join(" || ", Of(written, MessageKind.Warning)));
+    }
+
     // the module has one text, written again for the project whose unit changes.
     [TestMethod]
     [DataRow("\"../Shared.bas\"", "", false, DisplayName = "the other project stays in twips")]

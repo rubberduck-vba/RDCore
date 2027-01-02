@@ -1,5 +1,6 @@
 using RDCore.Forms.Libraries;
 using RDCore.Forms.Porting;
+using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -59,7 +60,7 @@ internal sealed partial class FormPortCode
         if (IsNotPorted)
         {
             // a quotient of two lengths of the screen is the number it was.
-            return _unit.IsNew && StandsIn(access, withAnyForm: true) is null && IsToldFirst(access)
+            return _unit.IsNew && StandsIn(access, Lengths.OfAnyForm) is null && IsToldFirst(access)
                 ? Use(name, name.IdentifierName, [], new(FormCodeEffect.AnotherResult, "ScreenOfAFormNotPorted", written,
                     name.IdentifierName.StartsWith("Twips", StringComparison.OrdinalIgnoreCase) ? "15" : $"{written} / {Screen}.TwipsPerPixelX * 15")
                     { IsOfAnUnknownObject = true })
@@ -94,13 +95,29 @@ internal sealed partial class FormPortCode
                 || (_bindings.Value(access) is { } binding && _described[binding].Any(each => each.Class.Name == Screen
                     && (IsOf(FormsPortMap.VB6.Library, each.Class) || (!isVBs && IsOf(RDFormsLibraries.RDForms, each.Class))))));
 
+    // which lengths an expression is asked about. Converted: those the port converts from twips. OfAnyForm: those of each Screen and of any form, as they are
+    // written, a number being no length then, as none is written again.
+    private enum Lengths
+    {
+        Converted,
+        OfAnyForm,
+    }
+
     // a length of a form or of a control that the code does not name, as f.Width is where f is declared As Form: in pixels where the form is ported, and in
-    // twips where it is not.
+    // twips where it is not. In another module it is one still in the port that makes f RDForms': the ports before it left the line, and so does this one.
     private bool IsALengthOfAnyForm(ExpressionNode node)
         => _map.LegacyUnit == LegacyUnit.Twips && node is MemberAccessExpressionNode { Member.IdentifierName: var name } access
             && _bindings.Value(node) is { } binding && _described.Contains(binding) && ReceiverOf(access) is { } receiver
-            && IsPortedMember(node, name, receiver) && PlacedOf(receiver) == Placed.Unknown && IsALength(node, name, receiver)
-            && (_scale.Value == FormScale.Twips || PortedClassesOf(binding, name).All(of => of == FormClass));
+            && IsPortedMember(node, name, receiver) && (PlacedOf(receiver) == Placed.Unknown || (!_isForm && IsOfAClassWrittenAgain(receiver)))
+            && IsALength(node, name, receiver) && (_scale.Value == FormScale.Twips || PortedClassesOf(binding, name).All(of => of == FormClass));
+
+    // a length of a form that is RDForms' already, or of a control of it.
+    private bool IsALengthOfAPortedForm(ExpressionNode node)
+        => node is MemberAccessExpressionNode { Member.IdentifierName: var name } && _bindings.Value(node) is { } binding
+            && _map.MemberOf(FormClass, name) is { } row && IsALength(row, FormClass)
+            && (_described[binding].Any(each => IsOf(RDFormsLibraries.RDForms, each.Class) && each.Class.Name != Screen)
+                || (NameOccurrences.SymbolOf(_context, binding) is { } own && IsAFormsMember(own) && NameOccurrences.ModuleOf(own.Uri).AbsoluteUri is var declaring
+                    && _context.Modules.Any(module => module.Module.AbsoluteUri == declaring && module.Designer is { Kind: FormDesignerKind.RDForms })));
 
     private IEnumerable<MemberAccessExpressionNode> LengthsOfAnyFormIn(SyntaxNode written)
         => written.WrittenDescendants().OfType<MemberAccessExpressionNode>().Where(IsALengthOfAnyForm);
@@ -118,7 +135,7 @@ internal sealed partial class FormPortCode
         // a length that is given a value, or a Move, is in what its value stands in.
         var target = _parents[length] is AssignmentStatementNode let && ReferenceEquals(let.Target, length) || ArgumentsOf(length) is not null ? _parents[length] : null;
         var values = target is AssignmentStatementNode given ? [given.Value] : ArgumentsOf(length) is { } arguments ? arguments.Select(GivenBy) : [length];
-        return values.Select(value => StandsIn(value, withAnyForm: true)).FirstOrDefault(found => found is not null && (target is null || found == target)) is { } holder
+        return values.Select(value => StandsIn(value, Lengths.OfAnyForm)).FirstOrDefault(found => found is not null && (target is null || found == target)) is { } holder
             && holder.WrittenDescendants().OfType<ExpressionNode>().Any(node => IsALengthOfAScreen(node)) && LengthsOfAnyFormIn(holder).Any()
             ? holder
             : null;
@@ -141,16 +158,15 @@ internal sealed partial class FormPortCode
     // whether the largest sum, difference, product or quotient the node is a part of has the value it had, in the unit it is now read in: one that is a
     // length and is given to a length, one that is compared with a length, and a length divided by another, as TwipsPerPixelX is one.
     private bool Stands(ExpressionNode node)
-        => IsInPixels && (StandsIn(node, withAnyForm: false) is not null || WithAnyFormIn(node) is not null);
+        => IsInPixels && (StandsIn(node, Lengths.Converted) is not null || WithAnyFormIn(node) is not null);
 
-    // the quotient, the comparison, the assignment or the call of Move a node is a part of, where the node stands in it. withAnyForm also counts the lengths of
-    // a form the code does not name and of each Screen; a number is no length then, as none is written again.
-    private SyntaxNode? StandsIn(ExpressionNode node, bool withAnyForm)
+    // the quotient, the comparison, the assignment or the call of Move a node is a part of, where the node stands in it.
+    private SyntaxNode? StandsIn(ExpressionNode node, Lengths counted)
     {
         while (true)
         {
             if (node is VBBinaryOperatorExpressionNode { Token: Tokens.DivisionOp, Right: var divisor }
-                && DegreeOf(divisor, withAnyForm) == 1 && DegreeOf(node, withAnyForm) == 0)
+                && DegreeOf(divisor, counted) == 1 && DegreeOf(node, counted) == 0)
             {
                 return node;
             }
@@ -166,47 +182,51 @@ internal sealed partial class FormPortCode
                     break;
 
                 case VBBinaryOperatorExpressionNode comparison when IsAComparison(comparison):
-                    return CommonDegreeOf(comparison, withAnyForm) == 1 ? comparison : null;
+                    return CommonDegreeOf(comparison, counted) == 1 ? comparison : null;
 
                 case AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Value, node):
-                    return IsPlaced(let.Target, withAnyForm) && DegreeOf(node, withAnyForm) == 1 ? let : null;
+                    return IsPlaced(let.Target, counted) && DegreeOf(node, counted) == 1 ? let : null;
 
                 case NamedArgumentNode named:
-                    return IsGivenToMove(named, withAnyForm) && DegreeOf(node, withAnyForm) == 1 ? _parents[named] : null;
+                    return IsGivenToMove(named, counted) && DegreeOf(node, counted) == 1 ? _parents[named] : null;
 
                 case var call:
-                    return IsGivenToMove(node, withAnyForm) && DegreeOf(node, withAnyForm) == 1 ? call : null;
+                    return IsGivenToMove(node, counted) && DegreeOf(node, counted) == 1 ? call : null;
             }
         }
     }
 
     // how many lengths an expression is the product of: 1 for a length, 0 for a number, a variable or a call, whose value is the one it had, and none for a
     // sum of the two. An expression of degree 1 that was a number of twips is that length in pixels.
-    private int? DegreeOf(ExpressionNode expression, bool withAnyForm = false) => expression.WithoutParentheses() switch
+    private int? DegreeOf(ExpressionNode expression, Lengths counted = Lengths.Converted) => expression.WithoutParentheses() switch
     {
-        VBUnaryOperatorExpressionNode signed when IsSigned(signed) => DegreeOf(signed.Operand, withAnyForm),
-        VBBinaryOperatorExpressionNode { Token: Tokens.AdditionOp or Tokens.SubtractionOp } sum => CommonDegreeOf(sum, withAnyForm),
+        VBUnaryOperatorExpressionNode signed when IsSigned(signed) => DegreeOf(signed.Operand, counted),
+        VBBinaryOperatorExpressionNode { Token: Tokens.AdditionOp or Tokens.SubtractionOp } sum => CommonDegreeOf(sum, counted),
         // Screen.Width * 15 is how code reads the screen in twips, in a project that was in pixels already.
-        VBBinaryOperatorExpressionNode { Token: Tokens.MultiplicationOp } product when withAnyForm && (IsTwipsPerPixel(product.Left) || IsTwipsPerPixel(product.Right))
+        VBBinaryOperatorExpressionNode { Token: Tokens.MultiplicationOp } product when counted == Lengths.OfAnyForm
+            && (IsTwipsPerPixel(product.Left) || IsTwipsPerPixel(product.Right))
             => null,
         VBBinaryOperatorExpressionNode { Token: Tokens.MultiplicationOp } product
-            => DegreeOf(product.Left, withAnyForm) + DegreeOf(product.Right, withAnyForm),
+            => DegreeOf(product.Left, counted) + DegreeOf(product.Right, counted),
         VBBinaryOperatorExpressionNode { Token: Tokens.DivisionOp } quotient
-            => DegreeOf(quotient.Left, withAnyForm) - DegreeOf(quotient.Right, withAnyForm),
+            => DegreeOf(quotient.Left, counted) - DegreeOf(quotient.Right, counted),
         var read => (_map.LegacyUnit == LegacyUnit.Twips && _positions.ContainsKey(read))
-            || (withAnyForm ? IsALengthOfAScreen(read) : IsALengthOfTheScreen(read)) || IsPlaced(read, withAnyForm) ? 1 : 0,
+            || (counted == Lengths.Converted ? IsALengthOfTheScreen(read) : IsALengthOfAScreen(read)) || IsPlaced(read, counted) ? 1 : 0,
     };
 
     private static bool IsTwipsPerPixel(ExpressionNode factor) => FormLengths.WholeOf(factor.WithoutParentheses()) == (decimal)Units.TwipsPerDip;
 
     // a length of a form in pixels: the ported one's, but where the code around it stays in twips, or that of a form the code does not name.
-    private bool IsPlaced(ExpressionNode node, bool withAnyForm)
-        => withAnyForm ? IsALengthOfAnyForm(node) || (!IsNotPorted && IsAConvertedLength(node)) : IsAConvertedLength(node);
+    private bool IsPlaced(ExpressionNode node, Lengths counted) => counted switch
+    {
+        Lengths.OfAnyForm => IsALengthOfAnyForm(node) || (!IsNotPorted && (IsAConvertedLength(node) || IsALengthOfAPortedForm(node))),
+        _ => IsAConvertedLength(node),
+    };
 
     // the degree of both sides of a sum or of a comparison, a number that can be written in pixels being a length beside one.
-    private int? CommonDegreeOf(VBBinaryOperatorExpressionNode beside, bool withAnyForm = false)
+    private int? CommonDegreeOf(VBBinaryOperatorExpressionNode beside, Lengths counted)
     {
-        return (DegreeOf(beside.Left, withAnyForm), DegreeOf(beside.Right, withAnyForm)) switch
+        return (DegreeOf(beside.Left, counted), DegreeOf(beside.Right, counted)) switch
         {
             (var left, var right) when left == right => left,
             (1, 0) when IsANumberOfPixels(beside.Right) => 1,
@@ -214,7 +234,7 @@ internal sealed partial class FormPortCode
             _ => null,
         };
 
-        bool IsANumberOfPixels(ExpressionNode number) => withAnyForm ? IsZero(number) : FormLengths.InPixels(number) is not null;
+        bool IsANumberOfPixels(ExpressionNode number) => counted != Lengths.Converted ? IsZero(number) : FormLengths.InPixels(number) is not null;
     }
 
     private static bool IsZero(ExpressionNode number) => FormLengths.InPixels(number) == "0";
@@ -231,17 +251,17 @@ internal sealed partial class FormPortCode
             && PlacedOf(receiver) is var placed and not Placed.Unknown && IsALength(node, name, receiver)
             && (placed == Placed.Form || _ends.Contains(name) || _scale.Value == FormScale.Twips);
 
-    private bool IsGivenToMove(ExpressionNode argument, bool withAnyForm)
+    private bool IsGivenToMove(ExpressionNode argument, Lengths counted)
         => _parents[argument] switch
         {
-            CallStatementNode call => call.Arguments.Contains(argument, ReferenceEqualityComparer.Instance) && IsAMove(call.Callee, call.Arguments, withAnyForm),
-            IndexExpressionNode call => call.Arguments.Contains(argument, ReferenceEqualityComparer.Instance) && IsAMove(call.Callee, call.Arguments, withAnyForm),
+            CallStatementNode call => call.Arguments.Contains(argument, ReferenceEqualityComparer.Instance) && IsAMove(call.Callee, call.Arguments, counted),
+            IndexExpressionNode call => call.Arguments.Contains(argument, ReferenceEqualityComparer.Instance) && IsAMove(call.Callee, call.Arguments, counted),
             _ => false,
         };
 
     // the Move of a form the code does not name has one warning for all it is given, which are then lengths each.
-    private bool IsAMove(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, bool withAnyForm)
-        => string.Equals(MemberNameOf(callee).Name?.IdentifierName, MoveMethod, StringComparison.OrdinalIgnoreCase) && IsPlaced(callee, withAnyForm)
+    private bool IsAMove(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, Lengths counted)
+        => string.Equals(MemberNameOf(callee).Name?.IdentifierName, MoveMethod, StringComparison.OrdinalIgnoreCase) && IsPlaced(callee, counted)
             && (IsAConvertedLength(callee)
-                || arguments.Select(GivenBy).All(given => given is MissingArgumentNode || IsZero(given) || DegreeOf(given, withAnyForm) == 1));
+                || arguments.Select(GivenBy).All(given => given is MissingArgumentNode || IsZero(given) || DegreeOf(given, counted) == 1));
 }

@@ -170,6 +170,8 @@ public sealed class FormPortCodeInPixelsTests
         Assert.AreEqual(string.Empty, await WarnedFor("Board", WithoutCompanions(files), null, NewlyPixels));
     }
 
+    private static (string, string) Other => ("Other.frm", Board().Replace("Board", "Other"));
+
     private static int CountOf(string reason, string warned) => warned.Split($"AnotherResult {reason}:").Length - 1;
 
     // f may be any form: the line is right as it is written once each of them is ported, and no other text is right for the one that is and the one that is not.
@@ -185,13 +187,14 @@ public sealed class FormPortCodeInPixelsTests
     [DataRow("n = Screen.Width / f.Width")]
     public async Task TheScreenBesideAFormTheCodeDoesNotName_StandsAsItIsWritten_WithOneWarningUntilEveryFormIsPorted(string statements)
     {
-        statements = $"Dim f As Form | {statements}";
         foreach (var unit in new[] { NewlyPixels, Pixels })
         {
-            (string, string)[] all = [("Board.frm", Board()), Helpers(Procedure(statements))];
-            (string, string)[] some = [.. all, ("Other.frm", Board().Replace("Board", "Other"))];
-            Assert.AreEqual(statements, await Rewritten("Board", "Helpers.bas", all, null, unit));
-            Assert.AreEqual(statements, await Rewritten("Board", "Helpers.bas", some, null, unit));
+            (string, string)[] all = [("Board.frm", Board()), Helpers(Procedure($"Dim f As Form | {statements}"))];
+            (string, string)[] some = [.. all, Other];
+
+            // the port of the last form makes f a form of RDForms, and its lengths are in pixels then: the line stands in that port too.
+            Assert.AreEqual($"Dim f As RDForms.Form | {statements}", await Rewritten("Board", "Helpers.bas", all, null, unit));
+            Assert.AreEqual($"Dim f As Form | {statements}", await Rewritten("Board", "Helpers.bas", some, null, unit));
 
             var ofAll = await WarnedFor("Board", WithoutCompanions(all), null, unit);
             var ofSome = await WarnedFor("Board", WithoutCompanions(some), null, unit);
@@ -201,23 +204,29 @@ public sealed class FormPortCodeInPixelsTests
         }
     }
 
-    // what else is in the line holds twips: it is converted, and each length of f has its warning.
+    // what else is in the line holds twips: it is converted, and so is each length of f where f is known to be ported, or else it has its warning.
     [TestMethod]
-    [DataRow(true, "f.Left = (Screen.Width - n) / 2", "f.Left = (CSng(Screen.Width * 15) - n) / 2", 1)]
-    [DataRow(true, "f.Left = Screen.Width - f.Width - 120", "f.Left = CSng(Screen.Width * 15) - f.Width - 120", 2)]
-    [DataRow(true, "f.Move (Screen.Width - f.Width) / 2, 300", "f.Move (CSng(Screen.Width * 15) - f.Width) / 2, 300", 2)]
-    [DataRow(false, "f.Left = (Screen.Width * 15 - f.Width) / 2", "f.Left = (Screen.Width * 15 - f.Width) / 2", 2, DisplayName = "converted by hand")]
-    [DataRow(true, "ctl.Left = (Screen.Width - ctl.Width) / 2", "ctl.Left = (CSng(Screen.Width * 15) - ctl.Width) / 2", 2, DisplayName = "of any object")]
+    [DataRow(true, "f.Left = (Screen.Width - n) / 2", "f.Left = (CSng(Screen.Width * 15) - n) / 2", 1, "f.Left = (CSng(Screen.Width * 15) - n) / 30")]
+    [DataRow(true, "f.Left = Screen.Width - f.Width - 120", "f.Left = CSng(Screen.Width * 15) - f.Width - 120", 2,
+        "f.Left = Screen.Width - f.Width - 8")]
+    [DataRow(true, "f.Move (Screen.Width - f.Width) / 2, 300", "f.Move (CSng(Screen.Width * 15) - f.Width) / 2, 300", 2,
+        "f.Move (Screen.Width - f.Width) / 2, 20")]
+    [DataRow(false, "f.Left = (Screen.Width * 15 - f.Width) / 2", "f.Left = (Screen.Width * 15 - f.Width) / 2", 2,
+        "f.Left = (Screen.Width * 15 - CSng(f.Width * 15)) / 30", DisplayName = "converted by hand")]
+    [DataRow(true, "ctl.Left = (Screen.Width - ctl.Width) / 2", "ctl.Left = (CSng(Screen.Width * 15) - ctl.Width) / 2", 2,
+        "ctl.Left = (CSng(Screen.Width * 15) - ctl.Width) / 2", DisplayName = "of any object")]
     public async Task TheScreenBesideTwips_IsConverted_WithAWarningForEachLengthOfAFormTheCodeDoesNotName(
-        bool isNew, string statements, string written, int warnings)
+        bool isNew, string statements, string written, int warnings, string writtenLast)
     {
-        (string, string)[] files = [("Board.frm", Board()), Helpers(Procedure($"Dim f As Form | {statements}"))];
+        (string, string)[] all = [("Board.frm", Board()), Helpers(Procedure($"Dim f As Form | {statements}"))];
+        (string, string)[] files = [.. all, Other];
         var unit = isNew ? NewlyPixels : Pixels;
 
         Assert.AreEqual($"Dim f As Form | {written}", await Rewritten("Board", "Helpers.bas", files, null, unit));
         var warned = await WarnedFor("Board", WithoutCompanions(files), null, unit);
         Assert.AreEqual(warnings, CountOf("LengthGiven", warned) + CountOf("LengthRead", warned), warned);
         Assert.AreEqual(0, CountOf("MixedWithTheScreen", warned), warned);
+        Assert.AreEqual($"Dim f As RDForms.Form | {writtenLast}", await Rewritten("Board", "Helpers.bas", all, null, unit));
     }
 
     private static RDCoreProject Project(bool isVB6, ProjectScreenUnit? unit, bool hasAnRDFormsForm = false) => new()
