@@ -572,8 +572,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         LetGoOfSparesAtTheEnd();
     }
 
-    // the program ended when its last activation left the stack, with a frame or without one: what it made of its compiled code is let go of with it, which a
-    // session that runs other programs, or a body loaded again since, would otherwise keep, and all the run was composed of with it.
+    // the program ended when its last activation left the stack, with a frame or without one: what it made of its compiled code is let go of with it. A session
+    // that runs other programs, or a body loaded again since, would otherwise keep it, and all the run was composed of.
     private void LetGoOfSparesAtTheEnd()
     {
         if (base.Depth == 0 && _lightCount == 0)

@@ -340,8 +340,8 @@ public sealed class RuntimeCallStackTests
         }
     }
 
-    // a program ends when its last activation leaves the stack, whichever way that one does: no activation of it is kept for the next, which holds all the run
-    // was composed of.
+    // a program ends when its last activation leaves the stack, whichever way that one does: none of its activations, which hold all the run was composed of,
+    // is kept for the next program.
     [TestMethod]
     [DataRow("returns without a frame")]
     [DataRow("returns with its frame")]
