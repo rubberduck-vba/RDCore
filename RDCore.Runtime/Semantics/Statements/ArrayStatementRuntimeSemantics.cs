@@ -238,7 +238,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
         var type = DeclaredTypes.Resolve(session.Symbols.Resolver, typeName, context.Scope, session.Environment.Is64Bit,
             ProjectVisibility.Instance, ProjectVisibility.ProjectOf(session.Symbols, context.Scope));
 
-        // MS-VBAL 5.2.3.1.4: `String * n` is the type String*n, its length a number or the name of a constant. One that is no length is a compile error
+        // MS-VBAL 5.2.3.1.4: `String * n` is the type String*n, its length a number or the name of a constant. One that is not a length is a compile error
         // (DeclaredSizeStaticSemantics).
         return asType.FixedLength is { } length && type is VBStringType && LengthOf(session.Symbols.Resolver, length, context.Scope) is { } characters
             && VBFixedStringType.IsValidLength(characters)

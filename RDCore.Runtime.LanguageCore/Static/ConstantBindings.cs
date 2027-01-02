@@ -19,8 +19,8 @@ namespace RDCore.Runtime.LanguageCore.Static;
 // MS-VBAL §5.2.3.2: the constant binding of a constant is the data value of its constant expression, Let-coerced to its declared type. It is known here where
 // the expression is a literal, a negated or parenthesized one, or the name of another constant whose binding is known, qualified or not; and where the
 // Let-coercion is to Boolean (MS-VBAL §5.5.1.2.2), to a Byte, an Integer, a Long, a LongLong, a LongPtr, a Single, a Double or a Currency from a number that
-// fits it (§5.5.1.2.1, rounding to even), or to the value's own type or a Variant. A member of an Enum (MS-VBAL §5.2.3.4) is known the same way, as a Long. A name in a value is
-// looked up where the constant that has the value is declared, which need not be where it is read from.
+// fits it (§5.5.1.2.1, rounding to even), or to the value's own type or a Variant. A member of an Enum (MS-VBAL §5.2.3.4) is known the same way, as a Long.
+// A name in a value is looked up where the constant that has the value is declared, which need not be where it is read from.
 // A size needs the number alone, and not its type: the operators of a constant expression are computed for it (LengthOf), in Double.
 internal static class ConstantBindings
 {
