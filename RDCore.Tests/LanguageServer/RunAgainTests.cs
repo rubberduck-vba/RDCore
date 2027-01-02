@@ -254,7 +254,7 @@ public sealed class RunAgainTests
         }
 
         using var pinned = CompiledExecution.Running(engine);
-        await using var shell = await Shell.LoadedAsync(Module("Rules", "Public Const Limit As Long = 3 | Public Const More As Long = 4 | "
+        await using var shell = await Shell.LoadedAsync(Module("Rules", "Public Ended As Long | Public Const Limit As Long = 3 | Public Const More As Long = 4 | "
             + "Public Enum Sizes | Most = 2 | End Enum | Public Type Inner | N As Integer | End Type | Public Type Pair | A(1 To 2) As Long | End Type"));
         var program = Module("Program", $"{declarations} | Public Sub Main() | Debug.Print {prints} | End Sub");
         var runs = new List<string> { await shell.PrintedAsync(program, discards: true) };
