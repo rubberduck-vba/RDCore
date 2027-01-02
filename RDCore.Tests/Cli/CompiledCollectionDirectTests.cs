@@ -417,6 +417,33 @@ public sealed class CompiledCollectionDirectTests
         AssertNoSupportCalls(compiled, "Fill", recoveries: 1);
     }
 
+    // what a function of the library returns is added, and is a key, the one added first included.
+    [TestMethod]
+    public async Task AnAdd_OfWhatAFunctionOfTheLibraryReturns_IsMadeByCompiledCode()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Option Compare Text",
+            "Public Sub Main()",
+            "    Dim C As New Collection, V As Variant",
+            "    Fill C, \"abc\"",
+            "    For Each V In C",
+            "        Debug.Print TypeName(V) & \" \" & V & \",\";",
+            "    Next",
+            "    Debug.Print C(\"KA\") & C.Count",
+            "End Sub",
+            "Private Sub Fill(ByVal C As Collection, ByVal S As String)",
+            "    Dim I As Long",
+            "    For I = 10 To 11",
+            "        C.Add Hex$(I), \"k\" & Hex$(I)",
+            "        C.Add Replace(S, \"B\", I), Before:=\"k\" & Hex$(10)",
+            "        C.Add InStr(S, \"C\")",
+            "    Next",
+            "    C.Remove \"k\" & Hex$(11)",
+            "End Sub"), ChangedClasses, expected: "String a10c,String a11c,String A,Long 3,Long 3,A5");
+        AssertNoSupportCalls(compiled, "Fill");
+    }
+
     // an Add and a Remove that fail raise their error and change nothing, whether it is handled or not; of two errors, the one the interpreter meets first.
     private static readonly (string Row, int Error)[] Failures =
     [
@@ -424,6 +451,7 @@ public sealed class CompiledCollectionDirectTests
         ("C.Add 9, , , \"none\"", 5), ("C.Add 9, \"k\", 7", 457), ("C.Add 9, , Null", 13), ("C.Add 9, , V", 9), ("C.Remove 7", 9), ("C.Remove 0", 9),
         ("C.Remove \"none\"", 5), ("C.Remove V", 9), ("C.Remove Null", 13), ("E.Remove 1", 5), ("N.Add 1", 91), ("N.Remove 1", 91), ("C.Add L \\ Z", 11),
         ("C.Add L \\ Z, CStr(M * M)", 6), ("C.Remove L \\ Z", 11),
+        ("C.Add Space$(-L)", 5), ("C.Add 9, String$(L, \"\")", 5), ("C.Remove Hex$(L)", 5),
     ];
 
     [TestMethod]

@@ -27,6 +27,8 @@ public sealed class CompiledLikeTests
     [DataRow("If I Like \"[2-3]\" Then N = N + I", "5", DisplayName = "a number, matched as its digits")]
     [DataRow("V = I: If V Like \"[!4]\" Then N = N + I", "6", DisplayName = "a Variant that holds a number")]
     [DataRow("V = S: If \"INV\" Like Left$(V, 3) Then N = N + I", "10", DisplayName = "a Variant's text in the pattern")]
+    [DataRow("If Hex$(I + 9) Like \"[A-C]\" Then N = N + I", "6", DisplayName = "what a function of the library returns")]
+    [DataRow("If \"b\" & Space$(I) Like Replace(\"a??\", \"A\", \"b\", 1, 1, vbTextCompare) Then N = N + I", "2", DisplayName = "a pattern such a function returns")]
     public async Task Like_IsMatchedInCompiledCode(string statement, string expected)
         => AssertNoneStepped(await AssertAlikeAsync(Program(
             "Private Const Q As String = \"*-0042\"",
