@@ -40,7 +40,8 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
     /// <remarks>
     /// It takes the activation that makes the call, the places left for it on the call stack (<see cref="CompiledActivation.TryBare"/>), of a member of a class
     /// the cells of the fields of <c>Me</c> it reaches (<see cref="ProcedureAnalysis.Fields"/>, in their order), the arguments as the typed entry takes them,
-    /// and where its answer goes. It returns whether the call was made.
+    /// each record (<see cref="ProcedureAnalysis.AliasSlots"/>, in their order) as what holds it and where (<see cref="RecordOperations.FieldIn"/>), and where
+    /// its answer goes. It returns whether the call was made.
     /// </remarks>
     public MethodInfo? Method { get; set; }
 
@@ -86,11 +87,18 @@ internal sealed class BareForm(VBTypeMemberSymbol procedure, InstructionList lis
 /// Which procedures have a second compiled form called with no activation (<see cref="BareForm"/>): a list of what is allowed, which anything else refuses.
 /// </summary>
 /// <remarks>
+/// <para>
 /// An activation is there for what looks at it: an error, a debugger, the interpreter. A procedure of scalars that calls nothing but
 /// procedures like it has none of these unless an operation of it fails, and then its bare form gives up before anything it did can be seen. What it does that
 /// can be seen is to write a variable given to it by reference, itself or by a procedure it calls, or a field of <c>Me</c>: from there to its end, on every
 /// path, nothing it runs can fail. A member of a class has one too, when the object itself is nothing to it but where its scalar fields are: it holds, sets and
 /// lets go of no object, so <c>Me</c> is neither given to it nor counted.
+/// </para>
+/// <para>
+/// A procedure of a module may be given records, each a variable of its caller's or an element of an array. The form finds the bytes of each scalar field it
+/// uses as it begins, works on a copy of their payloads, and writes those it assigned as it returns, where nothing can fail: a field is written by a call
+/// that is made, and by no other. It gives up as it begins when a field is not held as bytes alone, or when one it writes has two names in the call.
+/// </para>
 /// </remarks>
 internal static class BareCallees
 {
@@ -129,16 +137,17 @@ internal static class BareCallees
     };
 
     /// <summary>
-    /// Whether the procedure may have a bare form, which <see cref="IsBare"/> decides: it is short, and holds scalars alone.
+    /// Whether the procedure may have a bare form, which <see cref="IsBare"/> decides: it is short, and holds scalars alone, and the records it is given.
     /// </summary>
     /// <param name="analysis">The procedure.</param>
     // a variable in a cell is one a parameter passed by reference is another name for, a field of Me, or one the procedure gives by reference in turn: only the
-    // first two are held where the form finds them. A variable of a module is not.
+    // first two are held where the form finds them. A variable of a module is not. Every record is a parameter, and no parameter is an array. A member of an
+    // object is given a record through its binding, and has no form to take it (IsAttemptedOnAnObject).
     public static bool MayBeBare(ProcedureAnalysis analysis)
         => (!analysis.NeedsFrame || analysis.EntersWithoutFrame) && !analysis.HandlesErrors && analysis.Loops.Count == 0 && analysis.Selects.Count == 0
             && analysis.Fields.All(field => field.Scope is FieldScope.Object && analysis.CellSlots.Contains(field.Slot))
             && analysis.VariantSlots.Count == 0 && analysis.ObjectSlots.All(slot => slot == analysis.MeSlot) && analysis.TextSlots.Count == 0
-            && analysis.RecordSlots.Count == 0 && analysis.AliasSlots.Count == 0
+            && analysis.RecordSlots.SequenceEqual(analysis.AliasSlots) && (analysis.AliasSlots.Count == 0 || analysis.MeSlot is null)
             && !analysis.ResultIsObject && !analysis.ResultIsText && !analysis.ResultIsVariant
             && analysis.Steps.Count <= MostNodes
             && analysis.CellSlots.All(slot => analysis.FieldSlots.Contains(slot) || analysis.Parameters.Any(parameter => parameter.Slot == slot && parameter.ByReference));
@@ -215,7 +224,8 @@ internal static class BareCallees
     public static bool Takes(CompiledStep step, ProcedureAnalysis analysis, IReadOnlyList<DirectCall?> directs) => step switch
     {
         JumpStep or ExitStep => true,
-        LetStep or BranchStep => ProcedureAnalysis.Within(step).Skip(1).All(node => TakesNode(node, directs)),
+        FieldLetStep { Field: var field } when !IsOfAParameter(field) => false,
+        LetStep or FieldLetStep or BranchStep => ProcedureAnalysis.Within(step).Skip(1).All(node => TakesNode(node, directs)),
         CallStep call => IsAttempted(call, analysis.Callees[call.Callee], directs[call.Callee])
             && call.Arguments.SelectMany(ProcedureAnalysis.Within).All(node => TakesNode(node, directs)),
         _ => false,
@@ -223,16 +233,22 @@ internal static class BareCallees
 
     /// <summary>
     /// Whether <paramref name="call"/> is tried with no activation (<see cref="CompiledActivation.TryBare"/>): a call of a procedure that has a bare form, or
-    /// for which that isn't decided yet - one not compiled yet that takes nothing but scalars (<see cref="DirectCall.MayTurnBare"/>) included - whose answer
-    /// is let go of or read as the payload it is.
+    /// for which that isn't decided yet (one not compiled yet included, <see cref="DirectCall.MayTurnBare"/>), given nothing but scalars and records, whose
+    /// answer is let go of or read as the payload it is.
     /// </summary>
     /// <param name="call">The call.</param>
     /// <param name="callee">What it calls.</param>
     /// <param name="direct">The compiled procedure it enters, or none.</param>
     public static bool IsAttempted(CallStep call, CompiledCallee callee, DirectCall? direct)
-        => (direct is { Bare.Exists: not false } || direct is { Body: null, MayTurnBare: true } && !callee.Parameters.Contains(null)) && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
+        => direct is { Bare.Exists: not false } or { Body: null, MayTurnBare: true } && call is { IsOfAMember: false, VariantTarget: null, TextTarget: null }
             && callee is { HoldsWhatItReturns: false, Use: CallUse.Read or CallUse.Statement }
-            && !call.Arguments.Any(static argument => argument is ElementReferenceNode);
+            && !call.Arguments.Where((argument, i) => argument is ElementReferenceNode || callee.Parameters[i] is null && !GivesARecord(argument)).Any();
+
+    /// <summary>
+    /// Whether <paramref name="argument"/> gives a record: a variable, or an element of an array of records.
+    /// </summary>
+    /// <param name="argument">The argument of a call.</param>
+    public static bool GivesARecord(PayloadNode argument) => argument is ElementAliasNode or AliasReferenceNode { IsArray: false };
 
     /// <summary>
     /// Whether <paramref name="call"/>, of a member of an object, is tried with no activation (<see cref="CompiledActivation.TryBareMember"/>): one given
@@ -251,20 +267,25 @@ internal static class BareCallees
         SlotNode or ResultNode or ConstantNode or KnownNode or ConvertNode or IntegralNode or LogicalNode or PowerNode or CompareNode or NotNode or NegateNode
             or StoreNode or ExtendedCompareNode or ExtendedSignNode or WidenNode or ExtendedOperationNode or ExtendedNegateNode or ExtendedApplyNode
             or ReferenceNode or TemporaryNode => true,
+        FieldNode field => IsOfAParameter(field.Field),
 
         // a call inside an expression, which goes on after it: one that writes nothing.
         CallNode { Receiver: null, WithAt: null, ReceiverField: null, ReceiverCall: null } call => directs[call.Callee] is { Bare: { Exists: true, Writes: false } },
         _ => false,
     };
 
+    // whether the field is one of a record the procedure is given, which the form found as it began: every record is a parameter (MayBeBare), and an element
+    // or a With block is none.
+    private static bool IsOfAParameter(FieldPath field) => field is { Subscripts: null, IsBlock: false };
+
     // whether a step the form runs may give up: any but an assignment of what is there already or a branch on it, which evaluates nothing that can fail. A
     // variable given by reference may be held as what compiled code can't read.
     private static bool MayGiveUp(CompiledStep step, ProcedureAnalysis analysis) => step switch
     {
         JumpStep or ExitStep => false,
-        LetStep or BranchStep => ProcedureAnalysis.Within(step).Skip(1).Any(node => node switch
+        LetStep or FieldLetStep or BranchStep => ProcedureAnalysis.Within(step).Skip(1).Any(node => node switch
         {
-            ConstantNode or ResultNode or KnownNode or CompareNode => false,
+            ConstantNode or ResultNode or KnownNode or CompareNode or FieldNode => false,
             SlotNode slot => analysis.CellSlots.Contains(slot.Slot),
             _ => true,
         }),

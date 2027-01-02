@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -256,6 +257,76 @@ public static class RecordOperations
         }
 
         return WriteFloating(RecordOfElement(array, index), place, kind, value);
+    }
+
+    /// <summary>
+    /// The bytes of the field at <paramref name="place"/>, of <paramref name="kind"/>, of a record a call made with no activation is given
+    /// (<see cref="BareForm"/>), where it is read and written as a variable is for as long as the call runs, which makes no cell and resizes no array.
+    /// </summary>
+    /// <param name="record">The array the record is an element of, or the record itself.</param>
+    /// <param name="index">The element's flat index in the array; -1 for a record that is given itself.</param>
+    /// <param name="place">The field's place in the record (<see cref="RecordShape.PlaceOf"/>).</param>
+    /// <param name="kind">The field's kind.</param>
+    /// <returns>A null reference when the field is not held as bytes alone, known and with no cell made of it.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ref byte FieldIn(object? record, int index, int place, ScalarKind kind)
+    {
+        if (index >= 0)
+        {
+            return ref record is VBArrayValue array && array.TryGetRecordField(index, place, ScalarKinds.EncodingOf(kind), out var bytes)
+                ? ref MemoryMarshal.GetReference(bytes)
+                : ref FieldInCell(record, index, place, kind);
+        }
+
+        return ref record is VBUserDefinedTypeValue held && held.TryGetPlainField(place, ScalarKinds.EncodingOf(kind), out var own)
+            ? ref MemoryMarshal.GetReference(own)
+            : ref Unsafe.NullRef<byte>();
+    }
+
+    // of an element that has a cell, as one of a type with a String field has once it was given to a call: the record the cell holds.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref byte FieldInCell(object? array, int index, int place, ScalarKind kind) => ref FieldIn(RecordOfElement(array, index), -1, place, kind);
+
+    /// <summary>
+    /// The payload, of an integral kind, of the field whose bytes are at <paramref name="field"/> (<see cref="FieldIn"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long LoadIntegral(ref byte field, ScalarKind kind)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        BlockBytesCell.Read(MemoryMarshal.CreateReadOnlySpan(ref field, RecordShape.WidthOf(encoding)), encoding, out var value, out _);
+        return value;
+    }
+
+    /// <summary>
+    /// The payload, of a floating-point kind, of the field whose bytes are at <paramref name="field"/> (<see cref="FieldIn"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double LoadFloating(ref byte field, ScalarKind kind)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        BlockBytesCell.Read(MemoryMarshal.CreateReadOnlySpan(ref field, RecordShape.WidthOf(encoding)), encoding, out _, out var value);
+        return value;
+    }
+
+    /// <summary>
+    /// Writes a payload of an integral kind to the field whose bytes are at <paramref name="field"/> (<see cref="FieldIn"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void StoreIntegral(ref byte field, ScalarKind kind, long value)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        BlockBytesCell.Write(MemoryMarshal.CreateSpan(ref field, RecordShape.WidthOf(encoding)), encoding, value, 0);
+    }
+
+    /// <summary>
+    /// Writes a payload of a floating-point kind to the field whose bytes are at <paramref name="field"/> (<see cref="FieldIn"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void StoreFloating(ref byte field, ScalarKind kind, double value)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        BlockBytesCell.Write(MemoryMarshal.CreateSpan(ref field, RecordShape.WidthOf(encoding)), encoding, 0, value);
     }
 
     // the record the cell of an element holds, the cell made where it is not yet, as ArrayOperations.ElementCell finds it; none of no element.
