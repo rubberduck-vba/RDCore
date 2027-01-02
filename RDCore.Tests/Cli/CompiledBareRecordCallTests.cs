@@ -132,6 +132,8 @@ public sealed class CompiledBareRecordCallTests
     [DataRow("Price L|L.Quantity = 2", 0, 0, DisplayName = "the record given on")]
     [DataRow("Add1 L.Quantity|L.Total = L.Quantity", 0, 0, DisplayName = "a field given on by reference")]
     [DataRow("With L: .Total = .Quantity + n: End With", null, 0, DisplayName = "a With block of the record")]
+    [DataRow("Dim X(1 To 2) As TLine|X(1).Total = n|L.Total = X(1).Total", null, 0, DisplayName = "an element of an array of its own")]
+    [DataRow("If n = 3 Then|With L|.Total = n|End With|End If|L.Price = 9", 3, 1, DisplayName = "a With block on one path")]
     [DataRow("L = mLine", 0, 0, DisplayName = "the record assigned whole")]
     [DataRow("mLine.Total = n: L.Total = mLine.Total", 0, 0, DisplayName = "a variable of the module")]
     [DataRow("Entered = Entered + 1", 0, 0, DisplayName = "nothing")]
@@ -148,6 +150,7 @@ public sealed class CompiledBareRecordCallTests
     [DataRow("Both A(i), A(6 - i)", 3, 1, DisplayName = "two elements, and one in the middle")]
     [DataRow("Both R, A(i)", 4, 0, DisplayName = "a variable and an element")]
     [DataRow("Read2 A(i), A(i), S", 4, 0, DisplayName = "one element only read")]
+    [DataRow("After A(i), A(i)", 0, 4, DisplayName = "one element written through one name and read through the other")]
     public async Task ARecordGivenTwice_IsOneRecord(string call, int bare, int givenUp)
         => await AssertAlikeAsync(Passes(call, "S & \":\" & Shown(A(i)) & \" \" & Shown(A(6 - i)) & \" \" & Shown(R)", Two), bare, givenUp);
 
@@ -155,6 +158,7 @@ public sealed class CompiledBareRecordCallTests
     [
         "Private Sub Both(ByRef P As TLine, ByRef Q As TLine)", "    P.Quantity = P.Quantity + 1", "    Q.Total = Q.Total + Q.Quantity", "    Q.Quantity = Q.Quantity + 10",
         "    P.Total = P.Total + P.Quantity", "End Sub",
+        "Private Sub After(ByRef P As TLine, ByRef Q As TLine)", "    P.Quantity = P.Quantity + 1", "    P.Total = Q.Quantity", "End Sub",
         "Private Sub Read2(ByRef P As TLine, ByRef Q As TLine, ByRef S As Double)", "    S = P.Quantity * Q.Quantity + Q.Price", "End Sub",
     ];
 
