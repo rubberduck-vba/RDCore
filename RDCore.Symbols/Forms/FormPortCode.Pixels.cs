@@ -15,7 +15,7 @@ namespace RDCore.Symbols;
 
 // the code of a VB6 form in a project whose Screen is in pixels (RD-VBAL §6.5). The form's lengths, the screen's and a mouse handler's X and Y are all in
 // pixels then, where the code was written for twips: an expression made of them alone, such as (Screen.Width - Me.Width) / 2, stands as it is written. One that
-// also holds a variable, a call or a number that is no length is still in twips, so each length in it is converted, as in a project in twips.
+// also holds a variable, a call or a number that is not a length is still in twips, so each length in it is converted, as in a project in twips.
 internal sealed partial class FormPortCode
 {
     private const string Screen = "Screen";

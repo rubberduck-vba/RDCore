@@ -103,7 +103,7 @@ public sealed class ScreenUnitTests
             CollectionAssert.AreEqual(new[] { InPixels }, ran.Output.Select(line => line.Trim()).ToArray());
         }, Libraries(HostOfAScreen(), "VB"), forms: ARdform, language: SupportedLanguages.VB6, screenUnit: ProjectScreenUnit.Pixels);
 
-    // the project file as it is read: a value that is no unit is none, and the program runs. A project that is composed again has the unit its file now says.
+    // the project file as it is read: a value that is not a unit is ignored, and the program runs. A project that is composed again has the unit its file now says.
     [TestMethod]
     [DataRow("\"Pixels\"", ProjectScreenUnit.Pixels)]
     [DataRow("\"pixels\"", ProjectScreenUnit.Pixels)]
