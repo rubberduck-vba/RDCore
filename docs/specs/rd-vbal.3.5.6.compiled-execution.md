@@ -659,9 +659,9 @@ as the statement says (MS-VBAL §5.4.3.8, §5.4.3.9), and so is an index express
 
 Compiled code makes the call statements `Add` and `Remove` of a `Collection` (**MS-VBAL §6.1.3.1.2.1**, §6.1.3.1.2.2) on an object it reaches as it does
 for `Count` and `Item`, when no argument calls a procedure or makes an object. The item can be an object it holds in a variable or a field. The
-interpreter runs the statement instead, alone and from its start, when the call raises an error, when a position or a key is an object, whose default
-member is code, and when the member that `Remove` takes out holds the last reference to an object whose end may run code (MS-VBAL §5.3.1.10), or more than
-one object.
+interpreter runs the statement instead, alone and from its start, when the call raises an error, when the item is an array, when a position or a key is
+an object, whose default member is code, and when the member that `Remove` takes out holds the last reference to an object whose end may
+run code (MS-VBAL §5.3.1.10), or more than one object.
 
 What a function or a member of the standard library returned before a call, such as `C.Count`, `C(1)` or `Now` left of one, is what the statement goes
 on with: when compiled code hands the statement to the interpreter after that call, it gives the interpreter the value, which is not read again from a

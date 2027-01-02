@@ -413,7 +413,8 @@ public sealed class CompiledCollectionDirectTests
             "    C.Add A",
             "End Sub"), ChangedClasses,
             expected: "Double,Boolean,Byte,Long,String,Holder,Nothing,Nothing,Empty,Null,Holder,Date,Variant(),13 8 s 2");
-        AssertNoSupportCalls(compiled, "Fill");
+        // the interpreter adds the array.
+        AssertNoSupportCalls(compiled, "Fill", recoveries: 1);
     }
 
     // an Add and a Remove that fail raise their error and change nothing, whether it is handled or not; of two errors, the one the interpreter meets first.
