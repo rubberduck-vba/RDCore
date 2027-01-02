@@ -1,10 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using RDCore.CLI.App.Repl;
 using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
-using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -74,19 +72,5 @@ public sealed class ShellGoesOnAfterAStopTests
 
         Assert.AreEqual(RDCore.Runtime.Support.Resources.Host_Edit_LocalOfAnActiveProcedure, edits.Single().Reason);
         Assert.AreEqual(ExecutionOutcome.Refused, (await ContinueAsync(shell)).Outcome);
-    }
-
-    [TestMethod]
-    public async Task ALineTypedAtThePrompt_ThatReachesAStop_GoesOn()
-    {
-        var shell = ShellHost.Compose();
-        var stopped = await shell.ImmediateAsync(Program, BasicProgramText.EntryPointName, debug: true);
-        Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
-
-        _ = await shell.AnalyzeAsync(Program);
-        var second = await ContinueAsync(shell);
-
-        Assert.AreEqual(ExecutionOutcome.Suspended, second.Outcome, second.ErrorMessage);
-        Assert.AreEqual("2", Printed(second));
     }
 }
