@@ -28,6 +28,9 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
     private readonly object _holdGate = new();
     private bool _holding;
 
+    // whether a form was made since a DoEvents last found none: what its window posted waits for the next one, after it is destroyed too.
+    private volatile bool _hadForms;
+
     // the program's App.KeepSystemTheme, which each window is given as it is made. Written on the UI thread once it is started.
     private volatile bool _keepSystemTheme;
 
@@ -200,6 +203,7 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             }
 
             Server.Forms.Add(hosted);
+            _hadForms = true;
             return hosted.Handle;
         });
     }
@@ -363,9 +367,13 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
     /// <inheritdoc/>
     public void DoEvents()
     {
-        if (Server.Forms.Count > 0)
+        if (_hadForms)
         {
-            RDFormsUI.Run(Server.Program, RDFormsUI.Pump);
+            RDFormsUI.Run(Server.Program, () =>
+            {
+                _hadForms = Server.Forms.Count > 0;
+                RDFormsUI.Pump();
+            });
         }
     }
 

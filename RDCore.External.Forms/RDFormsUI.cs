@@ -449,9 +449,10 @@ internal static class RDFormsUI
             _keptAt = outer;
             if (outer == 0)
             {
+                // with the input, which waits for the program to let it through, as what the windows end is done while it runs (FinishClosing).
                 foreach (var raise in Kept)
                 {
-                    Dispatcher.Post(raise, DispatcherPriority.Normal);
+                    Dispatcher.Post(raise, DispatcherPriority.Input);
                 }
 
                 Kept.Clear();
@@ -473,6 +474,17 @@ internal static class RDFormsUI
 
     // does the work that waits on the UI thread, held or not: what a DoEvents dispatches.
     public static void Pump() => Dispatcher.RunJobs(null);
+
+    // ends the windows that closed while the UI thread is held: the drawing that waits holds their controls, and on Windows each posts the end of its window
+    // class. A program that loads and unloads forms with no DoEvents would pile them up. What the windows post at the default priority is done too, such as
+    // the focus SetFocus moves; the input, the Paint events and the timers still wait for the program.
+    public static void FinishClosing()
+    {
+        if (_holding)
+        {
+            Dispatcher.RunJobs(DispatcherPriority.Default);
+        }
+    }
 
     // what an event that waits for its handlers lets through meanwhile: their calls, and while a program runs nothing else. The hold of that program waits for
     // the event to be over, so its calls are made here, as they come, for the time the event has to give and no longer: a handler outside this process has calls

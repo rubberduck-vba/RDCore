@@ -1132,6 +1132,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     {
         form.Destroy();
         _ = Forms.Remove(form);
+        RDFormsUI.FinishClosing();
     });
 
     internal static RDFormsObject HandleOf(object target)

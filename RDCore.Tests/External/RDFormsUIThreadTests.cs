@@ -140,6 +140,69 @@ public sealed class RDFormsUIThreadTests
         }
     }
 
+    private static FormDefinition EmptyForm() => new("Form1", ReadOnlyMemory<byte>.Empty)
+    {
+        Kind = FormDesignerKind.RDForms,
+        Caption = "Form1",
+        DesignerText = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" />",
+    };
+
+    // what waits to be drawn holds the controls of the windows that closed since, and so does the end of a window on Windows, posted at the default priority: a
+    // program that loads and unloads forms, and never lets its windows' messages through, would pile them up.
+    [TestMethod]
+    [DoNotParallelize]
+    public void AFormDestroyedWhileItsProgramRuns_LeavesNothingThatHoldsIt_AndHandlesNoInput()
+    {
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
+        host.Hold(true);
+        try
+        {
+            var form = host.Create(EmptyForm());
+            var (ended, handled) = (false, false);
+            RDFormsUI.Run(host.Server.Program, () =>
+            {
+                RDFormsUI.Dispatcher.Post(() => ended = true, DispatcherPriority.Default);
+                RDFormsUI.Dispatcher.Post(() => handled = true, DispatcherPriority.Input);
+            });
+
+            host.Destroy(form);
+
+            Assert.IsTrue(ended, "the end of the window still waits");
+            Assert.IsFalse(handled, "input was handled");
+        }
+        finally
+        {
+            host.Hold(false);
+        }
+    }
+
+    // what the last form's window posted waits for a DoEvents, and holds the window until then. A program that made no form has nothing that waits, and leaves
+    // what waits for another program's forms alone.
+    [TestMethod]
+    [DoNotParallelize]
+    public void DoEvents_HandlesWhatADestroyedFormLeft_AndNothingForAProgramThatMadeNone()
+    {
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
+        var other = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless, ProgramCoercion.Of));
+        host.Hold(true);
+        try
+        {
+            host.Destroy(host.Create(EmptyForm()));
+            var handled = false;
+            RDFormsUI.Run(host.Server.Program, () => RDFormsUI.Dispatcher.Post(() => handled = true, DispatcherPriority.Input));
+
+            other.DoEvents();
+            Assert.IsFalse(handled, "a program with no form handled another's input");
+
+            host.DoEvents();
+            Assert.IsTrue(handled, "what the destroyed form left still waits");
+        }
+        finally
+        {
+            host.Hold(false);
+        }
+    }
+
     public enum Waits
     {
         WhileHeld,
