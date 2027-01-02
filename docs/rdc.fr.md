@@ -364,9 +364,9 @@ réécrire, et que l'autre projet reste en twips, le portage est refusé et aucu
 formulaires à lui qui ne sont pas portés, et que ce que le portage écrit ne leur convient pas, un avertissement nomme le projet et le module : donnez à ce
 projet sa propre copie du module, tel qu'il était avant le portage.
 
-Un programme a le `Screen` du projet qui est exécuté. Quand un projet en twips référence celui que vous portez en pixels, un avertissement le nomme, avec les
-fichiers dont les lignes qui lisent `Screen` donnent un autre résultat quand il est exécuté. `Screen` dans le code d'un formulaire RDForms est en pixels dans les
-deux, à moins d'être écrit `VB.Screen`.
+Un programme a le `Screen` du projet qui est exécuté. Quand un projet qui référence celui que vous portez a `Screen` dans l'autre unité, un avertissement le
+nomme, avec les fichiers dont les lignes qui lisent `Screen` donnent un autre résultat quand il est exécuté. `Screen` dans le code d'un formulaire RDForms est
+en pixels dans les deux, à moins d'être écrit `VB.Screen`.
 
 `--unit` est refusé pour les twips dans un projet RD-VBA, et pour l'autre unité dans un projet qui a déjà un formulaire RDForms.
 

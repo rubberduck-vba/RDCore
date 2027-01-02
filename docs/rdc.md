@@ -345,8 +345,9 @@ project stays in twips, the port is refused and no file changes. Any other port 
 ported, and what the port writes does not suit them, a warning names the project and the module: give that project its own copy of the module, as it was before
 the port.
 
-A program has the `Screen` of the project that is run. When a project in twips references the one you port in pixels, a warning names it, with the files whose
-lines about `Screen` give another result when it is run. `Screen` in the code of an RDForms form is in pixels in both, unless it is written `VB.Screen`.
+A program has the `Screen` of the project that is run. When a project that references the one you port has `Screen` in the other unit, a warning names it, with
+the files whose lines about `Screen` give another result when it is run. `Screen` in the code of an RDForms form is in pixels in both, unless it is written
+`VB.Screen`.
 
 `--unit` is refused in an RD-VBA project for twips, and in a project that already has an RDForms form for the other unit.
 
