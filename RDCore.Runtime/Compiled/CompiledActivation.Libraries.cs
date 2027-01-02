@@ -562,11 +562,11 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
-    /// Calls the member of a class of the standard library numbered <paramref name="library"/> of the body on <paramref name="receiver"/>, or the function
-    /// of it, which is called on no object, as <see cref="CallLibraryMember"/> and <see cref="CallLibraryVariant"/> call one, for the <c>Let</c> of a
-    /// <c>Variant</c> or of an array the call is the whole value of (MS-VBAL §5.4.3.8): what it returns, when it is a value of a scalar type, is given back
-    /// for compiled code to write; an array, a <c>String</c>, <c>Empty</c> or <c>Null</c> is assigned as the interpreter assigns the value of a statement's
-    /// expression (<c>StatementRuntimeSemanticsProvider.AssignValue</c>); an object is the interpreter's.
+    /// Calls the member of a class of the standard library numbered <paramref name="library"/> of the body on <paramref name="receiver"/>, as
+    /// <see cref="CallLibraryMember"/> calls it, for the <c>Let</c> of a <c>Variant</c> the call is the whole value of (MS-VBAL §5.4.3.8): what it returns,
+    /// when it is a value of a scalar type, is given back for compiled code to write; an array, a <c>String</c>, <c>Empty</c> or <c>Null</c> is assigned as
+    /// the interpreter assigns the value of a statement's expression (<c>StatementRuntimeSemanticsProvider.AssignValue</c>); an object is the interpreter's.
+    /// A function of the library is called so too, on no object, and for the <c>Let</c> of an array.
     /// </summary>
     /// <param name="pc">The offset of the <c>Let</c>.</param>
     /// <param name="library">The number of the call among the body's libraries.</param>
