@@ -14,11 +14,11 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledLibraryRuleTests
 {
-    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> RunAsync(string program, VBExecutionEngine engine, int lcid)
+    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> RunAsync(string program, VBExecutionEngine engine, int lcid, (string Name, string Source)[] classes)
     {
         (string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled) made = default;
         using var running = CompiledExecution.Running(engine);
-        await ModuleWorkspace.InspectAsync([], program, (provider, run, _) =>
+        await ModuleWorkspace.InspectAsync(classes, program, (provider, run, _) =>
         {
             made = (Observed(run), CompiledExecutionTests.ByName(provider));
             return Task.CompletedTask;
@@ -27,11 +27,11 @@ public sealed class CompiledLibraryRuleTests
     }
 
     // the program run both ways, alike; what it printed, and what compiled code made of each of its procedures.
-    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> AssertAlikeAsync(string program, int lcid = 0)
+    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> AssertAlikeAsync(string program, int lcid = 0, params (string Name, string Source)[] classes)
     {
         CompiledExecutionTests.RequirePayloads();
-        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, lcid);
-        var run = await RunAsync(program, VBExecutionEngine.Compiled, lcid);
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, lcid, classes);
+        var run = await RunAsync(program, VBExecutionEngine.Compiled, lcid, classes);
         Assert.AreEqual(interpreted.Observed.Replace(" ; ", "\n"), run.Observed.Replace(" ; ", "\n"));
         return run;
     }
@@ -108,6 +108,7 @@ public sealed class CompiledLibraryRuleTests
     ];
 
     [TestMethod]
+    [TestCategory("Slow")]
     public async Task AFunctionOfTheLibrary_GivesCompiledCodeWhatItGivesTheInterpreter()
     {
         var (_, compiled) = await AssertAlikeAsync(GridOf(string.Empty, [.. Called, .. Left]));
@@ -115,10 +116,68 @@ public sealed class CompiledLibraryRuleTests
     }
 
     [TestMethod]
+    [TestCategory("Slow")]
     public async Task AFunctionThatGoesByTheLocale_GivesCompiledCodeWhatItGivesTheInterpreter()
     {
         var (_, compiled) = await AssertAlikeAsync(GridOf("Option Compare Text\r\n", ByLocale), lcid: 3084);
         Assert.AreEqual(string.Empty, string.Join("\n", ByLocale.Where((_, i) => SteppedIn(compiled[$"Row{i}"]).Length > 0)));
+    }
+
+    // arguments past the third, named ones in another order and one call given another's result: each parameter is given its own.
+    [TestMethod]
+    public async Task AFunctionGivenMoreThanThreeArguments_IsGivenEachInItsPlace()
+    {
+        var (observed, compiled) = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Replaced(\"aabbaa\", 2)",
+            "    Debug.Print Replaced(\"abab\", Null)",
+            "End Sub",
+            "Private Function Replaced(ByVal S As String, ByVal Start As Variant) As String",
+            "    On Error Resume Next",
+            "    Replaced = Replace(Replace(S, \"B\", \"c\", 1, 1, vbTextCompare), Count:=2, Find:=\"a\", Start:=Start, Replace:=Replace(\"xyx\", \"x\", \"z\", 1, 1))",
+            "    Replaced = Replaced & Err.Number & InStrRev(S, \"B\", -1, vbTextCompare) & InStr(1, S, \"B\", vbBinaryCompare)",
+            "End Function"));
+        StringAssert.Contains(observed, "| zyxcbzyxa040 ; 9440 |");
+        Assert.AreEqual(string.Empty, SteppedIn(compiled["Replaced"]));
+    }
+
+    // an object given to a function, past the third argument too, is read for its default member, which is called once; IsObject does not read it.
+    [TestMethod]
+    public async Task AnObjectGivenToAFunction_IsReadOnce()
+    {
+        var (observed, _) = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim V As Variant, S As String, D As Double",
+            "    Set V = New Counter",
+            "    S = Space$(V) & \"|\": Debug.Print S",
+            "    S = Replace(\"aaaaaa\", \"a\", \"b\", 1, V): Debug.Print S",
+            "    D = SLN(V, 0, 1): Debug.Print D",
+            "    V = IIf(IsObject(V), V, 0): Debug.Print V",
+            "End Sub"), classes: [("Counter", ModuleWorkspace.ClassModule("Counter", "Private Reads As Long",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Reads = Reads + 1", "    Value = Reads", "End Property"))]);
+        StringAssert.Contains(observed, "| | ; bbaaaa ; 3 ; 4 |");
+    }
+
+    // a procedure of the workspace with the name of a function of the library is the one called, as many times as the interpreter calls it.
+    [TestMethod]
+    public async Task AProcedureThatHidesAFunction_IsTheOneCalled()
+    {
+        var (observed, _) = await AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Dim S As String, V As Variant",
+            "    S = Hex(10): V = Hex(11): Debug.Print S & V & VBA.Hex(12) & Calls",
+            "    V = Split(\"a\", 1): Debug.Print V & Calls",
+            "End Sub",
+            "Private Function Hex(ByVal N As Long) As String",
+            "    Calls = Calls + 1",
+            "    Hex = \"mine\" & N",
+            "End Function",
+            "Private Function Split(ByVal S As String, ByVal N As Long) As Variant",
+            "    Calls = Calls + 1",
+            "    Split = S & N",
+            "End Function"));
+        StringAssert.Contains(observed, "| mine10mine11C2 ; a13 |");
     }
 
     // each error raised with no handler: its number, its text and where, as the interpreter raises it, once.
@@ -185,7 +244,7 @@ public sealed class CompiledLibraryRuleTests
         Assert.AreEqual(string.Empty, SteppedIn(compiled["Outer"]) + SteppedIn(compiled["Inner"]));
     }
 
-    // a String array assigned what Split returns, over the array it was split from, and one a For Each walks, which is locked.
+    // a String array assigned what Split returns, over the array it was split from, under a second name, and one a For Each walks, which is locked.
     [TestMethod]
     public async Task AnArray_IsAssignedWhatSplitReturns()
     {
@@ -198,6 +257,8 @@ public sealed class CompiledLibraryRuleTests
             "        Cut Texts, \"a,b,c,\" & I",
             "        Debug.Print UBound(Texts) & Texts(I) & UBound(Kept) & Kept(0)",
             "    Next",
+            "    Cut Kept, \"d,e,f,g\"",
+            "    Debug.Print UBound(Kept) & Kept(0)",
             "    For Each Each1 In Texts",
             "        Texts = Split(\"x y\")",
             "        Debug.Print Err.Number & Each1 & Texts(1)",
@@ -212,7 +273,7 @@ public sealed class CompiledLibraryRuleTests
         Assert.AreEqual(string.Empty, SteppedIn(compiled["Cut"]));
     }
 
-    // the object given to a function is asked for its default member once, whatever fails after it, and the arguments are evaluated in the interpreter's order.
+    // a function of the workspace called in an argument is called once, whatever fails after it, and the arguments are evaluated in the interpreter's order.
     [TestMethod]
     public async Task AFunctionOfTheWorkspaceGivenAsAnArgument_IsCalledOnce()
         => await AssertAlikeAsync(Program(
