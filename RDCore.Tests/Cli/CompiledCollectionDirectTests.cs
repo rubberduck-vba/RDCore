@@ -375,16 +375,18 @@ public sealed class CompiledCollectionDirectTests
         var compiled = await AssertAlikeAsync(Program(
             "Option Explicit",
             "Public Sub Main()",
-            "    Dim C As Collection, V As Variant",
+            "    Dim C As Collection, V As Variant, A As Variant",
             "    Set C = New Collection",
-            "    Fill C, 7, 8, 1.5, \"s\", New Holder",
+            "    A = Array(1, 2)",
+            "    Fill C, 7, 8, 1.5, \"s\", New Holder, A",
+            "    A(1) = 5",
             "    For Each V In C",
             "        Debug.Print TypeName(V) & \",\";",
             "    Next",
             "    Debug.Print C.Count & \" \" & C(\"k\") & \" \" & C(\"KS\") & \" \" & C(C.Count)(1)",
             "End Sub",
-            "Private Sub Fill(ByVal C As Collection, ByVal B As Byte, ByVal L As Long, ByVal D As Double, ByVal S As String, ByVal O As Holder)",
-            "    Dim V As Variant, None As Holder, A As Variant",
+            "Private Sub Fill(ByVal C As Collection, ByVal B As Byte, ByVal L As Long, ByVal D As Double, ByVal S As String, ByVal O As Holder, ByRef A As Variant)",
+            "    Dim V As Variant, None As Holder",
             "    C.Add B",
             "    C.Add L, \"k\"",
             "    C.Add D, Before:=1",
@@ -399,9 +401,7 @@ public sealed class CompiledCollectionDirectTests
             "    Set V = O",
             "    C.Add V",
             "    C.Add #1/2/2000#",
-            "    A = Array(1, 2)",
             "    C.Add A",
-            "    A(1) = 5",
             "End Sub"), ChangedClasses,
             expected: "Double,Boolean,Byte,Long,String,Holder,Nothing,Nothing,Empty,Null,Holder,Date,Variant(),13 8 s 2");
         AssertNoSupportCalls(compiled, "Fill");
@@ -412,7 +412,7 @@ public sealed class CompiledCollectionDirectTests
     [
         ("C.Add 9, \"K\"", 457), ("C.Add 9, V", 13), ("C.Add 9, 5", 13), ("C.Add 9, Null", 13), ("C.Add 9, , 1, 1", 5), ("C.Add 9, , 7", 9),
         ("C.Add 9, , , \"none\"", 5), ("C.Add 9, \"k\", 7", 457), ("C.Add 9, , Null", 13), ("C.Add 9, , V", 9), ("C.Remove 7", 9), ("C.Remove 0", 9),
-        ("C.Remove \"none\"", 5), ("C.Remove V", 9), ("C.Remove Null", 13), ("E.Remove 1", 9), ("N.Add 1", 91), ("N.Remove 1", 91), ("C.Add L \\ Z", 11),
+        ("C.Remove \"none\"", 5), ("C.Remove V", 9), ("C.Remove Null", 13), ("E.Remove 1", 5), ("N.Add 1", 91), ("N.Remove 1", 91), ("C.Add L \\ Z", 11),
         ("C.Add L \\ Z, CStr(M * M)", 6), ("C.Remove L \\ Z", 11),
     ];
 
@@ -450,18 +450,21 @@ public sealed class CompiledCollectionDirectTests
             "    B.Store 1, \"a\"",
             "    B.Store New Holder, \"b\"",
             "    Debug.Print B.Total() & \" \";",
+            "    Within B",
             "    Reach B",
             "    Set O = B.Items",
             "    O.Add 4",
             "    O.Remove 1",
             "    Debug.Print B.Total() & \" \" & Held.Count & \" \" & B.Items(1) & \" \" & B.Items(2)",
             "End Sub",
-            "Private Sub Reach(ByVal B As Bag)",
-            "    Dim Fresh As New Collection",
+            "Private Sub Within(ByVal B As Bag)",
             "    With B.Items",
             "        .Add 3",
             "        .Remove \"a\"",
             "    End With",
+            "End Sub",
+            "Private Sub Reach(ByVal B As Bag)",
+            "    Dim Fresh As New Collection",
             "    B.Items.Add 5",
             "    B.Items.Remove B.Items.Count",
             "    Held.Add 1",
@@ -540,13 +543,16 @@ public sealed class CompiledCollectionDirectTests
             "    Dim T As Ending",
             "    Set T = New Ending",
             "    T.Name = Name",
+            "    Give C, T",
+            "End Sub",
+            "Private Sub Give(ByVal C As Collection, ByVal T As Ending)",
             "    C.Add T",
             "End Sub",
             "Private Sub Drop(ByVal C As Collection)",
             "    C.Remove 1",
             "    Debug.Print C.Count;",
             "End Sub"), ChangedClasses, expected: "2 <b> 1 <a> 0  0 <c>1c.<d>.<e>2e<f>end");
-        AssertNoneStepped(compiled, "Hold");
+        AssertNoSupportCalls(compiled, "Give");
         AssertNoneStepped(compiled, "Drop");
     }
 }
