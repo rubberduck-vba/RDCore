@@ -657,6 +657,12 @@ an `Item` (`V = C(N)`) assigns an array, a `String`, `Empty` or `Null` as the in
 §5.4.3.8). Any other `Item` that returns anything but a value of a scalar type, and an object in that `Let`, is the interpreter's, which assigns it
 as the statement says (MS-VBAL §5.4.3.8, §5.4.3.9), and so is an index expression with a named or an omitted argument.
 
+Compiled code makes the call statements `Add` and `Remove` of a `Collection` (**MS-VBAL §6.1.3.1.2.1**, §6.1.3.1.2.2) on an object it reaches as it does
+for `Count` and `Item`, when no argument calls a procedure or makes an object. The item can be an object it holds in a variable or a field. The
+interpreter runs the statement instead, alone and from its start, when the call raises an error, when a position or a key is an object, whose default
+member is code, and when the member that `Remove` takes out holds the last reference to an object whose end may run code (MS-VBAL §5.3.1.10), or more than
+one object.
+
 What a function or a member of the standard library returned before a call, such as `C.Count`, `C(1)` or `Now` left of one, is what the statement goes
 on with: when compiled code hands the statement to the interpreter after that call, it gives the interpreter the value, which is not read again from a
 collection the call may have changed, nor from the clock.
@@ -715,7 +721,7 @@ above); and a `For` whose counter or bounds compiled code does not do. When only
 interpreter runs the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the
 interpreter runs this way behaves exactly as it does in the interpreter, errors included.
 
-The interpreter runs a call statement that compiled code does not make (`C.Add 1` with `C` a `Collection`, a call given a late-bound
+The interpreter runs a call statement that compiled code does not make (`C.Add New Item` with `C` a `Collection`, a call given a late-bound
 argument, a call of a `Declare`d procedure that compiled code does not make, see Procedures declared with `Declare`, above), a `RaiseEvent` that compiled code does not make (see below; MS-VBAL §5.4.2.20), and a `Set` it does not do (see
 Objects, above), as a call that compiled code makes: compiled code writes its variables into the frame, the interpreter runs the statement, and
 compiled code reads the variables back after it, as after any call it makes. An error the statement raises reaches the activation's handler as an
