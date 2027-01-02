@@ -201,6 +201,12 @@ public sealed class ExtendedIntermediateTests
     [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 1.5 ;; b = 0 ;; c = 2 ^ -64 ;; d = 2 ^ -126"
         + " ;; h = (a + b) + (c + d) ;; e = (a + b) + (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FF8000000000000|3C00000000000000|",
         DisplayName = "a sum just over a midpoint")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 1 ;; b = 0 ;; c = -(2 ^ -65) ;; d = -(2 ^ -127)"
+        + " ;; h = (a + b) + (c + d) ;; e = (a + b) + (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FF0000000000000|BBF0000000000000|",
+        DisplayName = "a sum just under a midpoint under a power of two")]
+    [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 1 ;; b = -3 * 2 ^ -66 ;; c = 0.3 ;; d = 0.7"
+        + " ;; h = a + b ;; e = a + b - h ;; P Bits(h) ;; P Bits(e) ;; P c + d < 1 ;; P c + d = 1", "3FF0000000000000|BBF0000000000000|False|True|",
+        DisplayName = "a sum under a power of two, where the 64th bit is worth half as much")]
     [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 3561518908707919# * 2 ^ 12 ;; b = 193 ;; c = 1472357733307837# * 2 ^ 13 ;; d = -191"
         + " ;; h = (a + b) * (c + d) ;; e = (a + b) * (c + d) - h ;; P Bits(h) ;; P Bits(e)", "47E08BEE9BD7FCFA|C48ED80000000000|",
         DisplayName = "a product just over a midpoint")]

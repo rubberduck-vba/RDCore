@@ -108,12 +108,22 @@ public readonly struct Extended
             return double.IsFinite(nearest);
         }
 
-        // a power of two has a unit under it half the one over it.
         var bits = BitConverter.DoubleToInt64Bits(nearest) & long.MaxValue;
         var exponent = (int)(bits >> 52);
-        if (exponent is < LeastPairExponent or > GreatestStoredExponent || (bits & FractionBits) == 0)
+        if (exponent is < LeastPairExponent or > GreatestStoredExponent)
         {
             return false;
+        }
+
+        // a power of two has a unit under it half the one over it: the sign of the error says the side, when rest can't change it.
+        if ((bits & FractionBits) == 0)
+        {
+            if (Math.Abs(error) <= 2 * rest)
+            {
+                return false;
+            }
+
+            exponent -= error < 0 == nearest < 0 ? 0 : 1;
         }
 
         // the unit of the 64th bit, and 3 * 2^51 of them: a Double that large has that unit, so adding it to the error rounds the error to a whole number
@@ -140,6 +150,10 @@ public readonly struct Extended
         return (sum, (left - (sum - virtualRight)) + (right - virtualRight));
     }
 
+    // whether nothing is left of either under the Double nearest it.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool AreDoubles(Extended left, Extended right) => !left._isWide && !right._isWide && left._low == 0 && right._low == 0;
+
     /// <summary>
     /// The value of a payload of an integral kind, exactly: a <c>Currency</c> is its ten-thousandths divided by 10,000, rounded once.
     /// </summary>
@@ -162,7 +176,24 @@ public readonly struct Extended
         => double.IsFinite(value) ? new Extended(value, 0, FloatingPointExceptions.None) : new Extended(Float80.FromDouble(value), FloatingPointExceptions.None);
 
     /// <summary><c>left + right</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Add(Extended left, Extended right)
+    {
+        // two Doubles whose result is one: the common case, and all there is to inline.
+        if (AreDoubles(left, right))
+        {
+            var (sum, error) = SumOf(left._high, right._high);
+            if (error == 0)
+            {
+                return new Extended(sum, 0, left._pending | right._pending);
+            }
+        }
+
+        return AddInexact(left, right);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Extended AddInexact(Extended left, Extended right)
     {
         if (left._isWide || right._isWide)
         {
@@ -184,10 +215,28 @@ public readonly struct Extended
     }
 
     /// <summary><c>left - right</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Subtract(Extended left, Extended right) => left._isWide || right._isWide ? SubtractWide(left, right) : Add(left, Negate(right));
 
     /// <summary><c>left * right</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Multiply(Extended left, Extended right)
+    {
+        // two Doubles whose result is one: the common case, and all there is to inline.
+        if (AreDoubles(left, right))
+        {
+            var product = left._high * right._high;
+            if (double.IsFinite(product) && Math.Abs(product) >= LeastPairMagnitude && Math.FusedMultiplyAdd(left._high, right._high, -product) == 0)
+            {
+                return new Extended(product, 0, left._pending | right._pending);
+            }
+        }
+
+        return MultiplyInexact(left, right);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Extended MultiplyInexact(Extended left, Extended right)
     {
         if (left._isWide || right._isWide)
         {
@@ -224,6 +273,7 @@ public readonly struct Extended
     }
 
     /// <summary><c>left / right</c>.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Extended Divide(Extended left, Extended right)
     {
         if (left._isWide || right._isWide || right._high == 0)
