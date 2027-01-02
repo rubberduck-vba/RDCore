@@ -33,6 +33,7 @@ internal static class LibraryFixtures
                 Name = "Gadget",
                 ProgId = "Widgets.Gadget",
                 IsCreatable = true,
+                IsExtensible = true,
                 Members =
                 [
                     new MemberDescription { Name = "Parts", Kind = MemberKind.PropertyGet, Type = "Part", DispId = 0 },
