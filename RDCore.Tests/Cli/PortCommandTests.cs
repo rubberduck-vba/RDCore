@@ -750,6 +750,7 @@ public sealed class PortCommandTests
     [DataRow("Board.Left = 120", "One", "\"Other.frm\", \"../One/Board.frm\"", "twips", false, DisplayName = "the ported form, which both list")]
     [DataRow("n = Screen.Width", "One/Board.frm", "\"Other.frm\", \"../One/Board.frm\"", "pixels", false, DisplayName = "the screen, in pixels in both")]
     [DataRow("f.Left = 120", "One/Board.frm", "\"Ported.rdform\"", "twips", false, DisplayName = "its forms are ported")]
+    [DataRow("f.Left = 120", "One/Board.frm", "\"User.frm\"", "twips", false, DisplayName = "its form is a UserForm, which was never a Form")]
     [DataRow("n = 120", "One/Board.frm", "\"Other.frm\"", "twips", false, DisplayName = "not written again")]
     public async Task AModuleWrittenAgain_HasOneWarning_ThatNamesTheProjectWhoseFormsAreNotPorted(
         string line, string path, string two, string unit, bool isWarned)
@@ -758,6 +759,8 @@ public sealed class PortCommandTests
         var fileSystem = OneAndTwo(VB6Project("One", $"\"../Shared.bas\", \"Board.frm\"{(isOfOptions ? ", \"Options.frm\"" : "")}"),
             VB6Project("Two", $"\"../Shared.bas\", {two}"),
             $"Public Sub Place({(isOfAnyForm ? "f As Form, " : "")}n As Double)\r\n    {line}\r\nEnd Sub");
+        AddTo(fileSystem, ("Two/User.frm", "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} User \r\n   Caption         =   \"User\"\r\nEnd\r\n"
+            + "Attribute VB_Name = \"User\"\r\n"));
 
         var (exitCode, written) = await WrittenByPortAsync(fileSystem, path, unit: unit);
 
