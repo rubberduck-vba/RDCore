@@ -62,6 +62,33 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
+    // the record of the variable a call gives by reference, onto the stack, null when there is none: the one compiled code keeps, or the one its cell holds.
+    private void LoadRecordGiven(AliasReferenceNode alias)
+    {
+        if (_keptRecords.TryGetValue(alias.Slot, out var kept))
+        {
+            LoadKeptRecord(kept, _records[alias.Slot]);
+            return;
+        }
+
+        LoadAliasCell(alias);
+        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+    }
+
+    // the record kept for a variable, onto the stack, found in its holder when none is kept yet.
+    private void LoadKeptRecord(LocalBuilder kept, LocalBuilder holder)
+    {
+        var found = _il.DefineLabel();
+        _il.Emit(OpCodes.Ldloc, kept);
+        _il.Emit(OpCodes.Brtrue, found);
+        _il.Emit(OpCodes.Ldloc, holder);
+        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+        _il.Emit(OpCodes.Isinst, typeof(VBUserDefinedTypeValue));
+        _il.Emit(OpCodes.Stloc, kept);
+        _il.MarkLabel(found);
+        _il.Emit(OpCodes.Ldloc, kept);
+    }
+
     // the holder a path starts at, in a local: a record slot's or a record block's; or the cell of the element of an array the record, or the object, is in,
     // its subscripts evaluated and the element found now (EmitElementCellOf) - none outside its dimension, which holds no record.
     private LocalBuilder HolderOf(FieldPath field, Label failure) => field.Subscripts is { } subscripts
@@ -93,15 +120,7 @@ internal sealed partial class ProcedureEmitter
         var record = typeof(VBUserDefinedTypeValue);
         if (_keptRecords.TryGetValue(field.Holder, out var kept))
         {
-            var found = _il.DefineLabel();
-            _il.Emit(OpCodes.Ldloc, kept);
-            _il.Emit(OpCodes.Brtrue, found);
-            _il.Emit(OpCodes.Ldloc, holder);
-            _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
-            _il.Emit(OpCodes.Isinst, record);
-            _il.Emit(OpCodes.Stloc, kept);
-            _il.MarkLabel(found);
-            _il.Emit(OpCodes.Ldloc, kept);
+            LoadKeptRecord(kept, holder);
         }
         else
         {
@@ -139,8 +158,14 @@ internal sealed partial class ProcedureEmitter
     }
 
     // a field of a scalar type, read into a local of its kind; one that holds no payload of it goes to failure.
+    // The bare form of a procedure read it as it began (EmitRecordFields).
     private Operand EmitField(FieldNode field, Label failure)
     {
+        if (_isBare)
+        {
+            return new Operand(_bareFields[(field.Field.Holder, field.Field.Place)].Value, 0, 0);
+        }
+
         var read = _il.DeclareLocal(ClrTypeOf(field.Kind));
         var record = LoadScalarFieldOf(field.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
@@ -157,6 +182,12 @@ internal sealed partial class ProcedureEmitter
     // call inside the value, a Let the interpreter runs is given what was evaluated (Fail): the call is not made again.
     private void EmitFieldLet(FieldLetStep let)
     {
+        if (_isBare)
+        {
+            EmitBareFieldLet(let);
+            return;
+        }
+
         var failure = FailureAt(let.Offset);
         var value = EmitPayload(let.Value, FailureOf(let.Value, let.Offset));
         var record = LoadScalarFieldOf(let.Field, failure);

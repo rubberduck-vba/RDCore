@@ -135,16 +135,14 @@ public sealed partial class CompiledActivation
     // its member accesses find are (_memberFieldCells), and kept with it while it is a spare of its place of the stack.
     private BareMember?[]? _bareMembers;
 
-    // the member a call was last made of with no activation, and the object it was made on: both are found again when the object is another, when anything a
-    // call made directly depends on changed (a class defined again among it, DirectEntryEpoch), when the program has other bodies, when the form is no longer
-    // tried or when a field is no longer held in the cell found. The object is known by its identity, which no other is ever given, and is not kept: of it, the
-    // call has its slots, which it empties when it is destroyed (ObjectInstance.Slots), and the cells of a few scalars.
+    // the member a call was last made of with no activation, and the object it was made on: both are found again when the object is another, when the form is
+    // no longer tried or when a field is no longer held in the cell found. A module loaded again while the activation is there defines its symbols again,
+    // after which the activation makes no call directly (MayEnterDirectly). The object is known by its identity, which no other is ever given, and is not
+    // kept: of it, the call has its slots, which it empties when it is destroyed (ObjectInstance.Slots), and the cells of a few scalars.
     private sealed class BareMember
     {
         public VBRuntimeObjectId Object;
         public object?[] Slots = [];
-        public long At = -1;
-        public object? Image;
         public BareForm? Form;
         public int[] Indices = [];
         public object?[] Cells = [];
@@ -166,7 +164,7 @@ public sealed partial class CompiledActivation
 
         public void LetGo()
         {
-            (Object, Slots, At, Image, Form, Indices) = (default, [], -1, null, null, []);
+            (Object, Slots, Form, Indices) = (default, [], null, []);
             Array.Clear(Cells);
         }
     }
@@ -190,8 +188,7 @@ public sealed partial class CompiledActivation
         }
 
         var member = _bareMembers?[callee];
-        if (member is null || !member.Object.Equals(target) || member.At != _directAt || _directAt < 0 || !ReferenceEquals(member.Image, _invoker.Image)
-            || !member.Form!.IsTried || !member.HoldsItsCells())
+        if (member is null || !member.Object.Equals(target) || !member.Form!.IsTried || !member.HoldsItsCells())
         {
             member = FindBareMember(callee, target);
             if (member is null)
@@ -219,7 +216,7 @@ public sealed partial class CompiledActivation
             return null;
         }
 
-        if (_invoker.Image is not { } image || EntryOf(called, symbol) is not { } entered)
+        if (EntryOf(called, symbol) is not { } entered)
         {
             return null;
         }
@@ -237,7 +234,7 @@ public sealed partial class CompiledActivation
         }
 
         var member = (_bareMembers ??= new BareMember?[_body.Callees.Length])[callee];
-        if ((form.Entry == 0 || member is null || !ReferenceEquals(member.Form, form) || !ReferenceEquals(member.Image, image)) && !IsWhatTheProgramHas(form))
+        if ((form.Entry == 0 || member is null || !ReferenceEquals(member.Form, form)) && !IsWhatTheProgramHas(form))
         {
             return null;
         }
@@ -263,7 +260,7 @@ public sealed partial class CompiledActivation
             member.Cells[i] = cell;
         }
 
-        (member.Object, member.Slots, member.At, member.Image, member.Form) = (target, instance.Slots, _directAt, image, form);
+        (member.Object, member.Slots, member.Form) = (target, instance.Slots, form);
         return member;
     }
 
