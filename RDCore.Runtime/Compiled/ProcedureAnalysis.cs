@@ -364,10 +364,10 @@ internal sealed partial class ProcedureAnalysis
 
     // whether compiled code gains anything in a body that steps instructions. A loop that holds an instruction it steps, a loop around another included,
     // stays compiled only when compiled code does something at each pass (a Let, a call, a Property Let or Set of an object included, a RaiseEvent, a GoSub,
-    // a condition, a Case it compares and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print), which saves
-    // more than a step around the rest costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs
-    // for compiled code. What another loop does saves nothing of this one's passes: a loop without a gain is left to the interpreter (InterpretedLoops), and
-    // the body is compiled when it has a gain outside. When it steps nothing in a loop, anything at all will do.
+    // a condition, a Case it compares and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print,
+    // an Err.Clear), which saves more than a step around the rest costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's
+    // Next, which the interpreter runs for compiled code. What another loop does saves nothing of this one's passes: a loop without a gain is left to the
+    // interpreter (InterpretedLoops), and the body is compiled when it has a gain outside. When it steps nothing in a loop, anything at all will do.
     private bool GainsAnything(InstructionList list)
     {
         var loops = new List<(int First, int Last)>();
@@ -397,7 +397,7 @@ internal sealed partial class ProcedureAnalysis
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep
+            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep or ErrClearStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var stepping = loops.Where(loop => AnyIn(loop, step => step is SteppedStep)).ToList();
         var left = stepping.Where(loop => !AnyIn(loop, Gains)).ToList();
@@ -655,6 +655,7 @@ internal sealed partial class ProcedureAnalysis
                     // a Declare of a library the policy trusts, given its arguments or none (ProcedureAnalysis.Declares.cs).
                     var declared when NativeCallOf(instruction.Offset, declared, CallStep.NoResult, resultKind: null) is { } native => native,
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
+                    BoundMember member when IsErrClear(member) => new ErrClearStep(instruction.Offset),
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
                         when BareCallOf(named, instruction.Offset, CallUse.Statement, resultKind: null, call.Callee) is { } bare => bare,

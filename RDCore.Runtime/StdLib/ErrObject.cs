@@ -32,9 +32,13 @@ public sealed class ErrObject(IRuntimeSession session, SourceLocation raiseLocat
 
     public RuntimeSemanticsEvaluationResult Clear()
     {
-        State.Clear(keepLineNumber: session.Environment.ErlAfterErrClear is VBErlAfterErrClear.Kept);
+        Clear(session);
         return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
     }
+
+    // what Err.Clear does, which compiled code does without a call (CompiledActivation.TryClearErr).
+    internal static void Clear(IRuntimeSession session)
+        => session.Errors.Clear(keepLineNumber: session.Environment.ErlAfterErrClear is VBErlAfterErrClear.Kept);
 
     public RuntimeSemanticsEvaluationResult Raise(
         VBLongValue number,

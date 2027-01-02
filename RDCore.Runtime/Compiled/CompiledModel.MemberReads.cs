@@ -27,6 +27,9 @@ internal sealed record class MemberTextNode(int Field, int? Receiver) : TextNode
 // Err.Number: the number of the session's error, a Long, read where the session holds it (CompiledActivation.TryReadErrNumber).
 internal sealed record class ErrNumberNode() : PayloadNode(ScalarKind.Long);
 
+// Err.Clear: the session's error object cleared, where the session holds it (CompiledActivation.TryClearErr).
+internal sealed record class ErrClearStep(int Offset) : CompiledStep(Offset);
+
 // Err.Description, or Err.Source: the text of the session's error, read where the session holds it (CompiledActivation.TryReadErrText).
 internal sealed record class ErrTextNode(bool Source) : TextNode;
 

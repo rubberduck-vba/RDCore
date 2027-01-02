@@ -604,6 +604,8 @@ internal sealed partial class ProcedureAnalysis
     private static bool Admits(CompiledStep step) => step switch
     {
         SupportCallStep => true,
+        // the call it makes is of the library's Err, which compiled code doesn't call (TryClearErr).
+        ErrClearStep => true,
         LetStep let => Admits(let.Value),
         VariantLetStep let => Admits(let.Value),
         FieldLetStep let => Admits(let.Value),

@@ -171,8 +171,8 @@ public sealed class CompiledObjectTests
             "End Function"), "Watched", recoveries: 2, classes:
             [("Noisy", ModuleWorkspace.ClassModule("Noisy", "Option Explicit", "Public Id As Long", "Private Sub Class_Terminate()", "    Debug.Print \"gone\"; Id", "End Sub"))]);
 
-    // TypeOf of Nothing raises error 91 (MS-VBAL §5.6.7), which the interpreter raises, and the handler is given. Err.Number is compiled code's
-    // to read, and Err.Clear is a support call.
+    // TypeOf of Nothing raises error 91 (MS-VBAL §5.6.7), which the interpreter raises, and the handler is given. Err.Number and
+    // Err.Clear are compiled code's.
     [TestMethod]
     public async Task TypeOfNothing_IsRaisedByTheInterpreter_ToTheHandler()
         => await AssertAlikeAsync(Program(

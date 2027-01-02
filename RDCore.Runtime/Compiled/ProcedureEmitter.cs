@@ -561,6 +561,13 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Brfalse, WalkBackAt(onError.Offset));
                 break;
 
+            // the session's error object cleared where the session holds it; under a debugger that observes member accesses, by the interpreter.
+            case ErrClearStep errClear:
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryClearErr))!);
+                _il.Emit(OpCodes.Brfalse, RecoverAt(errClear.Offset));
+                break;
+
             case GoSubStep goSub:
                 // a subroutine above its GoSub is a back edge, which a program that never returns from it would go round forever.
                 if (goSub.Target <= goSub.Offset)
