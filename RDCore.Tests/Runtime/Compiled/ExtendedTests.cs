@@ -9,8 +9,8 @@ using RDCore.Runtime.LanguageCore.Errors;
 namespace RDCore.Tests.Runtime.Compiled;
 
 /// <summary>
-/// <see cref="Extended"/> against the interpreter's extended intermediates (ExtendedIntermediates): an operation computed in <c>Double</c> when its result
-/// is exact must give what the 80-bit evaluation gives, stored in every floating-point kind and compared, and raise what it raises.
+/// <see cref="Extended"/> against the interpreter's extended intermediates (ExtendedIntermediates): an operation computed in
+/// <c>Double</c>s must give what the 80-bit evaluation gives, stored in every floating-point kind and compared, and raise what it raises.
 /// </summary>
 [TestClass]
 public sealed class ExtendedTests

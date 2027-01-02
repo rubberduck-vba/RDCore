@@ -2972,7 +2972,7 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // a payload of a kind whose every value is a Double: what an extended operation of two of them is computed in Double for, when its result is exact.
+    // a payload of a kind whose every value is a Double: what one operation of two of them, stored, is computed in Double for (EmitStoredOperation).
     private static bool IsExactlyDouble(ScalarKind kind) => kind is not (ScalarKind.LongLong or ScalarKind.Currency);
 
     // one operation of two payloads stored as a Double or a Date: computed in Double when the extended format stores the Double nearest its result

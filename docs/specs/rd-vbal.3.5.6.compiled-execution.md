@@ -850,7 +850,7 @@ Compiled code evaluates an expression exactly as the interpreter evaluates it on
   `DivisionByZero` or `Decline`.
 - `Extended`: an arithmetic operation of a `Single`, a `Double` or a `Date`, which MS-VBA computes in the x87's 80-bit format and rounds where the value is
   stored (MS-VBAL §5.6.9.3). Compiled code holds a value of the 80-bit format as the sum of two `Double`s, and rounds each result to 64 bits as the x87
-  does. Where that is not certain, or the value is out of range for two `Double`s, it computes the operation in the 80-bit format. The result is the same.
+  does. Where the rounding is not certain, or the value is out of range for two `Double`s, it computes the operation in the 80-bit format. The result is the same.
 - `VariantOperations`: a `Variant` read and written where its frame keeps it, and an operation with a `Variant` operand, worked out for the types of the
   values its operands hold. Each calls the interpreter's own code for it. A `Variant` read as the type it is guessed to hold fails when it holds another,
   and a `Variant` written as one fails when it holds an object.

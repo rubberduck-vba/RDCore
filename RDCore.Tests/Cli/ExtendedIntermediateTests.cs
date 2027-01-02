@@ -6,7 +6,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// MS-VBAL §5.6.9.3: MS-VBA computes an expression of Single, Double and Date operations of typed operands in the x87's 80-bit extended format, and rounds
 /// it where it is stored (ExtendedIntermediates) - in range and in precision. Both ways: on payloads, and boxed (the suite is also run with
-/// <c>RDCORE_UNBOXED=0</c>). Every expected line was observed in Excel.
+/// <c>RDCORE_UNBOXED=0</c>). Every expected line was observed in Excel, but those a comment says are computed.
 /// </summary>
 [TestClass]
 public sealed class ExtendedIntermediateTests
@@ -216,6 +216,9 @@ public sealed class ExtendedIntermediateTests
     [DataRow("Dim a As Double, b As Double, c As Double, d As Double, h As Double, e As Double ;; a = 8774303974910089# * 2 ^ 11 ;; b = 495 ;; c = 4461949035636645# * 2 ^ 12 ;; d = -229"
         + " ;; h = (a + b) / (c + d) ;; e = (a + b) / (c + d) - h ;; P Bits(h) ;; P Bits(e)", "3FEF76ACC8DF6A69|BC78900000000000|",
         DisplayName = "a quotient just over a midpoint")]
+    // past a Double, kept as its 80 bits, whose significand is the encoding of a signalling NaN when it is read as a Double.
+    [DataRow("Dim x As Double, d As Double ;; x = 1.9996337890625 * 2 ^ 1023 + 2 ^ 980 ;; d = x * 4 / 4 ;; P Err.Number ;; P Bits(d)", "0|7FEFFE8000000200|",
+        DisplayName = "a product past a Double, divided back")]
     public async Task AFormulaOfSeveralOperations_IsRoundedToSixtyFourBitsAtEach_InBothEngines(string body, string printed)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
