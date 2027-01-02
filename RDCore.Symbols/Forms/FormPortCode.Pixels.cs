@@ -5,6 +5,7 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
@@ -49,14 +50,27 @@ internal sealed partial class FormPortCode
             return null;
         }
 
-        // Screen alone is RDForms' in the code of the ported form, which is in pixels in every project.
-        var name = access.Member;
-        var isOfTheRun = !IsNotPorted && IsALengthOfAScreen(access, isVBs: true) && StandsIn(access, Lengths.OfTheScreen) is null
-            && !(_isForm && access.Owner is SimpleNameExpressionNode { IdentifierName: var screen } && string.Equals(screen, Screen, StringComparison.OrdinalIgnoreCase));
-        return (ScreenLengthUse(access, name) ?? (isOfTheRun ? Use(name, name.IdentifierName, []) : null)) is { } used
-            ? used with { Reach = FormCodeReach.TheScreen, IsInTheUnitOfTheRun = isOfTheRun }
-            : null;
+        return ScreenLengthUse(access, access.Member) is { } used ? used with { Reach = FormCodeReach.TheScreen } : null;
     }
+
+    // where the code of a project reads VB's Screen in another unit than the one of the project that is run, once the form is ported: a form of VB6 that is not
+    // ported expects twips, and any other module the unit of its project. Screen alone in the code of a ported form is RDForms', in pixels in every project.
+    public static IReadOnlyList<SourceLocation> LinesOfTheScreen(
+        Uri ported, FormPortUnit unit, ProjectScreenUnit run, IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition)
+    {
+        var (context, described) = ReadIn(composition, modules.Where(module => module.Parse.SyntaxTree is not null));
+        var form = context.Modules.FirstOrDefault(module => FormPortProject.IsOneFile(module.Document, ported))?.Module ?? ported;
+        return [.. context.Modules.Select(module => new FormPortCode(FormsPortMap.VB6, described, context, module, form, designer: null, string.Empty,
+                new(FormScale.Twips), (_, _) => false, PortedProject.Mixed, textOf: null, unit, _ => null))
+            .Where(reader => (reader.IsNotPorted ? ProjectScreenUnit.Twips : unit.Unit) != run)
+            .SelectMany(reader => reader._module.Syntax.WrittenDescendants().OfType<MemberAccessExpressionNode>().Where(reader.IsInTheUnitOfTheRun)
+                .Select(access => access.SourceLocation))];
+    }
+
+    private bool IsInTheUnitOfTheRun(MemberAccessExpressionNode access)
+        => IsALengthOfAScreen(access, isVBs: true) && StandsIn(access, Lengths.OfTheScreen) is null
+            && !(_isForm && IsInPixels && access.Owner is SimpleNameExpressionNode { IdentifierName: var screen }
+                && string.Equals(screen, Screen, StringComparison.OrdinalIgnoreCase));
 
     private FormCodeUse? ScreenLengthUse(MemberAccessExpressionNode access, SimpleNameExpressionNode name)
     {
@@ -134,9 +148,9 @@ internal sealed partial class FormPortCode
 
     // a length of a form that is RDForms' already, or of a control of it.
     private bool IsALengthOfAPortedForm(ExpressionNode node)
-        => node is MemberAccessExpressionNode { Member.IdentifierName: var name } && _bindings.Value(node) is { } binding
-            && _map.MemberOf(FormClass, name) is { } row && IsALength(row, FormClass)
-            && (_described[binding].Any(each => IsOf(RDFormsLibraries.RDForms, each.Class) && each.Class.Name != Screen)
+        => node is MemberAccessExpressionNode { Member.IdentifierName: var name } access && _map.MemberOf(FormClass, name) is { } row && IsALength(row, FormClass)
+            && (_bindings.Value(node) is not { } binding ? ReceiverOf(access) is { } receiver && IsDeclaredAsRDForms(SymbolOf(CalleeOf(receiver)))
+                : _described[binding].Any(each => IsOf(RDFormsLibraries.RDForms, each.Class) && each.Class.Name != Screen)
                 || (NameOccurrences.SymbolOf(_context, binding) is { } own && IsAFormsMember(own) && NameOccurrences.ModuleOf(own.Uri).AbsoluteUri is var declaring
                     && _context.Modules.Any(module => module.Module.AbsoluteUri == declaring && module.Designer is { Kind: FormDesignerKind.RDForms })));
 
@@ -173,7 +187,7 @@ internal sealed partial class FormPortCode
         }
 
         var (place, range) = (number.SourceLocation.Uri, number.SourceLocation.Range);
-        return Use(number, number.StaticValue.ToString() ?? string.Empty, [new(place, range, "", "", written)])
+        return Use(number, number.Spelling ?? string.Empty, [new(place, range, "", "", written)])
             with { Reach = DegreeOf(length, Lengths.OfTheScreen) == 1 ? FormCodeReach.TheScreen : FormCodeReach.AnyForm };
     }
 

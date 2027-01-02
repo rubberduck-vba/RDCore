@@ -37,12 +37,13 @@ public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Uns
     Exception? CompanionProblem, FormPortUnit Unit, int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage, Func<Uri, string?>? TextOf = null)
 {
     /// <summary>
-    /// The name of the project the form is ported in.
+    /// The project the form is ported in, where the workspace has others.
     /// </summary>
-    public string Project { get; init; } = string.Empty;
+    public FormPortProject? Project { get; init; }
 
     /// <summary>
-    /// The other projects of the workspace, which may list the form or a module that the port writes again, or reference the project.
+    /// The other projects of the workspace, which may list the form or a module that the port writes again, reference the project, or be
+    /// referenced by it.
     /// </summary>
     public IReadOnlyList<FormPortProject> Others { get; init; } = [];
 }
@@ -107,7 +108,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
         var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
         var isSettled = Judged.Any(use => use.Start == place.Range.Start && use.Document.AbsoluteUri == place.Uri.AbsoluteUri
             && (use.Warning is not { } warning || (warning.Code == finding.Code && warning.Message != finding.Message)));
-        var isFoundAgain = IsOfVisualBasic && (finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen) || finding.Code == FormPorter.Code(FormPorter.ScreenOfTheRun));
+        var isFoundAgain = (IsOfVisualBasic && finding.Code == FormPorter.Code(FormCodeWarning.MixedWithTheScreen))
+            || finding.Code == FormPorter.Code(FormPorter.ScreenOfTheRun);
         return isJudgedAgain || isSettled || isFoundAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
             ? null
             : finding with { Location = LocationAfter(place) };
@@ -180,7 +182,7 @@ public static class FormPorter
     /// </summary>
     internal const double HistoryThreshold = 0.6;
 
-    // another project runs the code of this one, and has its Screen in another unit: each port says it of the whole project.
+    // a project runs the code of another, which reads Screen in another unit than it has then: each port says it of its project, whichever of the two it is.
     internal const string ScreenOfTheRun = "ScreenOfTheRun";
 
     // another project lists a module that is written again, and has forms that are not ported.
@@ -379,12 +381,11 @@ public static class FormPorter
             }
         }
 
-        if (uses.Where(use => use.IsInTheUnitOfTheRun).ToList() is [var first, ..] ofTheRun
-            && FormPortProject.ThatRun(request.Project, request.Others).Where(other => other.Unit.Unit != request.Unit.Unit).ToList() is { Count: > 0 } running)
+        if (request.Project is { } known)
         {
-            var of = ofTheRun.Select(use => Path.GetFileName(port.LocationAfter(new(use.Document, use.Range)).Uri.LocalPath)).Distinct();
-            notices.Add(Note(ScreenOfTheRun, string.Join(", ", running.Select(other => other.Name)), string.Join(", ", of))
-                with { Location = port.LocationAfter(new(first.Document, first.Range)) });
+            var project = known with { Unit = request.Unit, Composed = () => (composition, modules) };
+            TellOfTheRun([.. request.Others.Where(other => other.Unit.Unit != project.Unit.Unit && other.Runs(project, [project, .. request.Others]))], [project]);
+            TellOfTheRun([project], [.. request.Others.Where(other => project.Runs(other, request.Others))]);
         }
 
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
@@ -394,6 +395,24 @@ public static class FormPorter
             Location = port.LocationAfter(new SourceLocation(use.Document, use.Range)),
         }));
         return port;
+
+        // running are all in one unit.
+        void TellOfTheRun(IReadOnlyList<FormPortProject> running, IReadOnlyList<FormPortProject> read)
+        {
+            if (running.Count == 0)
+            {
+                return;
+            }
+
+            var found = read.Select(each => (each.Name, Lines: each.LinesOfTheScreen(request.Form, running[0].Unit.Unit).Select(port.LocationAfter).ToList()))
+                .Where(each => each.Lines.Count > 0).ToList();
+            if (found.Count > 0)
+            {
+                notices.Add(Note(ScreenOfTheRun, string.Join(", ", running.Select(each => each.Name)), string.Join(", ", found.Select(each
+                    => $"{each.Name} ({string.Join(", ", each.Lines.Select(line => Path.GetFileName(line.Uri.LocalPath)).Distinct())})")))
+                    with { Location = found[0].Lines[0] });
+            }
+        }
 
         // the .frx goes only where the form holds all its controls keep in it, and where it is this form's alone.
         RefactorNotice? WhyKept(string frx, byte[] data)

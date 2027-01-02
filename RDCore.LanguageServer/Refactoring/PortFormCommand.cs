@@ -123,16 +123,19 @@ internal sealed class PortFormCommand(
                 FormPortUnit.Of(part.ProjectInfo, language), options.Value.Environment.AnsiCodePage,
                 uri => part.Modules.FirstOrDefault(module => module.WrittenIn.AbsoluteUri == uri.AbsoluteUri)?.Document.Text)
             {
-                Project = part.ProjectInfo.Name,
-                Others = [.. workspace.Parts.Where(other => !ReferenceEquals(other, part) && other.Root.Length > 0).Select(Other)],
+                Project = Listed(part),
+                Others = [.. workspace.Parts.Where(other => !ReferenceEquals(other, part) && other.Root.Length > 0).Select(Listed)],
             },
             composed.Composition, composed.Modules);
 
-        FormPortProject Other(RenameWorkspace.ProjectPart other)
+        FormPortProject Listed(RenameWorkspace.ProjectPart other)
         {
             var documents = other.Modules.Select(module => module.Document).Concat(other.WithoutTree).DistinctBy(each => each.Id.Uri)
                 .ToDictionary(each => each.Id.Uri.ToUri(), each => each.Text);
-            return FormPortProject.Of(other.ProjectInfo, language, [.. documents.Keys], form.WrittenIn, file => documents[file]);
+            return FormPortProject.Of(other.ProjectInfo, language, [.. documents.Keys], form.WrittenIn, file => documents[file]) with
+            {
+                Composed = () => other.Composed is var (bound, modules) ? (bound, modules) : null,
+            };
         }
     }
 

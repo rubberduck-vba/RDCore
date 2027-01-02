@@ -794,7 +794,71 @@ public sealed class PortCommandTests
         Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
         var warnings = string.Join(" || ", Of(written, MessageKind.Warning));
         Assert.AreEqual(running is null ? "" : At(fileSystem, "Shared.bas", line.Contains('f') ? line : "n = CSng(Screen.Width * 15)")
-            + FormPorter.Format("ScreenOfTheRun", running, reading!), warnings);
+            + FormPorter.Format("ScreenOfTheRun", running, $"One ({reading})"), warnings);
+    }
+
+    // the same warning from the other end: Two references One, and its port leaves or puts the two in different units.
+    [TestMethod]
+    [DataRow("n = Screen.Width", "", "", "pixels", "Shared.bas", DisplayName = "a module")]
+    [DataRow("n = Screen.Width", ", \"Board.frm\"", "", "pixels", "Shared.bas, Board.frm", DisplayName = "a module and a form")]
+    [DataRow("n = Screen.Width \\ Screen.TwipsPerPixelX: Screen.MousePointer = 11 ' Screen.Width", "", "", "pixels", null, DisplayName = "the same in either unit")]
+    [DataRow("n = Screen.Width", "", "", "twips", null, DisplayName = "both in twips")]
+    [DataRow("n = Screen.Width", ", \"Ported.rdform\"", ", \"ScreenUnit\": \"Pixels\"", "pixels", null, DisplayName = "both in pixels")]
+    [DataRow("n = Screen.Width", ", \"Ported.rdform\"", ", \"ScreenUnit\": \"Pixels\"", "twips", "Shared.bas", DisplayName = "the program stays in twips")]
+    [DataRow("n = Screen.Width", ", \"Ported.rdform\", \"Board.frm\"", ", \"ScreenUnit\": \"Pixels\"", "pixels", "Board.frm",
+        DisplayName = "both in pixels, and a form not ported")]
+    public async Task AProgramPorted_HasOneWarning_ThatNamesTheProjectItRunsInAnotherUnit(string line, string forms, string more, string unit, string? reading)
+    {
+        var fileSystem = OneAndTwo(VB6Project("One", $"\"../Shared.bas\"{forms}", more),
+            VB6Project("Two", "\"Other.frm\", \"Second.frm\"", ", \"References\": [ { \"Name\": \"One\", \"IsProject\": true } ]"),
+            $"Public Sub Place(n As Double)\r\n    {line}\r\nEnd Sub");
+        AddTo(fileSystem, ("Two/Second.frm", Form("Second", Centre)));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Two", unit: unit);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var at = reading == "Board.frm" ? At(fileSystem, "One/Board.frm", Centre) : At(fileSystem, "Shared.bas", line);
+        Assert.AreEqual(reading is null ? "" : at + FormPorter.Format("ScreenOfTheRun", "Two", $"One ({reading})"), string.Join(" || ", Of(written, MessageKind.Warning)));
+    }
+
+    // Two has no RDForms form yet, and so not the library of the types that One's port wrote.
+    [TestMethod]
+    [DataRow("One", "Two", "twips")]
+    [DataRow("Two", "One", "twips")]
+    [DataRow("One", "Two", "pixels")]
+    [DataRow("Two", "One", "pixels")]
+    public async Task AModuleThatThePortOfAnotherProjectWrote_StandsWithNoWarning(string first, string second, string unit)
+    {
+        var fileSystem = OneAndTwo(VB6Project("One", "\"../Shared.bas\", \"Board.frm\""), VB6Project("Two", "\"../Shared.bas\", \"Other.frm\", \"Second.frm\""), """
+            Public Sub Place(f As Form, n As Double)
+                f.Left = (Screen.Width - f.Width) / 2
+                n = f.Width + 150
+                f.Caption = f.Width / Screen.Width
+            End Sub
+            """.ReplaceLineEndings("\r\n"));
+        AddTo(fileSystem, ("Two/Second.frm", Form("Second", Centre)));
+        var (exitCode, _) = await WrittenByPortAsync(fileSystem, first, unit: unit);
+        Assert.AreEqual(0, exitCode);
+        var shared = fileSystem.File.ReadAllText(Path.Combine(Root, "Shared.bas"));
+        StringAssert.Contains(shared, "f As RDForms.Form");
+
+        var (again, written) = await WrittenByPortAsync(fileSystem, second, unit: unit);
+
+        Assert.AreEqual(0, again, string.Join("; ", Of(written, MessageKind.Error)));
+        Assert.AreEqual("", string.Join(" || ", Of(written, MessageKind.Warning)));
+        Assert.AreEqual(shared, fileSystem.File.ReadAllText(Path.Combine(Root, "Shared.bas")));
+    }
+
+    // what the port wrote again is told as the code has it, a number too.
+    [TestMethod]
+    public async Task ANumberWrittenInPixels_IsToldAsItWasWritten()
+    {
+        var fileSystem = OneAndTwo(VB6Project("One", "\"Board.frm\""), VB6Project("Two", "\"Other.frm\""), string.Empty);
+        fileSystem.File.WriteAllText(Path.Combine(Root, "One/Board.frm"), Form("Board", "Me.Left = Screen.Width - Me.Width - 120"));
+
+        var (_, written) = await WrittenByPortAsync(fileSystem, "One", unit: "pixels");
+
+        StringAssert.EndsWith(Of(written, MessageKind.Information).First(), " (120)");
     }
 
     // the module has one text, written again for the project whose unit changes.
