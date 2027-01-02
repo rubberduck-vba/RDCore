@@ -1,3 +1,4 @@
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using System.Text.RegularExpressions;
@@ -20,6 +21,11 @@ public sealed partial record FormPortProject(string Name, FormPortUnit Unit, IRe
     public IReadOnlyList<string> References { get; init; } = [];
 
     /// <summary>
+    /// What its modules are bound in, and the modules: asked only of a project that the one a form is ported in references, at any depth.
+    /// </summary>
+    public Func<(WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules)?>? Composed { get; init; }
+
+    /// <summary>
     /// A project as it is before the port.
     /// </summary>
     /// <param name="project">The project.</param>
@@ -38,18 +44,21 @@ public sealed partial record FormPortProject(string Name, FormPortUnit Unit, IRe
         };
     }
 
-    // the projects of a workspace that run the code of a project of it: they reference it, or one that does.
-    internal static IReadOnlyList<FormPortProject> ThatRun(string project, IReadOnlyList<FormPortProject> others)
+    // whether it runs the code of another project of the workspace: it references it, or one that does.
+    internal bool Runs(FormPortProject other, IReadOnlyList<FormPortProject> workspace)
     {
-        var (running, names) = (new List<FormPortProject>(), new HashSet<string>([project], StringComparer.OrdinalIgnoreCase));
-        while (others.FirstOrDefault(other => !running.Contains(other) && other.References.Any(names.Contains)) is { } found)
+        var names = new HashSet<string>(References, StringComparer.OrdinalIgnoreCase);
+        while (workspace.Where(each => names.Contains(each.Name)).SelectMany(each => each.References).FirstOrDefault(name => !names.Contains(name)) is { } next)
         {
-            running.Add(found);
-            names.Add(found.Name);
+            names.Add(next);
         }
 
-        return running;
+        return names.Contains(other.Name);
     }
+
+    // where its code reads Screen in another unit than that of the project that is run, once the form is ported. All of it expects twips where its own is twips.
+    internal IReadOnlyList<SourceLocation> LinesOfTheScreen(Uri form, ProjectScreenUnit run)
+        => !(run == ProjectScreenUnit.Twips && Unit.Unit == run) && Composed?.Invoke() is var (composition, modules) ? FormPortCode.LinesOfTheScreen(form, Unit, run, modules, composition) : [];
 
     internal static bool IsOneFile(Uri one, Uri other) => WorkspacePaths.Same(one.LocalPath, other.LocalPath);
 

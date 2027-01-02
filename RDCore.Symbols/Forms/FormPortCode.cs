@@ -1,3 +1,4 @@
+using RDCore.Forms.Libraries;
 using RDCore.Forms.Porting;
 using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model;
@@ -24,9 +25,6 @@ namespace RDCore.Symbols;
 internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit> Edits, FormCodeWarning? Warning = null)
 {
     public FormCodeReach Reach { get; init; }
-
-    // a length of VB's Screen that is right only where the project that is run is in the unit of the port.
-    public bool IsInTheUnitOfTheRun { get; init; }
 }
 
 // where the code that a use is rewritten to is right: in each project that has the ported form, in one whose forms are all ported, and in one whose Screen is
@@ -217,13 +215,7 @@ internal sealed partial class FormPortCode
         Func<Uri, string?>? textOf, FormPortUnit? unit, Func<Uri, string?>? mixedBy,
         out bool isUnnamed, out IReadOnlyList<FormCodeChange> changes)
     {
-        var context = new RenameContext(composition.Resolver, composition.ScopeTree,
-            [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
-
-        // a member of a library's class is declared by no scope: it is found by what a name is bound to. Several classes have it: the class and its default
-        // interface (CheckBox, _CheckBox), and those of one name in two libraries (VB.CheckBox, MSForms.CheckBox), which the object's own class tells apart.
-        var described = (composition.Symbols ?? []).OfType<VBClassModuleSymbol>().Where(type => type.GetProperty(SymbolProperties.Library) is not null)
-            .SelectMany(type => type.Members.Select(member => (Class: type, Member: (Symbol)member))).ToLookup(each => each.Member.SemanticId);
+        var (context, described) = ReadIn(composition, modules);
         FormPortCode[] readers = [];
         // any module may set the scale: they are read for it once, when the first length that depends on it is. No length of MSForms does: each is in the
         // library's unit, as one of a VB6 form whose scale is twips.
@@ -264,6 +256,15 @@ internal sealed partial class FormPortCode
         static bool IsWithin(FormCodeEdit edit, FormCodeEdit outer) => edit.Range != outer.Range && edit.Document.AbsoluteUri == outer.Document.AbsoluteUri
             && outer.Range.Start <= edit.Range.Start && edit.Range.End <= outer.Range.End;
     }
+
+    private static (RenameContext Context, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> Described) ReadIn(
+        WorkspaceComposition composition, IEnumerable<ParsedModule> modules)
+        // a member of a library's class is declared by no scope: it is found by what a name is bound to. Several classes have it: the class and its default
+        // interface (CheckBox, _CheckBox), and those of one name in two libraries (VB.CheckBox, MSForms.CheckBox), which the object's own class tells apart.
+        => (new RenameContext(composition.Resolver, composition.ScopeTree,
+                [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]),
+            (composition.Symbols ?? []).OfType<VBClassModuleSymbol>().Where(type => type.GetProperty(SymbolProperties.Library) is not null)
+                .SelectMany(type => type.Members.Select(member => (Class: type, Member: (Symbol)member))).ToLookup(each => each.Member.SemanticId));
 
     // a control whose own value, when the code names the control for it (Check1 = 1), ports to others, or to a member of another name.
     private bool HasPortedValue(FormControlDescriptor control)
@@ -508,8 +509,19 @@ internal sealed partial class FormPortCode
         => receiver is not null && SymbolOf(CalleeOf(receiver)) is { } symbol
             && (symbol.GetProperty(SymbolProperties.DesignerControl)
                 ? !IsOfTheForm(symbol)
-                : symbol is ITypedSymbol { ResolvedType: VBClassType { Symbol: var type } } && !IsOfLibrary(type) && PortedClassOf(type) is null
-                    && type.Uri.AbsoluteUri != _form.AbsoluteUri);
+                : IsDeclaredAsRDForms(symbol) || (symbol is ITypedSymbol { ResolvedType: VBClassType { Symbol: var type } } && !IsOfLibrary(type)
+                    && PortedClassOf(type) is null && type.Uri.AbsoluteUri != _form.AbsoluteUri));
+
+    // declared As RDForms.Form in a project that has no RDForms form yet, and so not its library: the port of another project that lists the module wrote it.
+    private static bool IsDeclaredAsRDForms(Symbol? symbol)
+        => (symbol as ITypedSymbol)?.ResolvedType switch
+        {
+            VBUnresolvedType type => IsOne(type),
+            VBArrayType { ItemType: VBUnresolvedType type } => IsOne(type),
+            _ => false,
+        };
+
+    private static bool IsOne(VBUnresolvedType type) => type.DeclaredName.StartsWith($"{RDFormsLibraries.RDForms}.", StringComparison.OrdinalIgnoreCase);
 
     private static ExpressionNode CalleeOf(ExpressionNode expression) => expression is IndexExpressionNode index ? CalleeOf(index.Callee) : expression;
 

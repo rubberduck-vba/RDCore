@@ -151,8 +151,8 @@ internal sealed class PortCommand(
                 form.Companion.IsEmpty ? null : form.Companion.ToArray(), form.CompanionProblem, unit, runner.Environment.AnsiCodePage,
                 uri => workspace.Modules.FirstOrDefault(module => workspace.DocumentOf(module).AbsoluteUri == uri.AbsoluteUri)?.Source)
             {
-                Project = workspace.Project.Name,
-                Others = [.. listing.Skip(1).Select(other => FormPortProject.Of(other.Chosen, language, [.. FilesOf(other)], workspace.DocumentOf(form), TextOf))],
+                Project = Listed(listing[0]),
+                Others = [.. listing.Skip(1).Select(Listed)],
             },
             composed.Composition, composed.Own);
         if ((port.Refusal?.Message ?? await ApplyAsync(listing, path, port, token)) is { } refused)
@@ -187,6 +187,12 @@ internal sealed class PortCommand(
         }
 
         return true;
+
+        FormPortProject Listed(ListedProject listed) => FormPortProject.Of(listed.Chosen, language, [.. FilesOf(listed)], workspace.DocumentOf(form), TextOf) with
+        {
+            Composed = () => workspace.ReferencedAtAnyDepth.FirstOrDefault(each => string.Equals(each.Name, listed.Chosen.Name, StringComparison.OrdinalIgnoreCase))
+                is { Workspace: var referenced } && runner.Compose(referenced).Workspace is var bound ? (bound.Composition, bound.Own) : null,
+        };
     }
 
     private Task<(ProgramWorkspace? Workspace, string? Failure)> LoadAsync(string folder, CancellationToken token)

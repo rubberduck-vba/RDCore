@@ -217,7 +217,7 @@
     <value>The project '{0}' has this form too, so its Screen is in pixels from now on. The port does not rewrite the project's own modules, and the lines that read Screen there expect twips: {1}</value>
   </data>
   <data name="ScreenOfTheRun" xml:space="preserve">
-    <value>A program has the Screen of the project that is run. Screen is in another unit than this port's in {0}. When one of these is run, the lines of this project that expect the unit of the port give another result: see {1}. Screen.Width / Screen.TwipsPerPixelX is a number of pixels in both units.</value>
+    <value>A program has the Screen of the project that is run. When {0} is run, the lines that expect Screen in another unit give another result: see {1}. Screen.Width / Screen.TwipsPerPixelX is a number of pixels in both units.</value>
   </data>
   <data name="RewrittenInAnotherProject" xml:space="preserve">
     <value>{0} is also in a project whose forms are not all ported: {1}. The port rewrote {0} for RDForms forms, and that project's other forms need it as it was. Give that project its own copy of {0}, as it was before the port.</value>
