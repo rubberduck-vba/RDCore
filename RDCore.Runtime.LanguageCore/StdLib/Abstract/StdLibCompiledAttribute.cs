@@ -25,7 +25,7 @@ public sealed class StdLibCompiledAttribute(StdLibResult result = StdLibResult.D
 public enum StdLibResult
 {
     /// <summary>
-    /// Compiled code doesn't call the function: it changes something, or reaches outside the program.
+    /// Compiled code doesn't call the function: it changes something, reaches outside the program, returns an object, or takes any number of arguments.
     /// </summary>
     Interpreted,
 

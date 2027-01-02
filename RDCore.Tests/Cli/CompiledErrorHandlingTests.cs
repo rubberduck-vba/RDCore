@@ -533,7 +533,7 @@ public sealed class CompiledErrorHandlingTests
             "    Next",
             "End Function"), "Jumped", recoveries: 1, walkBacks: 1);
 
-    // Erl is a library function, which compiled code does not call: the procedure is the interpreter's whole, and runs the same.
+    // Erl, which compiled code calls in the handler, is the number of the line whose error the interpreter raised.
     [TestMethod]
     public async Task Erl_IsTheLineTheHandledErrorWasRaisedAt()
         => await AssertAlikeAsync(Program(

@@ -66,7 +66,8 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Null, a String) gives
-    // the interpreter the call, as an error does, in that instruction alone, given what was known of its arguments. What it returned is known from there (KeepLibraryResult).
+    // the interpreter the call, as an error does, in that instruction alone, given what was known of its arguments. What it returned is known from there
+    // (KeepLibraryResult).
     private void EmitLibraryVariantCall(LibraryVariantNode node, LocalBuilder result, Label failure)
     {
         var offset = _knowingAt;

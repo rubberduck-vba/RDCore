@@ -67,9 +67,9 @@ public sealed class ExecutionPolicyCategoryTests
         Assert.AreEqual(ExecutionCategory.Registry, CategoryOf(name, inRegistry: true));
     }
 
-    // compiled code calls a typed form (StdLibIntrinsicAttribute) with no request, and the functions their declarations say it calls (StdLibCompiledAttribute) on a path the pipeline sees once per
-    // member, where a call made again after a hand-over would be decided twice: a member that reaches outside the session is neither. Nor is any
-    // member of Err, whose number, description and source compiled code reads where the session holds them.
+    // compiled code calls a typed form (StdLibIntrinsicAttribute) with no request, and the functions their declarations say it calls
+    // (StdLibCompiledAttribute) on a path the pipeline sees once per member, where a call made again after a hand-over would be decided twice: a member that
+    // reaches outside the session is neither. Nor is any member of Err, whose number, description and source compiled code reads where the session holds them.
     [TestMethod]
     public void NoMemberThatReachesOutsideTheSession_IsCalledByCompiledCodeWithoutThePipeline()
     {

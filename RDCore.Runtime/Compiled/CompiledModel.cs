@@ -656,9 +656,9 @@ internal sealed record class CallValueNode(int Callee, IReadOnlyList<PayloadNode
 
 // a Let of a Variant variable of the activation (Slot), or of the function result variable of a function of the Variant type (Slot is null), whose whole
 // value is a call of a member of a class of the standard library (LibraryMemberNode), or of a function of it, called on no object: what it returns
-// written as a VariantLetStep or a VariantResultLetStep writes a payload, when it is a value of a scalar type; an array, a String, Empty or Null assigned as the interpreter assigns the value
-// of the statement's expression (CompiledActivation.CallLibraryMemberForLet); an object is the interpreter's. Of the array variable or field in the slot Array
-// instead, when there is one: all that is assigned to it is assigned so, and a value of a scalar type is the interpreter's.
+// written as a VariantLetStep or a VariantResultLetStep writes a payload, when it is a value of a scalar type; an array, a String, Empty or Null assigned as
+// the interpreter assigns the value of the statement's expression (CompiledActivation.CallLibraryMemberForLet); an object is the interpreter's. When Array is
+// given, the Let is of the array variable or field in that slot: an array or a String is assigned the same way, and a value of a scalar type is the interpreter's.
 internal sealed record class LibraryMemberLetStep(int Offset, int? Slot, LibraryMemberNode Call) : CompiledStep(Offset)
 {
     public int? Array { get; init; }

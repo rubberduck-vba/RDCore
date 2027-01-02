@@ -595,9 +595,9 @@ Compiled code calls, inside an expression, the functions of the modules `Convers
 that return a scalar type or a `String`, or a `Variant` that holds one, and `IIf` and `Partition` of `Interaction`. `Rnd` is named alone (`Rnd`,
 `Rnd(-1)`) or qualified (`VBA.Math.Rnd`).
 
-The `Let` of a `Variant`, or of an array variable of a scalar type or of `String`s, can also have as its whole value a call of `Split`, `CDec`, `CVErr`, or
-any function that returns a `String` in a `Variant` (`Parts = Split(S, ",")`, `V = Left(S, 2)`). What the function returns is assigned as the interpreter
-assigns the value of a statement's expression (**MS-VBAL §5.4.3.8**).
+The `Let` of a `Variant`, or of an array variable of a scalar type or of `String`s, can also have as its whole value a call of `Split`, `CDec`, `CVErr`,
+`IIf`, `CVar`, or any function that returns a `String` in a `Variant` (`Parts = Split(S, ",")`, `V = Left(S, 2)`). What the function returns, `Null` included,
+is assigned as the interpreter assigns the value of a statement's expression (**MS-VBAL §5.4.3.8**).
 
 The interpreter runs a statement that calls a function with an array as an argument (`Join`, `Filter`), with a `ParamArray` (`Choose`, `Switch`), or of any
 other module, such as `Dir`, `MsgBox` or `Environ`, which change something or reach outside the program.
@@ -629,11 +629,11 @@ interpreter's, below), and the function is given that value as the interpreter g
 `IIf` is given both its parts, evaluated, whichever it returns (**MS-VBAL §6.1.2.8.1.11**): `IIf(C, F(1), F(2))` calls both, the true part first. The
 arguments of any function of the library are evaluated in the order of a call's
 ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)): in `IIf(n < Bump(n), n, 0)`, both `n` are read
-after `Bump`. `IIf` returns a `Variant`, and an operation of it is the `Variant`'s: `IIf(C, 32767, 1) + 1` is the `Long` 32768, not an overflow. Where a `String` is
-expected (`S = IIf(C, "a", "b")`, `"n" & IIf(C, 1, 2)`), compiled code takes the `String` or the whole number it returns. When it returns anything else that
-is not a number, a `Boolean` or a `Date`, the interpreter runs the statement on its own. `IIf` keeps nothing from call
-to call. When compiled code hands its statement to the interpreter after a call, the interpreter is given what `IIf` returned, and a call in a part is
-not made twice.
+after `Bump`. `IIf` returns a `Variant`, and an operation of it is the `Variant`'s: `IIf(C, 32767, 1) + 1` is the `Long` 32768, not an overflow.
+Where a `String` is expected (`S = IIf(C, "a", "b")`, `"n" & IIf(C, 1, 2)`), compiled code takes the `String` or the whole number it returns. Inside any
+other expression, it takes a number, a `Boolean` or a `Date`. When `IIf` returns anything else, the interpreter runs the statement on its own. `IIf` keeps
+nothing from call to call. When compiled code hands its statement to the interpreter after a call, the interpreter is given what `IIf` returned, and a call
+in a part is not made twice.
 
 `IsEmpty`, `IsNull` and `VarType` of a `Variant` parameter or variable of the procedure, or of an element of one of its arrays of `Variant`s, are read in
 the `Variant` (**MS-VBAL §6.1.2.7.1.4**, **§6.1.2.7.1.7**, **§6.1.2.7.1.13**) when it holds a number, a `Boolean`, a `Date`, `Empty`, `Null`, a
