@@ -77,6 +77,16 @@ public sealed class FixedLengthStringTests
     [DataRow("Private Const K = \"1\" & \"2\"", "12", DisplayName = "a concatenation")]
     [DataRow("Private Const K = -(3 > 2)", "1", DisplayName = "a comparison")]
     [DataRow("Private Const K = vbNo + 1", "8", DisplayName = "a constant of the standard library")]
+    [DataRow("Private Const J As Sizes = 4: Private Const K = J + 1", "5", DisplayName = "a constant typed as an Enum")]
+    [DataRow("Private Const K = \"1\" + \"2\"", "12", DisplayName = "texts added")]
+    [DataRow("Private Const K As Long = \"5\"", "5", DisplayName = "a text given to a Long")]
+    [DataRow("Private Const J As String = 5: Private Const K = J", "5", DisplayName = "a number given to a String")]
+    [DataRow("Private Const J As String = 2.5: Private Const K = J", "2", DisplayName = "a fraction given to a String")]
+    [DataRow("Private Const K As Date = 5", "5", DisplayName = "a number given to a Date")]
+    [DataRow("Private Const J As Boolean = \"5\": Private Const K = -J", "1", DisplayName = "a text given to a Boolean")]
+    [DataRow("Private Const K As Byte = True", "255", DisplayName = "True given to a Byte")]
+    // MS-VBA has no row for an empty text: it is no length and is not refused, as before.
+    [DataRow("Private Const K = \"\"", "0", DisplayName = "an empty text")]
     public async Task TheLength_IsTheValueOfTheConstantExpression(string declarations, string expected)
         => Assert.AreEqual(expected, await Printed(VBExecutionEngine.Compiled, declarations, "Dim s As String * K", "Debug.Print Len(s)"));
 

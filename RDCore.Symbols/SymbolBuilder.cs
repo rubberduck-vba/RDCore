@@ -490,7 +490,8 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         return characters is { } valid && VBFixedStringType.IsValidLength(valid) ? (int)valid : null;
     }
 
-    // before the constants are folded, which the host does once the module is loaded: what ConstantBindings does not know, the host's checks report.
+    // before the constants are folded, which the host does once the module is loaded. A length ConstantBindings does not know leaves the declaration a
+    // variable-length String: the host's checks report it where their own evaluation fails (DeclaredSizeStaticSemantics), which is not every time.
     private long? ConstantLengthOf(string length, Uri handle)
         => resolver.ResolveValue(length, ScopeKind.Local, handle).Symbol is { } found ? ConstantBindings.LengthOf(resolver, LiveMeaningOf(found, handle), LiveMeaningOf) : null;
 

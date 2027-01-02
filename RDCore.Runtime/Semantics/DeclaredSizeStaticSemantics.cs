@@ -154,8 +154,9 @@ public static class DeclaredSizeStaticSemantics
             {
                 (int)VBRuntimeErrorId.Overflow => VBCompileErrorInfo.For(VBCompileErrorId.InvalidLengthForFixedLengthString, location,
                     string.Format(Exceptions.VBCompileError_InvalidLengthForFixedLengthString_Verbose, length)),
-                // a String that reads as no number (observed in MS-VBA).
-                (int)VBRuntimeErrorId.TypeMismatch => VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, location, length),
+                // a String that reads as no number (observed in MS-VBA). An empty one is not measured; a value that fails by itself is not a String.
+                (int)VBRuntimeErrorId.TypeMismatch when ConstantBindings.TextOf(session.Symbols.Resolver, named) is { Length: > 0 }
+                    => VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, location, length),
                 _ => null,
             };
     }

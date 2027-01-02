@@ -126,7 +126,7 @@ what is no length:
 |A constant whose value names one of another module|`Const K = Other.Limit + 1: … String * K`|Valid: `Other.Limit` and one more. The length itself is one name: `String * Other.Limit` is a syntax error.|
 |A constant made of one that has a declared type|`Const J As Integer = 2.5: Const K = J * 3`|Valid: `6`. `J` is `2`.|
 |A constant whose value is a fraction or a numeric `String`|`Const K = 2.5`, `Const K = "3"`|Valid: `2` and `3`, as Let-coercion to `Long` has them.|
-|A `String` that reads as no number|`Const K = "abc": … String * K`|[VBC09310](../diagnostics/vbc09310.md) _Type mismatch_|
+|A `String`, not empty, that reads as no number|`Const K = "abc": … String * K`|[VBC09310](../diagnostics/vbc09310.md) _Type mismatch_|
 |Less than 1, or more than 65526|`String * 0`, `String * 65527`, `Const K = 70000: … String * K`|[VBC09375](../diagnostics/vbc09375.md) _Invalid length for fixed-length string_|
 |A number written past 65535, or no integer|`String * 65536`, `String * 1.5`|[VBC00001](../diagnostics/vbc00001.md) _Syntax error_|
 |A name that is no constant|`String * n`, a variable|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|

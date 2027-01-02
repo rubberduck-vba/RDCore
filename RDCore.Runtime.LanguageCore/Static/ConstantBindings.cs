@@ -37,6 +37,10 @@ internal static class ConstantBindings
     public static long? LengthOf(ISymbolResolver resolver, Symbol? constant, Func<Symbol, Uri, Symbol?>? live = null)
         => NumberOf(Of(new Reading(resolver, Computes: true, live), constant, 0)) is { } number ? Integral(number) : null;
 
+    // the text of a constant that is a String, as a length reads it; none where it is none or is not known.
+    public static string? TextOf(ISymbolResolver resolver, Symbol? constant)
+        => Of(new Reading(resolver, Computes: true), constant, 0) is VBStringValue text ? (string)text.RuntimeValue.BoxedValue : null;
+
     private static VBTypedValue? Of(Reading context, Symbol? constant, int depth) => constant switch
     {
         VBLocalConstantSymbol { Value: { } value } local => LetCoerced(context, ValueOf(context, local.ParentUri, value, depth), local.ResolvedType),
@@ -134,11 +138,11 @@ internal static class ConstantBindings
         _ => null,
     };
 
-    // the text of a String, or of a whole number.
+    // the text of a String, or of a number.
     private static string? TextOf(VBTypedValue value) => value switch
     {
         VBStringValue text => (string)text.RuntimeValue.BoxedValue,
-        VBNumericTypedValue number when Integral(number.AsDouble) is { } whole && whole == number.AsDouble => whole.ToString(CultureInfo.InvariantCulture),
+        VBNumericTypedValue number => number.AsDouble.ToString(CultureInfo.InvariantCulture),
         _ => null,
     };
 
@@ -159,11 +163,16 @@ internal static class ConstantBindings
         (_, VBEnumType) => LetCoerced(context, value, VBLongType.TypeInfo),
         (null, _) => null,
         (_, null or VBUnknownType or VBVariantType) => value,
+        // a String and a Date come before the numbers' arms, which know neither. A length reads the number of a Date alone, so it stays a number.
+        (_, VBStringType) when context.Computes => TextOf(value) is { } text ? new VBStringValue(text) : null,
+        (_, VBDateType) when context.Computes => NumberOf(value) is { } serial ? new VBDoubleValue(serial) : null,
         (VBBooleanValue, VBBooleanType) => value,
         (VBNumericTypedValue number, VBBooleanType) => new VBBooleanValue(number.AsDouble != 0),
+        (_, VBBooleanType) when context.Computes => NumberOf(value) is { } truth ? new VBBooleanValue(truth != 0) : null,
+        // MS-VBAL §5.5.1.2.2: True is 255 as a Byte.
+        (VBBooleanValue, VBByteType) when context.Computes => new VBByteValue(NumberOf(value) == 0 ? byte.MinValue : byte.MaxValue),
         (VBNumericTypedValue number, _) => LetCoerced(number.AsDouble, type),
         _ when value.TypeInfo.Name == type.Name => value,
-        (_, VBStringType) when context.Computes => TextOf(value) is { } text ? new VBStringValue(text) : null,
         (not VBNumericTypedValue, _) when context.Computes && NumberOf(value) is { } read => LetCoerced(read, type),
         _ => null,
     };
