@@ -235,6 +235,28 @@ public sealed class RunAgainTests
         Assert.AreEqual("4 5 4 1", await shell.PrintedAsync(program, discards: false));
     }
 
+    // a program's own Type, named as a public one of another module: a variable put back before its Type would be laid out by the other's.
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(VBExecutionEngine.Compiled)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    public async Task AVariableOfAProgramPutBack_IsOfTheProgramsOwnType(VBExecutionEngine engine)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        using var pinned = CompiledExecution.Running(engine);
+        await using var shell = await Shell.LoadedAsync();
+        var program = Module("Program", "Private Type Pair | A(1 To 9) As Long | End Type | Private Rec As Pair | "
+            + "Public Sub Main() | Debug.Print UBound(Rec.A) | End Sub");
+        foreach (var _ in Enumerable.Range(0, 4))
+        {
+            Assert.AreEqual("9", await shell.PrintedAsync(program, discards: true));
+        }
+    }
+
     // a program defined over another has the other's names until it is discarded, and not after.
     [TestMethod]
     public async Task ANameOfAProgramThatWasDefinedOver_GoesWithTheDiscard()

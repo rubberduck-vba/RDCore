@@ -42,8 +42,7 @@ internal static class RepeatedDefinitions
         var last = box.Value;
         box.Value = null;
 
-        // a program in progress holds definitions, which change no symbol until it is over (HeldDefinitions).
-        if (session.Symbols is not SessionSymbols { HoldsStoredValues: false } symbols || request is not { Replace: true, Library: null, ModuleUri: { } module }
+        if (session.Symbols is not SessionSymbols symbols || request is not { Replace: true, Library: null, ModuleUri: { } module }
             || request.DeclareTypesOnly || request.CodeOnly || request.ParseResultJson.Length > 0)
         {
             return define();
