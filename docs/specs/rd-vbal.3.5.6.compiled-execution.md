@@ -289,6 +289,10 @@ A short member with no loop and no error handling, which holds nothing but scala
 activation at all, as a procedure of a module of that kind is. When an operation of it would fail, it gives up before anything it did can be seen, and the
 call is made again, from its start, as any other. Under a debugger, no call is made so.
 
+Such a procedure of a module may also be given records by reference, variables or elements of an array of records, when it only reads and writes their
+scalar fields. It works on a copy of the fields it uses, and writes those it assigned as it returns. It gives up as it begins when a field it
+writes has another name in the call: when it is given one record twice, a record and a record inside it, or a field that was passed by reference.
+
 Compiled code remembers where it last found an object's fields, and looks for them again for another object. An object keeps the same place for each
 field for as long as it lives, and a procedure is compiled again when its class is edited. What compiled code remembers never keeps an object alive: once
 nothing else holds the object, it is gone.

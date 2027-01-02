@@ -117,13 +117,16 @@ The length of a fixed-length `String * n` is "the data value of its `<INTEGER>` 
 its `<constant-name>` Let-coerced to declared type Long", reduced when the module is compiled, wherever it is written:
 a variable, a local, an element of an array, a field of a `Type`, the `As` clause of a `ReDim`. A `K` declared in each branch of an `#If` has the value of the
 live one (**MS-VBAL §3.4**), and a name in the value of `K` means what it means where `K` is declared (**MS-VBAL §5.6.10**). **MS-VBA** refuses
-what is no length (recorded in Excel):
+what is not a length:
 
 |Length|Example|Outcome|
 |---|---|---|
 |1 to 65526, written or given by a constant or an `Enum` member|`String * 10`, `String * &H10`, `String * Red`|Valid.|
 |A constant whose value is an expression|`Const K = 1 + 2: … String * K`|Valid: `3`.|
+|A constant whose value names one of another module|`Const K = Other.Limit + 1: … String * K`|Valid: `Other.Limit` and one more. The length itself is one name: `String * Other.Limit` is a syntax error.|
+|A constant made of one that has a declared type|`Const J As Integer = 2.5: Const K = J * 3`|Valid: `6`. `J` is `2`.|
 |A constant whose value is a fraction or a numeric `String`|`Const K = 2.5`, `Const K = "3"`|Valid: `2` and `3`, as Let-coercion to `Long` has them.|
+|A `String`, not empty, that reads as no number|`Const K = "abc": … String * K`|[VBC09310](../diagnostics/vbc09310.md) _Type mismatch_|
 |Less than 1, or more than 65526|`String * 0`, `String * 65527`, `Const K = 70000: … String * K`|[VBC09375](../diagnostics/vbc09375.md) _Invalid length for fixed-length string_|
 |A number written past 65535, or no integer|`String * 65536`, `String * 1.5`|[VBC00001](../diagnostics/vbc00001.md) _Syntax error_|
 |A name that is no constant|`String * n`, a variable|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|

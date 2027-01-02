@@ -402,7 +402,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     }
 
     private static Type[] TakenByBare(ProcedureAnalysis analysis)
-        => [typeof(CompiledActivation), typeof(int), .. analysis.MeSlot is null ? Type.EmptyTypes : [typeof(object[])], .. ParametersOf(analysis).Skip(1), typeof(long).MakeByRefType()];
+        => ProcedureEmitter.TakenByBare(ParametersOf(analysis), analysis.MeSlot is not null, analysis.AliasSlots.Count);
 
     // the form's method written into type, which is to be created; the forms it calls are written already, itself apart.
     private static void EmitBare(BareForm form, TypeBuilder type)

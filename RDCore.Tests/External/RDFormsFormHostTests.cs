@@ -612,6 +612,53 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // the focus a SetFocus moves is told to the program at its next DoEvents, in order, and not in the middle of the Unload of another form.
+    [TestMethod]
+    [DoNotParallelize]
+    public void TheFocusEventsOfAnOpenForm_WaitForDoEvents_WhenAnotherFormIsUnloaded()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(CheckBoxDocument));
+        var heard = new List<string>();
+        Recorder Of(string control) => new()
+        {
+            Handler = raised =>
+            {
+                if (raised.Name.EndsWith("Focus", StringComparison.Ordinal))
+                {
+                    heard.Add($"{control} {raised.Name}");
+                }
+            }
+        };
+        void Focus(object control) => host.Server.Invoke(control, "SetFocus", AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture);
+
+        try
+        {
+            host.Show(form, modal: false);
+            host.DoEvents();
+            var (check, text) = (Get(host, form, "Check1")!, Get(host, form, "Text1")!);
+            Focus(check);
+            host.DoEvents();
+            host.Server.Advise(check, Of("Check1"));
+            host.Server.Advise(text, Of("Text1"));
+            host.Hold(true);
+
+            Focus(text);
+            host.Destroy(host.Create(PortedForm(CheckBoxDocument)));
+            Focus(check);
+            host.Destroy(host.Create(PortedForm(CheckBoxDocument)));
+            Assert.AreEqual("", string.Join(", ", heard), "raised inside Unload");
+
+            host.DoEvents();
+            Assert.AreEqual("Check1 LostFocus, Text1 GotFocus, Text1 LostFocus, Check1 GotFocus", string.Join(", ", heard));
+        }
+        finally
+        {
+            host.Hold(false);
+            host.Destroy(form);
+        }
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public void AnRDFormsFormsTextBox_RaisesChanged_ToItsProgram()

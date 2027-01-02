@@ -566,25 +566,34 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // what each element of an array of records given by reference to a call is held in, by the argument: the array it is found in, which the call locks,
-    // and its cell, which the callee's parameter is a second name for (ElementAliasNode).
-    private readonly Dictionary<ElementAliasNode, (LocalBuilder Array, LocalBuilder Cell)> _elementAliases = new(ReferenceEqualityComparer.Instance);
+    // what each element of an array of records given by reference to a call is held in, by the argument: the array it is found in, which the call locks, its
+    // flat index there, and its cell, which the callee's parameter is a second name for (ElementAliasNode).
+    private readonly Dictionary<ElementAliasNode, (LocalBuilder Array, LocalBuilder Index, LocalBuilder Cell)> _elementAliases = new(ReferenceEqualityComparer.Instance);
 
-    // the element found once, where the argument is evaluated, and its cell (CompiledActivation.AliasOfElement). None found, or no cell given, is the
-    // interpreter's, which raises error 9 or makes the call.
+    // the element found once, where the argument is evaluated: its array and its flat index, all a call made with no activation is given. None found is the
+    // interpreter's, which raises error 9.
     private Operand EmitElementAlias(ElementAliasNode alias, Label failure)
     {
         var array = EmitElementOf(alias.Array, alias.Subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: false, out var index);
-        var cell = _il.DeclareLocal(typeof(object));
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldloc, array);
-        _il.Emit(OpCodes.Ldloc, index!);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AliasOfElement))!);
-        _il.Emit(OpCodes.Stloc, cell);
-        _il.Emit(OpCodes.Ldloc, cell);
-        _il.Emit(OpCodes.Brfalse, Fail(failure));
-        _elementAliases[alias] = (array, cell);
+        _elementAliases[alias] = (array, index!, _il.DeclareLocal(typeof(object)));
         return default;
+    }
+
+    // the cells of the elements found for a call that has an activation (CompiledActivation.AliasOfElement). None given is the interpreter's, which makes the
+    // call.
+    private void EmitElementAliasCells(CallStep call, Label failure)
+    {
+        foreach (var alias in call.Arguments.OfType<ElementAliasNode>())
+        {
+            var (array, index, cell) = _elementAliases[alias];
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldloc, array);
+            _il.Emit(OpCodes.Ldloc, index);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AliasOfElement))!);
+            _il.Emit(OpCodes.Stloc, cell);
+            _il.Emit(OpCodes.Ldloc, cell);
+            _il.Emit(OpCodes.Brfalse, Fail(failure));
+        }
     }
 
     // whether a step is a call given an element of an array of records by reference, that runs nothing of the program before it is made: a call or a New among

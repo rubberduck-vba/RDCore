@@ -439,6 +439,20 @@ public static class ConstantExpressionStaticSemantics
 
     // `Color.Red`, or `Module1.Color.Red`: a member of the enumeration the owner names.
     private static bool IsMemberOfEnumeration(ISymbolResolver resolver, Uri scope, ExpressionNode owner, string name)
+        => EnumerationOf(resolver, scope, owner) is { } enumeration
+            && enumeration.Members.Any(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    // the constant a qualified name means: `Module1.K`, `Color.Red` or `Module1.Color.Red`.
+    internal static Symbol? QualifiedConstantOf(ISymbolResolver resolver, Uri scope, MemberAccessExpressionNode access) => access.Owner is not { } owner
+        ? null
+        : resolver.NamespaceOf(owner, scope) is { } qualifier
+            ? resolver.ResolveMember(qualifier, access.Member, scope).Symbol
+            : EnumerationOf(resolver, scope, owner)?.Members
+                .FirstOrDefault(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)) is { } listed
+                    ? Declared(resolver, listed) ?? listed
+                    : null;
+
+    private static VBEnumType? EnumerationOf(ISymbolResolver resolver, Uri scope, ExpressionNode owner)
     {
         var named = owner switch
         {
@@ -448,8 +462,7 @@ public static class ConstantExpressionStaticSemantics
             _ => null,
         };
 
-        return named is VBEnumMemberSymbol { ResolvedType: VBEnumType enumeration }
-            && enumeration.Members.Any(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase));
+        return named is VBEnumMemberSymbol { ResolvedType: VBEnumType enumeration } ? enumeration : null;
     }
 
     private static string? Describe(ExpressionNode expression) => expression switch
