@@ -9,7 +9,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A call compiled code makes of a small member of a class with no activation of it, on a variable, through an interface, on a class's default instance or
 /// on the object of a <c>With</c> block: what the program prints and the error it raises are what they are when the interpreter runs it. The first time
-/// a member is called on an object, it is called as any other is.
+/// compiled code calls a member on an object, whichever object, it calls it as any other.
 /// </summary>
 [TestClass]
 public sealed class CompiledBareMemberCallTests

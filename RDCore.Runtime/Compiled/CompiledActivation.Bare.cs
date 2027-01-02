@@ -136,9 +136,9 @@ public sealed partial class CompiledActivation
     private BareMember?[]? _bareMembers;
 
     // the member a call was last made of with no activation, and the object it was made on: both are found again when the object is another, when anything a
-    // call made directly depends on changed - a class defined again among it (DirectEntryEpoch) - or when the program has other bodies. The object is known by
-    // its identity, which no other is ever given, and is not kept: of it, the call has its slots, which it empties when it is destroyed (ObjectInstance.Slots),
-    // and the cells of a few scalars.
+    // call made directly depends on changed (a class defined again among it, DirectEntryEpoch), when the program has other bodies, when the form is no longer
+    // tried or when a field is no longer held in the cell found. The object is known by its identity, which no other is ever given, and is not kept: of it, the
+    // call has its slots, which it empties when it is destroyed (ObjectInstance.Slots), and the cells of a few scalars.
     private sealed class BareMember
     {
         public VBRuntimeObjectId Object;
@@ -207,8 +207,8 @@ public sealed partial class CompiledActivation
     }
 
     // the member the call invokes on the object, its form ready to be called, and the cells of the object's fields the form reaches, kept for the next call;
-    // none when this call is not made so. One whose member, or whose object, is not one to call so is counted (CompiledCallee.BareRefusals), and not one that
-    // may be yet: a member whose first calls are still to be made, or that no compiled code called before.
+    // none when this call is not made so. One whose member, or whose object, is not one to call so is counted (CompiledCallee.BareRefusals). One that may be
+    // yet is not counted: a member whose first calls are still to be made, or that no compiled code called before.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private BareMember? FindBareMember(int callee, VBRuntimeObjectId target)
     {

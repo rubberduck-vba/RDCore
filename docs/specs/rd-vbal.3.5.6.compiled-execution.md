@@ -285,6 +285,10 @@ member returns, even when the last variable that held it lets go of it meanwhile
 interpreter would do it. The activation gets the frame the interpreter would have made as soon as anything needs it: an error, a statement the
 interpreter runs, another object's `Class_Terminate`. Under a debugger, every member gets its frame when it is called.
 
+A short member with no loop and no error handling, which holds nothing but scalar parameters, locals, fields of `Me` and result, may be called with no
+activation at all, as a procedure of a module of that kind is. When an operation of it would fail, it gives up before anything it did can be seen, and the
+call is made again, from its start, as any other. Under a debugger, no call is made so.
+
 Compiled code remembers where it last found an object's fields, and looks for them again for another object. An object keeps the same place for each
 field for as long as it lives, and a procedure is compiled again when its class is edited. What compiled code remembers never keeps an object alive: once
 nothing else holds the object, it is gone.

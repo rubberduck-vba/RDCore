@@ -14,9 +14,9 @@ internal sealed partial class ProcedureEmitter
     private int FirstBareParameter => _analysis.MeSlot is null ? 2 : 3;
 
     /// <summary>
-    /// Writes the bare form of a procedure (<see cref="BareForm.Method"/>): given the activation that makes the call, the places left on the call stack, the
-    /// parameters as the typed entry has them, and the address of the answer, a floating-point one by its bits. It returns <see langword="false"/> when it
-    /// gives up.
+    /// Writes the bare form of a procedure (<see cref="BareForm.Method"/>): given the activation that makes the call, the places left on the call stack, of a
+    /// member of a class the cells of the fields of <c>Me</c> it reaches, the parameters as the typed entry has them, and the address of the answer, a
+    /// floating-point one by its bits. It returns <see langword="false"/> when it gives up.
     /// </summary>
     /// <param name="analysis">The procedure, which has such a form (<see cref="BareCallees.IsBare"/>).</param>
     /// <param name="directs">For each callee of the analysis, the compiled procedure the body calls through its typed entry, or none.</param>

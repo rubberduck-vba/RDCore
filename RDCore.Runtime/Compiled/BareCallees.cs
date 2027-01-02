@@ -5,8 +5,9 @@ using System.Reflection;
 namespace RDCore.Runtime.Compiled;
 
 /// <summary>
-/// The second compiled form of a small procedure, called with no activation: a method that works on its arguments and its variables alone, and gives up
-/// wherever the typed entry would leave compiled code (<see cref="BareCallees"/>). The call that gave up is made again, from its start, as any call is.
+/// The second compiled form of a small procedure, called with no activation: a method that works on its arguments and its variables alone (of a member of a
+/// class, on the cells of its scalar fields too), and gives up wherever the typed entry would leave compiled code (<see cref="BareCallees"/>). The call that
+/// gave up is made again, from its start, as any call is.
 /// </summary>
 /// <param name="procedure">The procedure.</param>
 /// <param name="list">The body it is compiled from.</param>
