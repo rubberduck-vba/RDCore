@@ -86,6 +86,43 @@ public sealed class CollectionClassTests
         => CollectionAssert.AreEqual(new[] { "9" },
             await RunAsync("Dim c As New Collection", "c.Add 1, \"k\"", "c.Remove \"k\"", "c.Add 9, \"k\"", "Debug.Print c(\"k\")"));
 
+    // a key is the same key in a collection of three members as in one of twenty, where it is looked for another way: StrComp(a, b, vbTextCompare) says which.
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(20)]
+    public async Task AKey_IsTheOneTextComparisonCallsEqual_HoweverManyMembersThereAre(int others)
+        => CollectionAssert.AreEqual(new[] { "1 1 2 3 4 4 5 1 6", "457 457 457 457 457 5", "0" },
+            await RunAsync("Dim c As New Collection, i As Long, n As Long, e As String",
+                $"For i = 1 To {others}", "c.Add 0, \"other\" & i", "c.Add 0", "Next",
+                "c.Add 1, \"Cafe\"", "c.Add 2, \"Caf\" & ChrW(233)", "c.Add 3, \"Stra\" & ChrW(223) & \"e\"", "c.Add 4, \"\"", "c.Add 5, \"ae\"", "c.Add 6, \"12\"",
+                "Debug.Print c(\"Cafe\") & \" \" & c(\"CAFE\") & \" \" & c(\"CAF\" & ChrW(201)) & \" \" & c(\"STRASSE\") & \" \" & c(\"\") & \" \" & c(vbNullString) & \" \" & c(ChrW(230)) & \" \" & c(ChrW(&HFF23) & \"afe\") & \" \" & c(\"12\")",
+                "n = c.Count", "On Error Resume Next",
+                "c.Add 9, \"cafe\": e = Err.Number: Err.Clear", "c.Add 9, ChrW(&HFF23) & \"afe\": e = e & \" \" & Err.Number: Err.Clear",
+                "c.Add 9, \"strasse\": e = e & \" \" & Err.Number: Err.Clear", "c.Add 9, \"\": e = e & \" \" & Err.Number: Err.Clear",
+                "c.Add 9, ChrW(198): e = e & \" \" & Err.Number: Err.Clear", "n = n + c(\"Caf\"): e = e & \" \" & Err.Number: Err.Clear",
+                "Debug.Print e", "Debug.Print c.Count - n"));
+
+    // of every two texts of a list of those a culture has rules for, one is found by the other, among many members, when StrComp says they are equal, and only then.
+    [TestMethod]
+    public async Task AKeyAmongManyMembers_IsFound_ExactlyWhenStrCompCallsItEqual()
+        => CollectionAssert.AreEqual(new[] { "0 True" },
+            await RunAsync("Dim t As Variant, c As Collection, i As Long, j As Long, k As Long, found As Boolean, wrong As Long, same As Long",
+                "t = Array(\"\", ChrW(173), \"co-op\", \"coop\", \"co\" & ChrW(173) & \"op\", \"CO-OP\", \"i\", \"I\", ChrW(304), ChrW(305), ChrW(233), \"e\" & ChrW(769), \"E\" & ChrW(769), \"e\", ChrW(&HFF45), ChrW(12354), ChrW(12450), ChrW(&HFF71), \" \", ChrW(160), \"a b\", \"ab\", ChrW(0), \"a\" & ChrW(0), \"a\", ChrW(8203), ChrW(931), ChrW(962), ChrW(963))",
+                "On Error Resume Next", "For i = 0 To UBound(t)", "Set c = New Collection", "For k = 1 To 12", "c.Add 0, \"other\" & k", "Next", "c.Add 1, t(i)",
+                "For j = 0 To UBound(t)", "Err.Clear", "k = c(t(j))", "found = (Err.Number = 0)",
+                "If found <> (StrComp(t(i), t(j), vbTextCompare) = 0) Then wrong = wrong + 1", "If found And i <> j Then same = same + 1", "Next", "Next",
+                "Debug.Print wrong & \" \" & (same > 0)"));
+
+    // a collection of many members finds each by its key after others were added beside it or removed, a key that was removed is free, and one in use is not.
+    [TestMethod]
+    public async Task AKeyOfManyMembers_IsItsOwnMembers_AfterOthersAreAddedAndRemoved()
+        => CollectionAssert.AreEqual(new[] { "20", "5 12 0", "100 101 5 13 102", "457 20" },
+            await RunAsync("Dim c As New Collection, i As Long", "For i = 1 To 20", "c.Add i, \"k\" & i", "Next", "Debug.Print c(\"K20\")",
+                "On Error Resume Next", "c.Remove \"K12\"", "i = 0", "i = c(\"k12\")", "Debug.Print Err.Number & \" \" & c(\"k13\") - 1 & \" \" & i", "Err.Clear",
+                "c.Add 100, \"K12\", \"k1\"", "c.Add 101, , , \"k5\"", "c.Remove 2", "c.Add 102, \"K1\"",
+                "Debug.Print c(1) & \" \" & c(6) & \" \" & c(\"k5\") & \" \" & c(\"k13\") & \" \" & c(\"k1\")",
+                "c.Remove 3", "c.Add 0, \"k12\"", "Debug.Print Err.Number & \" \" & c.Count"));
+
     [TestMethod]
     public async Task Collections_AreEachTheirOwn()
         => CollectionAssert.AreEqual(new[] { "1", "0" },

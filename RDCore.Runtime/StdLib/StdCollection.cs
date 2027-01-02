@@ -36,11 +36,97 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     private const string CollectionClass = "Collection";
 
     // the value is what the member is; the cell holds it, and is what the objects in it are held by.
-    private sealed record Member(string? Key, VBTypedValue Value, IBindingHandle Cell);
+    private sealed class Member(string? key, VBTypedValue value, IBindingHandle cell)
+    {
+        public string? Key { get; } = key;
+        public VBTypedValue Value { get; } = value;
+        public IBindingHandle Cell { get; } = cell;
+    }
 
+    // the members in order, and by key. Two keys are the same key when StrComp(a, b, vbTextCompare) is 0, whatever the module's Option Compare. No two members
+    // have the same key, and the session's culture is one for its whole life, so a member whose key has the very characters of the one looked for is the only
+    // member that has it: it is looked for first, which compares no text by the culture.
     private sealed class Members
     {
+        // up to this many members, a key is compared with each in turn.
+        private const int MostCompared = 8;
+
         public List<Member> Items { get; } = [];
+
+        // the members that have a key, by its characters and as text is compared: made when a key is first looked for among more than MostCompared members, and
+        // kept in step with the members from then on.
+        private Dictionary<string, Member>? _byCharacters;
+        private Dictionary<string, Member>? _byText;
+
+        public int PositionOf(Member member) => Items.FindIndex(own => ReferenceEquals(own, member));
+
+        // the member that has the key, or none.
+        public Member? Find(string key, IRuntimeSession session)
+        {
+            if (_byText is null && Items.Count > MostCompared)
+            {
+                _byCharacters = new(StringComparer.Ordinal);
+                _byText = new(session.StringComparisonIn(OptionCompare.Text).Comparer);
+                Items.ForEach(AddKey);
+            }
+
+            if (_byText is not null)
+            {
+                return _byCharacters!.GetValueOrDefault(key) ?? _byText.GetValueOrDefault(key);
+            }
+
+            foreach (var member in Items)
+            {
+                if (string.Equals(member.Key, key, StringComparison.Ordinal))
+                {
+                    return member;
+                }
+            }
+
+            var rules = session.StringComparisonIn(OptionCompare.Text);
+            foreach (var member in Items)
+            {
+                if (member.Key is { } own && rules.Compare(own, key) == 0)
+                {
+                    return member;
+                }
+            }
+
+            return null;
+        }
+
+        // the key of the member, if it has one, is no other member's (Find).
+        public void Insert(int position, Member member)
+        {
+            Items.Insert(position, member);
+            AddKey(member);
+        }
+
+        public void RemoveAt(int position)
+        {
+            if (_byText is not null && Items[position].Key is { } key)
+            {
+                _byCharacters!.Remove(key);
+                _byText.Remove(key);
+            }
+
+            Items.RemoveAt(position);
+        }
+
+        public void Clear()
+        {
+            Items.Clear();
+            (_byCharacters, _byText) = (null, null);
+        }
+
+        private void AddKey(Member member)
+        {
+            if (_byText is not null && member.Key is { } key)
+            {
+                _byCharacters!.Add(key, member);
+                _byText.Add(key, member);
+            }
+        }
     }
 
     private readonly IRuntimeSession session;
@@ -77,7 +163,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
         }
 
         var released = members.Items.ToArray();
-        members.Items.Clear();
+        members.Clear();
         foreach (var member in released)
         {
             ObjectReferences.Release(session, member.Cell);
@@ -101,14 +187,23 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             return RuntimeSemanticsEvaluationResult<VBVariantValue>.InternalError();
         }
 
-        return Locate(members, index, out var position) is { } error
+        var given = Unwrapped(index);
+        if (given is VBStringValue key && members.Find(key.Value, session) is { } keyed)
+        {
+            return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(keyed.Value));
+        }
+
+        return Locate(members, given, out var position) is { } error
             ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(error)
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(members.Items[position].Value));
     }
 
-    // the keys the reader stamps on the library's Count and Item (SymbolProperties.ExternalTarget).
+    // the keys the reader stamps on the members compiled code calls (SymbolProperties.ExternalTarget).
     internal static readonly string CountKey = StdLibSymbolReader.ExternalTargetOf(typeof(IStdCollectionClass), nameof(IStdCollectionClass.Count));
     internal static readonly string ItemKey = StdLibSymbolReader.ExternalTargetOf(typeof(IStdCollectionClass), nameof(IStdCollectionClass.Item));
+
+    internal static readonly string AddKey = StdLibSymbolReader.ExternalTargetOf(typeof(IStdCollectionClass), nameof(IStdCollectionClass.Add));
+    internal static readonly string RemoveKey = StdLibSymbolReader.ExternalTargetOf(typeof(IStdCollectionClass), nameof(IStdCollectionClass.Remove));
 
     // Count and Item as compiled code calls them without the dispatcher (CompiledActivation.CallLibraryMember): the same members, given the object they are
     // on and what the call is given, where the dispatcher marshals the arguments as values and tells the implementation which object is its Receiver. None
@@ -175,8 +270,32 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     {
         var members = MembersOf(collection);
         handled = members is not null;
-        return members is not null && PositionOf(members, key ?? string.Empty) is var position and >= 0 ? members.Items[position].Value : null;
+        return members?.Find(key ?? string.Empty, session)?.Value;
     }
+
+    // Add and Remove as compiled code calls them (CompiledActivation.AddToCollection, RemoveFromCollection), given the values of the arguments, null for one
+    // left out: whether the call was made. One that raises an error changed nothing, and neither did one that would run code of the program: the interpreter
+    // makes it then, whole. An object that is a position or a key is the value of its default member, which is such code; what was given a missing argument is
+    // the dispatcher's to fill.
+    internal bool TryAdd(IObjectInstance collection, VBTypedValue item, VBTypedValue? key, VBTypedValue? before, VBTypedValue? after)
+        => IsReadAsItIs(key) && IsReadAsItIs(before) && IsReadAsItIs(after)
+            && (MembersOf(collection) ?? MembersMadeFor(collection)) is var members
+            && AddTo(members, item, key, before, after) is null;
+
+    // runsCode says whether letting go of what a member holds runs code.
+    internal bool TryRemove(IObjectInstance collection, VBTypedValue index, Func<ObjectReferences.Held, bool> runsCode)
+    {
+        if (!IsReadAsItIs(index) || MembersOf(collection) is not { } members || Locate(members, index, out var position) is not null
+            || runsCode(ObjectReferences.HeldIn(session, members.Items[position].Cell)))
+        {
+            return false;
+        }
+
+        RemoveFrom(members, position);
+        return true;
+    }
+
+    private static bool IsReadAsItIs(VBTypedValue? argument) => argument is not (VBObjectValue or VBMissingValue);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Add(VBVariantValue item, VBVariantValue? key = default, VBVariantValue? before = default, VBVariantValue? after = default)
@@ -186,56 +305,56 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        var value = Unwrapped(item);
+        return AddTo(members, Unwrapped(item), Given(key), Given(before), Given(after)) is { } error
+            ? RuntimeSemanticsEvaluationResult.Error(error)
+            : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+    }
+
+    // the member added, or the error that says why it was not, with nothing changed.
+    private IVBRaisableError? AddTo(Members members, VBTypedValue value, VBTypedValue? key, VBTypedValue? before, VBTypedValue? after)
+    {
         if (value is VBUserDefinedTypeValue)
         {
             // "Only user-defined types defined in public object modules can be coerced to or from a variant": the one case of a member that is no value.
-            return Fail(VBRuntimeErrorId.TypeMismatch, "A user-defined type cannot be a member of a collection.");
+            return Error(VBRuntimeErrorId.TypeMismatch, "A user-defined type cannot be a member of a collection.");
         }
 
         string? keyText = null;
-        if (Given(key) is { } given)
+        if (key is not null)
         {
-            if (given is not VBStringValue text)
+            if (key is not VBStringValue text)
             {
-                return Fail(VBRuntimeErrorId.TypeMismatch, "The key of a member is a String.");
+                return Error(VBRuntimeErrorId.TypeMismatch, "The key of a member is a String.");
             }
 
             keyText = text.Value;
-            if (PositionOf(members, keyText) >= 0)
+            if (members.Find(keyText, session) is not null)
             {
-                return Fail(VBRuntimeErrorId.KeyAlreadyAssociatedWithAnElementOfCollection, $"The key '{keyText}' is already in use.");
+                return Error(VBRuntimeErrorId.KeyAlreadyAssociatedWithAnElementOfCollection, $"The key '{keyText}' is already in use.");
             }
         }
 
         // "Either a Before position or an After position can be specified, but not both."
-        if (Given(before) is not null && Given(after) is not null)
+        if (before is not null && after is not null)
         {
-            return Fail(VBRuntimeErrorId.InvalidProcedureCallOrArgument, "Before and After cannot both be given.");
+            return Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, "Before and After cannot both be given.");
         }
 
         var insertAt = members.Items.Count;
-        if (Given(before) is not null)
+        if ((before ?? after) is { } beside)
         {
-            if (Locate(members, before!, out insertAt) is { } error)
+            if (Locate(members, beside, out insertAt) is { } error)
             {
-                return RuntimeSemanticsEvaluationResult.Error(error);
-            }
-        }
-        else if (Given(after) is not null)
-        {
-            if (Locate(members, after!, out insertAt) is { } error)
-            {
-                return RuntimeSemanticsEvaluationResult.Error(error);
+                return error;
             }
 
-            insertAt++;
+            insertAt += after is null ? 0 : 1;
         }
 
         // a member is the collection's own copy of what it was given, held in a cell of its own as an element is (an array is stored boxed).
         var (copied, cell) = ObjectReferences.Keep(session, value);
-        members.Items.Insert(insertAt, new Member(keyText, copied, cell));
-        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+        members.Insert(insertAt, new Member(keyText, copied, cell));
+        return null;
     }
 
     /// <inheritdoc/>
@@ -246,15 +365,20 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        if (Locate(members, index, out var position) is { } error)
+        if (Locate(members, Unwrapped(index), out var position) is { } error)
         {
             return RuntimeSemanticsEvaluationResult.Error(error);
         }
 
-        var removed = members.Items[position];
-        members.Items.RemoveAt(position);
-        ObjectReferences.Release(session, removed.Cell);
+        RemoveFrom(members, position);
         return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+    }
+
+    private void RemoveFrom(Members members, int position)
+    {
+        var removed = members.Items[position];
+        members.RemoveAt(position);
+        ObjectReferences.Release(session, removed.Cell);
     }
 
     /// <inheritdoc/>
@@ -276,10 +400,9 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // position at all, and any is an invalid argument, as MS-VBA has it: c(1), c.Item(1), c(0) and c.Remove 1 of an empty one raise 5, where a position
     // past the end of one that has members raises 9 (observed in Excel). An object is the value of its default member: c(Range("A1")) is the fifth member
     // where the cell holds 5 (observed in Excel). Nothing, and an object with no default member, are neither a position nor a key.
-    private IVBRaisableError? Locate(Members members, VBVariantValue index, out int position)
+    private IVBRaisableError? Locate(Members members, VBTypedValue given, out int position)
     {
         position = -1;
-        var given = Unwrapped(index);
         if (given is VBObjectValue reference && ObjectDefaultMember.Call(session, reference) is { } called)
         {
             var read = called is { IsSuccess: true, Result: { } returned } ? ObjectDefaultMember.ValueOf(session, returned) : called;
@@ -295,8 +418,13 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
         {
             case VBStringValue text:
                 var key = text.Value;
-                position = PositionOf(members, key);
-                return position >= 0 ? null : Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, $"There is no member with the key '{key}'.");
+                if (members.Find(key, session) is not { } keyed)
+                {
+                    return Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, $"There is no member with the key '{key}'.");
+                }
+
+                position = members.PositionOf(keyed);
+                return null;
 
             case VBNumericTypedValue number:
                 var ordinal = (long)Math.Round(number.AsDouble, MidpointRounding.ToEven);
@@ -320,32 +448,6 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             default:
                 return Error(VBRuntimeErrorId.TypeMismatch, "A member is reached by its position, or by its key.");
         }
-    }
-
-    // the position of the member that has the key, or -1: keys are the same key when StrComp(a, b, vbTextCompare) is 0, whatever the module's Option Compare.
-    // Add takes no key that is the same as one there, and the session's culture is one for its whole life, so a member whose key has the very characters of
-    // the one looked for is the only member that has it: it is looked for first, which compares no text by the culture.
-    private int PositionOf(Members members, string key)
-    {
-        var items = members.Items;
-        for (var position = 0; position < items.Count; position++)
-        {
-            if (string.Equals(items[position].Key, key, StringComparison.Ordinal))
-            {
-                return position;
-            }
-        }
-
-        var rules = session.StringComparisonIn(OptionCompare.Text);
-        for (var position = 0; position < items.Count; position++)
-        {
-            if (items[position].Key is { } own && rules.Compare(own, key) == 0)
-            {
-                return position;
-            }
-        }
-
-        return -1;
     }
 
     // an optional argument that is not there arrives as nothing (the dispatcher turns Missing into nothing); an Empty that was passed is given, as it is
@@ -377,17 +479,10 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
         members = null!;
         return Receiver is { } receiver
             && session.Symbols.TryGetInstance(receiver, out var instance)
-            && (_members.TryGetValue(instance, out members!) || TryCreate(instance, out members));
+            && (members = MembersMadeFor(instance)) is not null;
     }
 
-    private bool TryCreate(IObjectInstance instance, out Members members)
-    {
-        members = _members.GetValue(instance, _ => new Members());
-        return true;
-    }
-
-    private static RuntimeSemanticsEvaluationResult Fail(VBRuntimeErrorId id, string verbose)
-        => RuntimeSemanticsEvaluationResult.Error(Error(id, verbose));
+    private Members MembersMadeFor(IObjectInstance collection) => _members.GetValue(collection, static _ => new Members());
 
     private static VBRuntimeErrorInfo Error(VBRuntimeErrorId id, string verbose) => VBRuntimeErrorInfo.For(id, default, verbose);
 }
