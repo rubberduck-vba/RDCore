@@ -56,6 +56,11 @@ public sealed class ConstantDeclarationOrderTests
     [DataRow("Private Type R ;; F(1 To K) As Long ;; End Type ;; Private Const K = 3", Required + "|K|F(1 To K) As Long", DisplayName = "EM9")]
     [DataRow("Private S As String * K ;; Private Const K = 3", Required + "|As String * K|Private S As String * K", DisplayName = "EMA")]
     [DataRow("Private Type R ;; S As String * K ;; End Type ;; Private Const K = 3", Required + "|As String * K|S As String * K", DisplayName = "EP3")]
+    [DataRow("Private M(1 To Top) As Long ;; Private Enum E ;; Top = 3 ;; End Enum", Required + "|Top|Private M(1 To Top) As Long", DisplayName = "an array above the Enum that sizes it")]
+    [DataRow("Private Type R ;; F(1 To Top) As Long ;; End Type ;; Private Enum E ;; Top = 3 ;; End Enum", Required + "|Top|F(1 To Top) As Long",
+        DisplayName = "a field above the Enum that sizes it")]
+    [DataRow("Private S As String * Top ;; Private Enum E ;; Top = 3 ;; End Enum", Required + "|As String * Top|Private S As String * Top",
+        DisplayName = "a String above the Enum that sizes it")]
     [DataRow("Enum E ;; #If Mac Then ;; A = B ;; #Else ;; A = B ;; #End If ;; B = 5 ;; End Enum", Required + "|B|A = B",
         DisplayName = "a member written in both branches, reported once")]
     [DataRow("Public Enum E1 ;; A1 = K1 ;; End Enum ;; Public Const K1 As Long = 5", Required + "|K1|A1 = K1", DisplayName = "EN1")]
