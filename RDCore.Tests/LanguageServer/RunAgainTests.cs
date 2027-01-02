@@ -235,12 +235,18 @@ public sealed class RunAgainTests
         Assert.AreEqual("4 5 4 1", await shell.PrintedAsync(program, discards: false));
     }
 
-    // a program's own Type, named as a public one of another module: a variable put back before its Type would be laid out by the other's.
+    // what a program declares, named as what another module has public: its variables are laid out by its own, at each run, and no run but the first compiles.
     [TestMethod]
     [DoNotParallelize]
-    [DataRow(VBExecutionEngine.Compiled)]
-    [DataRow(VBExecutionEngine.Interpreter)]
-    public async Task AVariableOfAProgramPutBack_IsOfTheProgramsOwnType(VBExecutionEngine engine)
+    [DataRow(VBExecutionEngine.Compiled, "Private Type Pair | A(1 To 9) As Long | End Type | Private Rec As Pair", "UBound(Rec.A)", "9", DisplayName = "a record, Compiled")]
+    [DataRow(VBExecutionEngine.Interpreter, "Private Type Pair | A(1 To 9) As Long | End Type | Private Rec As Pair", "UBound(Rec.A)", "9", DisplayName = "a record, Interpreter")]
+    [DataRow(VBExecutionEngine.Compiled, "Private Const Limit As Long = 9 | Private Type Pair | A(1 To Limit) As Long | End Type | Private Rec As Pair", "UBound(Rec.A)", "9", DisplayName = "a record sized by a constant, Compiled")]
+    [DataRow(VBExecutionEngine.Interpreter, "Private Const Limit As Long = 9 | Private Type Pair | A(1 To Limit) As Long | End Type | Private Rec As Pair", "UBound(Rec.A)", "9", DisplayName = "a record sized by a constant, Interpreter")]
+    [DataRow(VBExecutionEngine.Compiled, "Private Enum Sizes | Most = 9 | End Enum | Private Const Limit As Long = Most | Private Type Inner | A(1 To Limit) As Long | S As String * Limit | End Type | Private Type Pair | I As Inner | End Type | Private Recs(1 To Limit) As Pair", "UBound(Recs); UBound(Recs(9).I.A); Len(Recs(9).I.S)", "9 9 9", DisplayName = "records in records, by a constant that is an enum's, Compiled")]
+    [DataRow(VBExecutionEngine.Interpreter, "Private Enum Sizes | Most = 9 | End Enum | Private Const Limit As Long = Most | Private Type Inner | A(1 To Limit) As Long | S As String * Limit | End Type | Private Type Pair | I As Inner | End Type | Private Recs(1 To Limit) As Pair", "UBound(Recs); UBound(Recs(9).I.A); Len(Recs(9).I.S)", "9 9 9", DisplayName = "records in records, by a constant that is an enum's, Interpreter")]
+    [DataRow(VBExecutionEngine.Compiled, "Private Const Limit As Long = 9 | Private Enum Sizes | Most = Limit | End Enum | Private Const More As Long = Most + 1 | Private Few(1 To Most) As Long | Private Many(1 To More) As String | Private Text As String * Most", "UBound(Few); UBound(Many); Len(Text)", "9 10 9", DisplayName = "arrays and a String, by an enum that is a constant's, Compiled")]
+    [DataRow(VBExecutionEngine.Interpreter, "Private Const Limit As Long = 9 | Private Enum Sizes | Most = Limit | End Enum | Private Const More As Long = Most + 1 | Private Few(1 To Most) As Long | Private Many(1 To More) As String | Private Text As String * Most", "UBound(Few); UBound(Many); Len(Text)", "9 10 9", DisplayName = "arrays and a String, by an enum that is a constant's, Interpreter")]
+    public async Task AVariableOfAProgramPutBack_IsLaidOutByTheProgramsOwnDeclarations(VBExecutionEngine engine, string declarations, string prints, string printed)
     {
         if (engine is VBExecutionEngine.Compiled)
         {
@@ -248,13 +254,18 @@ public sealed class RunAgainTests
         }
 
         using var pinned = CompiledExecution.Running(engine);
-        await using var shell = await Shell.LoadedAsync();
-        var program = Module("Program", "Private Type Pair | A(1 To 9) As Long | End Type | Private Rec As Pair | "
-            + "Public Sub Main() | Debug.Print UBound(Rec.A) | End Sub");
-        foreach (var _ in Enumerable.Range(0, 4))
+        await using var shell = await Shell.LoadedAsync(Module("Rules", "Public Const Limit As Long = 3 | Public Const More As Long = 4 | "
+            + "Public Enum Sizes | Most = 2 | End Enum | Public Type Inner | N As Integer | End Type | Public Type Pair | A(1 To 2) As Long | End Type"));
+        var program = Module("Program", $"{declarations} | Public Sub Main() | Debug.Print {prints} | End Sub");
+        var runs = new List<string> { await shell.PrintedAsync(program, discards: true) };
+        shell.Listen();
+        foreach (var _ in Enumerable.Range(0, 3))
         {
-            Assert.AreEqual("9", await shell.PrintedAsync(program, discards: true));
+            runs.Add(await shell.PrintedAsync(program, discards: true));
         }
+
+        Assert.AreEqual(string.Join(" / ", Enumerable.Repeat(printed, 4)), string.Join(" / ", runs));
+        Assert.IsEmpty(shell.Compiled);
     }
 
     // a program defined over another has the other's names until it is discarded, and not after.

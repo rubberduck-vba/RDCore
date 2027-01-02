@@ -43,9 +43,7 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
     /// <param name="symbols">The symbols of the session.</param>
     internal (int Undefined, UnloadedModule Unloaded) UnloadToRestore(Uri moduleUri, SessionSymbols symbols)
     {
-        // put back, a variable is given its storage as soon as it is defined, laid out by the Type its name finds then: the Types and Enums are
-        // put back first, as a definition defines them.
-        Symbol[] declared = [.. symbols.DeclaredIn(moduleUri).OrderBy(symbol => IsOfAType(symbol) ? 0 : 1)];
+        var declared = symbols.DeclaredIn(moduleUri);
         var scopes = symbols.Scopes;
         // the code is put back with the model of it: code still being evaluated is loaded, and evaluated, again.
         var model = image.Semantics.EvaluatedOf(moduleUri);
@@ -66,12 +64,7 @@ public sealed class ModuleUnloader(IRuntimeSession session, ProgramImage image)
             return false;
         }
 
-        foreach (var symbol in module.Symbols)
-        {
-            _ = symbols.TryDefine(symbol, symbol.ScopeKind);
-        }
-
-        symbols.Table.Restore(module.Scopes);
+        symbols.DefineAgain(module.Symbols, module.Scopes);
         image.Restore(module.Module, module.Code, symbols.Version);
         if (module.Code.Request is not null)
         {
