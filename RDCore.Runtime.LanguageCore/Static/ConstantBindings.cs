@@ -37,19 +37,9 @@ internal static class ConstantBindings
     public static long? LengthOf(ISymbolResolver resolver, Symbol? constant, Func<Symbol, Uri, Symbol?>? live = null)
         => NumberOf(Of(new Reading(resolver, Computes: true, live), constant, 0)) is { } number ? Integral(number) : null;
 
-    // the text a constant is given, before its declared type: none where that is no String, or is not known.
-    public static string? WrittenTextOf(ISymbolResolver resolver, Symbol? constant)
-    {
-        var context = new Reading(resolver, Computes: true);
-        var value = constant switch
-        {
-            VBLocalConstantSymbol { Value: { } written } local => ValueOf(context, local.ParentUri, written, 0),
-            VBConstantMemberSymbol { Value: { } written } member => ValueOf(context, member.ParentUri, written, 0),
-            _ => null,
-        };
-
-        return value is VBStringValue text ? (string)text.RuntimeValue.BoxedValue : null;
-    }
+    // the text of a constant that is a String, as a length reads it; none where it is none or is not known.
+    public static string? TextOf(ISymbolResolver resolver, Symbol? constant)
+        => Of(new Reading(resolver, Computes: true), constant, 0) is VBStringValue text ? (string)text.RuntimeValue.BoxedValue : null;
 
     private static VBTypedValue? Of(Reading context, Symbol? constant, int depth) => constant switch
     {
