@@ -161,7 +161,7 @@ public sealed class CompiledSetTests
 
     // an error a Terminate leaves unhandled ends the program, whatever handler the code that let go of the object has (MS-VBA): at the Set that
     // destroys the object, and nothing after it runs, compiled or not - which the field the next run prints shows. The interpreter runs the Set alone, then
-    // goes on with the activation (a walk-back), and stops the program before the next instruction.
+    // goes on with the activation (a walk-back), and stops the program before the next instruction. Each of the two runs has one.
     [TestMethod]
     public async Task AnErrorATerminateLeavesUnhandled_EndsTheProgramAtTheSet()
         => await AssertAlikeAsync(Program(
@@ -183,7 +183,7 @@ public sealed class CompiledSetTests
                 "Private Sub Class_Terminate()",
                 "    Debug.Print \"bye\"",
                 "    Err.Raise 5",
-                "End Sub"))], between: [_ => Task.CompletedTask], walkBacks: 1);
+                "End Sub"))], between: [_ => Task.CompletedTask], walkBacks: 2);
 
     // an activation handed to the interpreter after compiled code Set its variables lets go of what they hold as the interpreter does, when the error it
     // raises leaves the procedure.
