@@ -208,7 +208,9 @@ public readonly struct Extended
         return TryRound(sum, error, rest, out var high, out var low) ? new Extended(high, low, left._pending | right._pending) : AddWide(left, right);
     }
 
-    /// <summary><c>left - right</c>.</summary>
+    /// <summary>
+    /// <c>left - right</c>.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Extended Subtract(Extended left, Extended right) => left._isWide || right._isWide ? SubtractWide(left, right) : Add(left, Negate(right));
 
@@ -322,6 +324,9 @@ public readonly struct Extended
     /// <summary>
     /// <c>left * right</c>, as <see cref="TryAddStored"/> stores a sum: of a finite product of a magnitude its error is a <c>Double</c> at.
     /// </summary>
+    /// <param name="left">The multiplicand.</param>
+    /// <param name="right">The multiplier.</param>
+    /// <param name="stored">The <c>Double</c> nearest the product, which is what is stored when the result is <see langword="true"/>.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryMultiplyStored(double left, double right, out double stored)
     {
@@ -343,6 +348,9 @@ public readonly struct Extended
     /// <summary>
     /// <c>left / right</c>, as <see cref="TryAddStored"/> stores a sum: of a finite quotient of a magnitude its remainder is a <c>Double</c> at.
     /// </summary>
+    /// <param name="left">The dividend.</param>
+    /// <param name="right">The divisor.</param>
+    /// <param name="stored">The <c>Double</c> nearest the quotient, which is what is stored when the result is <see langword="true"/>.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryDivideStored(double left, double right, out double stored)
     {
