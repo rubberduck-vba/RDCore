@@ -174,6 +174,27 @@ public sealed class ExtendedIntermediateTests
         }
     }
 
+    // A product or a quotient stored in a Double is rounded twice too: these land on a midpoint between two Doubles when they are rounded to 64 bits, and the
+    // second rounding takes them to even, away from the nearest. The lines are computed from the exact fractions.
+    [TestMethod]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 4503599675957435# ;; y = 4503599673716280# ;; d = x * y ;; P Bits(d)", "4670000005A88EF4|",
+        DisplayName = "a product, its nearest Double under it")]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 4503599675957435# ;; y = 4503599673716281# ;; d = x * y ;; P Bits(d)", "4670000005A88EF4|",
+        DisplayName = "a product, its nearest Double over it")]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 3053312410510894# ;; y = 3314215342067835# ;; d = x / y ;; P Bits(d)", "3FED7B1B321C78A6|",
+        DisplayName = "a quotient, its nearest Double over it")]
+    [DataRow("Dim x As Double, y As Double, d As Double ;; x = 4758963872351355# ;; y = 6303129125840971# ;; d = x / y ;; P Bits(d)", "3FE829177DD4D0B2|",
+        DisplayName = "a quotient, its nearest Double under it")]
+    [DataRow("Dim x As Double, d As Double ;; x = 1 ;; d = x / 3 ;; P Bits(d) ;; d = 1E+308 ;; d = d * 10 ;; P Err.Number ;; P Bits(d)", "3FD5555555555555|6|7FF0000000000000|",
+        DisplayName = "a third, and a product past a Double")]
+    public async Task AProductOrAQuotientStoredInADouble_IsRoundedTwiceInBothEngines(string body, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(printed, await Run("", body, engine), $"{engine}");
+        }
+    }
+
     // Let-coerced to a numeric type - a variable, an element, a field, a For bound, a subscript, a ReDim bound, an operand of \, Mod, And, Or, Not - the value is converted from its 80 bits; written as a String, made a Decimal or held by a Variant, it is stored as its own type first.
     [TestMethod]
     [DataRow("", "Dim d As Double, t As Double, l As Long ;; d = 2.5 ;; t = 1 / 2 ^ 60 ;; l = d + t ;; P l", "3|", DisplayName = "a Long, from 2.5 + 2^-60")]

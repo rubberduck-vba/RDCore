@@ -1794,7 +1794,7 @@ internal sealed partial class ProcedureEmitter
         }
         else if (next.Kind is ScalarKind.Double or ScalarKind.Date)
         {
-            stepped = EmitExactOperation(Tokens.AdditionOp, new OperandNode(counter, next.Kind), new OperandNode(new Operand(loop.Step, 0, 0), next.Kind),
+            stepped = EmitStoredOperation(Tokens.AdditionOp, new OperandNode(counter, next.Kind), new OperandNode(new Operand(loop.Step, 0, 0), next.Kind),
                 next.Kind, failure);
         }
         else
@@ -2522,7 +2522,7 @@ internal sealed partial class ProcedureEmitter
             {
                 var assign = TakeAssignsOnError();
                 var ahead = EmitAhead(operation.Ahead, failure);
-                var value = EmitExactOperation(operation.Token, left.Operand, right.Operand, store.Kind, failure, RaisedAt(store, assign), assign);
+                var value = EmitStoredOperation(operation.Token, left.Operand, right.Operand, store.Kind, failure, RaisedAt(store, assign), assign);
                 ForgetAhead(ahead);
                 return value;
             }
@@ -2975,10 +2975,9 @@ internal sealed partial class ProcedureEmitter
     // a payload of a kind whose every value is a Double: what an extended operation of two of them is computed in Double for, when its result is exact.
     private static bool IsExactlyDouble(ScalarKind kind) => kind is not (ScalarKind.LongLong or ScalarKind.Currency);
 
-    // one operation of two payloads stored as a Double or a Date: computed in Double when that is what the extended format stores - a product or a quotient
-    // that is exact (Extended.TryMultiplyExactly, TryDivideExactly), a sum or a difference stored as its nearest Double (Extended.TryAddStored); in the
-    // extended format otherwise, from the same operands.
-    private Operand EmitExactOperation(string token, PayloadNode left, PayloadNode right, ScalarKind kind, Label failure, int site = -1,
+    // one operation of two payloads stored as a Double or a Date: computed in Double when the extended format stores the Double nearest its result
+    // (Extended.TryAddStored and its like); in the extended format otherwise, from the same operands.
+    private Operand EmitStoredOperation(string token, PayloadNode left, PayloadNode right, ScalarKind kind, Label failure, int site = -1,
         Action<Operand>? assign = null)
     {
         var l = EmitPayload(left, failure);
@@ -2994,8 +2993,8 @@ internal sealed partial class ProcedureEmitter
         {
             Tokens.AdditionOp => nameof(Compiled.Extended.TryAddStored),
             Tokens.SubtractionOp => nameof(Compiled.Extended.TrySubtractStored),
-            Tokens.MultiplicationOp => nameof(Compiled.Extended.TryMultiplyExactly),
-            _ => nameof(Compiled.Extended.TryDivideExactly),
+            Tokens.MultiplicationOp => nameof(Compiled.Extended.TryMultiplyStored),
+            _ => nameof(Compiled.Extended.TryDivideStored),
         })!);
         _il.Emit(OpCodes.Brfalse, extended);
         if (kind is ScalarKind.Date)

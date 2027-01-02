@@ -197,28 +197,47 @@ public readonly struct Extended
     public static bool TrySubtractStored(double left, double right, out double stored) => TryAddStored(left, -right, out stored);
 
     /// <summary>
-    /// <c>left * right</c>, of two values that are <c>Double</c>s exactly, when the product is exact and finite, and of a magnitude its error is a
-    /// <c>Double</c> at: what the extended format computes, and stores as a <c>Double</c> as it is.
+    /// <c>left * right</c>, as <see cref="TryAddStored"/> stores a sum: of a finite product of a magnitude its error is a <c>Double</c> at.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryMultiplyExactly(double left, double right, out double product)
+    public static bool TryMultiplyStored(double left, double right, out double stored)
     {
-        product = left * right;
-        return product == 0 ? left == 0 || right == 0
-            : double.IsFinite(product) && Math.Abs(product) >= LeastCheckedMagnitude && Math.FusedMultiplyAdd(left, right, -product) == 0;
+        stored = left * right;
+        if (stored == 0)
+        {
+            return left == 0 || right == 0;
+        }
+
+        if (!double.IsFinite(stored) || Math.Abs(stored) < LeastCheckedMagnitude)
+        {
+            return false;
+        }
+
+        var error = Math.FusedMultiplyAdd(left, right, -stored);
+        return error == 0 || IsStoredAsNearest(stored, error);
     }
 
     /// <summary>
-    /// <c>left / right</c>, as <see cref="TryMultiplyExactly"/> computes a product: the quotient exact, finite, and of a magnitude its remainder is a
-    /// <c>Double</c> at.
+    /// <c>left / right</c>, as <see cref="TryAddStored"/> stores a sum: of a finite quotient of a magnitude its remainder is a <c>Double</c> at.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryDivideExactly(double left, double right, out double quotient)
+    public static bool TryDivideStored(double left, double right, out double stored)
     {
-        quotient = right == 0 ? 0 : left / right;
-        return right != 0 && (quotient == 0 ? left == 0
-            : double.IsFinite(quotient) && Math.Abs(quotient) >= LeastCheckedMagnitude && Math.Abs(left) >= LeastCheckedMagnitude
-                && Math.FusedMultiplyAdd(-quotient, right, left) == 0);
+        stored = right == 0 ? 0 : left / right;
+        if (stored == 0)
+        {
+            return right != 0 && left == 0;
+        }
+
+        if (!double.IsFinite(stored) || Math.Abs(stored) < LeastCheckedMagnitude || Math.Abs(left) < LeastCheckedMagnitude)
+        {
+            return false;
+        }
+
+        // the remainder is exact; the error is the remainder divided by right, which its rounding moves by 2^-53 of itself: far less than what
+        // IsStoredAsNearest leaves between the error and the midpoint.
+        var remainder = Math.FusedMultiplyAdd(-stored, right, left);
+        return remainder == 0 || IsStoredAsNearest(stored, remainder / right);
     }
 
     /// <summary><c>-operand</c>, which signals nothing.</summary>
