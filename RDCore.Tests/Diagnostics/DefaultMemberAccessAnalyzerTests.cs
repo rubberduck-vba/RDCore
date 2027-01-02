@@ -37,6 +37,7 @@ public sealed class DefaultMemberAccessAnalyzerTests
         "AssignAnIndexedUnboundObject|Dim v As Object|Set v = New Box|v(1) = 5",
         "AssignTheIndexedMember|Dim bx As New Box|bx.Item(1) = 5",
         "BangAnObject|Dim b As New Bag|x = b!key",
+        "AssignABangOfAnObject|Dim bx As New Box|bx!key = 5",
         "BangAnUnboundObject|Dim v As Object|Set v = New Bag|x = v!key",
         "LetAnObjectToAnObject|Dim h As New Holder|Dim h2 As New Holder|Let h = h2",
         "LetAnUnboundObjectToAnObject|Dim v As Object|Set v = New Holder|Dim h As New Holder|h = v",
@@ -159,7 +160,7 @@ public sealed class DefaultMemberAccessAnalyzerTests
             string.Join(Environment.NewLine,
                 Findings(new ImplicitDefaultMemberAccessAnalyzer(), RDCoreDiagnosticId.ImplicitDefaultMemberAccess, DiagnosticSeverity.Information)),
             "what a member returns included, and not an Object, a Variant, a member named (the default member included), an object assigned to an object, "
-            + "an operand of Is, nor a class with no default member to assign or a function; Nothing and a parameter too");
+            + "an object given a name after a bang, an operand of Is, nor a class with no default member to assign or a function; Nothing and a parameter too");
 
     [TestMethod]
     public void AnObjectUsedAsAValue_HasADefaultMemberKnownOnlyAtRunTime()
@@ -192,7 +193,7 @@ public sealed class DefaultMemberAccessAnalyzerTests
     [TestMethod]
     public void ABangName_GoesToTheDefaultMember()
         => CollectionAssert.AreEqual(
-            new[] { "BangAnObject: b!key" },
+            new[] { "BangAnObject: b!key", "AssignABangOfAnObject: bx!key" },
             Findings(new BangNotationAnalyzer(), RDCoreDiagnosticId.BangNotation, DiagnosticSeverity.Information));
 
     [TestMethod]

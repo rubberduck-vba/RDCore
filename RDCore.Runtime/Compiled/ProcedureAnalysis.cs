@@ -101,7 +101,6 @@ namespace RDCore.Runtime.Compiled;
 internal sealed partial class ProcedureAnalysis
 {
     private readonly IRuntimeSession _session;
-    private readonly RuntimeExpressionEvaluator _evaluator;
     private readonly VBTypeMemberSymbol _procedure;
     private readonly FrameLayout _layout;
     private readonly List<Ineligibility> _reasons = [];
@@ -109,11 +108,20 @@ internal sealed partial class ProcedureAnalysis
     private readonly List<CompiledForLoop> _loops = [];
     private readonly Dictionary<int, int> _loopOfOpener = [];
 
-    private ProcedureAnalysis(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure)
+    private ProcedureAnalysis(
+        IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, Func<VBTypeMemberSymbol, bool>? calleeCopyIsEnough)
     {
-        (_session, _evaluator, _procedure) = (session, evaluator, procedure);
+        (_session, _procedure, Run) = (session, procedure, (evaluator, calleeCopyIsEnough));
         _layout = FrameLayout.For(procedure);
     }
+
+    /// <summary>
+    /// What the analysis asks of the run the procedure is compiled in; <see langword="null"/> once it is done. The analysis may be kept for as long as the
+    /// procedure's code is (<see cref="BareForm.Source"/>), and the evaluator holds everything its run was composed of.
+    /// </summary>
+    internal (RuntimeExpressionEvaluator Evaluator, Func<VBTypeMemberSymbol, bool>? CalleeCopyIsEnough)? Run { get; private set; }
+
+    private RuntimeExpressionEvaluator _evaluator => Run!.Value.Evaluator;
 
     /// <summary>Why the procedure is not compiled; empty when it is.</summary>
     public IReadOnlyList<Ineligibility> Reasons => _reasons;
@@ -275,8 +283,9 @@ internal sealed partial class ProcedureAnalysis
     public static ProcedureAnalysis Of(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list,
         Func<VBTypeMemberSymbol, bool>? calleeCopyIsEnough = null)
     {
-        var analysis = new ProcedureAnalysis(session, evaluator, procedure) { _calleeCopyIsEnough = calleeCopyIsEnough };
+        var analysis = new ProcedureAnalysis(session, evaluator, procedure, calleeCopyIsEnough);
         analysis.Analyze(list);
+        analysis.Run = null;
 
         // Me, and the fields found through it, are what a frame holds of a member of a class that nothing else makes it hold: such a member is entered
         // without one, and its activation holds Me. Any other member is called with its frame.

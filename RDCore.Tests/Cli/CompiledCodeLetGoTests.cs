@@ -56,6 +56,27 @@ public sealed class CompiledCodeLetGoTests
         }, engine: VBExecutionEngine.Compiled, modules: [(Helper.Item1, Helper.Item3), (before.Item1, before.Item3)]);
     }
 
+    // Step1 is called once: whether it has a second form called with no activation is not decided, and what that is decided from is kept with its code.
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WhatIsKeptToWriteASecondFormFrom_HoldsNothingOfTheRunItWasCompiledIn()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        if (CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.Inconclusive("under the random walk-back, no procedure is given a second form");
+        }
+
+        await ModuleWorkspace.InspectAsync([], Program.Item3, (provider, first, _) =>
+        {
+            Assert.AreEqual("110 1", Printed(first));
+            var source = Kept(provider)["Step1"].Bare?.Source;
+            Assert.IsNotNull(source, "the premise: the second form is not written yet");
+            Assert.IsNull(source.Value.Analysis.Run);
+            return Task.CompletedTask;
+        }, engine: VBExecutionEngine.Compiled, modules: [(Helper.Item1, Helper.Item3), ("Edited", Edited("1").Item3)]);
+    }
+
     // each run loads the module it starts in again, and compiles its procedures again: the others stay as they were compiled, and are called directly from
     // the assembly the new ones are in.
     [TestMethod]
