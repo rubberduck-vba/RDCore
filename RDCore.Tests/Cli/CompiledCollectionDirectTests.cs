@@ -594,6 +594,105 @@ public sealed class CompiledCollectionDirectTests
             "    Debug.Print C.Count;",
             "End Sub"), ChangedClasses, expected: "2 <b> 1 <a> 0  0 <c>1c.<d>.<e>2e<f>end");
         AssertNoSupportCalls(compiled, "Give");
-        AssertNoneStepped(compiled, "Drop");
+        // the two that end an object with a Terminate are the interpreter's.
+        AssertNoSupportCalls(compiled, "Drop", recoveries: 2);
+    }
+
+    // a Terminate that ends the program, or raises an error, as the member is removed: what follows the Remove runs, or does not, as in the interpreter.
+    [TestMethod]
+    [DataRow("End")]
+    [DataRow("Err.Raise 1000")]
+    public async Task ARemoveWhoseObjectsTerminateEndsTheProgramOrFails_GoesOnAsInTheInterpreter(string statement)
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As New Collection",
+            "    C.Add New Last",
+            "    Drop C",
+            "    Debug.Print \"main\"",
+            "End Sub",
+            "Private Sub Drop(ByVal C As Collection)",
+            "    Dim N As Long",
+            "    On Error Resume Next",
+            "    N = 1",
+            "    C.Remove N",
+            "    N = N + 1",
+            "    Debug.Print N & \" \" & Err.Number & \" \" & C.Count",
+            "End Sub"), [("Last", ModuleWorkspace.ClassModule("Last", "Option Explicit",
+                "Private Sub Class_Terminate()",
+                "    Debug.Print \"last\"",
+                $"    {statement}",
+                "End Sub"))], expected: "last");
+
+    // a member is what the argument was when it was added, of its own type, whatever its variable is given after; an argument that was left out is added as what
+    // it is, and a collection can hold itself.
+    [TestMethod]
+    public async Task AnAdd_KeepsWhatItWasGiven_WhateverTheVariableIsGivenAfter()
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As New Collection, I As Long, T As String",
+            "    Fill C",
+            "    For I = 1 To C.Count",
+            "        T = TypeName(C(I))",
+            "        Debug.Print T;",
+            "        If T <> \"Collection\" And T <> \"Error\" Then Debug.Print \"=\" & C(I);",
+            "        Debug.Print \" \";",
+            "    Next",
+            "    Debug.Print C(C.Count) Is C",
+            "    C.Remove C.Count",
+            "    Debug.Print C.Count",
+            "End Sub",
+            "Private Sub Fill(ByVal C As Collection, Optional ByVal Omitted As Variant)",
+            "    Dim V As Variant, S As String, I As Integer, Y As Currency, G As Single, L As LongLong, K As Long",
+            "    V = 1: S = \"s\": I = 2: Y = 1.25: G = 0.5: L = 3",
+            "    For K = 1 To 3",
+            "        C.Add V",
+            "        V = V + 1",
+            "        C.Add S, S",
+            "        S = S & \"x\"",
+            "    Next",
+            "    V = \"text\"",
+            "    C.Add V",
+            "    V = V & \"!\"",
+            "    C.Add S",
+            "    Mid(S, 1, 1) = \"#\"",
+            "    C.Add I",
+            "    I = 9",
+            "    C.Add Y",
+            "    C.Add G",
+            "    C.Add L",
+            "    C.Add 1",
+            "    C.Add 1#",
+            "    C.Add Omitted",
+            "    C.Add C",
+            "End Sub"), expected: "Integer=1 String=s Integer=2 String=sx Integer=3 String=sxx String=text String=sxxx Integer=2 Currency=1.25 Single=0.5 LongLong=3 Integer=1 Double=1 Error Collection True");
+
+    // an object adds itself to a collection, and removes itself from it when nothing else holds it: its member goes on to its end.
+    [TestMethod]
+    [DataRow("    Debug.Print \"<\" & Title & \">\"")]
+    [DataRow("")]
+    public async Task AnObjectThatAddsAndRemovesItself_LivesUntilItsMemberIsOver(string terminate)
+    {
+        string[] ending = terminate.Length == 0 ? [] : ["Private Sub Class_Terminate()", terminate, "End Sub"];
+        await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim C As New Collection, M As Guest, I As Long",
+            "    For I = 1 To 3",
+            "        Set M = New Guest",
+            "        Set M.Home = C",
+            "        M.Title = \"m\" & I",
+            "        M.Enter",
+            "    Next",
+            "    Set M = Nothing",
+            "    Debug.Print C(\"M2\").Leave()",
+            "    Debug.Print C(1).Leave()",
+            "    Debug.Print C.Count & C(1).Title",
+            "End Sub"), [("Guest", ModuleWorkspace.ClassModule("Guest", [
+                "Option Explicit", "Public Home As Collection", "Public Title As String",
+                "Public Sub Enter()", "    Home.Add Me, Title", "End Sub",
+                "Public Function Leave() As String", "    Home.Remove Title", "    Leave = Title & \" \" & Home.Count", "End Function",
+                .. ending]))], expected: "m2 2");
     }
 }
